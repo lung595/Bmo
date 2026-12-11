@@ -23,6 +23,8 @@ Item {
     // Read again at each opening (the query skips QML's component cache), so
     // a change to the face shows without restarting DMS
     property url faceUrl: ""
+    // "2d": drawn like the show; "3d": the Blender model with toon shading
+    property string look: "2d"
 
     readonly property bool showing: !!lent && lent.controller.expanded === true && lent.controller.activeActivity === "powermenu"
 
@@ -67,7 +69,7 @@ Item {
             return "shown";
         giveBackLater.stop();
         if (!lent) {
-            faceUrl = Qt.resolvedUrl("components/BmoFace.qml") + "?v=" + Date.now();
+            faceUrl = faceFile();
             const at = islandOf(focusedName()) ?? islandOf("");
             if (!at)
                 return "no Island";
@@ -80,6 +82,17 @@ Item {
             return "the Island is busy";
         }
         return "shown";
+    }
+    function faceFile() {
+        return Qt.resolvedUrl(look === "3d" ? "components/BmoFace.qml" : "components/BmoFace2D.qml") + "?v=" + Date.now();
+    }
+    function setLook(name) {
+        if (name !== "2d" && name !== "3d")
+            return "2d or 3d";
+        look = name;
+        if (lent)
+            faceUrl = faceFile();
+        return "look " + name;
     }
     function hide() {
         if (lent && showing)
@@ -143,6 +156,10 @@ Item {
         }
         function hide(): string {
             return root.hide();
+        }
+        // dms ipc call bmo look 2d|3d
+        function look(name: string): string {
+            return root.setLook(name);
         }
     }
 }
