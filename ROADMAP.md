@@ -7,13 +7,19 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] The states to show: idle, listening, thinking, speaking, waiting for a reply, error.
 - [x] Three directions for the Island and the chat: native Island, Console, Companion.
 - [ ] Pick one direction, then port it to QML.
+- [x] Rendering: a 3D toon Bmo in Qt Quick 3D, with an ink outline and its face drawn live in QML. The closed Island shows the head, the open Island the whole body.
+- [ ] The 3D model: a rigged, low-poly Bmo adapted from a CC0 base model, with its animations. It stays outside this repository.
 
 ## The face in the Island
 
 - [ ] An animated face in the Island with its states. Always visible (default) or only when called.
 - [ ] The open Island: a chat with the transcript, the reply as it streams, confirmation cards and a text field.
-- [ ] Idle life: blinks, sleep, a dance when music plays, a reaction to notifications.
-- [ ] Battery swap: when the battery is under the DMS critical threshold and the charger is plugged in, Bmo changes its batteries.
+- [ ] Idle life: blinks, sleep, a dance when music plays, a reaction to notifications. Tired when the battery runs low, more so under the critical threshold.
+- [ ] Battery swap: when you plug in the charger under the DMS low-battery threshold, Bmo changes its batteries. New ones drop from the top, it opens the hatch on its back, throws the old ones away, powers off, reboots and smiles.
+  - The Island opens for the scene; a setting keeps it closed, and a short head-only version plays instead.
+  - Once per discharge by default; a setting replays it at every plug-in.
+  - Skipped in fullscreen and in Do Not Disturb. No sound.
+  - Poke it during the scene and it reacts. A few surprises hide in it.
 
 ## The brain
 
