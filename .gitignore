@@ -1,0 +1,7 @@
+# local previews and test output
+tests/out/
+# python bytecode
+__pycache__/
+# voice models are downloaded, never committed
+*.onnx
+*.onnx.json
