@@ -8,7 +8,7 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] Three directions for the Island and the chat: native Island, Console, Companion.
 - [ ] Pick one direction, then port it to QML.
 - [x] Rendering: a 3D toon Bmo in Qt Quick 3D, with an ink outline and its face drawn live in QML. The closed Island shows the head, the open Island the whole body.
-- [ ] The 3D model: a rigged, low-poly Bmo adapted from a CC0 base model, with its animations. It stays outside this repository.
+- [ ] The 3D model: a rigged, low-poly Bmo with its animations. Candidate base: the fan-made [BMO (Realistic)](assets/models/bmo-realistic) by mikeinel (CC BY 4.0).
 
 ## The face in the Island
 

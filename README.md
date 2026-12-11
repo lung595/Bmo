@@ -26,6 +26,8 @@ Details, order and open questions: [ROADMAP.md](ROADMAP.md).
 
 ## License
 
-[MIT](LICENSE) © lung595
+[MIT](LICENSE) © lung595, for the code and the docs.
 
-Bmo is a fan project. BMO and *Adventure Time* belong to Cartoon Network; no art or voice from the show is in this repository.
+The 3D model in [`assets/models/bmo-realistic`](assets/models/bmo-realistic) is [BMO (Realistic)](https://sketchfab.com/3d-models/bmo-realistic-5d8a3f209118401da46e3b1b38903961) by [mikeinel](https://sketchfab.com/mikeinel), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Bmo is a fan project. BMO and *Adventure Time* belong to Cartoon Network. Apart from that fan-made model, no art or voice from the show is in this repository.
