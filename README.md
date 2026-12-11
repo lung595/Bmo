@@ -12,7 +12,7 @@ Anything risky waits for your yes.
 </div>
 
 > [!NOTE]
-> **Not installable yet.** Bmo is in its design phase: no plugin code is published. The [roadmap](ROADMAP.md) says what comes first.
+> **Not installable yet.** A first prototype shows the 3D Bmo in the Island with `dms ipc call bmo toggle`, but it reads the model from a local build that is not published yet. The [roadmap](ROADMAP.md) says what comes first.
 
 ## What it will do
 

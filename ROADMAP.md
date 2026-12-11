@@ -12,6 +12,7 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 
 ## The face in the Island
 
+- [x] A prototype: the 3D Bmo in the open Island, toggled with `dms ipc call bmo toggle` (bind it to a key, for example `Mod+Shift+B` in niri).
 - [ ] An animated face in the Island with its states. Always visible (default) or only when called.
 - [ ] The open Island: a chat with the transcript, the reply as it streams, confirmation cards and a text field.
 - [ ] Idle life: blinks, sleep, a dance when music plays, a reaction to notifications. Tired when the battery runs low, more so under the critical threshold.

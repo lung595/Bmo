@@ -1,0 +1,17 @@
+{
+    "$schema": "https://github.com/AvengeMedia/DankMaterialShell/raw/refs/heads/master/PLUGINS/plugin-schema.json",
+    "id": "bmo",
+    "name": "Bmo",
+    "description": "Bmo from Adventure Time, in 3D, living in your Island.",
+    "version": "0.1.0",
+    "author": "lung595",
+    "license": "MIT",
+    "icon": "smart_toy",
+    "type": "daemon",
+    "capabilities": [
+        "daemon"
+    ],
+    "component": "./BmoDaemon.qml",
+    "requires_dms": ">=2.1.0",
+    "permissions": []
+}

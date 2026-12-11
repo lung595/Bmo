@@ -1,0 +1,144 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import qs.Common
+import qs.Services
+import "components"
+
+// Bmo, instantiated once. `dms ipc call bmo toggle` (niri: Mod+Shift+B) shows
+// the 3D Bmo in the Island of the focused screen.
+//
+// DMS 2.1 has no plugin face for the Island (IslandActivityService comes
+// later, see ROADMAP): like Sands, Bmo lends its face to the power menu slot
+// and gives the slot back once the Island has closed. Every internal read is
+// checked first, so a DMS that renames one makes `toggle` answer "no Island".
+Item {
+    id: root
+
+    property string pluginId: "bmo"
+    property var pluginService: null
+
+    // The Island the face is lent to, { content, controller }, or null
+    property var lent: null
+    property var original: null
+
+    readonly property bool showing: !!lent && lent.controller.expanded === true && lent.controller.activeActivity === "powermenu"
+
+    // The Island of the screen named `name` if Bmo can borrow its power menu slot, or null
+    function islandOf(name) {
+        if (typeof IslandHostRegistry === "undefined")
+            return null;
+        const hosts = Object.values(IslandHostRegistry.hosts ?? {});
+        for (let i = 0; i < hosts.length; i++) {
+            const h = hosts[i], c = h?.islandController;
+            if (name && h?.screen?.name !== name)
+                continue;
+            if (!["requestActivity", "requestCollapse", "markVisualsReady", "setVisualsReady", "setPowerMenuContentWidth", "setDestinationContentHeight"].every(f => typeof c?.[f] === "function") || typeof c.expanded !== "boolean" || typeof c.activeActivity !== "string" || !c.destinationState?.powermenu)
+                continue;
+            const content = contentOf(h.surface);
+            if (content)
+                return { "content": content, "controller": c };
+        }
+        return null;
+    }
+    function contentOf(node) {
+        if (!node)
+            return null;
+        if (node.powerMenuExpandedComponent !== undefined)
+            return node;
+        const kids = node.children ?? [];
+        for (let i = 0; i < kids.length; i++) {
+            const found = contentOf(kids[i]);
+            if (found)
+                return found;
+        }
+        return null;
+    }
+    function focusedName() {
+        if (typeof CompositorService.getFocusedScreenName === "function")
+            return CompositorService.getFocusedScreenName() || "";
+        return CompositorService.getFocusedScreen?.()?.name ?? "";
+    }
+
+    function show() {
+        if (showing)
+            return "shown";
+        giveBackLater.stop();
+        if (!lent) {
+            const at = islandOf(focusedName()) ?? islandOf("");
+            if (!at)
+                return "no Island";
+            original = at.content.powerMenuExpandedComponent;
+            at.content.powerMenuExpandedComponent = face;
+            lent = at;
+        }
+        if (!lent.controller.requestActivity("powermenu", true, false)) {
+            giveBack();
+            return "the Island is busy";
+        }
+        return "shown";
+    }
+    function hide() {
+        if (lent && showing)
+            lent.controller.requestCollapse();
+        giveBackLater.restart();
+        return "hidden";
+    }
+    function giveBack() {
+        if (!lent)
+            return;
+        try {
+            if (lent.content.powerMenuExpandedComponent === face)
+                lent.content.powerMenuExpandedComponent = original;
+        } catch (e) {} // the Island left first (screen unplugged)
+        lent = null;
+        original = null;
+    }
+
+    Component {
+        id: face
+        BmoFace {
+            controller: root.lent?.controller ?? null
+        }
+    }
+
+    // The Island closed or moved to something else: the slot goes back to the power menu
+    Connections {
+        target: root.lent?.controller ?? null
+        ignoreUnknownSignals: true
+        function onExpandedChanged() {
+            giveBackLater.restart();
+        }
+        function onActiveActivityChanged() {
+            giveBackLater.restart();
+        }
+    }
+    // Waits for the Island's closing morph, so the power menu does not flash in it
+    Timer {
+        id: giveBackLater
+        interval: 600
+        onTriggered: if (!root.showing)
+            root.giveBack()
+    }
+
+    Component.onDestruction: {
+        if (showing)
+            lent.controller.requestCollapse();
+        giveBack();
+    }
+
+    IpcHandler {
+        target: "bmo"
+
+        // dms ipc call bmo toggle
+        function toggle(): string {
+            return root.showing ? root.hide() : root.show();
+        }
+        function show(): string {
+            return root.show();
+        }
+        function hide(): string {
+            return root.hide();
+        }
+    }
+}
