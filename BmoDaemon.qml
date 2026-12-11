@@ -25,6 +25,9 @@ Item {
     property url faceUrl: ""
     // "2d": drawn like the show; "3d": the Blender model with toon shading
     property string look: "2d"
+    // The face once loaded, and a scene waiting for it
+    property var faceItem: null
+    property string pendingScene: ""
 
     readonly property bool showing: !!lent && lent.controller.expanded === true && lent.controller.activeActivity === "powermenu"
 
@@ -109,13 +112,35 @@ Item {
         } catch (e) {} // the Island left first (screen unplugged)
         lent = null;
         original = null;
+        faceItem = null;
+    }
+    // Opens the Island if needed and plays a scene there (the 2D face only)
+    function play(name) {
+        if (look !== "2d")
+            return "scenes need the 2D look";
+        pendingScene = name;
+        const r = show();
+        if (r !== "shown")
+            return r;
+        if (faceItem && typeof faceItem.play === "function") {
+            faceItem.play(name);
+            pendingScene = "";
+        }
+        return "playing " + name;
     }
 
     Component {
         id: face
         Loader {
             source: root.faceUrl
-            onLoaded: item.controller = Qt.binding(() => root.lent?.controller ?? null)
+            onLoaded: {
+                item.controller = Qt.binding(() => root.lent?.controller ?? null);
+                root.faceItem = item;
+                if (root.pendingScene && typeof item.play === "function") {
+                    item.play(root.pendingScene);
+                    root.pendingScene = "";
+                }
+            }
         }
     }
 
@@ -156,6 +181,10 @@ Item {
         }
         function hide(): string {
             return root.hide();
+        }
+        // dms ipc call bmo swap: the battery swap scene, to test it on a PC with no battery
+        function swap(): string {
+            return root.play("swap");
         }
         // dms ipc call bmo look 2d|3d
         function look(name: string): string {
