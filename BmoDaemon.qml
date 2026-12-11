@@ -3,7 +3,6 @@ import Quickshell
 import Quickshell.Io
 import qs.Common
 import qs.Services
-import "components"
 
 // Bmo, instantiated once. `dms ipc call bmo toggle` (niri: Mod+Shift+B) shows
 // the 3D Bmo in the Island of the focused screen.
@@ -21,6 +20,9 @@ Item {
     // The Island the face is lent to, { content, controller }, or null
     property var lent: null
     property var original: null
+    // Read again at each opening (the query skips QML's component cache), so
+    // a change to the face shows without restarting DMS
+    property url faceUrl: ""
 
     readonly property bool showing: !!lent && lent.controller.expanded === true && lent.controller.activeActivity === "powermenu"
 
@@ -65,6 +67,7 @@ Item {
             return "shown";
         giveBackLater.stop();
         if (!lent) {
+            faceUrl = Qt.resolvedUrl("components/BmoFace.qml") + "?v=" + Date.now();
             const at = islandOf(focusedName()) ?? islandOf("");
             if (!at)
                 return "no Island";
@@ -97,8 +100,9 @@ Item {
 
     Component {
         id: face
-        BmoFace {
-            controller: root.lent?.controller ?? null
+        Loader {
+            source: root.faceUrl
+            onLoaded: item.controller = Qt.binding(() => root.lent?.controller ?? null)
         }
     }
 
