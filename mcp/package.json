@@ -1,0 +1,15 @@
+{
+  "name": "bmo-pc",
+  "private": true,
+  "type": "module",
+  "description": "MCP server that lets an AI control this PC (niri, DMS, media, apps, shell, files)",
+  "scripts": {
+    "start": "node server.ts",
+    "http": "node server.ts --http 7879",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  }
+}
