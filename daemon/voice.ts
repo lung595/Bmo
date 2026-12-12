@@ -1,4 +1,5 @@
-// Bmo's ears: records the default microphone with pw-record (16 kHz mono, 16-bit), reports the level
+// Bmo's ears: records the default microphone with pw-record --raw (16 kHz mono, 16-bit samples; without
+// --raw it writes an encoded file to stdout, which reads as full-scale noise), reports the level
 // every 40 ms, warns when the mic is too quiet or clips, and turns the recording into text with
 // whisper.cpp (built with Vulkan by scripts/install-whisper.sh).
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -66,7 +67,7 @@ export class Mic {
     this.chunks = [];
     const judge = new Judge();
     let rest = Buffer.alloc(0);
-    const p = spawn('pw-record', ['--rate', String(RATE), '--channels', '1', '--format', 's16', '-'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn('pw-record', ['--raw', '--rate', String(RATE), '--channels', '1', '--format', 's16', '-'], { stdio: ['ignore', 'pipe', 'pipe'] });
     this.p = p;
     p.stdout!.on('data', (d: Buffer) => {
       this.chunks.push(d);
