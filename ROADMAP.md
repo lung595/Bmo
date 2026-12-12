@@ -1,6 +1,6 @@
 # Roadmap
 
-Ideas, not promises, and no dates. The sections come in this order, each one built, tested and reviewed before the next. Bmo uses the network only to reach the Claude API, and only when you call it.
+Ideas, not promises, and no dates. The sections come in this order, each one built, tested and reviewed before the next. Bmo uses the network only to reach the brain you picked (none with a local model), the model lists and models.dev's prices, and only when you call it.
 
 ## Design
 
@@ -67,5 +67,5 @@ DMS 2.1 has no plugin interface for the Island. `IslandActivityService` (on dux-
 
 ## Later
 
-- **A local model** (Ollama) as an option beside Claude.
+- [x] **Other brains**: Anthropic, OpenAI and OpenRouter with a key, local models (Ollama, LM Studio, any OpenAI-compatible server), on the Vercel AI SDK with the same tools and approvals; keys in the keyring; models browsed and pinned in Settings › Brain; failover.
 - **Driving other plugins** through a generic DMS IPC tool.

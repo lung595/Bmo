@@ -38,6 +38,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - The timeline's chosen step is opaque, so the rail's line no longer shows through it.
 - The history is saved (`~/.local/share/heybmo/history.json`, readable by you only, the last 200 messages) and outlives the daemon, DMS and a reboot; the conversation resumes where it was. Detaching the Island to a window keeps the chat and the exchange on screen.
 - Widget cards are compact: one card is a single line with its main control (volume, brightness, Wi-Fi and Bluetooth, power profile); several sit in DMS's M3 carousel, the one in focus wide, the others pills. A click anywhere on a card opens it, and the open Island grows to fit it. The wheel moves between cards, not the sliders' value.
+- Other brains: besides the Claude subscription (the `claude` CLI, unchanged), Anthropic, OpenAI and OpenRouter with an API key, and local models through any OpenAI-compatible server (Ollama and LM Studio presets, or a custom URL for llama.cpp, vLLM…), all on the Vercel AI SDK with the same bmo-pc tools, the same asks before risky commands, pictures for models that see, and the conversation kept and resumed after a restart. Switching brains mid-conversation carries the conversation over as text.
+- Settings › Brain: a tile per provider, its API key (saved by the daemon in the system keyring through `secret-tool`, or a 0600 file without one; only a mask like `•••• 1a2b` shows), its server URL, a Test that answers in words, a model browser with search, pins for the chat's menu and a per-model PC-tools switch (Auto, On, Off), and an optional failover chain (off by default) whose reply says which brain answered.
+- The chat's model menu groups the pinned models by provider, marks a model that cannot use the PC tools ("no tools"), and opens the settings for more. A model without tools still chats: BMO says his hands are asleep.
+- Prices and context windows from models.dev, fetched once a day and kept for offline use; local models cost nothing, an unknown model shows its tokens and no cost, and a server that counts no tokens gets an estimate (~).
+- Errors in words ("OpenAI refused the key", "Ollama is not running at …"), with an Open Settings button when the settings can fix them; keys never appear in them.
+- Stop: while BMO answers, the send button stops the reply; the words so far stay.
+- BMO's skills: `~/.local/share/heybmo/skills/<name>/SKILL.md` (a frontmatter with name and description) are listed in his prompt for every brain, and the new `load_skill` tool reads one.
 
 ### Fixed
 
