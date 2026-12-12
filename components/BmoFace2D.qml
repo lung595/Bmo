@@ -68,23 +68,37 @@ Item {
         var HEY_W = 40, HEY_INK = { k: "#1c1c1c", l: "#14231d", w: "#ffffff", a: "#eef7f0", g: "#a9e3b4", m: "#5fb784",
                                     d: "#1f7a52", v: "#0f3a2c", r: "#e8829c", p: "#f2a6b6" };
         var HEY = (function () {
-            var EYE = [".kk.", "kwkk", "kkkk", "kkkk", ".kk."], SIDE = [".kk.", "kkwk", "kkkk", "kkkk", ".kk."];
-            var BROW = ["lllllllll", ".lllllll."], UP = ["..lllll..", ".lllllll.", "ll.....ll"];
+            var EYE = [".kk.", "kwkk", "kkkk", "kkkk", ".kk."];
+            // an awkward, sheepish look: brows thick and worried (inner ends up), heavy lids over eyes
+            // that slide to the side, a lopsided grin that opens on its teeth for the hey
+            var BROW = ["lllllllll", ".lllllll."];
+            var WORRY_L = [".......llll", "...lllllll.", "lllll......"];
+            var WORRY_R = ["llll.......", ".lllllll...", "......lllll"];
+            var LID = ["kkkkkk", "kkkkkk", ".kwkk.", "..kk.."];
             var SMILE = ["k........k", "kk......kk", ".kkkkkkkk."];
-            var HALF = [".........m", "........kk", "kkkkkkkkkk", "kkkkkkkk.."];
-            var OPEN = ["kkkkkkkkkk", "kaaaaaaaak", "kvvvvvvvvk", "kddrrrrddk", ".kdrrrrdk.", "..kkkkkk.."];
+            var SMIRK = ["...........kk", "kk.......kkk.", ".kkkkkkkkk..."];
+            var GRIN = ["............kk", "kkkkkkkkkkkkk.", "kwwwwwwwwwwk..", "kwwwwwwwwwk...", "kddddddddk....", ".kkkkkkkk....."];
             var BLUSH = ["p.p.p", ".p.p."];
             function frame(n) {
                 var g = [], x, y;
                 for (y = 0; y < 33; y++) g.push(new Array(HEY_W + 1).join(".").split(""));
                 var put = function (spr, x0, y0) { spr.forEach(function (row, j) { row.split("").forEach(function (c, i) { if (c !== ".") g[y0 + j][x0 + i] = c; }); }); };
-                var look = n === 1 ? 2 : 0;
-                put(n === 1 ? SIDE : EYE, 11 + look, 12);
-                put(n === 1 ? SIDE : EYE, 25 + look, 12);
-                put(n ? UP : BROW, 8, n ? 5 : 8);
-                put(n ? UP : BROW, 23, n ? 5 : 8);
-                if (n) { put(BLUSH, 7, 18); put(BLUSH, 28, 18); }
-                put(n === 0 ? SMILE : n === 1 ? HALF : OPEN, 15, 20);
+                if (n === 0) {
+                    put(EYE, 12, 13);
+                    put(EYE, 25, 13);
+                    put(BROW, 9, 8);
+                    put(BROW, 23, 8);
+                    put(SMILE, 15, 21);
+                } else {
+                    // the brows rise a cell for the hey; the eyes glance to his left
+                    put(WORRY_L, 7, n === 2 ? 6 : 7);
+                    put(WORRY_R, 23, n === 2 ? 6 : 7);
+                    put(LID, 10, 12);
+                    put(LID, 24, 12);
+                    put(BLUSH, 6, 18);
+                    put(BLUSH, 29, 18);
+                    put(n === 1 ? SMIRK : GRIN, 13, n === 1 ? 21 : 20);
+                }
                 // a one-cell drop shadow, like an LCD
                 for (y = 31; y >= 0; y--) for (x = HEY_W - 2; x >= 0; x--)
                     if ((g[y][x] === "k" || g[y][x] === "l") && g[y + 1][x + 1] === ".") g[y + 1][x + 1] = "g";
