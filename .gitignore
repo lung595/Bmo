@@ -7,3 +7,5 @@ __pycache__/
 # voice models are downloaded, never committed
 *.onnx
 *.onnx.json
+# agent worktrees and local Claude Code files
+.claude/

@@ -14,7 +14,7 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 
 - [x] A prototype: Bmo in the open Island, toggled with `dms ipc call bmo toggle` (bind it to a key, for example `Mod+Shift+B` in niri).
 - [ ] An animated face in the Island with its states. Always visible (default) or only when called.
-- [ ] The open Island: a chat with the transcript, the reply as it streams, confirmation cards and a text field.
+- [x] The open Island: a chat with the transcript, the reply as it streams, confirmation cards and a text field.
 - [ ] Idle life: blinks, sleep, a dance when music plays, a reaction to notifications. Tired when the battery runs low, more so under the critical threshold.
 - [ ] Battery swap: when you plug in the charger under the DMS low-battery threshold, Bmo changes its batteries. New ones drop from the top, it opens the hatch on its back, throws the old ones away, powers off, reboots and smiles.
   - [x] The scene, version 2, rated 8/10: 10 s at 60 fps on the show's staging, ending with Bmo falling on his back onto the new batteries. Play it with `dms ipc call bmo swap`.
@@ -27,24 +27,27 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 
 ## The brain
 
-- [ ] A local daemon in TypeScript (Node 22) that drives the `claude` CLI in stream-json mode: the user's Claude subscription by default, or an API key set in the settings. The model is picked in the settings (default `claude-opus-5-5`).
-- [ ] PC control as a separate MCP server in TypeScript that any AI can use: stdio and HTTP on localhost. Cloud AIs come later, behind a tunnel with authentication.
+- [x] A local daemon in TypeScript (Node 22) that drives the `claude` CLI in stream-json mode: the user's Claude subscription by default, or an API key set in the settings. The model is picked in the settings (default `claude-opus-5-5`).
+- [x] PC control as a separate MCP server in TypeScript that any AI can use: stdio and HTTP on localhost. Cloud AIs come later, behind a tunnel with authentication.
 - [ ] A new conversation after 10 minutes idle; long chats are compacted.
 - [ ] Memory in local files, shown and erased from the settings.
 
 ## Inputs
 
-- [ ] A niri shortcut: press to talk, press again to stop.
-- [ ] `bmo "..."` from a terminal.
-- [ ] Typing in the open Island.
+- [x] Talk: hold Space in the open Island (or click the mic); whisper.cpp on the GPU writes it in the field.
+- [ ] A voice dictionary: a word list given to whisper, replacements, and learning from your corrections.
+- [x] `bmo "..."` from a terminal.
+- [x] Typing in the open Island.
 
 ## Tools and permissions
 
-- [ ] Media: Feishin, Jellyfin Desktop, Jellyseerr.
-- [ ] Apps and niri windows, system settings.
-- [ ] Terminal and files.
+- [x] Media: Feishin, Jellyfin Desktop, Jellyseerr.
+- [x] Apps and niri windows, system settings.
+- [x] Terminal and files.
 - [ ] The screen, web search, clipboard, timers and reminders.
-- [ ] Safe actions run at once. Files, shell, power and downloads ask with a *Yes* / *No* card in the Island, or a spoken "yes".
+- [ ] Live widgets in the chat: Wi-Fi and Bluetooth, volume and music, screen, battery and power; you always win over Bmo.
+- [ ] A "/" menu like Claude Code's, with pickers for /model, /wifi and the rest.
+- [x] Safe actions run at once. Files and shell ask with a card in the chat that shows the command and why; admin goes through pkexec. A spoken "yes" comes later.
 
 ## Voice
 
