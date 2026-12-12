@@ -10,12 +10,51 @@ import type { ServerEvent } from '../../shared/protocol.ts';
 import { Approvals } from '../src/approvals.ts';
 import { Conversation } from '../src/conversation.ts';
 import { loadHistory } from '../src/history.ts';
+import { ClaudeCliBrain, type ClaudeSaved, type CliFactory } from '../src/providers/claude-cli.ts';
+import type { Brains } from '../src/providers/hub.ts';
 import type { SessionHandlers } from '../src/session.ts';
 
 const MIN = 60 * 1000;
 
 // a voice that says nothing
 const silent = { warm() {}, begin: () => 'u', add() {}, end() {}, line() {}, stop() {}, close() {} };
+
+// the brains, as the conversation sees them: the claude CLI only, on the subscription's first model
+function fakeBrains(saved: Record<string, unknown>, cli: CliFactory): Brains {
+  let brain: ClaudeCliBrain | null = null;
+  const settings = { provider: 'claude', model: 'claude-opus-5-5', pins: [], failover: { on: false, chain: [] } };
+  const make = () => {
+    brain ??= new ClaudeCliBrain((saved.claude ?? null) as Partial<ClaudeSaved> | null, 'mcp', cli);
+    return brain;
+  };
+  return {
+    settings,
+    current: () => ({ provider: settings.provider, model: settings.model }),
+    select: (p: string, model: string) => {
+      Object.assign(settings, { provider: p, model });
+      return true;
+    },
+    ready: () => true,
+    info: () => ({ tools: true, vision: true, window: 0 }),
+    tools: async () => false,
+    vision: () => true,
+    price: () => null,
+    window: () => 0,
+    menu: () => [],
+    providers: () => [],
+    overrides: () => ({}),
+    brain: make,
+    snapshot: () => (brain ? { ...saved, claude: brain.snapshot() } : saved),
+    reset: () => {
+      saved = {};
+      brain?.reset();
+    },
+    close: () => brain?.close(),
+  } as unknown as Brains;
+}
+
+// a turn's queue runs on: the promises and timers of this moment settle
+const tick = () => new Promise((r) => setTimeout(r, 5));
 
 // a conversation on `file`, its clock at `clock.t`; each claude start is kept with its session arguments
 function open(file: string, clock: { t: number }, saved: Awaited<ReturnType<typeof loadHistory>> = null) {
@@ -30,7 +69,7 @@ function open(file: string, clock: { t: number }, saved: Awaited<ReturnType<type
     touch: () => {},
     historyFile: file,
     now: () => clock.t,
-    claude: (args, h) => {
+    brains: fakeBrains(Conversation.savedBrains(saved), (args, h) => {
       on = h;
       return {
         write: () => {
@@ -44,17 +83,20 @@ function open(file: string, clock: { t: number }, saved: Awaited<ReturnType<type
           running = false;
         },
       };
-    },
+    }),
   });
-  const reply = (text: string) => {
+  const reply = async (text: string) => {
     on.delta(text);
     on.result({ isError: false, error: '', result: text, cost: 0.01, tokensIn: 1, tokensOut: 1, contextWindow: 0 });
+    await tick();
   };
   const say = async (text: string) => {
-    await conv.say(text);
+    conv.say(text);
+    await tick();
     clock.t += 1000;
   };
   const saved_ = async () => {
+    await tick();
     await conv.flush();
     return JSON.parse(await readFile(file, 'utf8'));
   };
@@ -68,10 +110,10 @@ test('within 10 minutes BMO resumes; later a new conversation starts, the old ex
   const clock = { t: 1_000_000 };
   let c = open(f, clock);
   await c.say('un');
-  c.reply('r1');
+  await c.reply('r1');
   clock.t += 9 * MIN;
   await c.say('deux');
-  c.reply('r2');
+  await c.reply('r2');
   // the same session: claude ran once
   assert.equal(c.starts.length, 1);
   assert.equal(c.starts[0][0], '--session-id');
@@ -79,7 +121,7 @@ test('within 10 minutes BMO resumes; later a new conversation starts, the old ex
   // 10 minutes idle while the daemon runs: a new session
   clock.t += 10 * MIN;
   await c.say('trois');
-  c.reply('r3');
+  await c.reply('r3');
   assert.equal(c.starts.length, 2);
   assert.equal(c.starts[1][0], '--session-id');
   assert.notEqual(c.starts[1][1], first);
@@ -88,9 +130,9 @@ test('within 10 minutes BMO resumes; later a new conversation starts, the old ex
     users.map((m: { text: string }) => m.text),
     ['un', 'deux', 'trois'],
   );
-  assert.equal(users[0].session, first);
-  assert.equal(users[1].session, first);
-  assert.equal(users[2].session, c.starts[1][1]);
+  // the conversation's id on each question: the same for the first two, another one for the third
+  assert.equal(users[1].session, users[0].session);
+  assert.notEqual(users[2].session, users[0].session);
   const second = c.starts[1][1];
 
   // a restart (daemon, DMS, reboot) 9 minutes later: the file's clock says resume
@@ -100,7 +142,7 @@ test('within 10 minutes BMO resumes; later a new conversation starts, the old ex
   assert.equal((c.conv.welcome()[0] as { messages: unknown[] }).messages.length, 6);
   await c.say('quatre');
   assert.deepEqual(c.starts[0], ['--resume', second]);
-  c.reply('r4');
+  await c.reply('r4');
   // a restart 10 minutes later: a new conversation
   await c.conv.close();
   clock.t += 10 * MIN;
@@ -109,7 +151,7 @@ test('within 10 minutes BMO resumes; later a new conversation starts, the old ex
   assert.equal(c.starts[0][0], '--session-id');
   assert.notEqual(c.starts[0][1], second);
   const u = c.evs.find((e) => e.type === 'user') as { session: string };
-  assert.equal(u.session, c.starts[0][1]);
+  assert.notEqual(u.session, users[2].session);
 });
 
 test('clear: everything goes, from the file at once, and the next message starts a new session', async () => {
@@ -117,7 +159,7 @@ test('clear: everything goes, from the file at once, and the next message starts
   const clock = { t: 1_000_000 };
   const c = open(f, clock);
   await c.say('un');
-  c.reply('r1');
+  await c.reply('r1');
   await c.conv.clear();
   const s = await c.saved();
   assert.deepEqual([s.history, s.turns], [[], 0]);
@@ -133,12 +175,12 @@ test('delete: one exchange from the file at once; one of the current session mak
   const clock = { t: 1_000_000 };
   const c = open(f, clock);
   await c.say('old');
-  c.reply('r-old');
+  await c.reply('r-old');
   clock.t += 20 * MIN;
   await c.say('a');
-  c.reply('ra');
+  await c.reply('ra');
   await c.say('b');
-  c.reply('rb');
+  await c.reply('rb');
   const ats = (await c.saved()).history
     .filter((m: { role: string }) => m.role === 'user')
     .map((m: { at: number }) => m.at);
@@ -151,7 +193,7 @@ test('delete: one exchange from the file at once; one of the current session mak
     ['a', 'ra', 'b', 'rb'],
   );
   await c.say('c');
-  c.reply('rc');
+  await c.reply('rc');
   assert.equal(c.starts.length, 2);
   // an exchange of the current one: claude cannot forget it, so the next message starts a new session
   await c.conv.delete(ats[1]);
@@ -206,7 +248,7 @@ test('a reply cut short is kept: the daemon stopped mid-reply, or claude died', 
   await new Promise((r) => setTimeout(r, 700));
   const h2 = (await loadHistory(f))!.history;
   assert.deepEqual([h2.at(-1)!.text, h2.at(-1)!.interrupted], ['une', true]);
-  assert.deepEqual(c.evs.at(-1), { type: 'error', message: 'claude quit (1)' });
+  assert.deepEqual(c.evs.at(-1), { type: 'error', message: 'claude quit (1)', fix: 'settings' });
 });
 
 test('a set during a reply waits for its end; one that changes nothing is ignored', async () => {
@@ -222,7 +264,7 @@ test('a set during a reply waits for its end; one that changes nothing is ignore
     c.evs.filter((e) => e.type === 'error' || e.type === 'config'),
     [],
   );
-  c.reply('fin');
+  await c.reply('fin');
   const cf = c.evs.at(-1) as { type: string; model: string };
   assert.deepEqual([cf.type, cf.model], ['config', 'claude-haiku-5-5']);
 });

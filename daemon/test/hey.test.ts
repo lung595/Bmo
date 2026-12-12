@@ -58,6 +58,10 @@ require('readline').createInterface({ input: process.stdin }).on('line', (l) => 
     ...process.env,
     PATH: dir + ':' + process.env.PATH,
     XDG_RUNTIME_DIR: dir,
+    // the brains' settings and caches in the test's folder, and no models.dev fetch
+    XDG_CONFIG_HOME: dir,
+    XDG_CACHE_HOME: dir,
+    BMO_MODELS_DEV_URL: 'http://127.0.0.1:9/none',
     BMO_HISTORY: join(dir, 'history.json'),
   };
   const d = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], {

@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import qs.Common
 import qs.DCommon.Common
+import qs.DCommon.Widgets
 import "exchanges.mjs" as Exchanges
 
 // Bmo's green screen: the chosen exchange (what you asked, the commands he ran, the reply, what he touched),
@@ -24,6 +25,8 @@ Rectangle {
     readonly property real textHeight: screenCol.height
     // a question from Bmo needs the screen: the open card folds
     signal askShown
+    // an error the brain's settings can fix: its button
+    signal settingsRequested
 
     readonly property bool live: client.listening
     readonly property var ask: client.asks[0] ?? null
@@ -135,6 +138,50 @@ Rectangle {
                 font.pixelSize: 23
                 wrapMode: Text.Wrap
                 lineHeight: 0.95
+            }
+            // failover: another brain answered, and which
+            Text {
+                width: parent.width
+                visible: !screen.live && !screen.ask && !!screen.client.shown?.by
+                text: "↪ answered by " + (screen.client.shown?.by ?? "")
+                color: "#7fbf9a"
+                font.family: screen.fontFamily
+                font.pixelSize: 17
+                elide: Text.ElideRight
+            }
+            // the error is the brain's settings' business: one click opens them
+            Rectangle {
+                id: fixButton
+                visible: !screen.live && !screen.ask && screen.client.shown?.fix === "settings"
+                width: fixRow.implicitWidth + 24
+                height: 30
+                radius: 15
+                color: fixMouse.containsMouse ? "#3a6a52" : "#2c5240"
+                Row {
+                    id: fixRow
+                    anchors.centerIn: parent
+                    spacing: 6
+                    DIcon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: "settings"
+                        size: 16
+                        color: "#b9f5cf"
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "OPEN SETTINGS"
+                        color: "#b9f5cf"
+                        font.family: screen.fontFamily
+                        font.pixelSize: 17
+                    }
+                }
+                MouseArea {
+                    id: fixMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: screen.settingsRequested()
+                }
             }
             Text {
                 visible: screen.client.listening

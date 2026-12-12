@@ -113,6 +113,10 @@ test('a surface that reconnects mid-reply gets it; a restarted daemon reloads an
     ...process.env,
     PATH: dir + ':' + process.env.PATH,
     XDG_RUNTIME_DIR: dir,
+    // the brains' settings and caches in the test's folder, and no models.dev fetch
+    XDG_CONFIG_HOME: dir,
+    XDG_CACHE_HOME: dir,
+    BMO_MODELS_DEV_URL: 'http://127.0.0.1:9/none',
     BMO_HISTORY: join(dir, 'history.json'),
     ARGS_LOG: join(dir, 'args'),
   };
@@ -178,8 +182,8 @@ test('a surface that reconnects mid-reply gets it; a restarted daemon reloads an
     assert.deepEqual(
       [sess(args[0]), sess(args[1])],
       [
-        ['--session-id', saved.session],
-        ['--resume', saved.session],
+        ['--session-id', saved.brains.claude.session],
+        ['--resume', saved.brains.claude.session],
       ],
     );
     back.c.end();
@@ -198,7 +202,7 @@ test('a surface that reconnects mid-reply gets it; a restarted daemon reloads an
       .slice(-2);
     assert.equal(last[0][0], '--resume');
     assert.equal(last[1][0], '--session-id');
-    assert.notEqual(last[1][1], saved.session);
+    assert.notEqual(last[1][1], saved.brains.claude.session);
     gone.c.end();
   } finally {
     d.kill();

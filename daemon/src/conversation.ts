@@ -1,63 +1,82 @@
-// The conversation: the timeline, the claude session it resumes, the reply as it streams, and the settings a
-// chat can change (model, speed, reply language, voice). A message goes in, the turn's events go out to every
-// chat. A message within 10 minutes of the last activity resumes the session; later, a new one starts (the
+// The conversation: the timeline, the reply as it streams, and the settings a chat can change (brain, speed,
+// reply language, voice). A message goes in, the brain in use answers (another one of the failover chain if it
+// fails and the chain is on), the turn's events go out to every chat. Which backend runs is the brains' business
+// (providers/): here they all look the same.
+// A message within 10 minutes of the last activity resumes the conversation; later, a new one starts (the
 // timeline keeps the old exchanges). The rule reads the time saved on disk, so it holds across restarts and
-// reboots. The reply's <say> block is taken out of the stream (say-block.ts): what it holds is said aloud when
-// Settings › Voice asks for it, the rest is what the screen and the history get.
+// reboots. The reply's <say> block is taken out of the stream (say-block.ts), whichever brain wrote it: what it
+// holds is said aloud when Settings › Voice asks for it, the rest is what the screen and the history get.
 import { randomUUID } from 'node:crypto';
 import {
   type Cmd,
   type Lang,
   type Message,
+  type ModelRef,
   type ServerEvent,
   type Stats,
   VOICE_MODES,
   type VoiceMode,
   type Widget,
 } from '../../shared/protocol.ts';
+import { loadSkills } from '../../shared/skills.ts';
 import type { Approvals } from './approvals.ts';
-import { DEFAULT_MODEL, MCP_SERVER, MODELS, SESSION_GAP_MS } from './config.ts';
+import { SESSION_GAP_MS } from './config.ts';
 import { heyFace } from './hey.ts';
 import { HistoryWriter, lastExchanges, type Saved } from './history.ts';
 import { readImages } from './images.ts';
-import { isReplyLang } from './prompt.ts';
+import { isReplyLang, systemPrompt } from './prompt.ts';
+import { CLAUDE_MODELS } from './providers/catalog.ts';
+import type { Brains } from './providers/hub.ts';
+import { priceOf } from './providers/models-dev.ts';
+import { isProvider, label, PROVIDER_DEFS } from './providers/registry.ts';
+import { BrainError, type Picture, type TurnEnd } from './providers/types.ts';
 import { fallbackLine, SayFilter, Sentences, splitSay } from './say-block.ts';
-import { ClaudeSession, claudeArgs, type SessionHandlers, type TurnResult } from './session.ts';
 import { type Speaker, voiceReady } from './speech.ts';
 
-// What the conversation needs of the claude process and of the voice (tests give fakes)
-export type Claude = Pick<ClaudeSession, 'write' | 'stop'>;
+// What the conversation needs of the voice (tests give a fake)
 export type Voice = Pick<Speaker, 'warm' | 'begin' | 'add' | 'end' | 'line' | 'stop' | 'close'>;
+
+// Tokens guessed from text when a server does not count them: about four characters each
+const guessTokens = (chars: number) => Math.ceil(chars / 4);
+// The errors the settings can fix: a button next to the message opens them
+const FIXABLE = ['auth', 'model', 'down'];
 
 export class Conversation {
   private history: Message[];
-  // the saved session: turns > 0 makes the next message resume it
+  // the conversation in progress: its id (on each of its questions), its replies so far, its cost
   private session: string;
   private turns: number;
   private conv: number;
-  // the last message or reply, and an exchange of this session was deleted
+  // the last message or reply, and an exchange of this conversation was deleted that its brain cannot forget
   private active: number;
   private forget: boolean;
-  private model = DEFAULT_MODEL;
   private fast = false;
   private chatLang: Lang = 'fr';
   private voice: VoiceMode = 'dictation';
   private busy = false;
+  private reply = '';
+  // the question being answered (its at), and the provider answering it
+  private asked = 0;
+  private answering: string | null = null;
+  // a `set` that came during the reply, applied at its end
+  private deferred: Record<string, unknown> | null = null;
   // this turn's reply is said aloud; its <say> block as it streams, cut into sentences; the utterance saying it
   private speakTurn = false;
   private block = new SayFilter();
   private sentences = new Sentences();
   private utterance = '';
-  private reply = '';
-  // a `set` that came during the reply, applied at its end
-  private deferred: Record<string, unknown> | null = null;
-  // the last message sent to claude, sent again if its saved session is gone
-  private pending = '';
+  // the tools used this turn: a turn that acted is not given to another brain
+  private acted = false;
   private firstDelta = 0;
   private sentAt = 0;
   // the previous greeting got the hey face
   private heyed = false;
-  private readonly claude: Claude;
+  // the provider that answered last in this conversation: another one starts from the conversation's text
+  private lastBrain: string | null;
+  private stopper: AbortController | null = null;
+  // messages wait their turn: one reply at a time
+  private queue: Promise<void> = Promise.resolve();
+  private readonly brains: Brains;
   private readonly now: () => number;
   private readonly writer: HistoryWriter;
   private readonly broadcast: (ev: ServerEvent) => void;
@@ -73,18 +92,19 @@ export class Conversation {
       approvals: Approvals;
       speaker: Voice;
       touch: () => void;
+      brains: Brains;
       historyFile?: string;
       now?: () => number;
-      claude?: (args: () => string[], on: SessionHandlers) => Claude;
     },
   ) {
     this.history = saved?.history ?? [];
-    // a session that never got a reply may be unknown to claude, but its id may be taken: a new one
-    this.session = saved?.turns ? saved.session : randomUUID();
+    this.session = saved?.session || randomUUID();
     this.turns = saved?.turns ?? 0;
     this.conv = saved?.conv ?? 0;
     this.active = saved?.active ?? 0;
     this.forget = saved?.forget ?? false;
+    this.lastBrain = saved?.brain ?? (saved?.turns ? 'claude' : null);
+    this.brains = deps.brains;
     this.broadcast = deps.broadcast;
     this.approvals = deps.approvals;
     this.speaker = deps.speaker;
@@ -97,28 +117,26 @@ export class Conversation {
         conv: this.conv,
         active: this.active,
         forget: this.forget,
-        reply: this.busy ? { text: this.reply, at: this.now(), cmds: this.approvals.cmds } : null,
+        reply: this.busy
+          ? {
+              text: this.reply,
+              at: this.now(),
+              cmds: this.approvals.cmds,
+              ...(this.answering ? { brain: this.answering } : {}),
+            }
+          : null,
         history: this.history,
+        ...(this.lastBrain ? { brain: this.lastBrain } : {}),
+        brains: this.brains.snapshot(),
       }),
       deps.historyFile,
     );
-    const claude = deps.claude ?? ((args, on) => new ClaudeSession(args, on));
-    this.claude = claude(
-      () =>
-        claudeArgs(this.model, MCP_SERVER, {
-          session: this.session,
-          resume: this.turns > 0,
-          fast: this.fast,
-          lang: this.chatLang,
-        }),
-      {
-        delta: (text) => this.onDelta(text),
-        tool: (name) => this.onTool(name),
-        result: (r) => this.onResult(r),
-        resumeLost: () => this.onResumeLost(),
-        exit: (message) => this.onExit(message),
-      },
-    );
+  }
+
+  // the brains' saved state from a history file, the CLI's session of an older file included
+  static savedBrains(saved: Saved | null): Record<string, unknown> {
+    if (saved?.brains) return saved.brains;
+    return saved?.turns ? { claude: { session: saved.session, turns: saved.turns } } : {};
   }
 
   // what a chat that (re)connects gets: everything, a reply still streaming included
@@ -137,62 +155,31 @@ export class Conversation {
 
   // text and the pictures' absolute paths; look is the chat's Motion (the hey gag needs Spider-Verse); dictated:
   // the message came from the mic
-  async say(text: string, images: unknown = [], look?: unknown, dictated = false): Promise<void> {
-    text = text.trim();
+  say(text: string, images: unknown = [], look?: unknown, dictated = false): Promise<void> {
     // a new message: he stops talking at once
     this.hush();
-    const { blocks, skipped } = await readImages(images);
-    for (const p of skipped) this.broadcast({ type: 'error', message: `Picture skipped: ${p}` });
-    if (!text && !blocks.length) return;
-    const at = this.now();
-    if (!this.busy && (this.forget || (this.turns > 0 && at - this.active >= SESSION_GAP_MS))) this.fresh();
-    this.active = at;
-    const shown =
-      text + (blocks.length ? `${text ? ' ' : ''}[${blocks.length} image${blocks.length > 1 ? 's' : ''}]` : '');
-    // the pictures by path, never inlined in the history file
-    const paths = blocks.length ? (images as unknown[]).filter((p): p is string => typeof p === 'string') : [];
-    const session = this.session;
-    this.history.push({
-      role: 'user',
-      text: shown,
-      at,
-      tools: [],
-      session,
-      ...(blocks.length ? { images: paths } : {}),
-    });
-    this.broadcast({ type: 'user', text: shown, at, session });
-    const hey = heyFace(text, look, this.heyed);
-    if (hey) this.heyed = hey.face;
-    if (hey?.face) this.broadcast({ type: 'hey' });
-    // nothing but a greeting: BMO's hey is the whole answer, the model is not asked
-    if (hey?.only && !blocks.length && !this.busy) {
-      this.history.push({ role: 'bmo', text: 'hey', at: this.now() });
-      this.persist();
-      this.broadcast({ type: 'done', text: 'hey', cmds: [] });
-      this.touched();
-      return;
-    }
-    this.busy = true;
-    this.speakTurn = this.voice === 'always' || (this.voice === 'dictation' && dictated);
-    if (this.speakTurn) this.speaker.warm();
-    this.block = new SayFilter();
-    this.sentences = new Sentences();
-    this.utterance = '';
-    this.approvals.cmds = [];
-    // at once: killed before the first word, the question still comes back, marked interrupted
-    this.persist(true);
-    this.sentAt = Date.now();
-    this.firstDelta = 0;
-    const content = blocks.length ? [...blocks, { type: 'text', text: text || 'Regarde.' }] : text;
-    this.pending = `${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`;
-    this.claude.write(this.pending);
-    this.touched();
+    this.queue = this.queue
+      .then(() => this.turn(text, images, look, dictated))
+      .catch((e) => {
+        this.busy = false;
+        console.error(`bmo: turn failed: ${e?.stack ?? e}`);
+        this.broadcast({ type: 'error', message: 'Something went wrong in BMO.' });
+      });
+    return this.queue;
+  }
+
+  // the chat's Stop on the reply: what came so far stays, and he stops talking
+  abort(): void {
+    this.hush();
+    this.stopper?.abort();
   }
 
   // the whole timeline goes, and the conversation with it; written at once
   clear(): Promise<void> {
     this.hush();
-    this.claude.stop();
+    this.stopper?.abort();
+    this.stopper = null;
+    this.answering = null;
     this.history = [];
     this.reply = '';
     this.busy = false;
@@ -203,55 +190,71 @@ export class Conversation {
     return this.persist(true);
   }
 
-  // One exchange goes (the question asked at `at` and its reply), from the file at once. A reply still running
-  // for it stops. Claude keeps its own copy of the session and cannot forget one exchange: when the deleted one
-  // is in the session BMO resumes, the next message starts a new session, so the model does not remember it.
+  // One exchange goes (the question asked at `at` and its reply), from the file at once; a reply still running
+  // for it stops. The brain holding the conversation forgets it too when it can (the AI SDK brains drop it from
+  // their messages); the claude CLI keeps its own copy of the session and cannot, so when the deleted one is in
+  // the conversation BMO resumes, the next message starts a new one and the model does not remember it.
   delete(at: number): Promise<void> {
     const i = this.history.findIndex((m) => m.role === 'user' && m.at === at);
     if (i < 0) return Promise.resolve();
     let end = i + 1;
     while (end < this.history.length && this.history[end].role !== 'user') end++;
-    const running = this.busy && end === this.history.length;
+    const running = this.busy && at === this.asked;
+    const current = this.history[i].session === this.session;
+    this.history.splice(i, end - i);
     if (running) {
+      // the brain forgets it once its turn has ended (turn())
       this.hush();
-      this.claude.stop();
+      this.stopper?.abort();
+      this.stopper = null;
+      this.answering = null;
       this.busy = false;
       this.reply = '';
       this.approvals.cmds = [];
-    }
-    if (running || this.history[i].session === this.session) this.forget = true;
-    this.history.splice(i, end - i);
+    } else if (current) this.forgetExchange(at);
     this.broadcast({ type: 'deleted', at, busy: this.busy });
     if (running) this.settle();
     return this.persist(true);
   }
 
-  // another model, speed or reply language: the next message resumes the same conversation with it. During a
-  // reply (the model menu, or a chat that connects and says its settings) it waits for the reply's end; what
-  // changes nothing is ignored, so claude does not restart for it
+  // another brain, speed or reply language: the next message goes on with it. During a reply (the model menu, or
+  // a chat that connects and says its settings) it waits for the reply's end; what changes nothing is ignored.
+  // The voice changes at once, even during a reply, and the conversation goes on as it was.
   set(m: Record<string, unknown>): void {
-    // the voice changes at once, even during a reply, and the session goes on as it was
     const { voice, ...rest } = m;
     if (VOICE_MODES.includes(voice as VoiceMode) && voice !== this.voice) {
       this.voice = voice as VoiceMode;
       if (this.voice === 'off') this.hush();
       this.broadcast(this.config());
     }
-    if (!['model', 'fast', 'chatLang'].some((k) => k in rest)) return;
+    if (!['provider', 'model', 'fast', 'chatLang'].some((k) => k in rest)) return;
     if (this.busy) {
       this.deferred = { ...this.deferred, ...rest };
       return;
     }
-    const model = typeof m.model === 'string' && MODELS.some((x) => x.id === m.model) ? m.model : this.model;
-    const fast = typeof m.fast === 'boolean' ? m.fast : this.fast;
-    const chatLang = isReplyLang(m.chatLang) ? m.chatLang : this.chatLang;
-    if (model === this.model && fast === this.fast && chatLang === this.chatLang) return;
-    Object.assign(this, { model, fast, chatLang });
-    this.claude.stop();
-    this.broadcast(this.config());
+    let changed = false;
+    if (typeof rest.model === 'string') {
+      const cur = this.brains.current();
+      // a chat from before the providers names a model only: the subscription's, else the current provider's
+      const p = isProvider(rest.provider)
+        ? rest.provider
+        : CLAUDE_MODELS.some((x) => x.id === rest.model)
+          ? 'claude'
+          : cur.provider;
+      if ((p !== cur.provider || rest.model !== cur.model) && this.brains.select(p, rest.model)) changed = true;
+    }
+    if (typeof rest.fast === 'boolean' && rest.fast !== this.fast) {
+      this.fast = rest.fast;
+      changed = true;
+    }
+    if (isReplyLang(rest.chatLang) && rest.chatLang !== this.chatLang) {
+      this.chatLang = rest.chatLang;
+      changed = true;
+    }
+    if (changed) this.broadcast(this.config());
   }
 
-  // he goes quiet at once (the user talks, types or sends), and says nothing more of this reply
+  // he goes quiet at once (the user talks, types, sends or stops the reply), and says nothing more of this reply
   hush(): void {
     this.speakTurn = false;
     this.utterance = '';
@@ -285,20 +288,31 @@ export class Conversation {
     return this.persist(true);
   }
 
-  // the daemon quits: claude stops and the history is written at once
+  // the daemon quits: the brains and the voice stop and the history is written at once, a reply still running
+  // saved as it was, to come back as interrupted
   close(): Promise<void> {
-    this.claude.stop();
+    const stopper = this.stopper;
+    this.stopper = null;
+    stopper?.abort();
+    this.brains.close();
     this.speaker.close();
     return this.persist(true);
   }
 
-  private config(): ServerEvent {
+  config(): Extract<ServerEvent, { type: 'config' }> {
+    const cur = this.brains.current();
     return {
       type: 'config',
-      model: this.model,
+      provider: cur.provider,
+      model: cur.model,
       fast: this.fast,
       chatLang: this.chatLang,
-      models: MODELS,
+      tools: this.brains.info(cur.provider, cur.model).tools !== false,
+      models: this.brains.menu(),
+      pins: this.brains.settings.pins,
+      providers: this.brains.providers(),
+      overrides: this.brains.overrides(),
+      failover: this.brains.settings.failover,
       voice: this.voice,
       voiceReady: voiceReady(),
     };
@@ -316,16 +330,187 @@ export class Conversation {
     if (d) this.set(d);
   }
 
-  // a new claude session: the next message starts it
+  // a new conversation: every brain forgets, the next message starts it
   private fresh(): void {
-    this.claude.stop();
+    this.brains.reset();
     this.session = randomUUID();
     this.turns = 0;
     this.conv = 0;
     this.forget = false;
+    this.lastBrain = null;
   }
 
-  // the words so far are saved as they come, so a daemon killed mid-reply loses none of them
+  // an exchange of this conversation went: the brain holding it drops it, or the next message starts anew
+  private forgetExchange(at: number, provider = this.lastBrain): void {
+    if (!provider || !isProvider(provider) || !this.brains.brain(provider).forget(at)) this.forget = true;
+  }
+
+  private async turn(raw: string, images: unknown, look: unknown, dictated: boolean): Promise<void> {
+    let text = raw.trim();
+    const { blocks, skipped } = await readImages(images);
+    for (const p of skipped) this.broadcast({ type: 'error', message: `Picture skipped: ${p}` });
+    if (!text && !blocks.length) return;
+    const first = this.brains.current();
+    let pictures: Picture[] = blocks.map((b) => ({ mediaType: b.source.media_type, data: b.source.data }));
+    // a model that reads text only gets the text, and the user knows why
+    if (pictures.length && this.brains.vision(first.provider, first.model) === false) {
+      this.broadcast({
+        type: 'error',
+        message: `${first.model} cannot see pictures: ${text ? 'only the text went' : 'nothing was sent'}. Pick a model that sees them in the menu.`,
+      });
+      pictures = [];
+      if (!text) return;
+    }
+    const at = this.now();
+    if (this.forget || (this.turns > 0 && at - this.active >= SESSION_GAP_MS)) this.fresh();
+    this.active = at;
+    const n = pictures.length;
+    const shown = text + (n ? `${text ? ' ' : ''}[${n} image${n > 1 ? 's' : ''}]` : '');
+    // the pictures by path, never inlined in the history file
+    const paths = n ? (images as unknown[]).filter((p): p is string => typeof p === 'string') : [];
+    const session = this.session;
+    // what another brain starts from: this conversation's exchanges so far
+    const context = this.conversationOf(this.history, session);
+    this.history.push({ role: 'user', text: shown, at, tools: [], session, ...(n ? { images: paths } : {}) });
+    this.broadcast({ type: 'user', text: shown, at, session });
+    const hey = heyFace(text, look, this.heyed);
+    if (hey) this.heyed = hey.face;
+    if (hey?.face) this.broadcast({ type: 'hey' });
+    // nothing but a greeting: BMO's hey is the whole answer, the model is not asked
+    if (hey?.only && !n) {
+      this.history.push({ role: 'bmo', text: 'hey', at: this.now() });
+      this.persist();
+      this.broadcast({ type: 'done', text: 'hey', cmds: [] });
+      this.touched();
+      return;
+    }
+    text ||= '';
+    this.busy = true;
+    this.asked = at;
+    this.reply = '';
+    this.acted = false;
+    this.approvals.cmds = [];
+    this.speakTurn = this.voice === 'always' || (this.voice === 'dictation' && dictated);
+    if (this.speakTurn) this.speaker.warm();
+    this.block = new SayFilter();
+    this.sentences = new Sentences();
+    this.utterance = '';
+    this.sentAt = Date.now();
+    this.firstDelta = 0;
+    const stopper = new AbortController();
+    this.stopper = stopper;
+    // at once: killed before the first word, the question still comes back, marked interrupted
+    this.persist(true);
+    this.touched();
+    const f = this.brains.settings.failover;
+    const chain: ModelRef[] = [first];
+    if (f.on)
+      for (const r of f.chain) if (!chain.some((c) => c.provider === r.provider && c.model === r.model)) chain.push(r);
+    const failed: string[] = [];
+    let last: BrainError | null = null;
+    for (const ref of chain) {
+      const { provider: p, model } = ref;
+      if (!this.brains.ready(p)) {
+        const d = PROVIDER_DEFS[p];
+        last = new BrainError(
+          'auth',
+          d.needsKey
+            ? `No ${d.name} key yet. Add it in Settings › Provider.`
+            : `Set the ${d.name} URL in Settings › Provider.`,
+        );
+        failed.push(chain.length > 1 ? `${label(p, model)}: ${last.message}` : last.message);
+        continue;
+      }
+      try {
+        const shownTools = this.brains.info(p, model).tools;
+        const tools = await this.brains.tools(p, model);
+        // a local model just asked whether it takes tools: the menu's badge follows
+        if (shownTools === null && ref === first) this.broadcast(this.config());
+        const skills = tools ? await loadSkills() : [];
+        const sees = this.brains.vision(p, model) !== false;
+        const carry = this.lastBrain && this.lastBrain !== p ? context : null;
+        this.answering = p;
+        const end = await this.brains.brain(p).run(
+          {
+            at,
+            model,
+            text,
+            pictures: sees ? pictures : [],
+            instructions: systemPrompt(this.chatLang, { tools, skills }),
+            tools,
+            fast: this.fast,
+            carry,
+            signal: stopper.signal,
+          },
+          {
+            delta: (t) => {
+              if (this.stopper === stopper) this.onDelta(t);
+            },
+            tool: (name) => {
+              if (this.stopper === stopper) this.onTool(name);
+            },
+          },
+        );
+        this.finish(stopper, end, ref, failed.length ? label(p, model) : undefined, carry ?? context);
+        return;
+      } catch (e) {
+        last = e instanceof BrainError ? e : new BrainError('server', String((e as Error)?.message ?? e));
+        if (stopper.signal.aborted) {
+          this.finish(
+            stopper,
+            { text: '', tokensIn: null, tokensOut: null, cost: null, window: 0 },
+            ref,
+            undefined,
+            [],
+          );
+          return;
+        }
+        failed.push(chain.length > 1 ? `${label(p, model)}: ${last.message}` : last.message);
+        // words already shown or said, or the PC already touched: it is not asked again elsewhere
+        if (this.reply || this.block.said || this.acted) break;
+      }
+    }
+    if (this.stopper !== stopper) return;
+    // what came before the brain failed is kept, marked interrupted
+    if (this.reply.trim() || this.approvals.cmds.length)
+      this.history.push({
+        role: 'bmo',
+        text: this.reply.trim(),
+        at: this.now(),
+        cmds: this.approvals.cmds,
+        interrupted: true,
+      });
+    // what he was saying ends with the sentences already sent
+    if (this.utterance) this.speaker.end(this.utterance);
+    this.utterance = '';
+    this.stopper = null;
+    this.busy = false;
+    this.answering = null;
+    this.reply = '';
+    this.approvals.cmds = [];
+    this.persist();
+    this.broadcast({
+      type: 'error',
+      message: failed.join(' · ') || 'No brain answered.',
+      ...(last && FIXABLE.includes(last.kind) ? { fix: 'settings' as const } : {}),
+    });
+    this.settle();
+    this.touched();
+  }
+
+  // the timeline's messages of a conversation: its questions and the replies that follow them
+  private conversationOf(history: Message[], session: string): Message[] {
+    const out: Message[] = [];
+    let mine = false;
+    for (const m of history) {
+      if (m.role === 'user') mine = m.session === session;
+      if (mine) out.push(m);
+    }
+    return out;
+  }
+
+  // Every word of every brain's reply passes here, in order: the <say> block is said, the rest shown and saved
+  // as it comes, so a daemon killed mid-reply loses none of it
   private onDelta(text: string): void {
     this.firstDelta ||= Date.now();
     const { shown, said } = this.block.push(text);
@@ -347,54 +532,30 @@ export class Conversation {
     for (const s of list) this.speaker.add(this.utterance, s);
   }
 
-  // claude died mid-turn: what came is kept, marked interrupted
-  private onExit(message: string): void {
-    if (this.busy && (this.reply.trim() || this.approvals.cmds.length))
-      this.history.push({
-        role: 'bmo',
-        text: this.reply.trim(),
-        at: this.now(),
-        cmds: this.approvals.cmds,
-        interrupted: true,
-      });
-    // what he was saying ends with the sentences already sent
-    if (this.utterance) this.speaker.end(this.utterance);
-    this.utterance = '';
-    this.busy = false;
-    this.reply = '';
-    this.approvals.cmds = [];
-    this.persist();
-    this.broadcast({ type: 'error', message });
-    this.settle();
-  }
-
   private onTool(name: string): void {
+    this.acted = true;
     // the exchange's topic, after a reload too
     this.history.findLast((x) => x.role === 'user')?.tools?.push(name);
     this.broadcast({ type: 'tool', name });
   }
 
-  private onResumeLost(): void {
-    // claude's own copy of the saved conversation is gone: a new one starts and the message goes again
-    const was = this.session;
-    this.session = randomUUID();
-    this.turns = 0;
-    this.conv = 0;
-    // the question that went again belongs to the new one
-    const u = this.history.findLast((x) => x.role === 'user');
-    if (u?.session === was) u.session = this.session;
-    this.claude.write(this.pending);
-  }
-
-  private onResult(r: TurnResult): void {
-    if (r.isError) this.broadcast({ type: 'error', message: r.error });
+  // the turn's end: its numbers, the reply kept with its commands. by: who answered, when failover picked it.
+  // A turn whose exchange was deleted meanwhile only makes its brain forget it.
+  private finish(stopper: AbortController, end: TurnEnd, ref: ModelRef, by: string | undefined, context: Message[]) {
+    if (this.stopper !== stopper) {
+      if (!this.history.some((m) => m.role === 'user' && m.at === this.asked))
+        this.forgetExchange(this.asked, ref.provider);
+      return;
+    }
+    this.lastBrain = ref.provider;
+    if (end.warning) this.broadcast({ type: 'error', message: end.warning });
     const rest = this.block.end();
     this.speak(rest.said, true);
     this.reply += rest.shown;
     let text = this.reply.trim();
     // a reply that came in one piece, not streamed: its block is taken out the same way
-    if (!this.block.found && !text && r.result) {
-      const whole = splitSay(r.result);
+    if (!this.block.found && !text && end.text) {
+      const whole = splitSay(end.text);
       text = whole.shown;
       this.speak(whole.said ? `${whole.said} ` : '', true);
     }
@@ -404,27 +565,42 @@ export class Conversation {
     if (this.speakTurn && !this.utterance && !this.block.found) this.speak(fallbackLine(text), true);
     if (this.utterance) this.speaker.end(this.utterance);
     this.utterance = '';
-    this.conv += r.cost;
+    const estimated = end.tokensIn === null || end.tokensOut === null;
+    const tokensIn = end.tokensIn ?? guessTokens(context.reduce((n, m) => n + m.text.length, 0) + 2000);
+    const tokensOut = end.tokensOut ?? guessTokens(text.length);
+    const price = this.brains.price(ref.provider, ref.model);
+    const cost =
+      end.cost ??
+      (price && !estimated
+        ? priceOf(price, { in: tokensIn, out: tokensOut, cacheRead: end.cacheRead, cacheWrite: end.cacheWrite })
+        : price && price.in === 0 && price.out === 0
+          ? 0
+          : null);
+    this.conv += cost ?? 0;
     this.turns++;
     // from the first word when the words streamed, else the whole turn (a reply that came in one piece)
     let secs = (Date.now() - (this.firstDelta || this.sentAt)) / 1000;
     if (secs < 0.5) secs = (Date.now() - this.sentAt) / 1000;
     const stats: Stats = {
-      in: r.tokensIn,
-      out: r.tokensOut,
-      cost: r.cost,
+      in: tokensIn,
+      out: tokensOut,
+      cost: cost ?? 0,
       conv: this.conv,
-      tps: secs > 0.05 ? Math.round(r.tokensOut / secs) : 0,
-      ctx: r.tokensIn + r.tokensOut,
-      window: r.contextWindow,
+      tps: secs > 0.05 ? Math.round(tokensOut / secs) : 0,
+      ctx: tokensIn + tokensOut,
+      window: end.window || this.brains.window(ref.provider, ref.model),
+      ...(cost === null ? { unpriced: true } : {}),
+      ...(estimated ? { estimated: true } : {}),
     };
     const cmds: Cmd[] = this.approvals.cmds;
-    if (text) this.history.push({ role: 'bmo', text, at: this.now(), stats, cmds });
+    if (text) this.history.push({ role: 'bmo', text, at: this.now(), stats, cmds, ...(by ? { by } : {}) });
     this.active = this.now();
     this.persist();
     this.reply = '';
     this.busy = false;
-    this.broadcast({ type: 'done', text, stats, cmds });
+    this.answering = null;
+    this.stopper = null;
+    this.broadcast({ type: 'done', text, stats, cmds, ...(by ? { by } : {}) });
     this.approvals.cmds = [];
     this.settle();
     this.touched();

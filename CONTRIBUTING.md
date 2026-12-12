@@ -103,3 +103,14 @@ for the timeline in `TOPICS` (`qml/chat/exchanges.mjs`), and extend `mcp/test/se
 3. A property in `qml/settings/Store.qml` (read with `load("<key>")`; a setter if the chat changes it).
 4. Bind it where it is used, in `connectChat()` (`qml/Plugin.qml`); if the daemon needs it, add it to the `set`
    message in `shared/protocol.ts` and handle it in `Conversation.set()` and `Client.qml`.
+
+### Add a provider
+
+1. Its id in `PROVIDERS` (`shared/protocol.ts`), its name, kind, key and default URL in `PROVIDER_DEFS`, and its
+   AI SDK model in `languageModel()` (`daemon/src/providers/registry.ts`).
+2. How to list its models in `fetchModels()` (`catalog.ts`), and its models.dev name in `SOURCE`
+   (`models-dev.ts`) for prices and abilities.
+3. A fake of its API in `daemon/test/fakes.ts` if it speaks neither OpenAI's nor Anthropic's, and a case in
+   `daemon/test/brains.test.ts`. The tests never call a paid API and never use a real key.
+
+The settings page and the chat's menu read the providers from the daemon's `config`: nothing to add in QML.

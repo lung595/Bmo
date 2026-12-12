@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -46,6 +46,7 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
       'focus_window',
       'list_apps',
       'list_windows',
+      'load_skill',
       'media_control',
       'open_app',
       'power_profile',
@@ -108,7 +109,7 @@ test('http: token and host checks, then a call', async () => {
     await c.connect(
       new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { authorization: 'Bearer ' + tok } } }),
     );
-    assert.equal((await c.listTools()).tools.length, 16);
+    assert.equal((await c.listTools()).tools.length, 17);
     await c.close();
   } finally {
     srv.kill();
@@ -151,5 +152,25 @@ test('user wins: a change the user overrode tells Bmo so; show_widget reaches th
   } finally {
     await c.close();
     srv.close();
+  }
+});
+
+test('load_skill: the full text of a skill by name, the list when unknown', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'bmo-skills-'));
+  await mkdir(join(dir, 'songs'), { recursive: true });
+  await writeFile(
+    join(dir, 'songs', 'SKILL.md'),
+    '---\nname: songs\ndescription: Make up a song\n---\nSing in 4 lines.\n',
+  );
+  process.env.BMO_SKILLS = dir;
+  const c = await stdioClient('no');
+  try {
+    assert.equal(textOf(await c.callTool({ name: 'load_skill', arguments: { name: 'songs' } })), 'Sing in 4 lines.');
+    const miss: any = await c.callTool({ name: 'load_skill', arguments: { name: 'nope' } });
+    assert.equal(miss.isError, true);
+    assert.match(textOf(miss), /There are: songs/);
+  } finally {
+    await c.close();
+    delete process.env.BMO_SKILLS;
   }
 });

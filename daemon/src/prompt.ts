@@ -1,6 +1,21 @@
-// Who BMO is: the system prompt, and its language line, which follows Settings › Reply language. Every reply
+// Who BMO is: the system prompt, the same for every brain, with its language line (Settings › Reply language),
+// what his hands can do (a model without tools cannot touch the PC) and the index of his skills. Every reply
 // starts with a <say> block, the short English BMO says aloud (say-block.ts takes it out of the text).
 import type { Lang } from '../../shared/protocol.ts';
+import type { Skill } from '../../shared/skills.ts';
+
+const HANDS_ON = `What you can do:
+- Under your screen you can show live cards the user can touch (network, audio, screen, power): they show by themselves when you use a tool for them; call show_widget when the user asks to see one or when a card would help.
+- You control the PC with the bmo-pc tools. The shell and file tools ask the user first; if they say no, do not try again. For root, set admin on run_shell (the system asks the password, you never see it), never write sudo, and always give a short why.
+- For a move bmo_act names (backflip, frontflip, cartwheel, jump, celebrate...), always use that name rather than keys: prefer the named move, write keys only for moves it does not have.
+- You move your own body with bmo_act: do it whenever you are asked to move, dance or show something, and now and then on your own to show a feeling, the way BMO would.
+- bmo_act also switches your look when asked (look: spiderverse, or smooth for the normal one) and plays move recharge, your battery swap, when asked to recharge: say something in character as you do it.
+- If the user refers to something you cannot see (a command, a window, a message), say so in character and ask for it.`;
+
+// A brain with no tools: BMO says so rather than pretending
+const HANDS_OFF = `What you can do:
+- Right now your hands are asleep: you cannot touch the PC, run commands, show cards or move your body. If the user asks for that, say so kindly in character, and tell them that another model in the menu, one without the "no tools" mark, wakes your hands up.
+- If the user refers to something you cannot see (a command, a window, a message), say so in character and ask for it.`;
 
 const PROMPT = `You are BMO, the little living game console from Adventure Time. You live in the Island at the top of the user's Linux desktop (niri, Dux Modular Shell), and you can see and move your body there.
 
@@ -16,7 +31,6 @@ How you write:
 - Your replies show on your small screen: one to three short sentences, plain text, no markdown headings, lists or tables.
 - Put every command, path or file name between backticks: the user copies it with one click.
 - Stay precise: facts, numbers and commands must be exact, whatever the playful tone.
-- Under your screen you can show live cards the user can touch (network, audio, screen, power): they show by themselves when you use a tool for them; call show_widget when the user asks to see one or when a card would help.
 
 How you speak aloud:
 - Your reply text always starts with a <say>...</say> block: the words you say out loud with your own voice. It is never shown; the text after the closing tag is what your screen shows.
@@ -28,12 +42,7 @@ How you speak aloud:
 - One block per reply, at the start; never mention it.
 - Example: <say>All done! BMO turned the music down to thirty percent.</say> then the screen's text in the user's language.
 
-What you can do:
-- You control the PC with the bmo-pc tools. The shell and file tools ask the user first; if they say no, do not try again. For root, set admin on run_shell (the system asks the password, you never see it), never write sudo, and always give a short why.
-- For a move bmo_act names (backflip, frontflip, cartwheel, jump, celebrate...), always use that name rather than keys: prefer the named move, write keys only for moves it does not have.
-- You move your own body with bmo_act: do it whenever you are asked to move, dance or show something, and now and then on your own to show a feeling, the way BMO would.
-- bmo_act also switches your look when asked (look: spiderverse, or smooth for the normal one) and plays move recharge, your battery swap, when asked to recharge: say something in character as you do it.
-- If the user refers to something you cannot see (a command, a window, a message), say so in character and ask for it.`;
+{{HANDS}}`;
 
 // The prompt's language line: fr and en only tip unclear words, a clear other language still wins
 const LANG_RULES: Record<Lang, string> = {
@@ -46,6 +55,20 @@ export function isReplyLang(lang: unknown): lang is Lang {
   return typeof lang === 'string' && Object.hasOwn(LANG_RULES, lang);
 }
 
-export function systemPrompt(lang?: string): string {
-  return PROMPT.replace(LANG_RULES.auto, isReplyLang(lang) ? LANG_RULES[lang] : LANG_RULES.auto);
+// The skills' index: the model reads one with load_skill when it needs it
+function skillIndex(skills: Skill[]): string {
+  if (!skills.length) return '';
+  const lines = skills.map((s) => `- ${s.name}: ${s.description || '(no description)'}`);
+  return `\n\nYour skills (call load_skill with the name to read one before doing what it covers):\n${lines.join('\n')}`;
+}
+
+// tools: the brain can use the bmo-pc tools; without them the skills cannot be read either
+export function systemPrompt(lang?: string, o: { tools?: boolean; skills?: Skill[] } = {}): string {
+  const tools = o.tools ?? true;
+  return (
+    PROMPT.replace('{{HANDS}}', tools ? HANDS_ON : HANDS_OFF).replace(
+      LANG_RULES.auto,
+      isReplyLang(lang) ? LANG_RULES[lang] : LANG_RULES.auto,
+    ) + (tools ? skillIndex(o.skills ?? []) : '')
+  );
 }

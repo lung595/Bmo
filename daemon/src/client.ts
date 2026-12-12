@@ -40,13 +40,22 @@ export async function ask(text: string): Promise<void> {
   });
   writeLine(c, { type: 'say', text });
   let mine = false; // ignore the end of a turn that was already running
+  let wordsCame = false;
   readLines(c, (ev) => {
     if (ev.type === 'user' && ev.text === text.trim()) mine = true;
     else if (!mine) return;
-    else if (ev.type === 'delta') process.stdout.write(String(ev.text));
-    else if (ev.type === 'tool') process.stderr.write(`[${ev.name}] `);
-    else if (ev.type === 'error') console.error(`\nbmo: ${ev.message}`);
-    else if (ev.type === 'done') {
+    else if (ev.type === 'delta') {
+      wordsCame = true;
+      process.stdout.write(String(ev.text));
+    } else if (ev.type === 'tool') process.stderr.write(`[${ev.name}] `);
+    else if (ev.type === 'error') {
+      console.error(`\nbmo: ${ev.message}`);
+      // a turn that failed ends with its error; a warning before the reply does not end it
+      if (!wordsCame) {
+        process.exitCode = 1;
+        c.end();
+      }
+    } else if (ev.type === 'done') {
       process.stdout.write('\n');
       c.end();
     }

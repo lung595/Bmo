@@ -5,11 +5,12 @@ import type { Readable, Writable } from 'node:stream';
 import { BRAIN_DIR } from './config.ts';
 import { systemPrompt } from './prompt.ts';
 
-// session: the conversation's id; resume picks it up again (after a model or speed change) instead of starting it
+// session: the conversation's id; resume picks it up again (after a model or speed change) instead of starting it;
+// system: the prompt (else BMO's own in that language)
 export function claudeArgs(
   model: string,
   mcpServer: string,
-  o: { session?: string; resume?: boolean; fast?: boolean; lang?: string } = {},
+  o: { session?: string; resume?: boolean; fast?: boolean; lang?: string; system?: string } = {},
 ): string[] {
   return [
     '-p',
@@ -32,7 +33,7 @@ export function claudeArgs(
     '--allowedTools',
     'mcp__bmo-pc',
     '--system-prompt',
-    systemPrompt(o.lang),
+    o.system ?? systemPrompt(o.lang),
     '--model',
     model,
   ];
@@ -89,6 +90,13 @@ export class ClaudeSession {
     const p = spawn('claude', this.args(), { cwd: BRAIN_DIR, stdio: ['pipe', 'pipe', 'pipe'] });
     this.lastTotal = 0;
     let err = '';
+    p.stdin.on('error', () => {});
+    // no claude on PATH: no exit event, only this
+    p.on('error', () => {
+      if (this.proc !== p) return;
+      this.proc = null;
+      this.on.exit('The claude command is not installed or not on PATH.');
+    });
     p.stderr.on('data', (d) => {
       err = (err + d).slice(-2000);
     });

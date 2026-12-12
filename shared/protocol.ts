@@ -59,8 +59,55 @@ export type Key = {
 };
 
 // A reply's numbers: tokens in and out, this reply's and the conversation's cost in $, tokens a second,
-// context used of the model's window
-export type Stats = { in: number; out: number; cost: number; conv: number; tps: number; ctx: number; window: number };
+// context used of the model's window (0: unknown). unpriced: the model's price is unknown, the cost is not shown;
+// estimated: the server gave no token counts, these are guessed from the text
+export type Stats = {
+  in: number;
+  out: number;
+  cost: number;
+  conv: number;
+  tps: number;
+  ctx: number;
+  window: number;
+  unpriced?: boolean;
+  estimated?: boolean;
+};
+
+// ── Brains ──
+
+// The backends BMO can think with: the `claude` CLI on the user's subscription, three APIs with a key, and
+// OpenAI-compatible servers on the PC (Ollama, LM Studio, any other URL: llama.cpp, vLLM...)
+export const PROVIDERS = ['claude', 'anthropic', 'openai', 'openrouter', 'ollama', 'lmstudio', 'custom'] as const;
+export type ProviderId = (typeof PROVIDERS)[number];
+// A provider as the settings show it. key: the mask of its saved key ("•••• 1a2b"), '' without one;
+// url: its base URL (the local ones); ready: it has what it needs to answer (a key, a URL)
+export type ProviderInfo = {
+  id: ProviderId;
+  name: string;
+  kind: 'cli' | 'api' | 'local';
+  needsKey: boolean;
+  key: string;
+  url: string;
+  defaultUrl: string;
+  ready: boolean;
+};
+// A model of a provider. tools and vision: true, false, or null while unknown; window: its context in tokens
+// (0: unknown); price: $ per million tokens in and out, null when unknown (0 for local models)
+export type ModelInfo = {
+  provider: ProviderId;
+  id: string;
+  name: string;
+  about: string;
+  tools: boolean | null;
+  vision: boolean | null;
+  window: number;
+  price: { in: number; out: number } | null;
+};
+// Settings › Model › tools for one model: what was found, or forced on or off
+export type ToolsOverride = 'auto' | 'on' | 'off';
+export type ModelRef = { provider: ProviderId; model: string };
+// Off by default: when on, a request that fails goes to the next brain of the chain
+export type Failover = { on: boolean; chain: ModelRef[] };
 
 // What a tool asked or ran during a turn; out is what it printed (kept in the history, not sent with cmd)
 export type CmdState = 'ask' | 'running' | 'done' | 'denied';
@@ -91,11 +138,11 @@ export type Message = {
   tools?: string[];
   images?: string[];
   session?: string;
-  // on a bmo message: the reply was cut short (the daemon or claude died mid-reply); text is what came
+  // on a bmo message: the reply was cut short (the daemon or the brain died mid-reply); text is what came
   interrupted?: boolean;
+  // on a bmo message: the brain that answered ("OpenAI · gpt-5"), when failover had to pick another one
+  by?: string;
 };
-
-export type Model = { id: string; name: string; about: string };
 
 // ── Client → daemon ──
 
@@ -107,12 +154,24 @@ export type ClientMessage =
   | { type: 'clear' }
   | { type: 'reset' }
   | { type: 'delete'; at: number }
-  // another model, speed or reply language: the next message resumes the conversation with it (during a reply,
+  // another brain, speed or reply language: the next message resumes the conversation with it (during a reply,
   // at its end). voice applies at once, even during a reply
-  | { type: 'set'; model?: string; fast?: boolean; chatLang?: Lang; voice?: VoiceMode }
+  | { type: 'set'; provider?: ProviderId; model?: string; fast?: boolean; chatLang?: Lang; voice?: VoiceMode }
+  // stop the reply that streams (and his voice): what came so far stays
+  | { type: 'abort' }
   // BMO says a line of a gag or a fall aloud (English), unless Voice is off; hush: he goes quiet at once
   | { type: 'speak'; text: string }
   | { type: 'hush' }
+  // Settings › Provider: a key goes to the keyring (never back out), a local server's URL, a check of both
+  | { type: 'setKey'; provider: ProviderId; key: string }
+  | { type: 'clearKey'; provider: ProviderId }
+  | { type: 'setUrl'; provider: ProviderId; url: string }
+  | { type: 'testProvider'; provider: ProviderId }
+  // Settings › Model: every model of a provider (refresh: ask it again), pin one to the chat's menu, force its tools
+  | { type: 'models'; provider: ProviderId; refresh?: boolean }
+  | { type: 'pin'; provider: ProviderId; model: string; on: boolean }
+  | { type: 'toolsOverride'; provider: ProviderId; model: string; value: ToolsOverride }
+  | { type: 'failover'; on?: boolean; chain?: ModelRef[] }
   // Space held in the chat: start (lang: the Dictation language), stop and transcribe, or cancel
   | { type: 'listen'; on: true; lang?: Lang }
   | { type: 'listen'; on: false }
@@ -136,22 +195,35 @@ export type ClientMessage =
 export type ServerEvent =
   // on connect: the timeline, and a reply still streaming (busy, its text and its commands so far)
   | { type: 'history'; messages: Message[]; busy?: boolean; reply?: string; cmds?: Cmd[] }
+  // the brain and its settings; models: the chat's menu (the pinned models and the current one, grouped by
+  // provider in PROVIDERS order); pins: the pinned ones; tools: the current model can use the PC tools;
   // voiceReady: Piper is installed (scripts/install-voice.sh)
   | {
       type: 'config';
+      provider: ProviderId;
       model: string;
       fast: boolean;
       chatLang: Lang;
-      models: Model[];
+      tools: boolean;
+      models: ModelInfo[];
+      pins: ModelRef[];
+      providers: ProviderInfo[];
+      overrides: Record<string, ToolsOverride>;
+      failover: Failover;
       voice: VoiceMode;
       voiceReady: boolean;
     }
+  // to the client that asked: a provider's models (error: why the list could not be fetched, the cache is shown),
+  // and the result of a test
+  | { type: 'models'; provider: ProviderId; models: ModelInfo[]; error?: string }
+  | { type: 'tested'; provider: ProviderId; ok: boolean; message: string }
   // a turn: the message as shown, the words as they come, each tool used, then the end
   | { type: 'user'; text: string; at: number; session: string }
   | { type: 'delta'; text: string }
   | { type: 'tool'; name: string }
-  | { type: 'done'; text: string; stats?: Stats; cmds: Cmd[] }
-  | { type: 'error'; message: string }
+  | { type: 'done'; text: string; stats?: Stats; cmds: Cmd[]; by?: string }
+  // fix: what would solve it (the brain's settings), for a button next to the message
+  | { type: 'error'; message: string; fix?: 'settings' }
   // an exchange was erased (after `clear`, `history` comes with none); busy: a reply still runs
   | { type: 'deleted'; at: number; busy: boolean }
   // his voice: speaking or not, and each sentence's mouth shapes as it plays. at: when its sound starts (ms since

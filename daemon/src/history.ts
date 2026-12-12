@@ -1,4 +1,5 @@
-// The timeline and the claude session on disk, so both outlive the daemon, DMS and a reboot.
+// The timeline and the conversation's state on disk (each brain's own: the claude CLI's session, the AI SDK
+// brains' messages), so they outlive the daemon, DMS and a reboot.
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -10,11 +11,14 @@ export const KEEP = 200;
 // The file's format: 1 had no version, no session per exchange and no reply in flight
 export const VERSION = 2;
 
-// A reply cut short (the daemon was killed or stopped mid-turn): what streamed so far
-export type InFlight = { text: string; at: number; cmds: Cmd[] };
+// A reply cut short (the daemon was killed or stopped mid-turn): what streamed so far; brain: the provider
+// that was answering
+export type InFlight = { text: string; at: number; cmds: Cmd[]; brain?: string };
 
-// session: the claude session BMO resumes, turns > 0 once it has one; active: the last message or reply (ms);
-// forget: an exchange of that session was deleted, so the next message starts a new one
+// session: the conversation's id, on each of its questions; turns > 0 once it has a reply; active: the last
+// message or reply (ms); forget: an exchange of it was deleted and the brain that holds it cannot forget one, so
+// the next message starts a new conversation; brain: the provider that answered last; brains: what each brain
+// keeps to resume (the claude CLI: its session and turns; the AI SDK ones: their messages)
 export type Saved = {
   session: string;
   turns: number;
@@ -23,6 +27,8 @@ export type Saved = {
   forget: boolean;
   reply?: InFlight | null;
   history: Message[];
+  brain?: string;
+  brains?: Record<string, unknown>;
 };
 
 const isMessage = (m: unknown): m is Message => {
@@ -82,6 +88,8 @@ export async function loadHistory(path = HISTORY_FILE): Promise<Saved | null> {
           active: Number(s.active) || 0,
           forget: s.forget === true,
           history: s.history.filter(isMessage),
+          ...(typeof s.brain === 'string' ? { brain: s.brain } : {}),
+          ...(s.brains && typeof s.brains === 'object' ? { brains: s.brains } : {}),
         };
       if (saved && s.reply && typeof s.reply.text === 'string') {
         const cmds = Array.isArray(s.reply.cmds) ? s.reply.cmds : [];
@@ -92,8 +100,10 @@ export async function loadHistory(path = HISTORY_FILE): Promise<Saved | null> {
           cmds,
           interrupted: true,
         });
-        // claude may have kept the question: try to resume it (a new session starts if it is not there)
         saved.turns = Math.max(saved.turns, 1);
+        // claude may have kept the question: try to resume it (a new session starts if it is not there)
+        const cli = saved.brains?.claude as { turns?: number } | undefined;
+        if (cli && (s.reply.brain ?? 'claude') === 'claude') cli.turns = Math.max(Number(cli.turns) || 0, 1);
       }
     }
   } catch {}

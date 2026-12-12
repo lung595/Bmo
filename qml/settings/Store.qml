@@ -18,6 +18,7 @@ Item {
     property string voiceBack: "dictation"
     property string voiceLang: load("voiceLang")
     property string chatLang: load("chatLang")
+    property string provider: load("provider")
     property string model: load("model")
     readonly property bool comic: motion === "spiderverse"
 
@@ -48,9 +49,11 @@ Item {
         }
     }
     // A model picked in the chat's menu becomes Settings › Model
-    function setModel(v) {
-        if (v)
-            save("model", v);
+    function setModel(provider, model) {
+        if (!provider || !model)
+            return;
+        save("provider", provider);
+        save("model", model);
     }
 
     Connections {

@@ -67,6 +67,7 @@ Item {
         item.voice = Qt.binding(() => settings.voice);
         item.lang = Qt.binding(() => settings.voiceLang);
         item.chatLang = Qt.binding(() => settings.chatLang);
+        item.defaultProvider = Qt.binding(() => settings.provider);
         item.defaultModel = Qt.binding(() => settings.model);
     }
 
