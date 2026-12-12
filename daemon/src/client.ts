@@ -52,3 +52,15 @@ export async function ask(text: string): Promise<void> {
     }
   });
 }
+
+// `heybmo --clear`: the whole timeline goes; done once the daemon sends it back empty
+export async function clear(): Promise<void> {
+  const c = await connect();
+  writeLine(c, { type: 'clear' });
+  let welcomed = false; // the first history is the one every client gets on connect
+  readLines(c, (ev) => {
+    if (ev.type !== 'history') return;
+    if (welcomed) c.end();
+    welcomed = true;
+  });
+}

@@ -1,9 +1,17 @@
 import QtQuick
+import Quickshell.Io
+import qs.Common
+import qs.DCommon.Widgets
+import qs.Modals.Common
 import qs.Modules.Plugins
+import qs.Services
 import "defaults.mjs" as Defaults
 
 // Settings › heyBMO, the page DMS shows for the plugin. Defaults live in defaults.mjs, shared with Store.qml.
+// Clear history asks first, then tells the daemon (started if needed), which empties the file and every chat.
 PluginSettings {
+    id: page
+
     pluginId: Defaults.PLUGIN_ID
 
     SelectionSetting {
@@ -112,5 +120,60 @@ PluginSettings {
             }
         ]
         defaultValue: Defaults.DEFAULTS.shortcut
+    }
+
+    Row {
+        width: parent?.width ?? 0
+        spacing: Theme.spacingM
+
+        Column {
+            width: parent.width - clearButton.width - Theme.spacingM
+            spacing: Theme.spacingXS
+            anchors.verticalCenter: parent.verticalCenter
+            StyledText {
+                text: "History"
+                font.pixelSize: Theme.fontSizeLarge
+                font.weight: Theme.fontWeightMedium
+                color: Theme.surfaceText
+                width: parent.width
+            }
+            StyledText {
+                text: "BMO keeps your last 200 exchanges on this PC (~/.local/share/heybmo/history.json, readable only by you). A message after 10 minutes of quiet starts a new conversation; the old exchanges stay in the timeline. Right-click a step of the timeline to delete one exchange."
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.surfaceVariantText
+                width: parent.width
+                wrapMode: Text.WordWrap
+            }
+        }
+        DButton {
+            id: clearButton
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Clear history"
+            iconName: "delete_sweep"
+            danger: true
+            busy: clearing.running
+            onClicked: {
+                confirmLoader.active = true;
+                (confirmLoader.item as ConfirmModal)?.showWithOptions({
+                    "title": "Clear history?",
+                    "message": "Every exchange with BMO is erased from this PC, and his next message starts a new conversation. This cannot be undone.",
+                    "confirmText": "Clear",
+                    "danger": true,
+                    "onConfirm": () => clearing.running = true
+                });
+            }
+        }
+    }
+
+    Loader {
+        id: confirmLoader
+        active: false
+        sourceComponent: ConfirmModal {}
+    }
+    // the daemon empties the file and the open chats; started if it does not run
+    Process {
+        id: clearing
+        command: ["node", Qt.resolvedUrl("../../daemon/src/main.ts").toString().replace(/^file:\/\//, ""), "--clear"]
+        onExited: code => code === 0 ? ToastService.showInfo("BMO's history is cleared") : ToastService.showError("BMO's history was not cleared")
     }
 }
