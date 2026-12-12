@@ -112,10 +112,19 @@ Item {
             "energy": 0.6,
             "seed": 7
         })
-    // The beat he dances on now: the music's, else the fixed one while he works (thinkDance "new"), else null
-    function grooveNow() {
+    // The beat he should dance on: the music's, else the fixed one while he works (thinkDance "new"), else null
+    function grooveTarget() {
         return groove ?? (dancing && thinkDance === "new" ? thinkGroove : null);
     }
+    // The beat he dances on now: the target, else the last one while he eases out of the dance
+    function grooveNow() {
+        return grooveTarget() ?? grooveLast;
+    }
+    // The last beat, and the one before it with when it changed: a new song, a seek or the tempo heard at last
+    // blends from the old beat's dance into the new one's for a moment instead of jumping
+    property var grooveLast: null
+    property var grooveFrom: null
+    property real grooveFromAt: -1
     // The beat at x on the idle's clock; a fast song is danced at half time
     function beatAt(x, g) {
         const b = g.b0 + (x - g.t0) * g.bpm / 60;
@@ -163,13 +172,20 @@ Item {
         const ax = actX();
         // the music's dance (or the new one while he works); a move or a fall takes over, then he comes back in
         const g = grooveNow(), w = g && ax >= actLen ? grooveW * Math.min(1, actLen > 0 ? (ax - actLen) / 0.6 : 1) : 0;
+        const from = grooveFrom && clock - grooveFromAt < 0.6 ? grooveFrom : null;
         if (w > 0.001)
             Dance.pose(o, beatAt(t, g), {
                 "seed": g.seed,
                 "energy": g.energy,
                 "w": w * w * (3 - 2 * w),
                 "calm": calmW,
-                "move": g.move
+                "move": g.move,
+                "from": from ? {
+                    "beat": beatAt(t, from),
+                    "seed": from.seed,
+                    "energy": from.energy,
+                    "k": (clock - grooveFromAt) / 0.6
+                } : null
             });
         if (tvW > 0.001 && ax >= actLen)
             Poses.sit(o, tvW);
@@ -393,6 +409,31 @@ Item {
         return inside ? "body" : "";
     }
 
+    // Where (x, y) falls on his screen, u across and v down from its top left corner (0 to 1), or null
+    function screenAt(x, y) {
+        const q = touch.screenQuad;
+        if (!q)
+            return null;
+        const ax = q[1][0] - q[0][0], ay = q[1][1] - q[0][1], bx = q[2][0] - q[0][0], by = q[2][1] - q[0][1];
+        const det = ax * by - ay * bx;
+        if (Math.abs(det) < 1)
+            return null;
+        const dx = x - q[0][0], dy = y - q[0][1], u = (dx * by - dy * bx) / det, v = (ax * dy - ay * dx) / det;
+        return u >= 0 && u <= 1 && v >= 0 && v <= 1 ? {
+            "u": u,
+            "v": v
+        } : null;
+    }
+    // In front of a video, his screen is a TV: along its bottom, previous, play or pause, next; elsewhere play or pause
+    function screenControl(x, y) {
+        const p = tv && artK > 0.5 ? screenAt(x, y) : null;
+        if (!p)
+            return "";
+        if (p.v > 0.72 && screenHover)
+            return p.u < 0.38 ? "prev" : p.u > 0.62 ? "next" : "toggle";
+        return "toggle";
+    }
+
     // A click: the button stays down a moment, his face answers for about a second
     function poke(id) {
         pressUntil = clock + 0.15;
@@ -441,8 +482,18 @@ Item {
         return to > x ? Math.min(to, x + rate * dt) : Math.max(to, x - rate * dt);
     }
     function ease(dt) {
+        const target = grooveTarget();
+        if (target && target !== grooveLast) {
+            if (grooveLast && grooveW > 0.01) {
+                grooveFrom = grooveLast;
+                grooveFromAt = clock;
+            }
+            grooveLast = target;
+        }
         const g = grooveNow();
-        grooveW = toward(grooveW, g && !tv ? 1 : 0, 1.6, dt);
+        grooveW = toward(grooveW, target && !tv ? 1 : 0, 1.6, dt);
+        if (!target && grooveW <= 0)
+            grooveLast = null;
         calmW = toward(calmW, talking || mouthTracks.length ? 1 : 0, 2, dt);
         tvW = toward(tvW, tv ? 1 : 0, 1.8, dt);
         artK = toward(artK, art && canvas.isImageLoaded(art.url) && (tv || clock < artUntil) ? 1 : 0, 4, dt);
@@ -500,6 +551,8 @@ Item {
         // the drawing is rasterised off the UI thread, so the chat and the timeline stay smooth
         renderStrategy: Canvas.Threaded
         onPainted: face.painted()
+        // his screen's picture came in
+        onImageLoaded: requestPaint()
         onPaint: {
             const t0 = Date.now();
             const ctx = getContext("2d");
@@ -573,7 +626,7 @@ Item {
         anchors.fill: parent
         enabled: !face.scene
         hoverEnabled: true
-        cursorShape: dragging ? Qt.ClosedHandCursor : over ? Qt.OpenHandCursor : Qt.ArrowCursor
+        cursorShape: dragging ? Qt.ClosedHandCursor : face.screenHover ? Qt.PointingHandCursor : over ? Qt.OpenHandCursor : Qt.ArrowCursor
         onPressed: mouse => {
             const id = face.hit(mouse.x, mouse.y);
             if (!id) {
@@ -589,6 +642,7 @@ Item {
         }
         onPositionChanged: mouse => {
             over = !!face.hit(mouse.x, mouse.y);
+            face.screenHover = face.tv && !!face.screenAt(mouse.x, mouse.y);
             if (!pressed)
                 return;
             const dx = mouse.x - from.x, dy = mouse.y - from.y;
@@ -613,10 +667,14 @@ Item {
             face.pitchVel = 0;
         }
         onReleased: mouse => {
-            if (!dragging)
+            const tvKey = dragging ? "" : face.screenControl(mouse.x, mouse.y);
+            if (tvKey)
+                face.screenClicked(tvKey);
+            else if (!dragging)
                 face.poke(face.hit(mouse.x, mouse.y) || "body");
             dragging = false;
         }
+        onExited: face.screenHover = false
         onCanceled: {
             dragging = false;
             face.pressed = "";

@@ -602,8 +602,8 @@ function norm3(v) {
 }
 
 // The dance on the idle pose o at beat b. opt: seed, energy (0 to 1), w (how far he is into the dance, from the
-// idle: 0 to 1), calm (how far into the gentle sway he does while he speaks), move (one move alone, for tests:
-// name, m, view)
+// idle: 0 to 1), calm (how far into the gentle sway he does while he speaks), from (another beat it comes from:
+// beat, seed, energy, k 0 to 1 of the way), move (one move alone, for tests: name, m, view)
 function pose(o, b, opt) {
     var E = opt.energy === undefined ? 0.5 : opt.energy,
         P;
@@ -615,6 +615,11 @@ function pose(o, b, opt) {
             E,
         );
     } else P = danceP(opt.seed || 0, E, b);
+    // from another beat (a new song, a seek): its dance fades into this one
+    if (opt.from && opt.from.k < 1) {
+        var Ef = opt.from.energy === undefined ? 0.5 : opt.from.energy;
+        P = mix(danceP(opt.from.seed || 0, Ef, opt.from.beat), P, opt.from.k * opt.from.k * (3 - 2 * opt.from.k));
+    }
     if (opt.calm > 0) P = mix(P, calmP(b), opt.calm);
     var w = opt.w === undefined ? 1 : opt.w;
     if (w < 1) P = mix(idleP(o), P, w);

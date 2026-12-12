@@ -610,6 +610,7 @@ function draw(ctx, o) {
         TOUCH.body = hull(all);
         TOUCH.buttons = [];
         TOUCH.screen = [];
+        TOUCH.screenQuad = null;
     }
     // comic: dots in a face in the shade, bigger toward its bottom
     var tone = function (f) {
@@ -708,7 +709,15 @@ function draw(ctx, o) {
             }
             if (sc.art && !flat) screenArt(F, sc.art);
         }
-        if (!flat) TOUCH.screen = F(rrect(0, 0.24, 0.46, 0.38, 0.05));
+        if (!flat) {
+            TOUCH.screen = F(rrect(0, 0.24, 0.46, 0.38, 0.05));
+            // its top left, top right and bottom left corners, to tell where on it a click lands
+            TOUCH.screenQuad = F([
+                [-0.23, 0.43],
+                [0.23, 0.43],
+                [-0.23, 0.05],
+            ]);
+        }
         poly(ctx, F(rrect(-0.12, -0.04, 0.3, 0.025, 0.004)), C.slot, true, ink * 0.8);
         raised(circle(0.22, -0.04, 0.018), C.blue, "blue");
         var cx0 = -0.17,
@@ -905,8 +914,16 @@ function draw(ctx, o) {
         ctx.clip();
         ctx.globalAlpha = art.k;
         ctx.save();
-        ctx.transform(q[1][0] - q[0][0], q[1][1] - q[0][1], q[2][0] - q[0][0], q[2][1] - q[0][1], q[0][0], q[0][1]);
-        ctx.drawImage(art.url, (iw - sw) / 2, (ih - sh) / 2, sw, sh, 0, 0, 1, 1);
+        // the picture's own pixels onto the screen's plane (an affine map: the view is orthographic)
+        ctx.transform(
+            (q[1][0] - q[0][0]) / sw,
+            (q[1][1] - q[0][1]) / sw,
+            (q[2][0] - q[0][0]) / sh,
+            (q[2][1] - q[0][1]) / sh,
+            q[0][0],
+            q[0][1],
+        );
+        ctx.drawImage(art.url, (iw - sw) / 2, (ih - sh) / 2, sw, sh, 0, 0, sw, sh);
         ctx.restore();
         if (art.ui) {
             ctx.globalAlpha = 0.72 * art.k;
