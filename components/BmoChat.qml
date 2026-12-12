@@ -1047,8 +1047,8 @@ FocusScope {
                                 } else if (event.key === Qt.Key_Escape) {
                                     if (chat.listening)
                                         chat.cancelListen();
-                                    else if (modelMenu.visible)
-                                        modelMenu.visible = false;
+                                    else if (modelMenu.visible || sourceMenu.visible)
+                                        modelMenu.visible = sourceMenu.visible = false;
                                     else if (input.text || chat.images.length) {
                                         input.text = "";
                                         chat.images = [];
@@ -1368,9 +1368,13 @@ FocusScope {
                     color: chat.muted ? Theme.error : Theme.surfaceVariantText
                     HoverHandler {
                         id: micHover
+                        cursorShape: Qt.PointingHandCursor
+                    }
+                    TapHandler {
+                        onTapped: sourceMenu.visible = !sourceMenu.visible
                     }
                     Rectangle {
-                        visible: micHover.hovered
+                        visible: micHover.hovered && !sourceMenu.visible
                         z: 10
                         anchors.right: parent.right
                         y: -height - 12
@@ -1417,8 +1421,8 @@ FocusScope {
     MouseArea {
         anchors.fill: parent
         z: 99
-        visible: modelMenu.visible
-        onClicked: modelMenu.visible = false
+        visible: modelMenu.visible || sourceMenu.visible
+        onClicked: modelMenu.visible = sourceMenu.visible = false
     }
     // the models: Claude's, then what else was found on the PC (not wired yet)
     Rectangle {
@@ -1475,6 +1479,74 @@ FocusScope {
                         onClicked: {
                             chat.setConfig({ "model": modelData.id });
                             modelMenu.visible = false;
+                            input.forceActiveFocus();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // the microphones, as DMS lists them in its input panel; a click makes one the default
+    Rectangle {
+        id: sourceMenu
+        visible: false
+        z: 100
+        x: bottomBar.x + bottomBar.width - width
+        y: bottomBar.y + bottomBar.height - 40 - height
+        width: 300
+        height: srcCol.implicitHeight + 12
+        radius: 12
+        color: Theme.surfaceContainerHighest
+        border.width: 1
+        border.color: Qt.alpha(Theme.outline, 0.25)
+        Column {
+            id: srcCol
+            x: 6
+            y: 6
+            width: parent.width - 12
+            Repeater {
+                model: {
+                    const hidden = SessionData.hiddenInputDeviceNames ?? [];
+                    return AudioService.allNodes.filter(n => n.audio && !n.isSink && !n.isStream && !hidden.includes(n.name));
+                }
+                Rectangle {
+                    required property var modelData
+                    readonly property bool here: modelData === AudioService.source
+                    width: srcCol.width
+                    height: 36
+                    radius: 8
+                    color: here ? Qt.alpha(Theme.primary, 0.14) : srcMouse.containsMouse ? Theme.surfaceContainerHigh : "transparent"
+                    DIcon {
+                        id: srcIcon
+                        anchors.left: parent.left
+                        anchors.leftMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: here ? "mic" : "mic_none"
+                        size: 16
+                        color: here ? Theme.primary : Theme.surfaceVariantText
+                    }
+                    Text {
+                        anchors.left: srcIcon.right
+                        anchors.leftMargin: 10
+                        anchors.right: parent.right
+                        anchors.rightMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: AudioService.displayName(modelData)
+                        elide: Text.ElideRight
+                        color: here ? Theme.primary : Theme.surfaceText
+                        font.pixelSize: 13
+                        font.weight: here ? Font.DemiBold : Font.Normal
+                    }
+                    MouseArea {
+                        id: srcMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (modelData?.name)
+                                AudioService.setDefaultSourceByName(modelData.name);
+                            sourceMenu.visible = false;
                             input.forceActiveFocus();
                         }
                     }
