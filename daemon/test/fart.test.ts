@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { render, PEAK } from './fart.ts';
+import { render, PEAK } from '../src/fart.ts';
 
 test('fart: two renders differ, 0.4-1.2 s, never louder than PEAK', () => {
   const a = render(1), b = render(2);

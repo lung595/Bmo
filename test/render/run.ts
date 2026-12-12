@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { decodePng, diffShare } from './png.ts';
 
 const here = import.meta.dirname;
-const FACE = join(here, '../../components/BmoFace2D.qml');
+const FACE = join(here, '../../qml/face/Face.qml');
 const REF = join(here, 'ref');
 const OUT = join(here, 'out');
 const MAX_SHARE = 0.005;

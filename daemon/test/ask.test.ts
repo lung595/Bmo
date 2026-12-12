@@ -14,11 +14,11 @@ test('a tool asks, the Island sees it and answers', async () => {
   await writeFile(join(dir, 'dms'), '#!/bin/sh\necho "$@" >> "$(dirname "$0")/dms.log"\n');
   await chmod(join(dir, 'dms'), 0o755);
   const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir, BMO_HISTORY: join(dir, 'history.json') };
-  const d = spawn(process.execPath, [join(import.meta.dirname, 'bmo.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+  const d = spawn(process.execPath, [join(import.meta.dirname, '../src/bmo.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
   await new Promise((r) => d.stderr!.once('data', r));
   try {
     process.env.XDG_RUNTIME_DIR = dir;
-    const { askIsland } = await import('../mcp/server.ts');
+    const { askIsland } = await import('../../mcp/src/server.ts');
     const island = createConnection(join(dir, 'heybmo.sock')).on('error', () => {});
     const seen: any[] = [];
     createInterface({ input: island }).on('line', (l) => {
@@ -38,5 +38,5 @@ test('a tool asks, the Island sees it and answers', async () => {
     assert.equal(await askIsland('x', 'y', 300), false);
   } finally { d.kill(); await new Promise((r) => d.once('exit', r)); }
   // no daemon: null, so the caller falls back to a notification
-  assert.equal(await (await import('../mcp/server.ts')).askIsland('x', 'y', 300), null);
+  assert.equal(await (await import('../../mcp/src/server.ts')).askIsland('x', 'y', 300), null);
 });

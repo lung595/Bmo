@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline';
 import { mkdtemp, writeFile, readFile, chmod, stat, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadHistory, saveHistory } from './bmo.ts';
+import { loadHistory, saveHistory } from '../src/bmo.ts';
 
 test('save then load: 0600, bounded, a bad file is set aside', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-h-'));
@@ -46,7 +46,7 @@ test('a surface that reconnects mid-reply gets it; a restarted daemon reloads an
   await chmod(join(dir, 'claude'), 0o755);
   const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir, BMO_HISTORY: join(dir, 'history.json'), ARGS_LOG: join(dir, 'args') };
   const daemon = async () => {
-    const d = spawn(process.execPath, [join(import.meta.dirname, 'bmo.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+    const d = spawn(process.execPath, [join(import.meta.dirname, '../src/bmo.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
     await new Promise((r) => d.stderr!.once('data', r));
     return d;
   };

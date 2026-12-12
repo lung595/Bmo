@@ -1,6 +1,6 @@
 // Self-check of Bmo's ears: level, warnings, WAV header, and the listen round trip through the
 // daemon with a fake pw-record (a loud tone) and a fake whisper on PATH.
-import { madeUp } from './voice.ts';
+import { madeUp } from '../src/voice.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -9,7 +9,7 @@ import { createInterface } from 'node:readline';
 import { mkdtemp, writeFile, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { level, Judge, wav } from './voice.ts';
+import { level, Judge, wav } from '../src/voice.ts';
 
 const tone = (amp: number, n = 640) => { const b = Buffer.alloc(n * 2); for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(amp * 32767 * Math.sin(i / 3)), i * 2); return b; };
 
@@ -56,7 +56,7 @@ test('listen: level, warn, heard', async () => {
   await chmod(join(dir, 'pw-record'), 0o755);
   await chmod(join(dir, 'whisper'), 0o755);
   const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir, BMO_HISTORY: join(dir, 'history.json'), BMO_WHISPER: join(dir, 'whisper') };
-  const d = spawn(process.execPath, [join(import.meta.dirname, 'bmo.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+  const d = spawn(process.execPath, [join(import.meta.dirname, '../src/bmo.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
   await new Promise((r) => d.stderr!.once('data', r));
   try {
     const c = createConnection(join(dir, 'heybmo.sock')).on('error', () => {});

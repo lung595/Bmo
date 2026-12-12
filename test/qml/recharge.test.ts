@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { next } from '../components/recharge.mjs';
+import { next } from '../../qml/common/recharge.mjs';
 
 const at = (plugged: boolean, level: number, o: { dnd?: boolean; fullscreen?: boolean } = {}) => ({ plugged, level, threshold: 10, dnd: false, fullscreen: false, ...o });
 // runs the states in turn and gives the plays

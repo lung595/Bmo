@@ -185,7 +185,7 @@ async function serve() {
   const touch = () => { clearTimeout(idle); idle = setTimeout(quit, IDLE_MS); };
 
   function start(): ChildProcess {
-    const p = spawn('claude', claudeArgs(model, join(import.meta.dirname, '../mcp/server.ts'), { session, resume: turns > 0, fast, lang: chatLang }), { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'] });
+    const p = spawn('claude', claudeArgs(model, join(import.meta.dirname, '../../mcp/src/server.ts'), { session, resume: turns > 0, fast, lang: chatLang }), { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'] });
     lastTotal = 0; // the cost the CLI reports adds up from its own start
     let err = '';
     p.stderr!.on('data', (d) => { err = (err + d).slice(-2000); });

@@ -8,12 +8,14 @@ import qs.Services
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 import qs.Widgets
+import "../face"
+import "../widgets"
 
 // The chat in the open Island: Bmo on the left in a box of his own, where he dances while he
 // works and listens while you talk; on the right a timeline of the exchanges (a rail that zooms on
 // the chosen one, the mic at its end), the reply in Bmo's green screen, and the field. Hold Space
 // on the empty field to talk: the field turns into the mic pill, and on release what he understood
-// lands in the field to read; Enter sends it. Talks to the daemon (daemon/bmo.ts) over its Unix
+// lands in the field to read; Enter sends it. Talks to the daemon (daemon/src/bmo.ts) over its Unix
 // socket, in JSON lines, and starts it when nothing answers.
 FocusScope {
     id: chat
@@ -211,7 +213,7 @@ FocusScope {
         return { "icon": "chat_bubble", "label": words };
     }
     property bool startTried: false
-    readonly property string daemon: Qt.resolvedUrl("../daemon/bmo.ts").toString().replace(/^file:\/\//, "").replace(/\?.*$/, "")
+    readonly property string daemon: Qt.resolvedUrl("../../daemon/src/bmo.ts").toString().replace(/^file:\/\//, "").replace(/\?.*$/, "")
 
     // a scene, or a gag: fart, hey
     function play(name) {
@@ -623,7 +625,7 @@ FocusScope {
 
     FontLoader {
         id: vt323
-        source: "../assets/fonts/VT323-Regular.ttf"
+        source: "../../assets/fonts/VT323-Regular.ttf"
     }
     Component.onDestruction: controller?.setVisualsReady("powermenu", false)
 
@@ -639,7 +641,7 @@ FocusScope {
         y: 6
         width: 262
         height: bottomBar.y - y - 4
-        BmoFace2D {
+        Face {
             id: face
             // his drawing sits high in its frame (room for the swap's jump): lowered to the box's middle
             anchors.fill: parent

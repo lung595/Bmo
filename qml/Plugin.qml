@@ -4,7 +4,7 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import qs.Widgets
-import "components/recharge.mjs" as Recharge
+import "common/recharge.mjs" as Recharge
 
 // Bmo, instantiated once. `dms ipc call heybmo toggle` (niri: Mod+Shift+B) shows
 // Bmo and his chat in the Island of the focused screen.
@@ -170,7 +170,7 @@ Item {
         return "shown";
     }
     function chatFile() {
-        return Qt.resolvedUrl("components/BmoChat.qml") + "?v=" + Date.now();
+        return Qt.resolvedUrl("chat/Chat.qml") + "?v=" + Date.now();
     }
     function hide() {
         if (lent && showing)
