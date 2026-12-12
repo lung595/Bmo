@@ -354,3 +354,54 @@ test('testProvider and the keys file without a keyring', async () => {
     await d.stop();
   }
 });
+
+// a claude CLI that says one word and never finishes, until it is killed
+const HANGING_CLAUDE = `#!/usr/bin/env node
+require('readline').createInterface({ input: process.stdin }).on('line', () => {
+  console.log(JSON.stringify({ type: 'stream_event', event: { delta: { type: 'text_delta', text: 'Thinking hard' } } }));
+});
+setInterval(() => {}, 1000);
+`;
+
+test('abort on the subscription: the CLI stops, the words so far stay', async () => {
+  const d = await startDaemon({ claude: HANGING_CLAUDE });
+  try {
+    const c = await d.client();
+    await c.next('config');
+    c.send({ type: 'say', text: 'think' });
+    await c.next('delta');
+    c.send({ type: 'abort' });
+    const done = await c.next('done');
+    assert.equal(done.text, 'Thinking hard');
+    assert.equal(done.stats.estimated, true);
+  } finally {
+    await d.stop();
+  }
+});
+
+test('a picture to a model that sees: sent as an image part', async () => {
+  oa.script([{ text: ['A dot.'] }]);
+  const d = await startDaemon();
+  try {
+    const c = await d.client();
+    await c.next('config');
+    await setup(c, 'lmstudio', `${oa.url}/v1`);
+    c.send({ type: 'set', provider: 'lmstudio', model: 'vision-local' });
+    await c.next('config');
+    const pic = join(d.dir, 'p.png');
+    await writeFile(pic, Buffer.from('89504e470d0a1a0a', 'hex'));
+    c.send({ type: 'say', text: 'what is this', images: [pic] });
+    assert.equal((await c.next('done')).text, 'A dot.');
+    const content = streamed(oa).at(-1)!.body.messages.at(-1).content;
+    assert.equal(content[0].type, 'image_url');
+    assert.match(content[0].image_url.url, /^data:image\/png;base64,iVBORw0KGgo/);
+    assert.deepEqual(content[1], { type: 'text', text: 'what is this' });
+    // the history keeps the path, never the picture
+    await d.stop();
+    const saved = await readFile(join(d.dir, 'history.json'), 'utf8');
+    assert.doesNotMatch(saved, /iVBORw0KGgo/);
+    assert.match(saved, /\[picture\]/);
+  } finally {
+    await d.stop();
+  }
+});
