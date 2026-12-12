@@ -2,8 +2,9 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Model } from '../../shared/protocol.ts';
+import { socketPath } from '../../shared/socket.ts';
 
-export const SOCKET_PATH = join(process.env.XDG_RUNTIME_DIR || '/tmp', 'heybmo.sock');
+export const SOCKET_PATH = socketPath();
 // After 10 minutes without a message the daemon quits, so nothing runs at rest; the next message starts it again
 export const IDLE_MS = Number(process.env.BMO_IDLE_MS) || 10 * 60 * 1000;
 export const LOG_FILE = join(homedir(), '.local/state/heybmo/daemon.log');
@@ -12,7 +13,7 @@ export const BRAIN_DIR = join(homedir(), '.local/share/heybmo/brain');
 // The timeline and the claude session, so both outlive the daemon, DMS and a reboot (holds the user's chats: 0600)
 export const HISTORY_FILE = process.env.BMO_HISTORY || join(homedir(), '.local/share/heybmo/history.json');
 // The MCP server that gives BMO his hands, run by claude
-export const MCP_SERVER = join(import.meta.dirname, '../../mcp/src/server.ts');
+export const MCP_SERVER = join(import.meta.dirname, '../../mcp/src/main.ts');
 
 export const MODELS: Model[] = [
   { id: 'claude-opus-5-5', name: 'Opus 5.5', about: 'strongest' },

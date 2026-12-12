@@ -16,7 +16,7 @@ const textOf = (r: any) => r.content.map((c: any) => c.text).join('');
 
 async function stdioClient(confirm: string) {
   const c = new Client({ name: 'test', version: '0' });
-  await c.connect(new StdioClientTransport({ command: process.execPath, args: [join(here, '../src/server.ts')], env: { ...process.env, BMO_CONFIRM: confirm } as any }));
+  await c.connect(new StdioClientTransport({ command: process.execPath, args: [join(here, '../src/main.ts')], env: { ...process.env, BMO_CONFIRM: confirm } as any }));
   return c;
 }
 
@@ -44,7 +44,7 @@ test('stdio: approved shell and file round trip', async () => {
 
 test('http: token and host checks, then a call', async () => {
   const port = 17879;
-  const srv = spawn(process.execPath, [join(here, '../src/server.ts'), '--http', String(port)], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const srv = spawn(process.execPath, [join(here, '../src/main.ts'), '--http', String(port)], { stdio: ['ignore', 'ignore', 'pipe'] });
   await new Promise((r) => srv.stderr!.once('data', r));
   try {
     const tok = (await readFile(join(homedir(), '.local/share/heybmo/mcp-token'), 'utf8')).trim();
@@ -72,7 +72,7 @@ test('user wins: a change the user overrode tells Bmo so; show_widget reaches th
     setTimeout(() => s.write(JSON.stringify({ type: 'override', key: 'volume', value: '47' }) + '\n'), 100);
   }).listen(join(dir, 'heybmo.sock'));
   const c = new Client({ name: 'test', version: '0' });
-  await c.connect(new StdioClientTransport({ command: process.execPath, args: [join(here, '../src/server.ts')], env: { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir } as any }));
+  await c.connect(new StdioClientTransport({ command: process.execPath, args: [join(here, '../src/main.ts')], env: { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir } as any }));
   try {
     assert.match(textOf(await c.callTool({ name: 'volume', arguments: { action: 'set', value: 30 } })), /kept it at 47/);
     // another control: the tool's own answer
