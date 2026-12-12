@@ -1,0 +1,48 @@
+import QtQuick
+import Quickshell
+import qs.DCommon.Widgets
+
+// The top of the chat: the timeline, and on its right, so it never covers the rail, back to now, the button
+// that moves Bmo to his own window (or back to the Island), and the settings.
+Item {
+    id: header
+
+    required property Client client
+    property bool windowed: false
+    property var controller: null
+    signal detachRequested
+    signal attachRequested
+
+    height: 48
+
+    Timeline {
+        client: header.client
+        width: parent.width - slot.width - 8
+    }
+    Row {
+        id: slot
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 8
+        DButton {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: header.client.selected < header.client.exchanges.length - 2
+            text: "Now"
+            onClicked: header.client.selected = header.client.exchanges.length - 1
+        }
+        TopButton {
+            anchors.verticalCenter: parent.verticalCenter
+            icon: header.windowed ? "vertical_align_top" : "open_in_new"
+            onClicked: header.windowed ? header.attachRequested() : header.detachRequested()
+        }
+        TopButton {
+            anchors.verticalCenter: parent.verticalCenter
+            icon: "settings"
+            onClicked: {
+                if (!header.windowed)
+                    header.controller?.requestCollapse();
+                Quickshell.execDetached(["dms", "ipc", "call", "settings", "openWith", "plugin:heybmo"]);
+            }
+        }
+    }
+}

@@ -1,0 +1,202 @@
+import QtQuick
+import Quickshell
+import qs.Common
+import qs.DCommon.Common
+import "exchanges.mjs" as Exchanges
+
+// Bmo's green screen: the chosen exchange (what you asked, the commands he ran, the reply, what he touched),
+// what you are saying, or a question from Bmo with Allow and Deny. As tall as its text, within `room`; an open
+// card takes its height from the screen, down to the title and two lines, and gives it back closed.
+Rectangle {
+    id: screen
+
+    required property Client client
+    // the height there is for the screen and the cards under it
+    property real room: 0
+    property bool cardsShown: false
+    property real cardsNeed: 44
+    // the battery swap plays
+    property bool recharging: false
+    property string fontFamily: ""
+    // the text's own height, for the Island's
+    readonly property real textHeight: screenCol.height
+    // a question from Bmo needs the screen: the open card folds
+    signal askShown
+
+    readonly property bool live: client.listening
+    readonly property var ask: client.asks[0] ?? null
+    // the command just copied, shown a moment on the screen
+    property string copied: ""
+    readonly property string label: recharging ? "> RECHARGING…" : ask ? "> " + ask.title.toUpperCase() : client.listening ? "> LISTENING…" : copied ? "> COPIED ✓  " + copied : client.shown ? "> " + client.shown.ask.toUpperCase() : "> BEEP!"
+
+    function copy(code) {
+        Quickshell.execDetached(["wl-copy", "--", code]);
+        copied = code.length > 40 ? code.slice(0, 40) + "…" : code;
+        copiedClear.restart();
+    }
+
+    height: Math.min(room - (cardsShown ? Math.max(44, Math.min(cardsNeed, room - 104)) : 0), screenCol.height + 36)
+    radius: 10
+    Behavior on height {
+        DAnim {
+            duration: Style.expressiveDurations.expressiveDefaultSpatial
+            easing.bezierCurve: Style.expressiveCurves.expressiveDefaultSpatial
+        }
+    }
+    onAskChanged: if (ask)
+        askShown()
+    // Bmo's own colour, a quiet green
+    color: "#21322a"
+    border.width: 1
+    border.color: Qt.alpha("#6fc596", 0.12)
+
+    Timer {
+        id: copiedClear
+        interval: 1400
+        onTriggered: screen.copied = ""
+    }
+
+    Flickable {
+        id: replyView
+        anchors.fill: parent
+        anchors.margins: 18
+        contentHeight: screenCol.height
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        Column {
+            id: screenCol
+            width: replyView.width
+            spacing: 4
+            // another exchange fades and slides in
+            Connections {
+                target: screen.client
+                function onSelectedChanged() {
+                    replyView.contentY = 0;
+                    swap.restart();
+                }
+            }
+            ParallelAnimation {
+                id: swap
+                NumberAnimation {
+                    target: screenCol
+                    property: "opacity"
+                    from: 0
+                    to: 1
+                    duration: 220
+                    easing.type: Easing.OutCubic
+                }
+                NumberAnimation {
+                    target: screenCol
+                    property: "y"
+                    from: 8
+                    to: 0
+                    duration: 260
+                    easing.type: Easing.OutCubic
+                }
+            }
+            Text {
+                width: parent.width
+                text: screen.label
+                // your words in your DMS colour, Bmo's in his green
+                color: screen.client.listening ? "#6fc596" : Theme.primary
+                font.family: screen.fontFamily
+                font.pixelSize: 17
+                elide: Text.ElideRight
+            }
+            Repeater {
+                model: screen.ask ? [] : screen.client.shown?.cmds ?? []
+                CommandRow {
+                    width: screenCol.width
+                    onStopRequested: id => screen.client.stopCmd(id)
+                }
+            }
+            AskCard {
+                width: parent.width
+                visible: !!screen.ask
+                ask: screen.ask
+                onAnswered: yes => screen.client.answer(yes)
+            }
+            // the reply, or the hint before the first message
+            Text {
+                id: replyText
+                width: parent.width
+                visible: !screen.live && !screen.ask
+                readonly property var r: Exchanges.richText(screen.client.shown ? (screen.client.shown.reply || "") : "Write to me below, or hold Space and talk.")
+                textFormat: Text.RichText
+                text: "<style>a { color: #ffcf7a; text-decoration: none; font-family: monospace; font-size: 15px; }</style>" + r.html + (screen.client.busy && screen.client.selected === screen.client.exchanges.length - 1 ? " █" : "")
+                onLinkActivated: link => screen.copy(r.codes[Number(link.slice(5))] ?? "")
+                HoverHandler {
+                    cursorShape: replyText.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor
+                }
+                color: "#b9f5cf"
+                font.family: screen.fontFamily
+                font.pixelSize: 23
+                wrapMode: Text.Wrap
+                lineHeight: 0.95
+            }
+            Text {
+                visible: screen.client.listening
+                text: "█"
+                color: "#b9f5cf"
+                font.family: screen.fontFamily
+                font.pixelSize: 23
+                SequentialAnimation on opacity {
+                    running: screen.client.listening
+                    loops: Animation.Infinite
+                    NumberAnimation {
+                        to: 0
+                        duration: 450
+                    }
+                    NumberAnimation {
+                        to: 1
+                        duration: 450
+                    }
+                }
+            }
+            // what he touched: what changed, on an older exchange; the tools no live card shows
+            Flow {
+                width: parent.width
+                spacing: 6
+                topPadding: 8
+                visible: !screen.live && !screen.ask
+                Repeater {
+                    model: !screen.client.liveShown && screen.client.shown?.changes?.length ? screen.client.shown.changes : (screen.client.shown?.tools ?? []).filter(t => !Exchanges.SCREEN_TOOLS.includes(t) && !(screen.client.liveShown && Exchanges.WIDGET_FOR[t]))
+                    Rectangle {
+                        id: chip
+                        required property string modelData
+                        width: chipText.implicitWidth + 16
+                        height: 24
+                        radius: 6
+                        color: "#2c5240"
+                        Text {
+                            id: chipText
+                            anchors.centerIn: parent
+                            text: chip.modelData
+                            color: "#9fe3bb"
+                            font.family: screen.fontFamily
+                            font.pixelSize: 16
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // more text below: the last line fades out instead of being cut
+    Rectangle {
+        x: replyView.x
+        y: replyView.y + replyView.height - height
+        width: replyView.width
+        height: 22
+        visible: !replyView.atYEnd
+        gradient: Gradient {
+            GradientStop {
+                position: 0
+                color: Qt.alpha(screen.color, 0)
+            }
+            GradientStop {
+                position: 1
+                color: screen.color
+            }
+        }
+    }
+}

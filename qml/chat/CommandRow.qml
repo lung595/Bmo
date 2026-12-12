@@ -1,0 +1,88 @@
+import QtQuick
+
+// A command Bmo ran for the exchange: the command, why, its state and what it printed (live while it runs;
+// a click on the line shows it again afterwards). Stop ends a running shell command.
+Column {
+    id: cmdItem
+
+    required property var modelData
+    property bool open: modelData.state === "running"
+    signal stopRequested(string id)
+
+    spacing: 4
+    topPadding: 6
+    Row {
+        width: parent.width
+        spacing: 8
+        Text {
+            width: parent.width - stateText.width - stopBtn.width - 16
+            text: (cmdItem.modelData.kind === "read" ? "read " : cmdItem.modelData.kind === "write" ? "write " : "$ ") + (cmdItem.modelData.admin ? "🔒 " : "") + cmdItem.modelData.command.split("\n")[0]
+            color: "#ffcf7a"
+            font.family: "monospace"
+            font.pixelSize: 13
+            elide: Text.ElideRight
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: cmdItem.open = !cmdItem.open
+            }
+        }
+        Text {
+            id: stateText
+            readonly property var st: cmdItem.modelData
+            text: st.state === "running" ? "running…" : st.state === "denied" ? "denied" : st.state === "ask" ? "waiting" : st.code === undefined || st.code === 0 ? "✓" : "✗ " + st.code
+            color: st.state === "done" && st.code ? "#ff8a80" : "#9fe3bb"
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
+        }
+        Rectangle {
+            id: stopBtn
+            visible: cmdItem.modelData.state === "running" && cmdItem.modelData.kind === "shell"
+            width: visible ? 44 : 0
+            height: 20
+            radius: 5
+            color: "transparent"
+            border.width: 1
+            border.color: "#ff8a80"
+            Text {
+                anchors.centerIn: parent
+                text: "Stop"
+                color: "#ff8a80"
+                font.pixelSize: 11
+            }
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: cmdItem.stopRequested(cmdItem.modelData.id)
+            }
+        }
+    }
+    Text {
+        width: parent.width
+        visible: !!cmdItem.modelData.why
+        text: cmdItem.modelData.why
+        color: "#7fbf9a"
+        font.pixelSize: 12
+        wrapMode: Text.Wrap
+    }
+    // the output, newest at the bottom
+    Rectangle {
+        width: parent.width
+        visible: cmdItem.open && cmdItem.modelData.out !== ""
+        height: Math.min(outText.implicitHeight + 16, 140)
+        radius: 6
+        color: "#101b16"
+        clip: true
+        Text {
+            id: outText
+            x: 8
+            width: parent.width - 16
+            y: Math.min(8, parent.height - implicitHeight - 8)
+            text: cmdItem.modelData.out.slice(-6000)
+            color: "#cfe9da"
+            font.family: "monospace"
+            font.pixelSize: 11
+            wrapMode: Text.WrapAnywhere
+        }
+    }
+}

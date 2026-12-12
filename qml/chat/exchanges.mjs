@@ -1,0 +1,157 @@
+// The chat's timeline as data: one exchange per question ({ at, ask, reply, tools, widgets, changes, stats,
+// cmds, before }), built from the daemon's events. Plain functions that return new objects, so the QML
+// bindings see each change, and node can test them (test/qml/exchanges.test.ts).
+
+// The icon and the word a tool gives an exchange on the rail
+export const TOPICS = {
+    media_control: ["music_note", "music"],
+    volume: ["volume_up", "volume"],
+    list_windows: ["select_window", "windows"],
+    focus_window: ["select_window", "windows"],
+    list_apps: ["apps", "apps"],
+    open_app: ["apps", "apps"],
+    run_shell: ["terminal", "command"],
+    read_file: ["description", "file"],
+    write_file: ["edit_document", "file"],
+    audio_output: ["speaker", "output"],
+    wifi: ["wifi", "wi-fi"],
+    bluetooth: ["bluetooth", "bluetooth"],
+    screen: ["brightness_medium", "screen"],
+    power_profile: ["battery_std", "power"],
+    show_widget: ["widgets", "card"],
+};
+
+// The live card a tool's subject shows
+export const WIDGET_FOR = {
+    volume: "audio",
+    media_control: "audio",
+    audio_output: "audio",
+    wifi: "network",
+    bluetooth: "network",
+    screen: "screen",
+    power_profile: "power",
+};
+
+// The tools whose work shows on the screen itself (commands, files), never as a chip
+export const SCREEN_TOOLS = ["run_shell", "read_file", "write_file"];
+
+// The icon and the word for an exchange: from the first tool it used, else its first words
+export function topicOf(e) {
+    const t = TOPICS[e?.tools?.[0]];
+    if (t) return { icon: t[0], label: t[1] };
+    const words = (e?.ask ?? "").split(/\s+/).slice(0, 3).join(" ");
+    return { icon: "chat_bubble", label: words };
+}
+
+// The daemon's history (user and bmo messages) as exchanges; a reply still streaming fills the last one
+export function fromHistory(ev) {
+    const list = [];
+    for (const m of ev.messages) {
+        if (m.role === "user")
+            list.push({
+                at: m.at,
+                ask: m.text,
+                reply: "",
+                tools: m.tools ?? [],
+                widgets: m.widgets ?? [],
+                changes: m.changes ?? [],
+            });
+        else if (list.length) {
+            list[list.length - 1].reply = m.text;
+            list[list.length - 1].stats = m.stats;
+            list[list.length - 1].cmds = m.cmds ?? [];
+        }
+    }
+    if (ev.busy && list.length) Object.assign(list[list.length - 1], { reply: ev.reply ?? "", cmds: ev.cmds ?? [] });
+    return list;
+}
+
+// A command of the turn changed (asked, running, done): kept on the exchange, with what it printed so far
+export function withCmd(e, cmd) {
+    const list = (e.cmds ?? []).slice(),
+        i = list.findIndex((c) => c.id === cmd.id);
+    list[i < 0 ? list.length : i] = Object.assign({ out: "" }, i < 0 ? {} : list[i], cmd);
+    return Object.assign({}, e, { cmds: list });
+}
+
+// What a running command printed, the last 20 000 characters
+export function withOutput(e, id, text) {
+    const list = (e.cmds ?? []).map((c) =>
+        c.id === id ? Object.assign({}, c, { out: (c.out + text).slice(-20000) }) : c,
+    );
+    return Object.assign({}, e, { cmds: list });
+}
+
+export function withWidget(e, name) {
+    return (e.widgets ?? []).includes(name) ? e : Object.assign({}, e, { widgets: (e.widgets ?? []).concat([name]) });
+}
+
+// What changed in the cards during an exchange, from its readings before to now: "Volume 47% → 30%"
+export function changesOf(e, now) {
+    const out = [];
+    for (const w of e.widgets ?? [])
+        for (const k in now[w] ?? {})
+            if (e.before?.[w]?.[k] !== undefined && e.before[w][k] !== now[w][k])
+                out.push(k + " " + e.before[w][k] + " → " + now[w][k]);
+    return out;
+}
+
+// What you asked, oldest first, each once in a row: ↑ walks back through it like a shell
+export function asked(exchanges) {
+    return exchanges.map((e) => e.ask).filter((a, i, l) => a && a !== l[i - 1]);
+}
+
+// The strip's segments for the exchange on screen: icon (or a ring for the context, 0..1), value, unit, and what
+// a hover tells more. The cost is the conversation's, the reply's in the hover.
+export function statSegments(shown, exchanges) {
+    const s = shown?.stats,
+        ls = [...exchanges].reverse().find((e) => e.stats)?.stats;
+    const k = (n) => (n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n));
+    const usd = (n) => "$" + n.toFixed(n < 0.1 ? 3 : 2);
+    const out = [];
+    if (s) {
+        out.push({ icon: "speed", value: String(s.tps), unit: "tok/s", tip: "Speed of this reply" });
+        out.push({
+            icon: "data_usage",
+            value: k(s.in) + " / " + k(s.out),
+            unit: "tokens",
+            tip: "Tokens read / written for this reply",
+        });
+    }
+    if (ls) {
+        out.push({
+            icon: "payments",
+            value: usd(ls.conv),
+            unit: "",
+            tip: "This conversation" + (s ? " · this reply " + usd(s.cost) : ""),
+        });
+        if (ls.window)
+            out.push({
+                ring: Math.min(1, ls.ctx / ls.window),
+                value: Math.max(1, Math.round((ls.ctx / ls.window) * 100)) + "%",
+                unit: "context",
+                tip: k(ls.ctx) + " of " + k(ls.window) + " tokens of context used",
+            });
+    }
+    return out;
+}
+
+// A reply as rich text: `commands` and ```blocks``` become links that copy themselves (codes: what each copies)
+export function richText(s) {
+    const codes = [];
+    const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const link = (code, block) => {
+        codes.push(code.trim());
+        const body = esc(code.trim()).replace(/\n/g, "<br>");
+        return '<a href="copy:' + (codes.length - 1) + '">' + body + "</a>" + (block ? "<br>" : "");
+    };
+    let html = "";
+    const re = /```[a-z]*\n?([\s\S]*?)```|`([^`\n]+)`/g;
+    let last = 0;
+    for (let m = re.exec(s); m; m = re.exec(s)) {
+        html += esc(s.slice(last, m.index)).replace(/\n/g, "<br>") + link(m[1] ?? m[2], m[1] !== undefined);
+        last = re.lastIndex;
+    }
+    html += esc(s.slice(last)).replace(/\n/g, "<br>");
+    return { html: html, codes: codes };
+}

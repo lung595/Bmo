@@ -1,0 +1,349 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import "exchanges.mjs" as Exchanges
+
+// The chat's state, with no view: the daemon's socket (JSON lines, see shared/protocol.ts), the exchanges and
+// the one on screen, the reply as it streams, the asks, the dictation, the model and the speed. It starts the
+// daemon when nothing answers. The views read its properties and call its functions; what the face must do
+// comes out as signals.
+Scope {
+    id: client
+
+    // Settings › Reply language and Model, passed on to the daemon
+    property string chatLang: "fr"
+    property string defaultModel: ""
+    // Settings › Dictation language, sent with each recording
+    property string lang: "fr"
+    // the chat's Motion: Spider-Verse lets a greeting get the hey face
+    property bool comic: false
+
+    readonly property bool connected: socket.connected
+    // One exchange per question (exchanges.mjs), and the one on screen
+    property var exchanges: []
+    property int selected: -1
+    // the exchange on screen by its time (0: the last one, following new ones): the plugin keeps it while BMO
+    // moves between the Island and the window
+    property real selectedAt: 0
+    onSelectedChanged: selectedAt = selected < exchanges.length - 1 ? exchanges[selected]?.at ?? 0 : 0
+    readonly property var shown: selected >= 0 && selected < exchanges.length ? exchanges[selected] : null
+    // the last exchange is on screen: its cards are live, older ones only show what changed
+    readonly property bool liveShown: selected >= 0 && selected === exchanges.length - 1
+    readonly property var liveWidgets: liveShown ? shown?.widgets ?? [] : []
+    // exchanges from this index on pop into the timeline (older ones came with the history)
+    property int popFrom: 0
+    property bool busy: false
+    // what a bmo-pc tool asks you (run a command, read or write a file): the first one is on the screen
+    property var asks: []
+
+    // the voice: recording now, a start sent and not answered yet, the live levels (0..1, newest last), the mic warning
+    property bool listening: false
+    property bool listenAsked: false
+    property var levels: []
+    property string warn: ""
+    property real listenStart: 0
+    // levels kept: enough to fill the widest field (one bar every 6 px)
+    readonly property int levelCount: 160
+
+    // the model and the speed, as the daemon has them
+    property string model: ""
+    property bool fast: false
+    property var models: []
+    // other AIs found on the PC: shown, not wired yet
+    property var others: []
+
+    // what whisper understood, for the field
+    signal heard(string text)
+    // bmo_act: a move for the face; recharge plays the battery swap
+    signal acted(string move, string mood, var keys)
+    signal rechargeRequested
+    // a bare greeting in Spider-Verse: the hey face
+    signal heyRequested
+    // Bmo asked to change his look (bmo_act's look): the plugin writes Settings › Motion
+    signal lookRequested(string look)
+    // a piece of the reply arrived: the mouth moves
+    signal spoke
+
+    onChatLangChanged: setConfig({
+        "chatLang": chatLang
+    })
+    onDefaultModelChanged: if (models.some(m => m.id === defaultModel))
+        setConfig({
+            "model": defaultModel
+        })
+
+    function write(message) {
+        socket.write(JSON.stringify(message) + "\n");
+        socket.flush();
+    }
+
+    // false when there is nothing to send or no daemon to send it to
+    function send(text, pics) {
+        text = text.trim();
+        if ((!text && !(pics?.length)) || !socket.connected)
+            return false;
+        write({
+            "type": "say",
+            "text": text,
+            "images": pics ?? [],
+            "look": comic ? "spiderverse" : "smooth"
+        });
+        return true;
+    }
+    function listen(on) {
+        if (!socket.connected)
+            return;
+        write(on ? {
+            "type": "listen",
+            "on": true,
+            "lang": lang
+        } : {
+            "type": "listen",
+            "on": false
+        });
+    }
+    function cancelListen() {
+        write({
+            "type": "listen",
+            "cancel": true
+        });
+    }
+    function answer(yes) {
+        if (!asks.length || !socket.connected)
+            return;
+        write({
+            "type": "answer",
+            "id": asks[0].id,
+            "yes": yes
+        });
+        asks = asks.slice(1);
+    }
+    // the chat's Stop on a running command
+    function stopCmd(id) {
+        write({
+            "type": "stop",
+            "id": id
+        });
+    }
+    // the user kept their value against a change from elsewhere: the daemon tells the tool
+    function overrode(key, value) {
+        write({
+            "type": "override",
+            "key": key,
+            "value": String(value)
+        });
+    }
+    function setConfig(o) {
+        if (!socket.connected)
+            return;
+        write(Object.assign({
+            "type": "set"
+        }, o));
+    }
+    function select(i) {
+        selected = Math.max(0, Math.min(exchanges.length - 1, i));
+    }
+
+    // exchanges is replaced, never changed in place, so the bindings see each change; fn changes the last one
+    function updateLast(fn) {
+        if (!exchanges.length)
+            return;
+        const list = exchanges.slice();
+        list[list.length - 1] = fn(list[list.length - 1]);
+        replace(list);
+    }
+    function replace(list) {
+        const follow = selected === exchanges.length - 1 || selected < 0;
+        exchanges = list;
+        if (follow)
+            selected = list.length - 1;
+    }
+
+    function handle(line) {
+        let ev;
+        try {
+            ev = JSON.parse(line);
+        } catch (e) {
+            return;
+        }
+        if (ev.type === "history") {
+            const list = Exchanges.fromHistory(ev);
+            popFrom = list.length;
+            // shortcut: the last exchange's values from before it are lost when the sheet reloads; from now on, then
+            if (list.length)
+                list[list.length - 1].before = readings.snapshot();
+            const keep = list.findIndex(e => e.at === selectedAt);
+            exchanges = list;
+            selected = keep >= 0 ? keep : list.length - 1;
+            busy = !!ev.busy;
+        } else if (ev.type === "user") {
+            const list = exchanges.slice();
+            // the exchange that ends keeps what changed during it, here and in the daemon's history
+            const last = list[list.length - 1], changes = last?.before ? Exchanges.changesOf(last, readings.snapshot()) : [];
+            if (changes.length) {
+                list[list.length - 1] = Object.assign({}, last, {
+                    "changes": changes
+                });
+                write({
+                    "type": "changes",
+                    "at": last.at,
+                    "changes": changes
+                });
+            }
+            list.push({
+                "at": ev.at || Date.now(),
+                "ask": ev.text,
+                "reply": "",
+                "tools": [],
+                "widgets": [],
+                "changes": [],
+                "before": readings.snapshot()
+            });
+            replace(list);
+            busy = true;
+        } else if (ev.type === "delta") {
+            updateLast(e => Object.assign({}, e, {
+                "reply": e.reply + ev.text
+            }));
+            spoke();
+        } else if (ev.type === "tool") {
+            if (Exchanges.WIDGET_FOR[ev.name])
+                write({
+                    "type": "widget",
+                    "name": Exchanges.WIDGET_FOR[ev.name]
+                });
+            updateLast(e => Object.assign({}, e, {
+                "tools": e.tools.concat([ev.name])
+            }));
+        } else if (ev.type === "done") {
+            updateLast(e => Object.assign({}, e, ev.text ? {
+                "reply": ev.text,
+                "stats": ev.stats,
+                "cmds": ev.cmds ?? []
+            } : {
+                "stats": ev.stats,
+                "cmds": ev.cmds ?? []
+            }));
+            busy = false;
+        } else if (ev.type === "listen") {
+            listening = ev.on;
+            listenAsked = false;
+            if (ev.on) {
+                levels = [];
+                listenStart = Date.now();
+                selected = exchanges.length - 1;
+            }
+        } else if (ev.type === "level") {
+            // a soft curve, so speech fills the bars and silence stays low
+            const l = levels.length >= levelCount ? levels.slice(1) : levels.slice();
+            l.push(Math.min(1, Math.sqrt(ev.rms) * 1.6));
+            levels = l;
+        } else if (ev.type === "warn") {
+            warn = ev.warn || "";
+        } else if (ev.type === "heard") {
+            heard(ev.text);
+        } else if (ev.type === "cmd") {
+            // what a tool asked or ran this turn: kept on the last exchange, with what it printed
+            updateLast(e => Exchanges.withCmd(e, ev.cmd));
+        } else if (ev.type === "out") {
+            updateLast(e => Exchanges.withOutput(e, ev.id, ev.text));
+        } else if (ev.type === "widget") {
+            updateLast(e => Exchanges.withWidget(e, ev.name));
+        } else if (ev.type === "act") {
+            if (ev.look)
+                lookRequested(ev.look);
+            if (ev.move === "recharge")
+                rechargeRequested();
+            else
+                acted(ev.move, ev.mood, ev.keys);
+        } else if (ev.type === "hey") {
+            heyRequested();
+        } else if (ev.type === "config") {
+            model = ev.model;
+            fast = ev.fast;
+            models = ev.models;
+            if (ev.chatLang !== chatLang)
+                setConfig({
+                    "chatLang": chatLang
+                });
+            // only a model the daemon knows, or the two would answer each other forever
+            if (ev.model !== defaultModel && ev.models.some(m => m.id === defaultModel))
+                setConfig({
+                    "model": defaultModel
+                });
+        } else if (ev.type === "ask") {
+            if (!asks.some(a => a.id === ev.id))
+                asks = asks.concat([ev]);
+        } else if (ev.type === "answered") {
+            asks = asks.filter(a => a.id !== ev.id);
+        } else if (ev.type === "error") {
+            updateLast(e => Object.assign({}, e, {
+                "reply": e.reply + "\n⚠ " + ev.message
+            }));
+            busy = false;
+            listening = false;
+        }
+    }
+
+    readonly property string daemonDir: Qt.resolvedUrl("../../daemon/src").toString().replace(/^file:\/\//, "").replace(/\?.*$/, "")
+    property bool startTried: false
+
+    Readings {
+        id: readings
+    }
+
+    Socket {
+        id: socket
+        path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/heybmo.sock"
+        connected: true
+        parser: SplitParser {
+            onRead: data => client.handle(data)
+        }
+        onConnectedChanged: {
+            if (connected) {
+                retry.stop();
+                // the daemon may quit later (idle, restart): then it is started again, and reloads its history
+                retry.tries = 0;
+                client.startTried = false;
+            } else
+                retry.start();
+        }
+        onError: retry.start()
+    }
+    // Nothing answers: start the daemon once (detached, it outlives DMS), then try again
+    Timer {
+        id: retry
+        interval: 400
+        repeat: true
+        property int tries: 0
+        onTriggered: {
+            if (socket.connected || ++tries > 25) {
+                stop();
+                return;
+            }
+            if (!client.startTried) {
+                client.startTried = true;
+                Quickshell.execDetached(["node", client.daemonDir + "/main.ts", "--start"]);
+            }
+            socket.connected = false;
+            socket.connected = true;
+        }
+    }
+
+    // other AIs on the PC, for the model menu
+    Process {
+        running: true
+        command: ["sh", "-c", "for c in codex ollama gemini; do command -v $c >/dev/null && echo $c; done"]
+        stdout: StdioCollector {
+            onStreamFinished: client.others = text.split("\n").filter(s => s).map(c => ({
+                        "id": c,
+                        "name": ({
+                                "codex": "Codex CLI",
+                                "ollama": "Ollama (local)",
+                                "gemini": "Gemini CLI"
+                            })[c],
+                        "soon": true
+                    }))
+        }
+    }
+}
