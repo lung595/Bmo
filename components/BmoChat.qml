@@ -202,136 +202,148 @@ Item {
         // it was about), its neighbours shrink step by step to an icon, then to dots. It stays in the
         // middle; the wheel (or a click) moves along the rail and the reply follows.
         Item {
-            id: bar
             width: parent.width
             height: 48
             visible: chat.exchanges.length > 0
-            clip: true
+            Item {
+                id: bar
+                width: parent.width - (now.visible ? now.width + 10 : 0)
+                height: 48
+                clip: true
+                Behavior on width {
+                    NumberAnimation {
+                        duration: 220
+                        easing.type: Easing.OutCubic
+                    }
+                }
 
-            // width of a step by its distance to the chosen one (the layout below uses the same)
-            function stepWidth(d) {
-                return [168, 92, 78, 24, 10][d] ?? 6;
-            }
-            readonly property var centers: {
-                const out = [];
-                let x = 0;
-                for (let i = 0; i < chat.exchanges.length; i++) {
-                    const w = stepWidth(Math.min(Math.abs(i - chat.selected), 5));
-                    out.push(x + w / 2);
-                    x += w + rail.spacing;
+                // width of a step by its distance to the chosen one (the layout below uses the same)
+                function stepWidth(d) {
+                    return [168, 92, 78, 24, 10][d] ?? 6;
                 }
-                return out;
-            }
+                readonly property var centers: {
+                    const out = [];
+                    let x = 0;
+                    for (let i = 0; i < chat.exchanges.length; i++) {
+                        const w = stepWidth(Math.min(Math.abs(i - chat.selected), 5));
+                        out.push(x + w / 2);
+                        x += w + rail.spacing;
+                    }
+                    return out;
+                }
 
-            Rectangle {
-                x: rail.x + (bar.centers[0] ?? 0)
-                width: (bar.centers[bar.centers.length - 1] ?? 0) - (bar.centers[0] ?? 0)
-                anchors.verticalCenter: parent.verticalCenter
-                height: 2
-                radius: 1
-                color: Theme.outline
-                opacity: 0.45
-            }
-            Row {
-                id: rail
-                height: parent.height
-                spacing: 8
-                x: bar.width / 2 - (bar.centers[chat.selected] ?? 0)
-                Behavior on x {
-                    SpringAnimation {
-                        spring: 3.5
-                        damping: 0.32
-                    }
+                Rectangle {
+                    x: rail.x + (bar.centers[0] ?? 0)
+                    width: (bar.centers[bar.centers.length - 1] ?? 0) - (bar.centers[0] ?? 0)
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: 2
+                    radius: 1
+                    color: Theme.outline
+                    opacity: 0.45
                 }
-                Repeater {
-                    model: chat.exchanges.length
-                    Rectangle {
-                        id: step
-                        required property int index
-                        readonly property int d: Math.min(Math.abs(index - chat.selected), 5)
-                        readonly property var topic: chat.topic(chat.exchanges[index])
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: bar.stepWidth(d)
-                        height: [42, 34, 28, 24, 10][d] ?? 6
-                        radius: height / 2
-                        color: d === 0 ? Theme.primary : d === 1 ? Theme.surfaceContainerHighest : d < 4 ? Theme.surfaceContainerHigh : Theme.outline
-                        opacity: d === 5 ? 0.5 : 1
-                        clip: true
-                        Behavior on width {
-                            SpringAnimation {
-                                spring: 3.5
-                                damping: 0.32
-                            }
-                        }
-                        Behavior on height {
-                            SpringAnimation {
-                                spring: 3.5
-                                damping: 0.32
-                            }
-                        }
-                        Behavior on color {
-                            ColorAnimation {
-                                duration: 180
-                            }
-                        }
-                        // a new exchange pops in
-                        Component.onCompleted: {
-                            if (index >= chat.popFrom)
-                                pop.start();
-                        }
-                        NumberAnimation on scale {
-                            id: pop
-                            running: false
-                            from: 0
-                            to: 1
-                            duration: 450
-                            easing.type: Easing.OutBack
-                            easing.overshoot: 2.2
-                        }
-                        Row {
-                            anchors.centerIn: parent
-                            spacing: 6
-                            visible: step.d < 4
-                            DIcon {
-                                anchors.verticalCenter: parent.verticalCenter
-                                name: step.topic.icon
-                                size: step.d === 0 ? 18 : step.d === 3 ? 12 : 15
-                                filled: step.d === 0
-                                color: step.d === 0 ? Theme.onPrimary : step.d === 1 ? Theme.surfaceText : Theme.surfaceVariantText
-                            }
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                visible: step.d < 3
-                                text: Qt.formatTime(new Date(chat.exchanges[step.index]?.at ?? 0), "HH:mm") + (step.d === 0 ? "  ·  " + step.topic.label : "")
-                                width: Math.min(implicitWidth, step.width - 50)
-                                elide: Text.ElideRight
-                                color: step.d === 0 ? Theme.onPrimary : step.d === 1 ? Theme.surfaceText : Theme.surfaceVariantText
-                                font.pixelSize: step.d === 0 ? 14 : step.d === 1 ? 12 : 11
-                                font.weight: step.d === 0 ? Font.Bold : Font.Medium
-                            }
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            anchors.margins: -4
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: chat.selected = step.index
+                Row {
+                    id: rail
+                    height: parent.height
+                    spacing: 8
+                    x: bar.width / 2 - (bar.centers[chat.selected] ?? 0)
+                    Behavior on x {
+                        SpringAnimation {
+                            spring: 3.5
+                            damping: 0.32
                         }
                     }
+                    Repeater {
+                        model: chat.exchanges.length
+                        Rectangle {
+                            id: step
+                            required property int index
+                            readonly property int d: Math.min(Math.abs(index - chat.selected), 5)
+                            readonly property var topic: chat.topic(chat.exchanges[index])
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: bar.stepWidth(d)
+                            height: [42, 34, 28, 24, 10][d] ?? 6
+                            radius: height / 2
+                            color: d === 0 ? Theme.primary : d === 1 ? Theme.surfaceContainerHighest : d < 4 ? Theme.surfaceContainerHigh : Theme.outline
+                            opacity: d === 5 ? 0.5 : 1
+                            clip: true
+                            Behavior on width {
+                                SpringAnimation {
+                                    spring: 3.5
+                                    damping: 0.32
+                                }
+                            }
+                            Behavior on height {
+                                SpringAnimation {
+                                    spring: 3.5
+                                    damping: 0.32
+                                }
+                            }
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: 180
+                                }
+                            }
+                            // a new exchange pops in
+                            Component.onCompleted: {
+                                if (index >= chat.popFrom)
+                                    pop.start();
+                            }
+                            NumberAnimation on scale {
+                                id: pop
+                                running: false
+                                from: 0
+                                to: 1
+                                duration: 450
+                                easing.type: Easing.OutBack
+                                easing.overshoot: 2.2
+                            }
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 6
+                                visible: step.d < 4
+                                DIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    name: step.topic.icon
+                                    size: step.d === 0 ? 18 : step.d === 3 ? 12 : 15
+                                    filled: step.d === 0
+                                    color: step.d === 0 ? Theme.onPrimary : step.d === 1 ? Theme.surfaceText : Theme.surfaceVariantText
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    visible: step.d < 3
+                                    text: Qt.formatTime(new Date(chat.exchanges[step.index]?.at ?? 0), "HH:mm") + (step.d === 0 ? "  ·  " + step.topic.label : "")
+                                    width: Math.min(implicitWidth, step.width - 50)
+                                    elide: Text.ElideRight
+                                    color: step.d === 0 ? Theme.onPrimary : step.d === 1 ? Theme.surfaceText : Theme.surfaceVariantText
+                                    font.pixelSize: step.d === 0 ? 14 : step.d === 1 ? 12 : 11
+                                    font.weight: step.d === 0 ? Font.Bold : Font.Medium
+                                }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -4
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: chat.selected = step.index
+                            }
+                        }
+                    }
                 }
-            }
-            // the wheel walks the rail, one step per notch (a touchpad adds up its small moves)
-            WheelHandler {
-                property real acc: 0
-                onWheel: e => {
-                    acc += Math.abs(e.angleDelta.x) > Math.abs(e.angleDelta.y) ? e.angleDelta.x : -e.angleDelta.y;
-                    while (Math.abs(acc) >= 120) {
-                        const dir = acc > 0 ? 1 : -1;
-                        acc -= dir * 120;
-                        chat.selected = Math.max(0, Math.min(chat.exchanges.length - 1, chat.selected + dir));
+                // the wheel walks the rail, one step per notch (a touchpad adds up its small moves)
+                WheelHandler {
+                    property real acc: 0
+                    onWheel: e => {
+                        acc += Math.abs(e.angleDelta.x) > Math.abs(e.angleDelta.y) ? e.angleDelta.x : -e.angleDelta.y;
+                        while (Math.abs(acc) >= 120) {
+                            const dir = acc > 0 ? 1 : -1;
+                            acc -= dir * 120;
+                            chat.selected = Math.max(0, Math.min(chat.exchanges.length - 1, chat.selected + dir));
+                        }
                     }
                 }
             }
+            // in a slot of its own on the right, so it never covers the rail
             DButton {
+                id: now
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 visible: chat.selected < chat.exchanges.length - 2
