@@ -26,6 +26,8 @@ Column {
     property string recallDraft: ""
     // the field holds what the mic heard (Voice › Dictation says the reply); an emptied field forgets it
     property bool dictated: false
+    // the widget card clicked last: a tap on Space opens or closes it (a hold talks); typing forgets it
+    property var spaceTap: null
     readonly property alias card: card
     readonly property alias text: input.text
     signal modelMenuToggled
@@ -176,8 +178,10 @@ Column {
                         onTextChanged: {
                             if (!text)
                                 composer.dictated = false;
-                            else
+                            else {
                                 composer.client.hush();
+                                composer.spaceTap = null;
+                            }
                         }
                         onCursorRectangleChanged: {
                             if (cursorRectangle.y < inputView.contentY)
@@ -260,6 +264,8 @@ Column {
                                 return;
                             if (hold.running) {
                                 hold.stop();
+                                if (composer.spaceTap && input.text === "")
+                                    composer.spaceTap.toggle();
                                 event.accepted = true;
                             } else if (composer.client.listening || composer.client.listenAsked) {
                                 composer.listen(false);

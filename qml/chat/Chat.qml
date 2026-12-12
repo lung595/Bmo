@@ -153,15 +153,21 @@ FocusScope {
     // Space is the key to talk, heard by the text field: a click that hands the keyboard to a button, a slider or
     // a card gives it back at once, else Space would press that control (a card opening and closing while held).
     // A real text field keeps it (the Wi-Fi password), and so does an open menu
+    // A card clicked last stays Space's tap: a tap opens or closes it, a hold still talks (Composer)
     function keepKeys() {
         const f = chat.Window.activeFocusItem;
         if (!f || "cursorPosition" in f || composer.menuOpen)
             return;
-        for (let p = f; p; p = p.parent)
+        let card = null;
+        for (let p = f; p; p = p.parent) {
+            if (!card && "toggle" in p && "full" in p)
+                card = p;
             if (p === chat) {
+                composer.spaceTap = card;
                 composer.focusInput();
                 return;
             }
+        }
     }
     Connections {
         target: chat.Window.window

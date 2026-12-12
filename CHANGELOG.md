@@ -55,7 +55,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
-- Holding Space talks even after a click on a widget card: a button, slider or card no longer keeps the keyboard, so Space no longer opens and closes the card.
+- Holding Space talks even after a click on a widget card: a button, slider or card no longer keeps the keyboard, so Space no longer opens and closes the card over and over. A tap on Space still opens or closes the card clicked last.
 - When the Claude subscription hits its limit, the CLI's notice ("You've hit your weekly limit") is an error again, not BMO's reply: the failover takes the turn, or the error says so.
 - The chat's gear opened the settings of the old plugin id (`plugin:bmo`, "Plugin not found").
 - BMO read a wired connection as offline, could not read the brightness, and saw a battery on a desktop.
