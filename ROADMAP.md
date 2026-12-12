@@ -15,11 +15,15 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] A prototype: Bmo in the open Island, toggled with `dms ipc call heybmo toggle` (bind it to a key, for example `Mod+Shift+B` in niri).
 - [ ] An animated face in the Island with its states. Always visible (default) or only when called.
 - [x] The open Island: a chat with the transcript, the reply as it streams, confirmation cards and a text field.
+- [x] Two looks for everything: Smooth, or Spider-Verse (12 drawings a second, halftone, smears) where the big moves get a comic freeze frame with English lettering. Switch in Settings › Motion or by asking BMO.
+- [x] Gags: a fart (asked, or rarely on his own; an optional generated sound, never the same twice) and a "hey" face for a bare greeting in Spider-Verse (1 in 5).
+  - [ ] The "hey" face redrawn from the user's own mockup (the current one is a placeholder), with a "HEY !" comic panel.
 - [ ] Idle life: blinks, sleep, a dance when music plays, a reaction to notifications. Tired when the battery runs low, more so under the critical threshold.
 - [ ] Battery swap: when you plug in the charger under the DMS low-battery threshold, Bmo changes its batteries. New ones drop from the top, it opens the hatch on its back, throws the old ones away, powers off, reboots and smiles.
   - [x] The scene, version 2, rated 8/10: 10 s at 60 fps on the show's staging, ending with Bmo falling on his back onto the new batteries. Play it with `dms ipc call heybmo swap`.
   - [x] A Spider-Verse version, picked in Settings › Motion: 12 drawings a second, halftone, smears, a glitch at the power cut, and comic-panel freezes with lettering at the catch, the throw, the fall and the leap (16.6 s).
-  - [ ] The trigger on a real charger plug, tested on a laptop.
+  - [x] The trigger on a real charger plug: under the DMS low threshold, once per discharge, skipped in fullscreen and Do Not Disturb. Not yet tried on the laptop.
+  - [x] "Recharge-toi" in the chat plays it, also on a PC with no battery; it plays in BMO's box in the chat.
   - The Island opens for the scene; a setting keeps it closed, and a short head-only version plays instead.
   - Once per discharge by default; a setting replays it at every plug-in.
   - Skipped in fullscreen and in Do Not Disturb. No sound.
@@ -29,7 +33,8 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 
 - [x] A local daemon in TypeScript (Node 22) that drives the `claude` CLI in stream-json mode: the user's Claude subscription by default, or an API key set in the settings. The model is picked in the settings (default `claude-opus-5-5`).
 - [x] PC control as a separate MCP server in TypeScript that any AI can use: stdio and HTTP on localhost. Cloud AIs come later, behind a tunnel with authentication.
-- [ ] A new conversation after 10 minutes idle; long chats are compacted.
+- [x] A new conversation after 10 minutes idle.
+- [ ] Long chats are compacted.
 - [ ] Memory in local files, shown and erased from the settings.
 
 ## Inputs
@@ -37,7 +42,7 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] Talk: hold Space in the open Island (or click the mic); whisper.cpp on the GPU writes it in the field.
 - [ ] A voice dictionary: a word list given to whisper, replacements, and learning from your corrections.
 - [x] `heybmo "..."` from a terminal.
-- [x] Typing in the open Island.
+- [x] Typing in the open Island; ↑ / ↓ walk back through what you asked.
 
 ## Tools and permissions
 
@@ -45,7 +50,7 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] Apps and niri windows, system settings.
 - [x] Terminal and files.
 - [ ] The screen, web search, clipboard, timers and reminders.
-- [ ] Live widgets in the chat: Wi-Fi and Bluetooth, volume and music, screen, battery and power; you always win over Bmo.
+- [x] Live widgets in the chat: Wi-Fi and Bluetooth, volume and music, screen, battery and power; you always win over Bmo.
 - [ ] A "/" menu like Claude Code's, with pickers for /model, /wifi and the rest.
 - [x] Safe actions run at once. Files and shell ask with a card in the chat that shows the command and why; admin goes through pkexec. A spoken "yes" comes later.
 
