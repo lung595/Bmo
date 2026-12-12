@@ -252,12 +252,14 @@ function comicFrame(ctx, w, h, sw, sh, st) {
     var settled = !!(mo && mo.insets && un >= mo.insets[0].at);
     var ab = a > 0.3 * k && !settled ? [a, a * 0.35] : null,
         abA = dark ? 1 : 0.55;
+    // a freeze frame shows the pose alone: the ghost arms and smears of a fast hand would read as a doubled arm
+    var fast = mo ? {} : m.smear;
     // a fast hand alone: its ghost arms, in register
-    var pl = settled ? null : ab || (m.smear[1] || m.smear[-1] ? [0, 0] : null);
+    var pl = settled ? null : ab || (fast[1] || fast[-1] ? [0, 0] : null);
     main.comic = true;
     main.ab = ab;
     main.abA = abA;
-    main.smear = m.smear;
+    main.smear = fast;
     var X0 = (w - sw * k) / 2,
         Y0 = (h - sh * k) / 2;
     var SP = function (p) {
@@ -284,7 +286,7 @@ function comicFrame(ctx, w, h, sw, sh, st) {
         }
         // a fast hand: the arm once more in his own colours, a third of a drawing back
         [1, -1].forEach(function (sx) {
-            if (m.smear[sx]) {
+            if (fast[sx]) {
                 m.late[0].armOnly = sx;
                 draw(ctx, m.late[0]);
                 m.late[0].armOnly = 0;

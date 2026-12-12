@@ -166,12 +166,16 @@ Item {
     // Seconds into the act, stopped while its moment is held
     function actX() {
         const x = clock - actFrom, h = actHold;
-        return !h || x < h.at ? x : Math.max(h.at, x - h.len);
+        return !h || x < h.at ? x : Math.max(h.at, x - holdLen());
     }
-    // Seconds into the held moment, or -1
+    // How long the moment holds on screen (its len, played at the comic pace)
+    function holdLen() {
+        return actHold ? actHold.len / SwapComic.COMIC_PACE : 0;
+    }
+    // Seconds into the held moment at the comic pace, or -1
     function holdU() {
         const x = actHold ? clock - actFrom - actHold.at : -1;
-        return x >= 0 && x < actHold.len ? x : -1;
+        return x >= 0 && x < holdLen() ? x * SwapComic.COMIC_PACE : -1;
     }
 
     // At rest he faces the chat on his right. A drag turns him off it (yawOff about his upright
@@ -249,7 +253,7 @@ Item {
     // a scene, a move, a drag, the turn back; at rest 30, and 12 in Spider-Verse, its drawing rate
     property real maxFps: 60
     function paintFps() {
-        const moving = scene !== "" || grab.dragging || Math.abs(yawVel) + Math.abs(pitchVel) > 0.05 || (act !== "" && clock - actFrom < actLen + (actHold ? actHold.len : 0) + 0.6);
+        const moving = scene !== "" || grab.dragging || Math.abs(yawVel) + Math.abs(pitchVel) > 0.05 || (act !== "" && clock - actFrom < actLen + holdLen() + 0.6);
         return moving ? maxFps : comic ? 12 : 30;
     }
     property real sincePaint: 0

@@ -90,8 +90,10 @@ var MOMENTS = [
                { at: 7, poly: [[248, 176], [315, 172], [316, 262], [250, 266]], look: CELLS, zoom: 1.05, bg: YEL, face: [0, 0, -1], turn: 0.3, tilt: 0.2 }],
       say: [8, "FULL!", 50, 132, [42, 164]] }
 ];
+// How fast a held moment plays: its drawings and close-ups come this much sooner, and it ends sooner
+var COMIC_PACE = 1.25;
 var COMIC_LENGTH = MOMENTS.reduce(function (sum, mo) {
-    return sum + mo.len;
+    return sum + mo.len / COMIC_PACE;
 }, SWAP_LENGTH);
 // The comic scene's clock to the action's: a is the action's time, fz the moment held
 // (-1: none), u the seconds into it
@@ -99,8 +101,8 @@ function comicTime(x) {
     for (var i = 0; i < MOMENTS.length; i++) {
         var mo = MOMENTS[i];
         if (x < mo.t) break;
-        if (x < mo.t + mo.len) return { a: mo.t, fz: i, u: x - mo.t };
-        x -= mo.len;
+        if (x < mo.t + mo.len / COMIC_PACE) return { a: mo.t, fz: i, u: (x - mo.t) * COMIC_PACE };
+        x -= mo.len / COMIC_PACE;
     }
     return { a: x, fz: -1, u: 0 };
 }
@@ -118,4 +120,4 @@ function glitchAt(t, u) {
     return null;
 }
 
-export { CAPS, COMIC_LENGTH, CUT_A, CUT_B, comicTime, FOCUS, glitchAt, MOMENTS, ONES, PAGE };
+export { CAPS, COMIC_LENGTH, COMIC_PACE, CUT_A, CUT_B, comicTime, FOCUS, glitchAt, MOMENTS, ONES, PAGE };

@@ -200,7 +200,7 @@ Window {
                 f.poseRate = 12;
                 f.t = 0.5;
                 f.play("swap");
-                f.sceneT = 2.5;
+                f.sceneT = 2.32;
             }
         },
         {
@@ -210,7 +210,7 @@ Window {
                 f.poseRate = 12;
                 f.t = 0.5;
                 f.play("swap");
-                f.sceneT = 10.2;
+                f.sceneT = 9.48;
             }
         },
         {
@@ -220,7 +220,17 @@ Window {
                 f.poseRate = 12;
                 f.t = 0.5;
                 f.play("swap");
-                f.sceneT = 13.9;
+                f.sceneT = 12.88;
+            }
+        },
+        {
+            "name": "sv-swap-throw-held",
+            "setup": f => {
+                f.comic = true;
+                f.poseRate = 12;
+                f.t = 0.5;
+                f.play("swap");
+                f.sceneT = 7.82;
             }
         }
     ]
