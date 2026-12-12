@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.Services
+import "exchanges.mjs" as Exchanges
 
 // The chat in the open Island (or in BMO's own window): Bmo on the left in a box of his own, on the right the
 // timeline of the exchanges, the reply on his green screen and the live cards, and the composer at the foot.
@@ -64,6 +65,45 @@ FocusScope {
         box.face.doAct(move, mood, keys);
         if (box.face.act === "fart" && fartSound)
             fartNoise.restart();
+    }
+    // the timeline for `dms ipc call heybmo timeline`: what it holds, and where to click (global points) on a
+    // step or on the menu's Delete exchange
+    function timelineState() {
+        const pt = p => p ? [Math.round(p.x), Math.round(p.y)] : null;
+        return {
+            "count": daemon.exchanges.length,
+            "selected": daemon.selected,
+            "selectedAt": daemon.selectedAt,
+            "busy": daemon.busy,
+            "asks": daemon.exchanges.map(e => e.ask),
+            "starts": daemon.exchanges.map((e, i) => Exchanges.startsConversation(daemon.exchanges, i)),
+            "steps": daemon.exchanges.map((e, i) => pt(header.timeline.pointOf(i))),
+            "menu": exchangeMenu.open,
+            "deletePoint": exchangeMenu.open ? pt(exchangeMenu.deletePoint()) : null
+        };
+    }
+    // a step's menu, under the step (a right click on the timeline)
+    function openExchangeMenu(at, anchor) {
+        const p = anchor.mapToItem(chat, anchor.width / 2, anchor.height + 6);
+        exchangeMenu.at = at;
+        exchangeMenu.x = Math.max(8, Math.min(chat.width - exchangeMenu.width - 8, p.x - exchangeMenu.width / 2));
+        exchangeMenu.y = p.y;
+        modelMenu.open = micMenu.open = false;
+        exchangeMenu.open = true;
+    }
+    // the plugin's remembered exchange (after a move between the Island and the window, or a DMS restart)
+    function showAt(at) {
+        daemon.showAt(at);
+    }
+    // for the IPC's tests: show exchange i, or open its step's menu as a right click does
+    function selectExchange(i) {
+        daemon.select(i);
+    }
+    function exchangeMenuOf(i) {
+        const cell = header.timeline.cellOf(i);
+        if (cell)
+            openExchangeMenu(daemon.exchanges[i].at, cell);
+        return !!cell;
     }
     // nothing going on: no reply, no scene or move, nobody typing or talking
     function idle() {
@@ -143,12 +183,14 @@ FocusScope {
             spacing: cards.visible ? 10 : 16
 
             Header {
+                id: header
                 width: parent.width
                 client: daemon
                 windowed: chat.windowed
                 controller: chat.controller
                 onDetachRequested: chat.detachRequested()
                 onAttachRequested: chat.attachRequested()
+                onExchangeMenuAsked: (at, anchor) => chat.openExchangeMenu(at, anchor)
             }
             ReplyScreen {
                 id: screen
@@ -178,11 +220,11 @@ FocusScope {
             windowed: chat.windowed
             controller: chat.controller
             muted: chat.muted
-            menuOpen: modelMenu.open || micMenu.open
+            menuOpen: modelMenu.open || micMenu.open || exchangeMenu.open
             micMenuOpen: micMenu.open
             onModelMenuToggled: modelMenu.open = !modelMenu.open
             onMicMenuToggled: micMenu.open = !micMenu.open
-            onCloseMenus: modelMenu.open = micMenu.open = false
+            onCloseMenus: modelMenu.open = micMenu.open = exchangeMenu.open = false
             onLangRequested: lang => chat.langRequested(lang)
         }
     }
@@ -191,8 +233,19 @@ FocusScope {
     MouseArea {
         anchors.fill: parent
         z: 99
-        visible: modelMenu.open || micMenu.open
-        onClicked: modelMenu.open = micMenu.open = false
+        visible: modelMenu.open || micMenu.open || exchangeMenu.open
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onClicked: modelMenu.open = micMenu.open = exchangeMenu.open = false
+    }
+    // a step's menu (a right click on the timeline)
+    ExchangeMenu {
+        id: exchangeMenu
+        backdrop: stage
+        client: daemon
+        onDeleted: {
+            exchangeMenu.open = false;
+            composer.focusInput();
+        }
     }
     ModelMenu {
         id: modelMenu

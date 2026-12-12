@@ -7,6 +7,8 @@ import { socketPath } from '../../shared/socket.ts';
 export const SOCKET_PATH = socketPath();
 // After 10 minutes without a message the daemon quits, so nothing runs at rest; the next message starts it again
 export const IDLE_MS = Number(process.env.BMO_IDLE_MS) || 10 * 60 * 1000;
+// A message 10 minutes or more after the last one starts a new conversation (the old one stays in the timeline)
+export const SESSION_GAP_MS = Number(process.env.BMO_SESSION_GAP_MS) || 10 * 60 * 1000;
 export const LOG_FILE = join(homedir(), '.local/state/heybmo/daemon.log');
 // An empty folder for claude to run in, so no project CLAUDE.md gets loaded
 export const BRAIN_DIR = join(homedir(), '.local/share/heybmo/brain');

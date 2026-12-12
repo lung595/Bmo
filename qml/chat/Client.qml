@@ -25,7 +25,10 @@ Scope {
     // the exchange on screen by its time (0: the last one, following new ones): the plugin keeps it while BMO
     // moves between the Island and the window
     property real selectedAt: 0
-    onSelectedChanged: selectedAt = selected < exchanges.length - 1 ? exchanges[selected]?.at ?? 0 : 0
+    onSelectedChanged: noteSelected()
+    function noteSelected() {
+        selectedAt = selected < exchanges.length - 1 ? exchanges[selected]?.at ?? 0 : 0;
+    }
     readonly property var shown: selected >= 0 && selected < exchanges.length ? exchanges[selected] : null
     // the last exchange is on screen: its cards are live, older ones only show what changed
     readonly property bool liveShown: selected >= 0 && selected === exchanges.length - 1
@@ -140,6 +143,32 @@ Scope {
             "type": "set"
         }, o));
     }
+    // erase the whole timeline (Settings › Clear history, /clear): the daemon sends it back empty
+    function clear() {
+        if (!socket.connected)
+            return false;
+        write({
+            "type": "clear"
+        });
+        return true;
+    }
+    // erase one exchange, by the time it was asked (the timeline's menu)
+    function deleteExchange(at) {
+        if (!socket.connected)
+            return false;
+        write({
+            "type": "delete",
+            "at": at
+        });
+        return true;
+    }
+    // the exchange asked at `at` on screen (0: the last one), now if the history is here, else once it comes
+    function showAt(at) {
+        selectedAt = at;
+        const i = exchanges.findIndex(e => e.at === at);
+        if (i >= 0)
+            selected = i;
+    }
     function select(i) {
         selected = Math.max(0, Math.min(exchanges.length - 1, i));
     }
@@ -194,6 +223,7 @@ Scope {
                 "at": ev.at || Date.now(),
                 "ask": ev.text,
                 "reply": "",
+                "session": ev.session ?? "",
                 "tools": [],
                 "widgets": [],
                 "changes": [],
@@ -225,6 +255,13 @@ Scope {
                     "cmds": ev.cmds ?? []
                 }));
             busy = false;
+        } else if (ev.type === "deleted") {
+            const r = Exchanges.withoutExchange(exchanges, selected, ev.at);
+            popFrom = Math.min(popFrom, r.exchanges.length);
+            exchanges = r.exchanges;
+            selected = r.selected;
+            noteSelected();
+            busy = ev.busy;
         } else if (ev.type === "listen") {
             listening = ev.on;
             listenAsked = false;

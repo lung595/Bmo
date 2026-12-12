@@ -36,7 +36,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Settings › Dictation language (FR, EN or Auto; the strip's language button writes it), Reply language (BMO answers in it and reads unclear words in it, but a clearly different language still wins) and Model (a model picked in the chat's menu stays the default).
 - The face repaints at 60 frames a second only while he moves; at rest 30, and 12 in Spider-Verse, and the drawing is rasterised off the UI thread (it took about half a core).
 - The timeline's chosen step is opaque, so the rail's line no longer shows through it.
-- The history is saved (`~/.local/share/heybmo/history.json`, readable by you only, the last 200 messages) and outlives the daemon, DMS and a reboot; the conversation resumes where it was. Detaching the Island to a window keeps the chat and the exchange on screen.
+- The history is saved (`~/.local/share/heybmo/history.json`, readable by you only, the last 200 exchanges, pictures by their path) and outlives the daemon, DMS and a reboot. A message within 10 minutes of the last one resumes the conversation; later, a new one starts and the timeline shows a small gap there, the old exchanges still in it. The rule holds across restarts and reboots. Detaching the Island to a window, `dms restart` and a reboot keep the chat, the exchange on screen and a reply still streaming; a daemon killed mid-reply keeps what came, shown as ⚠ Interrupted. A history file of the first format is copied aside (`history.json.v1-…`) and converted on load.
+- Erasing: Settings › Clear history (after a confirmation), and a right click on a step of the timeline: Delete exchange. Claude cannot forget one exchange of its session, so after deleting one of the current conversation the next message starts a new one. The daemon takes `clear` and `delete {at}`; `heybmo --clear` erases everything; `dms ipc call heybmo island | timeline | select <i> | stepmenu <i>` help test it.
 - Widget cards are compact: one card is a single line with its main control (volume, brightness, Wi-Fi and Bluetooth, power profile); several sit in DMS's M3 carousel, the one in focus wide, the others pills. A click anywhere on a card opens it, and the open Island grows to fit it. The wheel moves between cards, not the sliders' value.
 
 ### Fixed
@@ -47,6 +48,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - A reply language other than fr, en or auto (such as `toString`) is refused instead of breaking the system prompt.
 - A line on the daemon's socket that is JSON but no object (`null`) no longer ends the daemon.
 - A picture the daemon cannot read is skipped instead of ending the daemon.
+- A chat that connects during a reply (the Island detached to a window) no longer ends it on screen with "Wait for the reply to finish before switching": a setting changed during a reply applies at its end, and one that changes nothing is ignored (claude no longer restarts for it).
 - A comic freeze frame no longer draws a fast arm twice (the ghost arm and the smear stayed on the held drawing).
 
 ### Changed

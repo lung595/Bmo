@@ -148,6 +148,12 @@ test('say, stream, history, reset, client command', async () => {
     assert.equal(await new Promise((r) => d2.on('exit', r)), 0);
     c2.write(JSON.stringify({ type: 'reset' }) + '\n');
     assert.deepEqual((await next('history')).messages, []);
+    // Settings › Clear history: `heybmo --clear`, which ends once it is done
+    c.write(JSON.stringify({ type: 'say', text: 're' }) + '\n');
+    assert.equal((await next('done')).text, 'écho re');
+    const clr = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--clear'], { env });
+    assert.equal(await new Promise((r) => clr.on('exit', r)), 0);
+    assert.deepEqual((await next('history')).messages, []);
     c.end();
     c2.end();
   } finally {

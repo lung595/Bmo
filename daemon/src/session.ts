@@ -102,6 +102,7 @@ export class ClaudeSession {
   }
 
   private read(p: Claude, line: string): void {
+    if (this.proc !== p) return; // stopped: what it still prints belongs to no turn
     // biome-ignore lint/suspicious/noExplicitAny: claude's stream-json events, read field by field
     let ev: any;
     try {

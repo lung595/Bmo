@@ -57,7 +57,10 @@ change both together.
 
 In short: a client that connects gets `history` (with a reply still streaming, if any) and `config`. `say`
 starts a turn, which streams `user`, `delta`, `tool`, then `done` (or `error`). `set` changes the model, the
-speed or the reply language. `listen` drives the dictation (`listen`, `level`, `warn`, `heard`). A tool's
+speed or the reply language (during a reply, at its end). `clear` erases the timeline (`history` comes back
+empty); `delete` erases one exchange, named by its question's `at` (`deleted`). Each question carries its claude
+`session`: a new one (after 10 minutes of quiet, or a deletion in the current one) is a new conversation, which
+the timeline marks with a gap. `listen` drives the dictation (`listen`, `level`, `warn`, `heard`). A tool's
 `ask` is relayed to the chats until one sends `answer`; its command's output streams as `out` and `cmd`.
 `act` (bmo_act), `widget` (show_widget), `override` (the user kept a value) and `changes` (what changed during
 an exchange) are relayed and kept on the exchange.
