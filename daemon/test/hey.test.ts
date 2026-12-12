@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline';
 import { mkdtemp, writeFile, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { heyFace } from '../src/bmo.ts';
+import { heyFace } from '../src/hey.ts';
 
 const hit = () => 0.1, miss = () => 0.5;
 
@@ -52,7 +52,7 @@ require('readline').createInterface({ input: process.stdin }).on('line', (l) => 
 `);
   await chmod(join(dir, 'claude'), 0o755);
   const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir, BMO_HISTORY: join(dir, 'history.json') };
-  const d = spawn(process.execPath, [join(import.meta.dirname, '../src/bmo.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+  const d = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
   await new Promise((r) => d.stderr!.once('data', r));
   try {
     const c = createConnection(join(dir, 'heybmo.sock')).on('error', () => {});

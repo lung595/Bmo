@@ -56,7 +56,7 @@ test('listen: level, warn, heard', async () => {
   await chmod(join(dir, 'pw-record'), 0o755);
   await chmod(join(dir, 'whisper'), 0o755);
   const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir, BMO_HISTORY: join(dir, 'history.json'), BMO_WHISPER: join(dir, 'whisper') };
-  const d = spawn(process.execPath, [join(import.meta.dirname, '../src/bmo.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+  const d = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
   await new Promise((r) => d.stderr!.once('data', r));
   try {
     const c = createConnection(join(dir, 'heybmo.sock')).on('error', () => {});

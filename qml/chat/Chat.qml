@@ -15,7 +15,7 @@ import "../widgets"
 // works and listens while you talk; on the right a timeline of the exchanges (a rail that zooms on
 // the chosen one, the mic at its end), the reply in Bmo's green screen, and the field. Hold Space
 // on the empty field to talk: the field turns into the mic pill, and on release what he understood
-// lands in the field to read; Enter sends it. Talks to the daemon (daemon/src/bmo.ts) over its Unix
+// lands in the field to read; Enter sends it. Talks to the daemon (daemon/src) over its Unix
 // socket, in JSON lines, and starts it when nothing answers.
 FocusScope {
     id: chat
@@ -213,7 +213,7 @@ FocusScope {
         return { "icon": "chat_bubble", "label": words };
     }
     property bool startTried: false
-    readonly property string daemon: Qt.resolvedUrl("../../daemon/src/bmo.ts").toString().replace(/^file:\/\//, "").replace(/\?.*$/, "")
+    readonly property string daemon: Qt.resolvedUrl("../../daemon/src/main.ts").toString().replace(/^file:\/\//, "").replace(/\?.*$/, "")
 
     // a scene, or a gag: fart, hey
     function play(name) {
@@ -237,7 +237,7 @@ FocusScope {
     Timer {
         id: fartNoise
         interval: 1000
-        onTriggered: Quickshell.execDetached(["node", chat.daemon.replace(/bmo\.ts$/, "fart.ts")])
+        onTriggered: Quickshell.execDetached(["node", chat.daemon.replace(/main\.ts$/, "fart.ts")])
     }
 
     function listen(on) {

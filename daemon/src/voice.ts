@@ -2,11 +2,13 @@
 // --raw it writes an encoded file to stdout, which reads as full-scale noise), reports the level
 // every 40 ms, warns when the mic is too quiet or clips, and turns the recording into text with
 // whisper.cpp (built with Vulkan by scripts/install-whisper.sh).
-import { spawn, type ChildProcess } from 'node:child_process';
+import { type ChildProcessByStdio, spawn } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import type { Readable } from 'node:stream';
+import { LANGS } from '../../shared/protocol.ts';
 
 const RATE = 16000;
 const FRAME = 640 * 2; // 40 ms of 16-bit samples
@@ -14,7 +16,6 @@ const WHISPER = process.env.BMO_WHISPER || join(homedir(), '.local/src/whisper.c
 const MODEL = process.env.BMO_WHISPER_MODEL || join(homedir(), '.local/share/heybmo/models/ggml-large-v3-turbo-q5_0.bin');
 // Silero voice detection: without it whisper invents a phrase on silence ("Merci d'avoir regardé cette vidéo !")
 const VAD = join(homedir(), '.local/share/heybmo/models/ggml-silero-v5.1.2.bin');
-export const LANGS = ['fr', 'en', 'auto'];
 
 export type Level = { rms: number; peak: number };
 export type Warn = 'low' | 'clip' | null;
@@ -60,7 +61,7 @@ export function wav(pcm: Buffer): Buffer {
 }
 
 export class Mic {
-  private p: ChildProcess | null = null;
+  private p: ChildProcessByStdio<null, Readable, Readable> | null = null;
   private chunks: Buffer[] = [];
   judge = new Judge();
   get on() { return !!this.p; }
@@ -68,11 +69,12 @@ export class Mic {
   start(onLevel: (l: Level, warn: Warn) => void, onFail: (msg: string) => void) {
     if (this.p) return;
     this.chunks = [];
-    const judge = this.judge = new Judge();
+    const judge = new Judge();
+    this.judge = judge;
     let rest = Buffer.alloc(0);
     const p = spawn('pw-record', ['--raw', '--rate', String(RATE), '--channels', '1', '--format', 's16', '-'], { stdio: ['ignore', 'pipe', 'pipe'] });
     this.p = p;
-    p.stdout!.on('data', (d: Buffer) => {
+    p.stdout.on('data', (d: Buffer) => {
       this.chunks.push(d);
       rest = Buffer.concat([rest, d]);
       while (rest.length >= FRAME) {
@@ -82,7 +84,7 @@ export class Mic {
       }
     });
     let err = '';
-    p.stderr!.on('data', (d) => { err = (err + d).slice(-500); });
+    p.stderr.on('data', (d) => { err = (err + d).slice(-500); });
     p.on('error', (e) => { if (this.p === p) { this.p = null; onFail('pw-record : ' + e.message); } });
     // an exit we did not ask for (device gone, busy) ends the listening too
     p.on('exit', (code) => { if (this.p === p) { this.p = null; onFail('pw-record stopped (' + code + ') ' + err.trim()); } });
@@ -113,12 +115,12 @@ export async function transcribe(pcm: Buffer, lang: string): Promise<string> {
   const file = join(process.env.XDG_RUNTIME_DIR || '/tmp', 'bmo-voice.wav');
   await writeFile(file, wav(pcm));
   return new Promise((done, fail) => {
-    const args = ['-m', MODEL, '-f', file, '-l', LANGS.includes(lang) ? lang : 'fr', '-nt', '-np'];
+    const args = ['-m', MODEL, '-f', file, '-l', (LANGS as readonly string[]).includes(lang) ? lang : 'fr', '-nt', '-np'];
     if (existsSync(VAD)) args.push('--vad', '-vm', VAD);
     const p = spawn(WHISPER, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '', err = '';
-    p.stdout!.on('data', (d) => { out += d; });
-    p.stderr!.on('data', (d) => { err = (err + d).slice(-500); });
+    p.stdout.on('data', (d) => { out += d; });
+    p.stderr.on('data', (d) => { err = (err + d).slice(-500); });
     p.on('error', (e) => fail(new Error('whisper : ' + e.message)));
     p.on('exit', (code) => code ? fail(new Error('whisper quit (' + code + ') ' + err.trim().split('\n').pop())) : done(((t) => madeUp(t) ? '' : t)(out.replace(/\s+/g, ' ').trim())));
   });

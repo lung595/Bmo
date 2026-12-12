@@ -1,0 +1,54 @@
+// The daemon seen from outside: connect to it (starting it when nothing answers), and ask it from a terminal.
+import { spawn } from 'node:child_process';
+import { mkdir, open } from 'node:fs/promises';
+import { createConnection, type Socket } from 'node:net';
+import { dirname, join } from 'node:path';
+import { LOG_FILE, SOCKET_PATH } from './config.ts';
+import { readLines, writeLine } from './json-lines.ts';
+
+const MAIN = join(import.meta.dirname, 'main.ts');
+
+function tryConnect(): Promise<Socket | null> {
+  return new Promise((done) => {
+    const c = createConnection(SOCKET_PATH);
+    c.once('connect', () => done(c)).once('error', () => done(null));
+  });
+}
+
+// Starts the daemon detached when needed, so it outlives this command and DMS
+export async function connect(): Promise<Socket> {
+  let c = await tryConnect();
+  if (c) return c;
+  await mkdir(dirname(LOG_FILE), { recursive: true });
+  const log = await open(LOG_FILE, 'a');
+  spawn(process.execPath, [MAIN, '--serve'], { detached: true, stdio: ['ignore', log.fd, log.fd] }).unref();
+  await log.close();
+  for (let i = 0; i < 30 && !c; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    c = await tryConnect();
+  }
+  if (!c) throw new Error(`bmo: the daemon does not start, see ${LOG_FILE}`);
+  return c;
+}
+
+// `heybmo "…"`: says it and prints the reply as it streams, the tools used on stderr
+export async function ask(text: string): Promise<void> {
+  const c = await connect();
+  c.on('error', (e) => {
+    console.error(`bmo: ${e.message}`);
+    process.exit(1);
+  });
+  writeLine(c, { type: 'say', text });
+  let mine = false; // ignore the end of a turn that was already running
+  readLines(c, (ev) => {
+    if (ev.type === 'user' && ev.text === text.trim()) mine = true;
+    else if (!mine) return;
+    else if (ev.type === 'delta') process.stdout.write(String(ev.text));
+    else if (ev.type === 'tool') process.stderr.write(`[${ev.name}] `);
+    else if (ev.type === 'error') console.error(`\nbmo: ${ev.message}`);
+    else if (ev.type === 'done') {
+      process.stdout.write('\n');
+      c.end();
+    }
+  });
+}

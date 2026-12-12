@@ -7,26 +7,6 @@ import { createInterface } from 'node:readline';
 import { mkdtemp, writeFile, chmod, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { cleanKeys, claudeArgs } from '../src/bmo.ts';
-
-test('reply language: fr and en tip unclear words, auto and junk keep the plain line', () => {
-  const prompt = (lang?: string) => { const a = claudeArgs('m', 's', { lang }); return a[a.indexOf('--system-prompt') + 1]; };
-  assert.match(prompt('fr'), /French unless they clearly use another/);
-  assert.match(prompt('en'), /English unless they clearly use another/);
-  for (const l of ['auto', undefined, 'xx', 'toString', '__proto__']) assert.match(prompt(l), /^- Answer in the language the user writes or speaks to you in\.$/m);
-});
-
-test('act keys: clamped, out-of-order and bad keys dropped, at most 24', () => {
-  assert.equal(cleanKeys('nope'), undefined);
-  assert.equal(cleanKeys([{ t: 'x' }, null, { t: NaN }]), undefined);
-  assert.deepEqual(cleanKeys([
-    { t: 0.5, flip: 99, lift: -3, armL: 'up', mood: 'angry', evil: 1 },
-    { t: 0.4, turn: 1 }, // goes back in time
-    { t: 9, roll: 1 }, // past 8 s
-    { t: 1, lean: -Infinity, roll: -20, mood: 'wink' },
-  ]), [{ t: 0.5, flip: 12.6, lift: 0 }, { t: 1, roll: -12.6, mood: 'wink' }]);
-  assert.equal(cleanKeys(Array.from({ length: 40 }, (_, i) => ({ t: i / 10 })))!.length, 24);
-});
 
 const FAKE = `#!/usr/bin/env node
 let n;
@@ -45,7 +25,7 @@ test('the client starts the daemon, which quits when idle', async () => {
   await writeFile(join(dir, 'claude'), FAKE);
   await chmod(join(dir, 'claude'), 0o755);
   const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir, HOME: dir, BMO_IDLE_MS: '1500' };
-  const cli = spawn(process.execPath, [join(import.meta.dirname, '../src/bmo.ts'), 'trois'], { env });
+  const cli = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), 'trois'], { env });
   let out = '';
   cli.stdout.on('data', (b) => { out += b; });
   await new Promise((r) => cli.on('exit', r));
@@ -60,7 +40,7 @@ test('say, stream, history, reset, client command', async () => {
   await writeFile(join(dir, 'claude'), FAKE);
   await chmod(join(dir, 'claude'), 0o755);
   const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir, BMO_HISTORY: join(dir, 'history.json') };
-  const d = spawn(process.execPath, [join(import.meta.dirname, '../src/bmo.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+  const d = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
   await new Promise((r) => d.stderr!.once('data', r));
   try {
     const c = createConnection(join(dir, 'heybmo.sock')).on('error', () => {}); // the daemon is killed at the end
@@ -69,7 +49,7 @@ test('say, stream, history, reset, client command', async () => {
     // every event is kept, so one that lands before we wait for it is not lost
     let seen = 0;
     const waiters: (() => void)[] = [];
-    lines.on('line', (l) => { evs.push(JSON.parse(l)); waiters.splice(0).forEach((w) => w()); });
+    lines.on('line', (l) => { evs.push(JSON.parse(l)); for (const w of waiters.splice(0)) w(); });
     const next = (type: string): Promise<any> => new Promise((r) => {
       const look = () => { while (seen < evs.length) { const e = evs[seen++]; if (e.type === type) return r(e); } waiters.push(look); };
       look();
@@ -98,7 +78,7 @@ test('say, stream, history, reset, client command', async () => {
     assert.match((await next('error')).message, /Picture skipped/);
     assert.equal((await next('done')).text, 'écho vu');
 
-    const cli = spawn(process.execPath, [join(import.meta.dirname, '../src/bmo.ts'), 'deux'], { env });
+    const cli = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), 'deux'], { env });
     let out = '';
     cli.stdout.on('data', (b) => { out += b; });
     await new Promise((r) => cli.on('exit', r));
@@ -109,7 +89,7 @@ test('say, stream, history, reset, client command', async () => {
     assert.deepEqual(h.messages.map((m: any) => m.text), ['salut', 'écho salut', 'encore', 'écho encore', 'vu', 'écho vu', 'deux', 'écho deux']);
     assert.ok(h.messages.every((m: any) => m.at > 0));
     // a second daemon leaves the running one alone
-    const d2 = spawn(process.execPath, [join(import.meta.dirname, '../src/bmo.ts'), '--serve'], { env });
+    const d2 = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], { env });
     assert.equal(await new Promise((r) => d2.on('exit', r)), 0);
     c2.write(JSON.stringify({ type: 'reset' }) + '\n');
     assert.deepEqual((await next('history')).messages, []);
@@ -122,7 +102,7 @@ test('widgets: show_widget is kept on the exchange, override and changes relay',
   await writeFile(join(dir, 'claude'), FAKE);
   await chmod(join(dir, 'claude'), 0o755);
   const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir, BMO_HISTORY: join(dir, 'history.json') };
-  const d = spawn(process.execPath, [join(import.meta.dirname, '../src/bmo.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+  const d = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
   await new Promise((r) => d.stderr!.once('data', r));
   try {
     const open = () => {

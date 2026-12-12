@@ -1,0 +1,51 @@
+// bmo_act's message, checked before it goes out to the chats: a named move, a mood, keys of his own, a look.
+import {
+  type Key,
+  LOOKS,
+  type Look,
+  MOODS,
+  MOVES,
+  type Mood,
+  type Move,
+  type ServerEvent,
+} from '../../shared/protocol.ts';
+
+// A key's numbers and their ranges: angles in radians, lift in body heights
+const KEY_RANGES: Record<string, [number, number]> = {
+  turn: [-12.6, 12.6],
+  flip: [-12.6, 12.6],
+  roll: [-12.6, 12.6],
+  lift: [0, 1.5],
+  lean: [-1.2, 1.2],
+  armL: [-0.5, 3.1],
+  armR: [-0.5, 3.1],
+};
+
+const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => list.includes(v as T);
+
+// At most 24 keys, t finite, increasing, from 0 to 8 s; numbers clamped, the rest dropped; undefined when no key is left
+export function cleanKeys(keys: unknown): Key[] | undefined {
+  if (!Array.isArray(keys)) return undefined;
+  const out: Key[] = [];
+  let last = -1;
+  for (const k of keys.slice(0, 24)) {
+    if (!k || typeof k.t !== 'number' || !(k.t >= 0 && k.t > last && k.t <= 8)) continue;
+    const c: Record<string, number | string> = { t: k.t };
+    for (const [f, [lo, hi]] of Object.entries(KEY_RANGES))
+      if (Number.isFinite(k[f])) c[f] = Math.min(hi, Math.max(lo, k[f]));
+    if (oneOf(MOODS, k.mood)) c.mood = k.mood;
+    out.push(c as Key);
+    last = k.t;
+  }
+  return out.length ? out : undefined;
+}
+
+export function actEvent(m: { move?: unknown; mood?: unknown; keys?: unknown; look?: unknown }): ServerEvent {
+  return {
+    type: 'act',
+    move: oneOf<Move>(MOVES, m.move) ? m.move : '',
+    mood: oneOf<Mood>(MOODS, m.mood) ? m.mood : '',
+    keys: cleanKeys(m.keys),
+    look: oneOf<Look>(LOOKS, m.look) ? m.look : undefined,
+  };
+}
