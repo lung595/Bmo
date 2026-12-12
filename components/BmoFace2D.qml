@@ -1216,7 +1216,7 @@ Item {
             return a;
         })();
         // narration boxes: [from, to, text, x, y on the sheet, turn, 1: x is the right edge]
-        var CAPS = [[0.1, 0.74, "BATTERIE : 20 %", 9, 10, -0.03, 0], [T_DIE, 7.2, "BATTERIE : 0 %", 9, 10, 0.025, 0], [9.38, 9.86, "BATTERIE : 100 %", 311, 324, -0.03, 1]];
+        var CAPS = [[0.1, 0.74, "BATTERY: 20%", 9, 10, -0.03, 0], [T_DIE, 7.2, "BATTERY: 0%", 9, 10, 0.025, 0], [9.38, 9.86, "BATTERY: 100%", 311, 324, -0.03, 1]];
         // panels, in sheet pixels, clockwise: the whole page, and the page cut in two when the power dies
         var PAGE = [[4, 4], [316, 4], [316, 356], [4, 356]];
         var CUT_A = [[4, 4], [316, 4], [316, 222], [4, 142]], CUT_B = [[4, 151], [316, 231], [316, 356], [4, 356]];
@@ -1239,23 +1239,23 @@ Item {
             { t: 19 / 12 + 0.004, len: 1.5, bg: ["#ffd23f", "#ffab1f", "#ff7a2a", "#fff7cf"], word: ["CATCH !", 160, 40, 50, -0.06, "#ff2e6e"],
               insets: [{ at: 4, poly: [[7, 229], [93, 224], [97, 349], [10, 352]], look: HAND, zoom: 1.55, bg: PNK },
                        { at: 7, poly: [[224, 268], [314, 262], [316, 338], [227, 342]], look: EYES, zoom: 1.6, bg: VIO }],
-              say: [8, "JE LES AI !", 264, 250, [256, 286]] },
+              say: [8, "GOT 'EM!", 264, 250, [256, 286]] },
             // the throw
-            { t: 71 / 12 + 0.004, len: 1.5, bg: ["#ff5fae", "#f0328c", "#c9207a", "#ffe9f4"], word: ["ZOU !", 206, 318, 54, -0.1, "#22e0ee"],
+            { t: 71 / 12 + 0.004, len: 1.5, bg: ["#ff5fae", "#f0328c", "#c9207a", "#ffe9f4"], word: ["ZOOM !", 200, 318, 50, -0.1, "#22e0ee"],
               insets: [{ at: 4, poly: [[6, 150], [84, 146], [86, 262], [8, 266]], look: THROWN, zoom: 1.5, bg: YEL },
                        { at: 7, poly: [[230, 8], [314, 6], [316, 84], [232, 88]], look: EYES, zoom: 1.6, bg: VIO, face: [0, 0, 1], turn: 0.35, tilt: 0.2 }],
-              say: [8, "VIDES !", 194, 26, [240, 44]] },
+              say: [8, "EMPTY!", 194, 26, [240, 44]] },
             // the power dies: a short hold, with the page cut in two
             { t: 77 / 12 + 0.004, len: 0.6 },
             // the fall onto the batteries
-            { t: 83 / 12 + 0.004, len: 1.5, bg: ["#3b1a6b", "#5a2a9c", "#7d47d6", "#ffd23f"], word: ["CLIC !", 234, 46, 46, 0.08, "#fffbe6"],
+            { t: 83 / 12 + 0.004, len: 1.5, bg: ["#3b1a6b", "#5a2a9c", "#7d47d6", "#ffd23f"], word: ["CLICK !", 222, 46, 44, 0.08, "#fffbe6"],
               insets: [{ at: 4, poly: [[196, 246], [314, 240], [316, 352], [200, 354]], look: CELLS, zoom: 1.2, bg: ["#ff3355", "#ff7a45"], cam: [2.6, -0.95], bare: true },
                        { at: 7, poly: [[6, 262], [92, 258], [95, 352], [8, 354]], look: WIDE, zoom: 0.42, bg: PNK }] },
             // the leap
             { t: 211 / 24 + 0.004, len: 1.5, bg: ["#2a33b8", "#3d55e0", "#22d4e8", "#fffbe6"], word: ["BOING !", 165, 316, 50, -0.07, "#ffe23d"],
               insets: [{ at: 4, poly: [[5, 160], [82, 156], [84, 226], [7, 230]], look: EYES, zoom: 1.5, bg: PNK, face: [0, 0, 1], turn: 0.35, tilt: 0.2 },
                        { at: 7, poly: [[248, 176], [315, 172], [316, 262], [250, 266]], look: CELLS, zoom: 1.05, bg: YEL, face: [0, 0, -1], turn: 0.3, tilt: 0.2 }],
-              say: [8, "PLEIN !", 50, 132, [42, 164]] }
+              say: [8, "FULL!", 50, 132, [42, 164]] }
         ];
         var COMIC_LENGTH = MOMENTS.reduce(function (sum, mo) { return sum + mo.len; }, SWAP_LENGTH);
         // The comic scene's clock to the action's: a is the action's time, fz the moment held
@@ -1325,14 +1325,21 @@ Item {
             A: [4, [[0, 6], [2, 0], [4, 6]], [[1, 4], [3, 4]]],
             B: [4, [[0, 3], [3, 3], [4, 2], [4, 1], [3, 0], [0, 0], [0, 6], [3, 6], [4, 5], [4, 4], [3, 3]]],
             C: [4, [[4, 1], [3, 0], [1, 0], [0, 1], [0, 5], [1, 6], [3, 6], [4, 5]]],
+            F: [4, [[4, 0], [0, 0], [0, 6]], [[0, 3], [3, 3]]],
             G: [4, [[4, 1], [3, 0], [1, 0], [0, 1], [0, 5], [1, 6], [3, 6], [4, 5], [4, 3.3], [2.3, 3.3]]],
             H: [4, [[0, 0], [0, 6]], [[4, 0], [4, 6]], [[0, 3], [4, 3]]],
             I: [0, [[0, 0], [0, 6]]],
+            K: [4, [[0, 0], [0, 6]], [[4, 0], [0, 3.5]], [[1.3, 2.6], [4, 6]]],
             L: [3.4, [[0, 0], [0, 6], [3.4, 6]]],
+            M: [5, [[0, 6], [0, 0], [2.5, 4], [5, 0], [5, 6]]],
             N: [4, [[0, 6], [0, 0], [4, 6], [4, 0]]],
             O: [4, [[1, 0], [3, 0], [4, 1], [4, 5], [3, 6], [1, 6], [0, 5], [0, 1], [1, 0], [3, 0]]],
+            P: [4, [[0, 6], [0, 0], [3, 0], [4, 1], [4, 2], [3, 3], [0, 3]]],
+            S: [4, [[4, 1], [3, 0], [1, 0], [0, 1], [0, 2], [1, 3], [3, 3], [4, 4], [4, 5], [3, 6], [1, 6], [0, 5]]],
             T: [4, [[0, 0], [4, 0]], [[2, 0], [2, 6]]],
             U: [4, [[0, 0], [0, 5], [1, 6], [3, 6], [4, 5], [4, 0]]],
+            W: [5, [[0, 0], [1, 6], [2.5, 2], [4, 6], [5, 0]]],
+            Y: [4, [[0, 0], [2, 3], [4, 0]], [[2, 3], [2, 6]]],
             Z: [4, [[0, 0], [4, 0], [0, 6], [4, 6]]],
             "!": [0, [[0.3, 0], [0, 3.5]], [[-0.1, 5.9], [-0.1, 6]]],
             " ": [-0.9]
@@ -1438,14 +1445,15 @@ Item {
         var seen = { key: null };
         // st: pose (a function of the time), th (the held time of the drawing on screen), dt (how
         // long a drawing is held), t (the action's time), scene (true in the swap), fz and u (the
-        // moment held and the seconds into it), key (names the drawing), boil, seed
+        // moment held and the seconds into it), mo (a move's own moment held, outside the swap), key
+        // (names the drawing), boil, seed
         function comicPaint(ctx, w, h, sw, sh, st) {
             try { comicFrame(ctx, w, h, sw, sh, st); } finally { MONO = null; C = C0; ctx.globalAlpha = 1; }
         }
         function comicFrame(ctx, w, h, sw, sh, st) {
             var k = Math.min(w / sw, h / sh), t = st.t, scene = st.scene, cam = scene ? track(K.cam, t) : null;
             // a moment held: un counts its drawings
-            var mo = scene && st.fz >= 0 ? MOMENTS[st.fz] : null, held = st.u || 0, un = Math.floor(held * 12 + 1e-6);
+            var mo = st.mo || (scene && st.fz >= 0 ? MOMENTS[st.fz] : null), held = st.u || 0, un = Math.floor(held * 12 + 1e-6);
             // the drawing, the same a little earlier (the plates and the ghosts), and the one before
             if (seen.key !== st.key)
                 seen = { key: st.key, main: st.pose(st.th), late: [st.pose(st.th - st.dt / 3), st.pose(st.th - st.dt * 2 / 3)], plate: st.pose(st.th - st.dt / 6), old: st.pose(st.th - st.dt), smear: null, speed: 0 };
@@ -1604,12 +1612,11 @@ Item {
                     poly(ctx, ip, null, true, 2.6 * k);
                 });
             if (scene && t >= 0.75 && t < 1.125) sense(ctx, main, (t - 0.75) / 0.375, Math.floor(t * 24 + 1e-6), [1.2 * k, 0.4 * k]);
-            if (!scene) return;
             // what is written, in sheet pixels
             ctx.save();
             ctx.translate(X0, Y0);
             ctx.scale(k, k);
-            CAPS.forEach(function (c) {
+            if (scene) CAPS.forEach(function (c) {
                 if (tq < c[0] || tq >= c[1]) return;
                 // it pops in over three drawings
                 var n = Math.floor((t - c[0]) * 12 + 1e-6);
@@ -1617,7 +1624,7 @@ Item {
             });
             // the power dies: the word shakes at each drawing, and he has a thought while the action waits
             if (cut) lettering(ctx, "BZZT", 64, 92, 36, -0.16, "#fff27a", Math.floor((t + held) * 12 + 1e-6), tq < T_DIE + 0.08 ? 0.8 : 1);
-            if (t >= MOMENTS[2].t && tq < 6.58) bubble(ctx, "OUPS…", 268, 25, [246, 58], true, st.fz === 2 && un < 1 ? 0.8 : 1);
+            if (scene && t >= MOMENTS[2].t && tq < 6.58) bubble(ctx, "OOPS…", 268, 25, [246, 58], true, st.fz === 2 && un < 1 ? 0.8 : 1);
             if (mo && mo.word) lettering(ctx, mo.word[0], mo.word[1], mo.word[2], mo.word[3], mo.word[4], mo.word[5], Math.floor(un / 3), un < 1 ? 0.7 : un < 2 ? 1.14 : 1);
             if (mo && mo.say && pop(mo.say[0])) bubble(ctx, mo.say[1], mo.say[2], mo.say[3], mo.say[4], false, pop(mo.say[0]));
             ctx.restore();
@@ -1670,8 +1677,9 @@ Item {
         }
         if (talking)
             o.screen.mouth = Math.floor(t * 7) % 2 ? "open" : "smile";
-        if (act && clock < actFrom + actLen) {
-            const u = (clock - actFrom) / actLen, k = 2 * Math.PI * u;
+        const ax = actX();
+        if (ax < actLen) {
+            const u = ax / actLen, k = 2 * Math.PI * u;
             if (act === "spin")
                 o.turn += 2 * Math.PI * smooth(u);
             else if (act === "jump")
@@ -1690,7 +1698,7 @@ Item {
             if (actMood)
                 Object.assign(o.screen, moods[actMood] || {});
             if (actKeys)
-                keyPose(o, clock - actFrom);
+                keyPose(o, ax);
         }
         o.turn += restTurn + yawOff;
         o.camTilt = (o.camTilt || 0) + pitchOff;
@@ -1722,6 +1730,28 @@ Item {
         actFrom = clock;
         actKeys = own || tracksOf(keyMoves[act]);
         actLen = actKeys ? actKeys.len : actLengths[act] ?? 1.5;
+        actHold = comic ? actMoments[act] ?? (actMood === "surprised" ? actMoments.surprised : null) : null;
+    }
+    // Spider-Verse: a big move is held a moment at its peak as a freeze frame with its word (at:
+    // seconds into the move, len: the hold, bg and word as in the swap's moments)
+    property var actHold: null
+    readonly property var actMoments: ({
+        "backflip": { "at": 0.75, "len": 0.8, "bg": ["#ff5fae", "#f0328c", "#c9207a", "#ffe9f4"], "word": ["FLIP !", 160, 318, 48, -0.06, "#ffe23d"] },
+        "frontflip": { "at": 0.75, "len": 0.8, "bg": ["#2a33b8", "#3d55e0", "#22d4e8", "#fffbe6"], "word": ["FLIP !", 160, 318, 48, 0.06, "#ff2e6e"] },
+        "cartwheel": { "at": 0.8, "len": 0.8, "bg": ["#ffd23f", "#ffab1f", "#ff7a2a", "#fff7cf"], "word": ["WHOOSH !", 160, 318, 36, -0.06, "#22e0ee"] },
+        "celebrate": { "at": 1.05, "len": 0.8, "bg": ["#ff5fae", "#f0328c", "#c9207a", "#ffe9f4"], "word": ["YAY !", 160, 318, 52, -0.08, "#ffe23d"] },
+        "jump": { "at": 0.15, "len": 0.6, "bg": ["#2a33b8", "#3d55e0", "#22d4e8", "#fffbe6"], "word": ["BOING !", 160, 318, 46, -0.07, "#ffe23d"] },
+        "surprised": { "at": 0.15, "len": 0.6, "bg": ["#3b1a6b", "#5a2a9c", "#7d47d6", "#ffd23f"], "word": ["WHOA !", 160, 318, 48, 0.06, "#fffbe6"] }
+    })
+    // Seconds into the act, stopped while its moment is held
+    function actX() {
+        const x = clock - actFrom, h = actHold;
+        return !h || x < h.at ? x : Math.max(h.at, x - h.len);
+    }
+    // Seconds into the held moment, or -1
+    function holdU() {
+        const x = actHold ? clock - actFrom - actHold.at : -1;
+        return x >= 0 && x < actHold.len ? x : -1;
     }
 
     // A move made of keyframes (bmo_act's keys, or one below): t in seconds from the start,
@@ -1997,13 +2027,15 @@ Item {
             if (face.comic) {
                 const inScene = face.scene === "swap";
                 // the comic scene's clock holds the action at each comic moment
-                const ct = inScene ? face.bmo.comicTime(face.sceneT) : { "a": face.t, "fz": -1, "u": 0 };
+                // a move's own moment holds the idle's clock too, so the drawing stays still
+                const hu = inScene ? -1 : face.holdU();
+                const ct = inScene ? face.bmo.comicTime(face.sceneT) : { "a": face.t - Math.max(0, hu), "fz": -1, "u": Math.max(0, hu) };
                 const x = ct.a;
                 const th = face.held(x);
                 const from = face.startPose;
                 face.bmo.comicPaint(ctx, width, height, face.sheetWidth, face.sheetHeight, {
                     "pose": inScene ? (time => face.bmo.sceneAt(time, from)) : face.poseAt,
-                    "t": x, "th": th, "dt": 1 / (face.rateAt(x) || 12), "scene": inScene, "fz": ct.fz, "u": ct.u,
+                    "t": x, "th": th, "dt": 1 / (face.rateAt(x) || 12), "scene": inScene, "fz": ct.fz, "u": ct.u, "mo": hu >= 0 ? face.actHold : null,
                     "key": (inScene ? "s" : "i") + th + (from ? ":" + from.turn : ""),
                     // the lines boil when the drawing changes
                     "boil": face.boil, "seed": face.poseRate > 0 ? (Math.round(th * 24) + Math.floor(ct.u * 12)) % 5 : face.pose % 5

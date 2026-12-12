@@ -7,7 +7,7 @@
 //        epoch), then user | delta | tool | done{text,stats} | error; stats: {in,out,cost,conv,tps,ctx,window}
 //        (tokens in and out, this reply's and the conversation's cost in $, tokens a second, context used of window);
 //        listen{on} | level{rms,peak} every 40 ms | warn{warn: "low"|"clip"|null} | heard{text}, sent to every client.
-//   in {"type":"act","move","mood","keys"?} (the bmo_act tool) goes out to every client, checked (cleanKeys), so Bmo moves in the Island;
+//   in {"type":"act","move","mood","keys"?,"look"?} (the bmo_act tool) goes out to every client, checked (cleanKeys), so Bmo moves in the Island;
 //   asking the human (the bmo-pc tools): in {"type":"ask","id","title","detail"} from the tool, relayed to every other
 //        client (and to those that connect later) while it waits, and the Island is opened; in {"type":"answer","id","yes"}
 //        from the Island goes back to the tool, and every client gets {"type":"answered","id"}.
@@ -47,6 +47,7 @@ How you write:
 What you can do:
 - You control the PC with the bmo-pc tools. The shell and file tools ask the user first; if they say no, do not try again. For root, set admin on run_shell (the system asks the password, you never see it), never write sudo, and always give a short why.
 - You move your own body with bmo_act: do it whenever you are asked to move, dance or show something, and now and then on your own to show a feeling, the way BMO would.
+- bmo_act also switches your look when asked (look: spiderverse, or smooth for the normal one) and plays move recharge, your battery swap, when asked to recharge: say something in character as you do it.
 - If the user refers to something you cannot see (a command, a window, a message), say so in character and ask for it.`;
 
 type Stats = { in: number; out: number; cost: number; conv: number; tps: number; ctx: number; window: number };
@@ -59,7 +60,7 @@ export const MODELS = [
   { id: 'claude-haiku-5-5', name: 'Haiku 5.5', about: 'fast, light' },
   { id: 'claude-fable-5-2', name: 'Fable 5.2', about: '' },
 ];
-export const ACTS = ['spin', 'jump', 'dance', 'wave', 'nod', 'shake', 'backflip', 'frontflip', 'cartwheel', 'bow', 'shrug', 'sleep', 'look_around', 'celebrate'];
+export const ACTS = ['spin', 'jump', 'dance', 'wave', 'nod', 'shake', 'backflip', 'frontflip', 'cartwheel', 'bow', 'shrug', 'sleep', 'look_around', 'celebrate', 'recharge'];
 export const MOODS = ['happy', 'surprised', 'tired', 'content', 'wink'];
 // A move's keyframes (bmo_act's keys) and each number's range: angles in radians, lift in body heights
 const KEY_RANGES: Record<string, [number, number]> = { turn: [-12.6, 12.6], flip: [-12.6, 12.6], roll: [-12.6, 12.6], lift: [0, 1.5], lean: [-1.2, 1.2], armL: [-0.5, 3.1], armR: [-0.5, 3.1] };
@@ -250,7 +251,7 @@ async function serve() {
       try { m = JSON.parse(line); } catch { return; }
       if (m.type === 'say' && typeof m.text === 'string') say(m.text, m.images);
       else if (m.type === 'set') set(m);
-      else if (m.type === 'act') send({ type: 'act', move: ACTS.includes(m.move) ? m.move : '', mood: MOODS.includes(m.mood) ? m.mood : '', keys: cleanKeys(m.keys) });
+      else if (m.type === 'act') send({ type: 'act', move: ACTS.includes(m.move) ? m.move : '', mood: MOODS.includes(m.mood) ? m.mood : '', keys: cleanKeys(m.keys), look: ['smooth', 'spiderverse'].includes(m.look) ? m.look : undefined });
       else if (m.type === 'reset') reset();
       else if (m.type === 'listen') listen(m);
       else if (m.type === 'ask' && typeof m.id === 'string') {
