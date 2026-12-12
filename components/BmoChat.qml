@@ -96,6 +96,9 @@ FocusScope {
     property string lang: "fr"
     property real listenStart: 0
     property int mutedNudge: 0
+    // ↑ history: how far back (-1: not walking), and the field as it was before
+    property int recall: -1
+    property string recallDraft: ""
     readonly property bool muted: AudioService.source?.audio?.muted ?? false
     // levels kept: enough to fill the widest field (one bar every 6 px)
     readonly property int levelCount: 160
@@ -227,6 +230,7 @@ FocusScope {
         if (send(input.text, images)) {
             input.text = "";
             images = [];
+            recall = -1;
         }
     }
 
@@ -1322,6 +1326,18 @@ FocusScope {
                                         chat.images = [];
                                     } else if (!chat.windowed)
                                         chat.controller?.requestCollapse();
+                                    event.accepted = true;
+                                } else if ((event.key === Qt.Key_Up && input.cursorRectangle.y < input.cursorRectangle.height) || (event.key === Qt.Key_Down && chat.recall >= 0 && input.cursorRectangle.y + input.cursorRectangle.height >= input.contentHeight - 1)) {
+                                    // ↑ / ↓ walk back through what you asked, like a shell; past the newest, the field is as you left it
+                                    const asks = chat.exchanges.map(e => e.ask).filter((a, i, l) => a && a !== l[i - 1]);
+                                    if (chat.recall < 0 && (event.key === Qt.Key_Down || !asks.length || (input.text && input.text.indexOf("\n") >= 0)))
+                                        return;
+                                    if (chat.recall < 0)
+                                        chat.recallDraft = input.text;
+                                    const n = Math.max(-1, Math.min(asks.length - 1, chat.recall + (event.key === Qt.Key_Up ? 1 : -1)));
+                                    chat.recall = n;
+                                    input.text = n < 0 ? chat.recallDraft : asks[asks.length - 1 - n];
+                                    input.cursorPosition = input.text.length;
                                     event.accepted = true;
                                 } else if ((event.key === Qt.Key_Left || event.key === Qt.Key_Right) && input.text === "") {
                                     chat.selected = Math.max(0, Math.min(chat.exchanges.length - 1, chat.selected + (event.key === Qt.Key_Left ? -1 : 1)));
