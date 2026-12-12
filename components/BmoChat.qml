@@ -110,6 +110,7 @@ FocusScope {
             "audio_output": ["speaker", "output"],
             "wifi": ["wifi", "wi-fi"],
             "bluetooth": ["bluetooth", "bluetooth"],
+            "screen": ["brightness_medium", "screen"],
             "show_widget": ["widgets", "card"]
         })
 
@@ -121,7 +122,8 @@ FocusScope {
             "media_control": "audio",
             "audio_output": "audio",
             "wifi": "network",
-            "bluetooth": "network"
+            "bluetooth": "network",
+            "screen": "screen"
         })
     readonly property bool liveShown: selected >= 0 && selected === exchanges.length - 1
     readonly property var liveWidgets: liveShown ? shown?.widgets ?? [] : []
@@ -129,6 +131,13 @@ FocusScope {
     function snapshot() {
         const sink = AudioService.sink;
         const on = b => b ? "on" : "off";
+        const screen = {
+            "Night mode": on(NightModeService.nightModeEnabled),
+            "Night temperature": SessionData.nightModeTemperature + " K"
+        };
+        for (const d of BrightnessService.devices ?? [])
+            if (d.class !== "leds")
+                screen["Brightness " + BrightnessService.deviceTitle(d)] = Math.round(BrightnessService.getDeviceBrightness(d.name)) + "%";
         return {
             "network": {
                 "Wi-Fi": on(NetworkService.wifiEnabled),
@@ -136,6 +145,7 @@ FocusScope {
                 "Bluetooth": on(BluetoothService.enabled),
                 "Connected": (BluetoothService.pairedDevices ?? []).filter(d => d.connected).map(d => d.name).join(", ") || "none"
             },
+            "screen": screen,
             "audio": {
                 "Volume": !sink?.audio ? "none" : sink.audio.muted ? "muted" : Math.round(sink.audio.volume * 100) + "%",
                 "Output": sink ? AudioService.displayName(sink) : "none"
@@ -1068,6 +1078,14 @@ FocusScope {
                     active: chat.liveWidgets.includes("audio")
                     visible: active
                     sourceComponent: AudioWidget {
+                        onKept: (k, v) => chat.overrode(k, v)
+                    }
+                }
+                Loader {
+                    width: parent.width
+                    active: chat.liveWidgets.includes("screen")
+                    visible: active
+                    sourceComponent: ScreenWidget {
                         onKept: (k, v) => chat.overrode(k, v)
                     }
                 }

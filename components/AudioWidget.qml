@@ -18,6 +18,11 @@ WidgetCard {
 
     icon: "volume_up"
     title: "Audio"
+    header: Text {
+        text: root.audio?.muted ? "muted" : root.volume + "%"
+        color: Theme.surfaceVariantText
+        font.pixelSize: 12
+    }
 
     Hold {
         id: volumeHold
