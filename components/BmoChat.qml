@@ -451,7 +451,7 @@ FocusScope {
             width: parent.width
             // as tall as its text, up to the room left above the mic
             height: Math.min(right.height - y, screenCol.height + 36)
-            radius: 26
+            radius: 10
             Behavior on height {
                 NumberAnimation {
                     duration: 260
@@ -461,7 +461,7 @@ FocusScope {
             // Bmo's own colour, a quiet green
             color: "#21322a"
             border.width: 1
-            border.color: "#2c443a"
+            border.color: Qt.alpha("#6fc596", 0.12)
             readonly property bool live: chat.listening
             readonly property string label: chat.listening ? "> J'ÉCOUTE…" : chat.shown ? "> " + chat.shown.ask.toUpperCase() : "> BIP !"
             Flickable {
@@ -586,35 +586,52 @@ FocusScope {
                 }
             }
             Rectangle {
+                id: sendBtn
+                anchors.right: parent.right
+                width: parent.height
+                height: parent.height
+                radius: 10
+                readonly property bool ready: socket.connected && input.text.trim().length > 0
+                color: ready ? Theme.primary : Theme.surfaceContainer
+                Behavior on color {
+                    ColorAnimation {
+                        duration: 160
+                    }
+                }
+                DIcon {
+                    anchors.centerIn: parent
+                    name: "send"
+                    size: 22
+                    filled: sendBtn.ready
+                    color: sendBtn.ready ? Theme.onPrimary : Theme.surfaceVariantText
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: sendBtn.ready
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: chat.sendField()
+                }
+            }
+            Rectangle {
                 id: fieldBox
                 anchors.left: parent.left
-                anchors.right: parent.right
+                anchors.right: sendBtn.left
+                anchors.rightMargin: 8
                 height: parent.height
-                radius: 28
+                radius: 10
                 color: Theme.surfaceContainer
                 border.width: 1
-                border.color: input.activeFocus ? Theme.primary : Qt.alpha(Theme.outline, 0.5)
+                border.color: input.activeFocus ? Qt.alpha(Theme.primary, 0.45) : Qt.alpha(Theme.outline, 0.18)
                 Behavior on border.color {
                     ColorAnimation {
                         duration: 160
                     }
                 }
-                DIconButton {
-                    id: sendBtn
-                    anchors.right: parent.right
-                    anchors.rightMargin: 8
-                    anchors.verticalCenter: parent.verticalCenter
-                    variant: "filled"
-                    iconName: "send"
-                    opacity: enabled ? 1 : 0.35
-                    enabled: socket.connected && input.text.trim().length > 0
-                    onClicked: chat.sendField()
-                }
                 TextInput {
                     id: input
                     anchors.fill: parent
-                    anchors.leftMargin: 24
-                    anchors.rightMargin: 64
+                    anchors.leftMargin: 20
+                    anchors.rightMargin: 20
                     verticalAlignment: TextInput.AlignVCenter
                     color: Theme.surfaceText
                     selectionColor: Theme.primary

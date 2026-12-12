@@ -26,7 +26,7 @@ Column {
     Rectangle {
         width: parent.width
         height: 56
-        radius: 28
+        radius: 10
         opacity: panel.pillShown ? 1 : 0
         scale: panel.pillShown ? 1 : 0.96
         Behavior on opacity {
@@ -54,7 +54,7 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             width: 42
             height: 42
-            radius: 21
+            radius: 8
             color: panel.listening ? Theme.onPrimary : panel.muted ? Theme.error : Theme.surfaceText
             DIcon {
                 anchors.centerIn: parent
