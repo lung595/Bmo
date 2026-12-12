@@ -27,7 +27,8 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 
 ## The brain
 
-- [ ] A local daemon on the Claude API, with prompt caching (language and MCP design still open: see the next step in the hand-off). The model is picked in the settings (default `claude-opus-5-5`).
+- [ ] A local daemon in TypeScript (Node 22) that drives the `claude` CLI in stream-json mode: the user's Claude subscription by default, or an API key set in the settings. The model is picked in the settings (default `claude-opus-5-5`).
+- [ ] PC control as a separate MCP server in TypeScript that any AI can use: stdio and HTTP on localhost. Cloud AIs come later, behind a tunnel with authentication.
 - [ ] A new conversation after 10 minutes idle; long chats are compacted.
 - [ ] Memory in local files, shown and erased from the settings.
 
