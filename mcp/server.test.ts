@@ -25,7 +25,7 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
   assert.deepEqual(names, ['bmo_act', 'focus_window', 'list_apps', 'list_windows', 'media_control', 'open_app', 'read_file', 'run_shell', 'volume', 'write_file']);
   assert.match(textOf(await c.callTool({ name: 'list_apps', arguments: { query: 'firefox' } })) + 'x', /x/);
   assert.equal((await c.callTool({ name: 'list_windows', arguments: {} })).isError, false);
-  const shell = await c.callTool({ name: 'run_shell', arguments: { command: 'echo hi' } });
+  const shell = await c.callTool({ name: 'run_shell', arguments: { command: 'echo hi', why: 'test' } });
   assert.equal(shell.isError, true);
   assert.match(textOf(shell), /Denied/);
   assert.match(textOf(await c.callTool({ name: 'open_app', arguments: { id: 'nope-not-an-app' } })), /unknown app id/);
@@ -34,7 +34,7 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
 
 test('stdio: approved shell and file round trip', async () => {
   const c = await stdioClient('yes');
-  assert.equal(textOf(await c.callTool({ name: 'run_shell', arguments: { command: 'echo hi' } })), 'hi');
+  assert.equal(textOf(await c.callTool({ name: 'run_shell', arguments: { command: 'echo hi', why: 'test' } })), 'hi');
   const f = join(await mkdtemp(join(tmpdir(), 'bmo-')), 'a', 'b.txt');
   await c.callTool({ name: 'write_file', arguments: { path: f, content: 'salut' } });
   assert.equal(textOf(await c.callTool({ name: 'read_file', arguments: { path: f } })), 'salut');

@@ -11,6 +11,9 @@
 //   asking the human (the bmo-pc tools): in {"type":"ask","id","title","detail"} from the tool, relayed to every other
 //        client (and to those that connect later) while it waits, and the Island is opened; in {"type":"answer","id","yes"}
 //        from the Island goes back to the tool, and every client gets {"type":"answered","id"}.
+//   what the tools did this turn: cmd{cmd:{id,title,command,why,admin,kind,state:"ask"|"running"|"done"|"denied",code}} on
+//        each change and out{id,text} as a command prints (from the tool: out{id,text}, ran{id,code}); the Island's
+//        stop{id} goes to the tool. Each reply keeps its cmds (with their output) in the history.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer, createConnection, type Socket } from 'node:net';
 import { createInterface } from 'node:readline';
@@ -29,10 +32,11 @@ const CWD = join(homedir(), '.local/share/bmo/brain'); // empty dir: no project 
 const PROMPT = `You are Bmo, the little living console from Adventure Time, who lives in the Island of the user's desktop (Linux, niri, Dux Modular Shell).
 Answer in the language the user writes or speaks to you in, with Bmo's cheerful, slightly naive voice, but stay useful and precise.
 Your replies show in a small screen: one to three sentences, no heavy markdown, no tables. Put every command or path between backticks: the user copies it with one click.
-You control the PC with the bmo-pc tools, and your own body in the Island with bmo_act (spin, jump, dance, wave, nod or shake your head, with a face): use it when asked to move, or now and then to show a feeling. The shell and file tools ask the user first; if they say no, do not try again.`;
+You control the PC with the bmo-pc tools, and your own body in the Island with bmo_act (spin, jump, dance, wave, nod or shake your head, with a face): use it when asked to move, or now and then to show a feeling. The shell and file tools ask the user first; if they say no, do not try again. For root, set admin on run_shell (the system asks the password, you never see it), never write sudo, and always give a short why.`;
 
 type Stats = { in: number; out: number; cost: number; conv: number; tps: number; ctx: number; window: number };
-type Msg = { role: 'user' | 'bmo'; text: string; at: number; stats?: Stats };
+type Cmd = { id: string; title: string; command: string; why: string; admin: boolean; kind: string; state: string; code?: number; out: string };
+type Msg = { role: 'user' | 'bmo'; text: string; at: number; stats?: Stats; cmds?: Cmd[] };
 
 export const MODELS = [
   { id: 'claude-opus-5-5', name: 'Opus 5.5', about: 'strongest' },
@@ -67,6 +71,8 @@ async function serve() {
   let model = process.env.BMO_MODEL || MODELS[0].id, fast = false;
   let session = randomUUID(), turns = 0, conv = 0, lastTotal = 0, busy = false;
   let firstDelta = 0, sentAt = 0;
+  let cmds: Cmd[] = []; // what the tools asked and ran this turn
+  const sendCmd = (c: Cmd) => { const { out, ...rest } = c; send({ type: 'cmd', cmd: rest }); };
   const config = () => ({ type: 'config', model, fast, models: MODELS });
 
   const send = (ev: object) => { const line = JSON.stringify(ev) + '\n'; for (const c of clients) c.write(line); };
@@ -103,10 +109,11 @@ async function serve() {
         const secs = (Date.now() - (firstDelta || sentAt)) / 1000;
         const stats: Stats = { in: inTok, out, cost, conv, tps: secs > 0.05 ? Math.round(out / secs) : 0, ctx: inTok + out,
           window: (Object.values(ev.modelUsage ?? {})[0] as any)?.contextWindow || 0 };
-        if (text) history.push({ role: 'bmo', text, at: Date.now(), stats });
+        if (text) history.push({ role: 'bmo', text, at: Date.now(), stats, cmds });
         reply = '';
         busy = false;
-        send({ type: 'done', text, stats });
+        send({ type: 'done', text, stats, cmds });
+        cmds = [];
         touch();
       }
     });
@@ -137,6 +144,7 @@ async function serve() {
     history.push({ role: 'user', text: shown, at });
     send({ type: 'user', text: shown, at });
     busy = true;
+    cmds = [];
     sentAt = Date.now();
     firstDelta = 0;
     claude ??= start();
@@ -177,19 +185,29 @@ async function serve() {
   await mkdir(CWD, { recursive: true });
   await rm(SOCK, { force: true });
   const asks = new Map<string, { ev: object; from: Socket }>();
+  const runs = new Map<string, Socket>(); // allowed and running: where Stop goes
+  const cmdOf = (id: string) => cmds.find((c) => c.id === id);
   const answer = (id: string, yes: boolean) => {
     const a = asks.get(id);
     if (!a) return;
     asks.delete(id);
     a.from.write(JSON.stringify({ type: 'answer', id, yes }) + '\n');
     send({ type: 'answered', id });
+    const c = cmdOf(id);
+    if (c) { c.state = yes ? 'running' : 'denied'; sendCmd(c); }
+    if (yes) runs.set(id, a.from);
   };
   const server = createServer((c) => {
     clients.add(c);
     c.write(JSON.stringify({ type: 'history', messages: history }) + '\n');
     c.write(JSON.stringify(config()) + '\n');
     for (const a of asks.values()) c.write(JSON.stringify(a.ev) + '\n');
-    const gone = () => { clients.delete(c); for (const [id, a] of asks) if (a.from === c) { asks.delete(id); send({ type: 'answered', id }); } };
+    const gone = () => {
+      clients.delete(c);
+      for (const [id, a] of asks) if (a.from === c) { asks.delete(id); send({ type: 'answered', id }); const k = cmdOf(id); if (k) { k.state = 'denied'; sendCmd(k); } }
+      // a file read or write ends with its connection
+      for (const [id, s] of runs) if (s === c) { runs.delete(id); const k = cmdOf(id); if (k && k.state === 'running') { k.state = 'done'; sendCmd(k); } }
+    };
     c.on('close', gone).on('error', gone);
     // a client that drops (ECONNRESET) must not take the daemon down
     createInterface({ input: c }).on('error', () => {}).on('line', (line) => {
@@ -201,12 +219,24 @@ async function serve() {
       else if (m.type === 'reset') reset();
       else if (m.type === 'listen') listen(m);
       else if (m.type === 'ask' && typeof m.id === 'string') {
-        const ev = { type: 'ask', id: m.id, title: String(m.title), detail: String(m.detail) };
+        const ev = { type: 'ask', id: m.id, title: String(m.title), detail: String(m.detail), why: String(m.why ?? ''), admin: m.admin === true, kind: String(m.kind ?? '') };
         asks.set(m.id, { ev, from: c });
+        const k: Cmd = { id: m.id, title: ev.title, command: ev.detail, why: ev.why, admin: ev.admin, kind: ev.kind, state: 'ask', out: '' };
+        cmds.push(k);
+        sendCmd(k);
         for (const o of clients) if (o !== c) o.write(JSON.stringify(ev) + '\n');
         // the card is in the Island: open it
         spawn('dms', ['ipc', 'call', 'bmo', 'show'], { stdio: 'ignore' }).on('error', () => {});
       } else if (m.type === 'answer' && typeof m.id === 'string') answer(m.id, m.yes === true);
+      else if (m.type === 'out' && runs.get(m.id) === c) {
+        const k = cmdOf(m.id), t = String(m.text);
+        if (k) k.out = (k.out + t).slice(-20000);
+        send({ type: 'out', id: m.id, text: t });
+      } else if (m.type === 'ran' && runs.get(m.id) === c) {
+        runs.delete(m.id);
+        const k = cmdOf(m.id);
+        if (k) { k.state = 'done'; k.code = Number(m.code); sendCmd(k); }
+      } else if (m.type === 'stop' && typeof m.id === 'string') runs.get(m.id)?.write(JSON.stringify({ type: 'stop', id: m.id }) + '\n');
     });
   });
   server.listen(SOCK, () => console.error('bmo listening on ' + SOCK));

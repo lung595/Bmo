@@ -3,7 +3,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { readFile, writeFile, readdir, mkdir, chmod } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createConnection } from 'node:net';
@@ -33,25 +33,62 @@ const ok = (r: Run) => text(r.out || (r.code === 0 ? 'ok' : 'failed'), r.code !=
 // Every risky tool asks the human first, whichever AI called it: a card in the Island through Bmo's daemon,
 // or a desktop notification with Oui/Non buttons when the daemon does not run. No answer in 2 minutes is a no.
 const SOCK = join(process.env.XDG_RUNTIME_DIR || '/tmp', 'bmo.sock');
-export function askIsland(title: string, detail: string, ms = 120000): Promise<boolean | null> {
-  return new Promise((done) => {
+// One talk with the Island for a tool call: ask (the card shows the command, why, admin or not), then
+// stream what it prints; the Island's Stop comes back here. null: no daemon runs.
+type Island = { ask(): Promise<boolean>; out(t: string): void; done(code: number): void; onStop(f: () => void): void; close(): void };
+export function openIsland(card: { title: string; detail: string; why?: string; admin?: boolean; kind?: string }, ms = 120000): Promise<Island | null> {
+  return new Promise((res) => {
     const id = randomBytes(6).toString('hex');
     const c = createConnection(SOCK);
-    const t = setTimeout(() => { c.destroy(); done(false); }, ms);
-    c.once('error', () => { clearTimeout(t); done(null); }); // no daemon (null), or it went away (already false below)
-    c.once('close', () => { clearTimeout(t); done(false); });
-    c.once('connect', () => c.write(JSON.stringify({ type: 'ask', id, title, detail: detail.slice(0, 4000) }) + '\n'));
+    let answer: ((yes: boolean) => void) | null = null, stop = () => {};
+    const say = (o: object) => { if (!c.destroyed) c.write(JSON.stringify({ ...o, id }) + '\n'); };
+    c.once('error', () => { res(null); answer?.(false); });
+    c.once('close', () => answer?.(false)); // the daemon went away: no
     createInterface({ input: c }).on('error', () => {}).on('line', (l) => {
       let m: any;
       try { m = JSON.parse(l); } catch { return; }
-      if (m.type === 'answer' && m.id === id) { clearTimeout(t); done(m.yes === true); c.end(); }
+      if (m.id !== id) return;
+      if (m.type === 'answer') { const a = answer; answer = null; a?.(m.yes === true); }
+      else if (m.type === 'stop') stop();
     });
+    c.once('connect', () => res({
+      ask: () => new Promise((r) => {
+        const t = setTimeout(() => { answer = null; r(false); }, ms);
+        answer = (y) => { clearTimeout(t); r(y); };
+        say({ type: 'ask', title: card.title, detail: card.detail.slice(0, 4000), why: card.why ?? '', admin: !!card.admin, kind: card.kind ?? '' });
+      }),
+      out: (t) => say({ type: 'out', text: t }),
+      done: (code) => { say({ type: 'ran', code }); c.end(); },
+      onStop: (f) => { stop = f; },
+      close: () => c.end(),
+    }));
   });
 }
-export async function confirm(title: string, detail: string): Promise<boolean> {
+export async function askIsland(title: string, detail: string, ms = 120000, kind = ''): Promise<boolean | null> {
+  const io = await openIsland({ title, detail, kind }, ms);
+  if (!io) return null;
+  const yes = await io.ask();
+  io.close();
+  return yes;
+}
+// Runs a command, handing each piece of its output to the Island as it comes; Stop or the time limit ends it
+function stream(cmd: string, args: string[], cwd: string, io: Island | null, ms = 600000): Promise<Run> {
+  return new Promise((done) => {
+    const p = spawn(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    const take = (b: Buffer) => { const t = b.toString(); out = (out + t).slice(-2 * OUT_MAX); io?.out(t); };
+    p.stdout!.on('data', take);
+    p.stderr!.on('data', take);
+    const t = setTimeout(() => p.kill('SIGTERM'), ms);
+    io?.onStop(() => p.kill('SIGTERM'));
+    p.on('error', (e) => { out += String(e.message); });
+    p.on('close', (code) => { clearTimeout(t); io?.done(code ?? 1); done({ code: code ?? 1, out: out.trim() }); });
+  });
+}
+export async function confirm(title: string, detail: string, kind = ''): Promise<boolean> {
   if (process.env.BMO_CONFIRM === 'yes') return true; // tests only
   if (process.env.BMO_CONFIRM === 'no') return false;
-  const island = await askIsland(title, detail);
+  const island = await askIsland(title, detail, 120000, kind);
   if (island !== null) return island;
   const r = await run('notify-send', ['-a', 'Bmo', '-u', 'critical', '-t', '60000', '--wait',
     '--action=yes=Allow', '--action=no=Deny', title, detail.slice(0, 600)], { timeout: 65000 });
@@ -140,12 +177,29 @@ export function buildServer(): McpServer {
   }));
 
   s.registerTool('run_shell', {
-    description: 'Run a bash command on the PC. The user must approve it first. 60 s limit.',
-    inputSchema: { command: z.string(), cwd: z.string().optional() },
+    description: 'Run a bash command on the PC. The user sees the exact command and why, approves it, and watches its output live (they can stop it). '
+      + 'For root, set admin: the system asks the password in its own dialog, you never see it; do not write sudo. 10 min limit.',
+    inputSchema: {
+      command: z.string(),
+      why: z.string().describe('One short sentence for the user: what this command does and why.'),
+      admin: z.boolean().optional().describe('Run as root (pkexec): the user types the password in a system dialog.'),
+      cwd: z.string().optional(),
+    },
     annotations: { destructiveHint: true },
-  }, async ({ command, cwd }) => {
-    if (!(await confirm('Bmo wants to run a command', command))) return refused;
-    return ok(await run('bash', ['-c', command], { timeout: 60000, cwd: cwd ? expand(cwd) : HOME }));
+  }, async ({ command, why, admin, cwd }) => {
+    // a sudo written anyway becomes admin: sudo has no terminal to ask the password in
+    const su = command.match(/^\s*sudo\s+((?:-\S+\s+)*)([\s\S]*)$/);
+    if (su) { admin = true; command = su[2]; }
+    const title = admin ? 'Bmo wants to run a command as admin' : 'Bmo wants to run a command';
+    const dir = cwd ? expand(cwd) : HOME;
+    let io: Island | null = null;
+    if (process.env.BMO_CONFIRM) { if (!(await confirm(title, command))) return refused; }
+    else if ((io = await openIsland({ title, detail: command, why, admin, kind: 'shell' }))) { if (!(await io.ask())) { io.close(); return refused; } }
+    else if (!(await confirm(title, command))) return refused;
+    // pkexec runs bash as root in the same folder: the command goes as an argument, never pasted into a string
+    const r = admin ? await stream('pkexec', ['bash', '-c', 'cd "$1" && eval "$2"', 'bmo', dir, command], HOME, io)
+      : await stream('bash', ['-c', command], dir, io);
+    return ok(r);
   });
 
   s.registerTool('read_file', {
@@ -154,7 +208,7 @@ export function buildServer(): McpServer {
     annotations: { readOnlyHint: true },
   }, async ({ path }) => {
     const p = expand(path);
-    if (!(await confirm('Bmo wants to read a file', p))) return refused;
+    if (!(await confirm('Bmo wants to read a file', p, 'read'))) return refused;
     return readFile(p, 'utf8').then((t) => text(t), (e) => text(String(e.message), true));
   });
 
@@ -164,7 +218,7 @@ export function buildServer(): McpServer {
     annotations: { destructiveHint: true },
   }, async ({ path, content }) => {
     const p = expand(path);
-    if (!(await confirm('Bmo wants to write a file', p + '\n' + content.length + ' characters'))) return refused;
+    if (!(await confirm('Bmo wants to write a file', p + '\n' + content.length + ' characters', 'write'))) return refused;
     return mkdir(dirname(p), { recursive: true }).then(() => writeFile(p, content)).then(() => text('written ' + p), (e) => text(String(e.message), true));
   });
 

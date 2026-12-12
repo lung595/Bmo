@@ -68,6 +68,11 @@ FocusScope {
     }
     // what a bmo-pc tool asks you (run a command, read or write a file): the first one is on the screen
     property var asks: []
+    // the Island's Stop on a running command
+    function stopCmd(id) {
+        socket.write(JSON.stringify({ "type": "stop", "id": id }) + "\n");
+        socket.flush();
+    }
     function answer(yes) {
         if (!asks.length || !socket.connected)
             return;
@@ -230,6 +235,7 @@ FocusScope {
                 else if (list.length) {
                     list[list.length - 1].reply = m.text;
                     list[list.length - 1].stats = m.stats;
+                    list[list.length - 1].cmds = m.cmds ?? [];
                 }
             }
             popFrom = list.length;
@@ -253,7 +259,7 @@ FocusScope {
         } else if (ev.type === "done") {
             update(l => {
                 if (l.length)
-                    l[l.length - 1] = Object.assign({}, l[l.length - 1], ev.text ? { "reply": ev.text, "stats": ev.stats } : { "stats": ev.stats });
+                    l[l.length - 1] = Object.assign({}, l[l.length - 1], ev.text ? { "reply": ev.text, "stats": ev.stats, "cmds": ev.cmds ?? [] } : { "stats": ev.stats, "cmds": ev.cmds ?? [] });
             });
             busy = false;
         } else if (ev.type === "listen") {
@@ -277,6 +283,22 @@ FocusScope {
                 input.text = (input.text ? input.text + " " : "") + ev.text;
             input.cursorPosition = input.text.length;
             input.forceActiveFocus();
+        } else if (ev.type === "cmd") {
+            // what a tool asked or ran this turn: kept on the last exchange, with what it printed
+            update(l => {
+                if (!l.length)
+                    return;
+                const e = l[l.length - 1], list = (e.cmds ?? []).slice(), i = list.findIndex(c => c.id === ev.cmd.id);
+                list[i < 0 ? list.length : i] = Object.assign({ "out": "" }, i < 0 ? {} : list[i], ev.cmd);
+                l[l.length - 1] = Object.assign({}, e, { "cmds": list });
+            });
+        } else if (ev.type === "out") {
+            update(l => {
+                if (!l.length)
+                    return;
+                const e = l[l.length - 1], list = (e.cmds ?? []).map(c => c.id === ev.id ? Object.assign({}, c, { "out": (c.out + ev.text).slice(-20000) }) : c);
+                l[l.length - 1] = Object.assign({}, e, { "cmds": list });
+            });
         } else if (ev.type === "act") {
             face.doAct(ev.move, ev.mood);
         } else if (ev.type === "config") {
@@ -650,12 +672,107 @@ FocusScope {
                         font.pixelSize: 17
                         elide: Text.ElideRight
                     }
+                    // what Bmo ran for this exchange: the command, why, its state, and what it printed
+                    // (live while it runs, a click on the line shows it again afterwards)
+                    Repeater {
+                        model: screen.ask ? [] : chat.shown?.cmds ?? []
+                        Column {
+                            id: cmdItem
+                            required property var modelData
+                            property bool open: modelData.state === "running"
+                            width: screenCol.width
+                            spacing: 4
+                            topPadding: 6
+                            Row {
+                                width: parent.width
+                                spacing: 8
+                                Text {
+                                    width: parent.width - stateText.width - stopBtn.width - 16
+                                    text: (cmdItem.modelData.kind === "read" ? "read " : cmdItem.modelData.kind === "write" ? "write " : "$ ") + (cmdItem.modelData.admin ? "🔒 " : "") + cmdItem.modelData.command.split("\n")[0]
+                                    color: "#ffcf7a"
+                                    font.family: "monospace"
+                                    font.pixelSize: 13
+                                    elide: Text.ElideRight
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: cmdItem.open = !cmdItem.open
+                                    }
+                                }
+                                Text {
+                                    id: stateText
+                                    readonly property var st: cmdItem.modelData
+                                    text: st.state === "running" ? "running…" : st.state === "denied" ? "denied" : st.state === "ask" ? "waiting" : st.code === undefined || st.code === 0 ? "✓" : "✗ " + st.code
+                                    color: st.state === "done" && st.code ? "#ff8a80" : "#9fe3bb"
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                }
+                                Rectangle {
+                                    id: stopBtn
+                                    visible: cmdItem.modelData.state === "running" && cmdItem.modelData.kind === "shell"
+                                    width: visible ? 44 : 0
+                                    height: 20
+                                    radius: 5
+                                    color: "transparent"
+                                    border.width: 1
+                                    border.color: "#ff8a80"
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "Stop"
+                                        color: "#ff8a80"
+                                        font.pixelSize: 11
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: chat.stopCmd(cmdItem.modelData.id)
+                                    }
+                                }
+                            }
+                            Text {
+                                width: parent.width
+                                visible: !!cmdItem.modelData.why
+                                text: cmdItem.modelData.why
+                                color: "#7fbf9a"
+                                font.pixelSize: 12
+                                wrapMode: Text.Wrap
+                            }
+                            // the output, newest at the bottom
+                            Rectangle {
+                                width: parent.width
+                                visible: cmdItem.open && cmdItem.modelData.out !== ""
+                                height: Math.min(outText.implicitHeight + 16, 140)
+                                radius: 6
+                                color: "#101b16"
+                                clip: true
+                                Text {
+                                    id: outText
+                                    x: 8
+                                    width: parent.width - 16
+                                    y: Math.min(8, parent.height - implicitHeight - 8)
+                                    text: cmdItem.modelData.out.slice(-6000)
+                                    color: "#cfe9da"
+                                    font.family: "monospace"
+                                    font.pixelSize: 11
+                                    wrapMode: Text.WrapAnywhere
+                                }
+                            }
+                        }
+                    }
                     // the reply, or the phrase to review (editable once you type)
                     // Bmo asks before he runs a command or touches a file: the exact thing, then yes or no
                     Column {
                         width: parent.width
                         visible: !!screen.ask
                         spacing: 12
+                        Text {
+                            width: parent.width
+                            visible: !!screen.ask?.why || !!screen.ask?.admin
+                            text: (screen.ask?.admin ? "🔒 as admin: the system asks your password   " : "") + (screen.ask?.why ?? "")
+                            color: "#9fe3bb"
+                            font.pixelSize: 13
+                            wrapMode: Text.Wrap
+                        }
                         Rectangle {
                             width: parent.width
                             height: Math.min(askText.implicitHeight + 20, 150)
@@ -740,7 +857,7 @@ FocusScope {
                         topPadding: 8
                         visible: !screen.live && !screen.ask
                         Repeater {
-                            model: chat.shown?.tools ?? []
+                            model: (chat.shown?.tools ?? []).filter(t => !["run_shell", "read_file", "write_file"].includes(t))
                             Rectangle {
                                 required property string modelData
                                 width: chip.implicitWidth + 16
