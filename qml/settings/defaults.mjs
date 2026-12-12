@@ -7,7 +7,6 @@ export const DEFAULTS = {
     motion: "smooth",
     // "last" brings back the window while it is open, "island" always opens the Island
     shortcut: "last",
-    fartSound: false,
     // he dances to the music that plays (MPRIS), and watches a video on his screen
     danceMusic: true,
     // while he works on a reply: "off", "busy" (the dance on the spot) or "new" (the music's dance, fixed tempo)

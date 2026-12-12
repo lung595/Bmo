@@ -78,7 +78,7 @@ function plan(names, bail, rnd) {
         br += k.roll || 0;
         t += k.len + GAP;
     });
-    var P = { segs: segs, exit: t, h: h, bh: bh, br: br, bail: null, len: t + EXIT, moments: [], sounds: [] };
+    var P = { segs: segs, exit: t, h: h, bh: bh, br: br, bail: null, len: t + EXIT, moments: [] };
     if (bail >= 0) {
         var sg = segs[bail],
             tk = TRICKS[sg.name],
@@ -131,29 +131,7 @@ function plan(names, bail, rnd) {
         });
     });
     if (P.bail) P.moments.push(Object.assign({}, fallMoment(P.bail.kind, P.bail.side), { at: P.bail.at + 0.4 }));
-    P.sounds = soundsOf(P);
     return P;
-}
-
-// What is heard, in seconds into the act: the wheels (with a speed from 0 to 1), the tail's pop, the landings
-function soundsOf(P) {
-    var s = [
-        [0, "roll", 1.05, 1],
-        [0.95, "land", 0, 0.5],
-    ];
-    P.segs.forEach(function (sg, i) {
-        var tk = TRICKS[sg.name],
-            failed = P.bail && i === P.segs.length - 1;
-        if (tk.ground) s.push([sg.t0 + 0.45, "land", 0, 0.35], [sg.t0 + sg.len - 0.18, "land", 0, 0.6]);
-        else {
-            s.push([sg.t0 + 0.3, "pop", 0, 1]);
-            if (!failed) s.push([sg.t0 + LAND, "land", 0, 1]);
-        }
-    });
-    if (P.bail)
-        s.push([P.bail.at + 0.05, "clatter", 0, 1], [P.bail.at + 0.1, "roll", 1.1, 1], [P.bail.at + 0.4, "thud", 0, 1]);
-    else s.push([P.exit + 0.27, "pop", 0, 0.6], [P.exit + 0.27, "roll", 1.3, 1], [P.exit + 0.56, "land", 0, 0.4]);
-    return s;
 }
 
 // a track of keys [t, v] at x (a clamped spline: slow at each extreme)

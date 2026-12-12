@@ -33,8 +33,6 @@ FocusScope {
     // Settings › Motion, passed on to the face
     property alias poseRate: box.poseRate
     property alias comic: box.comic
-    // Settings › Sounds: the fart and the skateboard
-    property bool fartSound: false
     // Settings › Voice; the strip's speaker asks the plugin to turn it off or back on
     property alias voice: daemon.voice
     signal voiceToggled
@@ -83,11 +81,6 @@ FocusScope {
     // skate: the tricks asked for; times: a named move in a row (Face.doAct)
     function doAct(move, mood, keys, skate, times) {
         box.face.doAct(move, mood, keys, skate, times);
-        if (box.face.act === "fart" && fartSound)
-            fartNoise.restart();
-        // the wheels, the pops and the landings, one sound for the whole ride, held moments included
-        if (box.face.act === "skate" && fartSound)
-            Quickshell.execDetached(["node", daemon.daemonDir + "/skate-sound.ts", JSON.stringify(box.face.skatePlan.sounds.map(e => [box.face.realAt(e[0])].concat(e.slice(1))))]);
         // the gags speak: hey as the hey face opens its mouth, a word after the fart
         if (box.face.act === "hey")
             box.sayLater("Hey!", 1150, false);
@@ -221,12 +214,6 @@ FocusScope {
     Timer {
         id: talkHold
         interval: 350
-    }
-    // the sound comes with the cloud
-    Timer {
-        id: fartNoise
-        interval: 1000
-        onTriggered: Quickshell.execDetached(["node", daemon.daemonDir + "/fart.ts"])
     }
     FontLoader {
         id: vt323

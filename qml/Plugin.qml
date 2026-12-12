@@ -63,7 +63,6 @@ Item {
         item.voiceToggled.connect(settings.toggleVoice);
         item.poseRate = Qt.binding(() => root.poseRate);
         item.comic = Qt.binding(() => settings.comic);
-        item.fartSound = Qt.binding(() => settings.fartSound);
         item.danceMusic = Qt.binding(() => settings.danceMusic);
         item.thinkDance = Qt.binding(() => settings.thinkDance);
         item.onAC = Qt.binding(() => !BatteryService.batteryAvailable || BatteryService.isPluggedIn);

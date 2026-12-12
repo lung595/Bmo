@@ -12,7 +12,6 @@ Item {
 
     property string motion: load("motion")
     property string shortcut: load("shortcut")
-    property bool fartSound: load("fartSound")
     property bool danceMusic: load("danceMusic")
     property string thinkDance: load("thinkDance")
     property string voice: load("voice")

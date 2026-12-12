@@ -59,13 +59,6 @@ PluginSettings {
         defaultValue: Defaults.DEFAULTS.thinkDance
     }
 
-    ToggleSetting {
-        settingKey: "fartSound"
-        label: "Sounds"
-        description: "Short made-up sounds (pw-play): BMO's farts, and his skateboard's wheels, pops and landings. Each one is new."
-        defaultValue: Defaults.DEFAULTS.fartSound
-    }
-
     SelectionSetting {
         settingKey: "voice"
         label: "Voice"
