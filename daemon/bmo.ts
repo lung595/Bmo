@@ -1,9 +1,9 @@
 // Bmo's brain. `node bmo.ts --serve` runs the daemon; `node bmo.ts "texte"` asks it something and prints the reply;
 // `node bmo.ts --start` only makes sure the daemon runs.
 // The daemon keeps one `claude -p` session (stream-json) and talks JSON lines to clients over a Unix socket:
-//   in:  {"type":"say","text":"…","images":["/abs/path.png"]?} | {"type":"reset"} | {"type":"set","model"?,"fast"?}
+//   in:  {"type":"say","text":"…","images":["/abs/path.png"]?} | {"type":"reset"} | {"type":"set","model"?,"fast"?,"chatLang"?:"fr|en|auto"}
 //        {"type":"listen","on":true,"lang":"fr|en|auto"} | {"type":"listen","on":false} (then transcribe) | {"type":"listen","cancel":true}
-//   out: {"type":"history","messages":[{role,text,at,stats?}]} and config{model,fast,models} on connect (at: ms since
+//   out: {"type":"history","messages":[{role,text,at,stats?}]} and config{model,fast,chatLang,models} on connect (at: ms since
 //        epoch), then user | delta | tool | done{text,stats} | error; stats: {in,out,cost,conv,tps,ctx,window}
 //        (tokens in and out, this reply's and the conversation's cost in $, tokens a second, context used of window);
 //        listen{on} | level{rms,peak} every 40 ms | warn{warn: "low"|"clip"|null} | heard{text}, sent to every client.
@@ -97,13 +97,20 @@ const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg
 const IMAGE_MAX = 5 << 20; // the API's limit for one image
 
 // session: the conversation's id; resume picks it up again (after a model or speed change) instead of starting it
-export function claudeArgs(model: string, mcpServer: string, o: { session?: string; resume?: boolean; fast?: boolean } = {}): string[] {
+// Settings › Reply language: the prompt's language line; fr and en only tip unclear words, a clear other language still wins
+const LANG_RULES: Record<string, string> = {
+  auto: '- Answer in the language the user writes or speaks to you in.',
+  fr: '- Answer in the language the user writes or speaks to you in, French unless they clearly use another. Read short or unclear words as French: "pète" means to fart, not the English "pet".',
+  en: '- Answer in the language the user writes or speaks to you in, English unless they clearly use another. Read short or unclear words as English.',
+};
+
+export function claudeArgs(model: string, mcpServer: string, o: { session?: string; resume?: boolean; fast?: boolean; lang?: string } = {}): string[] {
   return ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
     '--setting-sources', '', '--disable-slash-commands', '--tools', '',
     ...(o.session ? [o.resume ? '--resume' : '--session-id', o.session] : ['--no-session-persistence']),
     ...(o.fast ? ['--effort', 'low'] : []),
     '--mcp-config', JSON.stringify({ mcpServers: { 'bmo-pc': { command: process.execPath, args: [mcpServer] } } }),
-    '--strict-mcp-config', '--allowedTools', 'mcp__bmo-pc', '--system-prompt', PROMPT, '--model', model];
+    '--strict-mcp-config', '--allowedTools', 'mcp__bmo-pc', '--system-prompt', PROMPT.replace(LANG_RULES.auto, LANG_RULES[o.lang ?? 'auto'] ?? LANG_RULES.auto), '--model', model];
 }
 
 async function serve() {
@@ -115,12 +122,12 @@ async function serve() {
   const mic = new Mic();
   let lang = 'fr';
   let warned: Warn = null;
-  let model = process.env.BMO_MODEL || MODELS[0].id, fast = false;
+  let model = process.env.BMO_MODEL || MODELS[0].id, fast = false, chatLang = 'fr';
   let session = randomUUID(), turns = 0, conv = 0, lastTotal = 0, busy = false;
   let firstDelta = 0, sentAt = 0, heyed = false;
   let cmds: Cmd[] = []; // what the tools asked and ran this turn
   const sendCmd = (c: Cmd) => { const { out, ...rest } = c; send({ type: 'cmd', cmd: rest }); };
-  const config = () => ({ type: 'config', model, fast, models: MODELS });
+  const config = () => ({ type: 'config', model, fast, chatLang, models: MODELS });
 
   const send = (ev: object) => { const line = JSON.stringify(ev) + '\n'; for (const c of clients) c.write(line); };
   const stop = () => { claude?.kill(); claude = null; };
@@ -130,13 +137,14 @@ async function serve() {
     if (busy) { send({ type: 'error', message: 'Wait for the reply to finish before switching.' }); return; }
     if (typeof m.model === 'string' && MODELS.some((x) => x.id === m.model)) model = m.model;
     if (typeof m.fast === 'boolean') fast = m.fast;
+    if (typeof m.chatLang === 'string' && m.chatLang in LANG_RULES) chatLang = m.chatLang;
     stop();
     send(config());
   }
   const touch = () => { clearTimeout(idle); idle = setTimeout(quit, IDLE_MS); };
 
   function start(): ChildProcess {
-    const p = spawn('claude', claudeArgs(model, join(import.meta.dirname, '../mcp/server.ts'), { session, resume: turns > 0, fast }), { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'] });
+    const p = spawn('claude', claudeArgs(model, join(import.meta.dirname, '../mcp/server.ts'), { session, resume: turns > 0, fast, lang: chatLang }), { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'] });
     lastTotal = 0; // the cost the CLI reports adds up from its own start
     let err = '';
     p.stderr!.on('data', (d) => { err = (err + d).slice(-2000); });

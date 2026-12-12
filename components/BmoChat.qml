@@ -26,6 +26,15 @@ FocusScope {
     signal attachRequested
     // Bmo asked to change his look (bmo_act's look): the plugin writes Settings › Motion
     signal lookRequested(string look)
+    // the strip's language button: the plugin writes Settings › Dictation language, which comes back in lang
+    signal langRequested(string lang)
+    // Settings › Reply language, passed on to the daemon
+    property string chatLang: "fr"
+    onChatLangChanged: setConfig({ "chatLang": chatLang })
+    // Settings › Model: the model a new daemon starts with; picking one in the menu writes it
+    signal modelRequested(string id)
+    property string defaultModel: ""
+    onDefaultModelChanged: if (models.some(m => m.id === defaultModel)) setConfig({ "model": defaultModel })
     // Passed on to the face by the plugin (Settings › Motion)
     property alias poseRate: face.poseRate
     property alias comic: face.comic
@@ -427,6 +436,11 @@ FocusScope {
             model = ev.model;
             fast = ev.fast;
             models = ev.models;
+            if (ev.chatLang !== chatLang)
+                setConfig({ "chatLang": chatLang });
+            // only a model the daemon knows, or the two would answer each other forever
+            if (ev.model !== defaultModel && ev.models.some(m => m.id === defaultModel))
+                setConfig({ "model": defaultModel });
         } else if (ev.type === "ask") {
             if (!asks.some(a => a.id === ev.id))
                 asks = asks.concat([ev]);
@@ -700,7 +714,8 @@ FocusScope {
                             height: [38, 32, 28, 24, 8][d] ?? 6
                             // flat: barely rounded tabs; the chosen one a quiet tint of your colour
                             radius: d < 4 ? 8 : height / 2
-                            color: d === 0 ? Qt.alpha(Theme.primary, 0.14) : d < 4 ? Theme.surfaceContainer : Theme.outline
+                            // opaque, so the rail's line never shows through the chosen one
+                            color: d === 0 ? Qt.tint(Theme.surfaceContainer, Qt.alpha(Theme.primary, 0.14)) : d < 4 ? Theme.surfaceContainer : Theme.outline
                             border.width: d === 0 ? 1 : 0
                             border.color: Qt.alpha(Theme.primary, 0.35)
                             opacity: d === 5 ? 0.5 : 1
@@ -843,7 +858,7 @@ FocusScope {
                     onClicked: {
                         if (!chat.windowed)
                             chat.controller?.requestCollapse();
-                        Quickshell.execDetached(["dms", "ipc", "call", "settings", "openWith", "plugin:bmo"]);
+                        Quickshell.execDetached(["dms", "ipc", "call", "settings", "openWith", "plugin:heybmo"]);
                     }
                 }
             }
@@ -1694,7 +1709,7 @@ FocusScope {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: chat.lang = ({ "fr": "en", "en": "auto", "auto": "fr" })[chat.lang]
+                        onClicked: chat.langRequested(({ "fr": "en", "en": "auto", "auto": "fr" })[chat.lang])
                     }
                 }
             }
@@ -1787,6 +1802,7 @@ FocusScope {
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         chat.setConfig({ "model": modelData.id });
+                        chat.modelRequested(modelData.id);
                         modelMenu.open = false;
                         input.forceActiveFocus();
                     }

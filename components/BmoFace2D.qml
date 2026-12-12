@@ -63,48 +63,84 @@ Item {
                   green: "#2fe244", red: "#eb2160", blue: "#2a33b8", slot: "#103d2e", letter: "#14231d",
                   mouth: "#1f7a52", vent: "#0f3a2c", hole: "#113328", batt: "#262a4d", copper: "#d38c4c",
                   silver: "#c5cbce", noise: "#eef7f0", dust: "#cfd6d2" };
-        // The hey face, pixel art on the screen: 40 by 33 cells in the screen's greens, three drawings (0 neutral;
-        // 1 brows up, a side glance, a sheepish half smile; 2 saying hey). "." is the screen itself
-        var HEY_W = 40, HEY_INK = { k: "#1c1c1c", l: "#14231d", w: "#ffffff", a: "#eef7f0", g: "#a9e3b4", m: "#5fb784",
-                                    d: "#1f7a52", v: "#0f3a2c", r: "#e8829c", p: "#f2a6b6" };
+        // The hey face, pixel art on the screen: 48 by 40 cells in the screen's greens, three drawings
+        // (0 neutral; 1 shy, mouth shut; 2 saying hey). 1 and 2 are the reaction still's face cell for
+        // cell, at one scale so the nose keeps its height; they share all but the mouth's rows. "." is
+        // the screen itself
+        var HEY_W = 48, HEY_INK = { k: "#1c1c1c", l: "#14231d", w: "#ffffff", a: "#eef7f0", g: "#a9e3b4", m: "#5fb784",
+                                    d: "#1f7a52", v: "#0f3a2c" };
         var HEY = (function () {
             var EYE = [".kk.", "kwkk", "kkkk", "kkkk", ".kk."];
-            // an awkward, sheepish look: brows thick and worried (inner ends up), heavy lids over eyes
-            // that slide to the side, a lopsided grin that opens on its teeth for the hey
             var BROW = ["lllllllll", ".lllllll."];
-            var WORRY_L = [".......llll", "...lllllll.", "lllll......"];
-            var WORRY_R = ["llll.......", ".lllllll...", "......lllll"];
-            var LID = ["kkkkkk", "kkkkkk", ".kwkk.", "..kk.."];
             var SMILE = ["k........k", "kk......kk", ".kkkkkkkk."];
-            var SMIRK = ["...........kk", "kk.......kkk.", ".kkkkkkkkk..."];
-            var GRIN = ["............kk", "kkkkkkkkkkkkk.", "kwwwwwwwwwwk..", "kwwwwwwwwwk...", "kddddddddk....", ".kkkkkkkk....."];
-            var BLUSH = ["p.p.p", ".p.p."];
-            function frame(n) {
-                var g = [], x, y;
-                for (y = 0; y < 33; y++) g.push(new Array(HEY_W + 1).join(".").split(""));
-                var put = function (spr, x0, y0) { spr.forEach(function (row, j) { row.split("").forEach(function (c, i) { if (c !== ".") g[y0 + j][x0 + i] = c; }); }); };
-                if (n === 0) {
-                    put(EYE, 12, 13);
-                    put(EYE, 25, 13);
-                    put(BROW, 9, 8);
-                    put(BROW, 23, 8);
-                    put(SMILE, 15, 21);
-                } else {
-                    // the brows rise a cell for the hey; the eyes glance to his left
-                    put(WORRY_L, 7, n === 2 ? 6 : 7);
-                    put(WORRY_R, 23, n === 2 ? 6 : 7);
-                    put(LID, 10, 12);
-                    put(LID, 24, 12);
-                    put(BLUSH, 6, 18);
-                    put(BLUSH, 29, 18);
-                    put(n === 1 ? SMIRK : GRIN, 13, n === 1 ? 21 : 20);
-                }
-                // a one-cell drop shadow, like an LCD
-                for (y = 31; y >= 0; y--) for (x = HEY_W - 2; x >= 0; x--)
-                    if ((g[y][x] === "k" || g[y][x] === "l") && g[y + 1][x + 1] === ".") g[y + 1][x + 1] = "g";
-                return g.map(function (r) { return r.join(""); });
-            }
-            return [frame(0), frame(1), frame(2)];
+            var g = [], x, y;
+            for (y = 0; y < 40; y++) g.push(new Array(HEY_W + 1).join(".").split(""));
+            var put = function (spr, x0, y0) { spr.forEach(function (row, j) { row.split("").forEach(function (c, i) { if (c !== ".") g[y0 + j][x0 + i] = c; }); }); };
+            put(EYE, 16, 16);
+            put(EYE, 29, 16);
+            put(BROW, 13, 11);
+            put(BROW, 27, 11);
+            put(SMILE, 19, 24);
+            // a one-cell drop shadow, like an LCD
+            for (y = 38; y >= 0; y--) for (x = HEY_W - 2; x >= 0; x--)
+                if ((g[y][x] === "k" || g[y][x] === "l") && g[y + 1][x + 1] === ".") g[y + 1][x + 1] = "g";
+            // worried brows, heavy lids over irises that meet the viewer, the big nose lit from his right
+            var FACE = [
+                "...................d.....d......................",
+                ".................kkd.....d......................",
+                ".............kkkkkk.......k.....................",
+                ".........kkkkkkkkkk.......kkk...................",
+                "........kkkkk.............kkkk..................",
+                ".......kk..................kkkkkk...............",
+                "......k.......................kkkkkkk...........",
+                ".................................kkkkkkk........",
+                ".....................................kkkk.......",
+                "........................................kk......",
+                ".......................m.................k......",
+                ".........ggggg.........m........................",
+                ".......................m........................",
+                ".......................d........gggggg..........",
+                ".......kkkkkkk.........d......gg......gg........",
+                "......kkkkkkkkkkk.m....d........................",
+                "......kaaamwvvmak.m....d.....kkkkkk.............",
+                "........aammvvma.m.....d....kkkkkkkkk...........",
+                ".........ggggggg.ma....d....kmwvvmaaakkk........",
+                "................m.a....d.....amvvmaaaaakk.......",
+                "................ma.....d......ggggggggg.........",
+                "...............maa......d.......................",
+                "..............dwwww......d......................",
+                ".............d.www....ggggdd....................",
+                "............d........gggggggd...................",
+                "............d.......ggggggggd...................",
+                "............dvvggggggggggggd....................",
+                ".............dvmmmmmmmvvvvm.....................",
+                "...............ggggggggggg......................",
+                "................................................",
+                "................................................",
+                "................................................"
+            ];
+            var SHY = [
+                "................................................",
+                "...........k..mmmmmmmmmmmmmmmm..k...............",
+                "............kkkkkkkkkkkkkkkkkkkk................",
+                "...............gggggggggggggg...................",
+                ".................mmmmmmmmmmm....................",
+                "................................................",
+                "................................................",
+                "................................................"
+            ];
+            // lips apart to one side, the upper teeth only
+            var SAY = [
+                "...............mmmmmmmmmmmmmmm..................",
+                "...........kmmmmmmmmkkkkkkkkkkkk................",
+                "............kkkkkkkkwwwwwwwwwwwwk...............",
+                "..............kwwwwwwwwwwwwwwwwk................",
+                "...............kkkkkkkkkkkkkkkk.................",
+                "...............ggggggggggggggg..................",
+                ".................mmmmmmmmmmmm...................",
+                "................................................"
+            ];
+            return [g.map(function (r) { return r.join(""); }), FACE.concat(SHY), FACE.concat(SAY)];
         })();
         // The compartment's two places for a battery, in the body's frame (x, height from the ground, depth)
         var SLOTS = [[0, LEG + 0.54, -D / 2 + 0.04], [0, LEG + 0.38, -D / 2 + 0.04]];
@@ -312,8 +348,33 @@ Item {
                 ctx.fill();
             };
             ctx.globalAlpha = f.a === undefined ? 1 : f.a;
-            if (ctx.globalAlpha === 1) blob(ink * 0.8, C.ink);
-            blob(0, f.col || C.dust);
+            if (f.gas) {
+                // a gas cloud in volume: more lumps, a darker belly, a light top, and smell lines
+                lobes = [[0, 0, 1], [-0.85, 0.3, 0.7], [0.8, 0.35, 0.62], [-0.4, -0.55, 0.62], [0.45, -0.5, 0.55]];
+                if (ctx.globalAlpha === 1) blob(ink * 0.8, C.ink);
+                blob(0, Qt.darker(f.col, 1.35));
+                var dark = lobes;
+                lobes = dark.map(function (l) { return [l[0] - 0.06, l[1] - 0.14, l[2] * 0.86]; });
+                blob(0, f.col);
+                lobes = dark.slice(0, 1).concat(dark.slice(3)).map(function (l) { return [l[0] - 0.28 * l[2], l[1] - 0.4 * l[2], l[2] * 0.3]; });
+                blob(0, Qt.lighter(f.col, 1.25));
+                // three wavy lines rising off the top, drawn in the cloud's dark tint
+                ctx.strokeStyle = MONO || Qt.darker(f.col, 1.6);
+                ctx.lineWidth = Math.max(1, ink * 0.7);
+                ctx.lineCap = "round";
+                [-0.6, 0, 0.6].forEach(function (dx, i) {
+                    var x0 = c[0] + dx * R, y0 = c[1] - R * 1.25 - (i === 1 ? R * 0.25 : 0);
+                    ctx.beginPath();
+                    for (var k = 0; k <= 8; k++) {
+                        var px = x0 + Math.sin(k / 8 * Math.PI * 2 + i) * R * 0.12, py = y0 - k / 8 * R * 0.8;
+                        if (k) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+                    }
+                    ctx.stroke();
+                });
+            } else {
+                if (ctx.globalAlpha === 1) blob(ink * 0.8, C.ink);
+                blob(0, f.col || C.dust);
+            }
             ctx.globalAlpha = 1;
         }
 
@@ -1391,6 +1452,8 @@ Item {
             A: [4, [[0, 6], [2, 0], [4, 6]], [[1, 4], [3, 4]]],
             B: [4, [[0, 3], [3, 3], [4, 2], [4, 1], [3, 0], [0, 0], [0, 6], [3, 6], [4, 5], [4, 4], [3, 3]]],
             C: [4, [[4, 1], [3, 0], [1, 0], [0, 1], [0, 5], [1, 6], [3, 6], [4, 5]]],
+            D: [4, [[0, 0], [0, 6], [3, 6], [4, 5], [4, 1], [3, 0], [0, 0]]],
+            E: [3.6, [[3.6, 0], [0, 0], [0, 6], [3.6, 6]], [[0, 3], [3, 3]]],
             F: [4, [[4, 0], [0, 0], [0, 6]], [[0, 3], [3, 3]]],
             G: [4, [[4, 1], [3, 0], [1, 0], [0, 1], [0, 5], [1, 6], [3, 6], [4, 5], [4, 3.3], [2.3, 3.3]]],
             H: [4, [[0, 0], [0, 6]], [[4, 0], [4, 6]], [[0, 3], [4, 3]]],
@@ -1405,6 +1468,7 @@ Item {
             S: [4, [[4, 1], [3, 0], [1, 0], [0, 1], [0, 2], [1, 3], [3, 3], [4, 4], [4, 5], [3, 6], [1, 6], [0, 5]]],
             T: [4, [[0, 0], [4, 0]], [[2, 0], [2, 6]]],
             U: [4, [[0, 0], [0, 5], [1, 6], [3, 6], [4, 5], [4, 0]]],
+            V: [4, [[0, 0], [2, 6], [4, 0]]],
             W: [5, [[0, 0], [1, 6], [2.5, 2], [4, 6], [5, 0]]],
             Y: [4, [[0, 0], [2, 3], [4, 0]], [[2, 3], [2, 6]]],
             Z: [4, [[0, 0], [4, 0], [0, 6], [4, 6]]],
@@ -1831,6 +1895,8 @@ Item {
         "cartwheel": { "at": 0.8, "len": 0.8, "bg": ["#ffd23f", "#ffab1f", "#ff7a2a", "#fff7cf"], "word": ["WHOOSH !", 160, 318, 36, -0.06, "#22e0ee"] },
         "celebrate": { "at": 1.05, "len": 0.8, "bg": ["#ff5fae", "#f0328c", "#c9207a", "#ffe9f4"], "word": ["YAY !", 160, 318, 52, -0.08, "#ffe23d"] },
         "jump": { "at": 0.15, "len": 0.6, "bg": ["#2a33b8", "#3d55e0", "#22d4e8", "#fffbe6"], "word": ["BOING !", 160, 318, 46, -0.07, "#ffe23d"] },
+        // the mouth opens on "hey": the page turns pink and HEY ! bursts out
+        "hey": { "at": 1.35, "len": 0.9, "bg": ["#ff5fae", "#f0328c", "#c9207a", "#ffe9f4"], "word": ["HEY !", 160, 318, 52, -0.07, "#ffe23d"] },
         "fart": { "at": 1.3, "len": 0.8, "bg": ["#b8f03a", "#8ad62e", "#4fae3a", "#f6ffdc"], "word": ["PFFRT !", 160, 318, 42, -0.07, "#fff27a"] },
         "surprised": { "at": 0.15, "len": 0.6, "bg": ["#3b1a6b", "#5a2a9c", "#7d47d6", "#ffd23f"], "word": ["WHOA !", 160, 318, 48, 0.06, "#fffbe6"] }
     })
@@ -1840,7 +1906,7 @@ Item {
         if (u <= 0 || u >= 1)
             return [];
         const g = smooth(Math.min(1, u * 3)), a = u < 0.5 ? 1 : 1 - (u - 0.5) / 0.5;
-        return [{ "p": [r[0] + 0.1 * u, r[1] + 0.12 * u, r[2]], "size": 0.05 + 0.09 * g, "col": "#a6dd5a", "a": a },
+        return [{ "p": [r[0] + 0.1 * u, r[1] + 0.12 * u, r[2]], "size": 0.05 + 0.09 * g, "col": "#a6dd5a", "a": a, "gas": true },
                 { "p": [r[0] - 0.08 - 0.06 * u, r[1] + 0.05 + 0.2 * u, r[2]], "size": 0.035 * g, "col": "#c4ea7c", "a": a }];
     }
     // Seconds into the act, stopped while its moment is held
@@ -2089,8 +2155,15 @@ Item {
     }
 
     // Paints a second at most: the clocks run at the screen's rate, the drawing is redone at most
-    // this often (a 165 Hz screen would repaint him 165 times a second for no visible gain)
+    // this often (a 165 Hz screen would repaint him 165 times a second for no visible gain).
+    // Painting is the costly part (about half a core at 60), so the full rate is kept for motion:
+    // a scene, a move, a drag, the turn back; at rest 30, and 12 in Spider-Verse, its drawing rate
     property real maxFps: 60
+    function paintFps() {
+        const moving = scene !== "" || grab.dragging || Math.abs(yawVel) + Math.abs(pitchVel) > 0.05
+            || (act !== "" && clock - actFrom < actLen + (actHold ? actHold.len : 0) + 0.6);
+        return moving ? maxFps : comic ? 12 : 30;
+    }
     property real sincePaint: 0
 
     // The clocks run on the time that really passed, at the screen's rate
@@ -2118,7 +2191,7 @@ Item {
             // the lines boil when the drawing changes
             face.pose = Math.floor((face.scene ? face.sceneT : face.t) * face.boilRate);
             // a little slack so a frame that lands just early still paints
-            if (face.sincePaint >= 0.95 / face.maxFps) {
+            if (face.sincePaint >= 0.95 / face.paintFps()) {
                 face.sincePaint = 0;
                 canvas.requestPaint();
             }
@@ -2128,6 +2201,8 @@ Item {
     Canvas {
         id: canvas
         anchors.fill: parent
+        // the drawing is rasterised off the UI thread, so the chat and the timeline stay smooth
+        renderStrategy: Canvas.Threaded
         onPainted: face.painted()
         onPaint: {
             const t0 = Date.now();

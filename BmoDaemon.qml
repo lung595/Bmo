@@ -37,6 +37,11 @@ Item {
     property string shortcut: pluginService ? pluginService.loadPluginData(pluginId, "shortcut", "last") : "last"
     // Settings › Fart sound
     property bool fartSound: pluginService ? pluginService.loadPluginData(pluginId, "fartSound", false) : false
+    // Settings › Dictation language and Reply language: "fr", "en" or "auto"
+    property string voiceLang: pluginService ? pluginService.loadPluginData(pluginId, "voiceLang", "fr") : "fr"
+    property string chatLang: pluginService ? pluginService.loadPluginData(pluginId, "chatLang", "fr") : "fr"
+    // Settings › Model
+    property string model: pluginService ? pluginService.loadPluginData(pluginId, "model", "claude-opus-5-5") : "claude-opus-5-5"
     // Bmo in his own window (never at the same time as the Island)
     property bool windowOpen: false
 
@@ -48,6 +53,9 @@ Item {
                 root.motion = root.pluginService.loadPluginData(root.pluginId, "motion", "smooth");
                 root.shortcut = root.pluginService.loadPluginData(root.pluginId, "shortcut", "last");
                 root.fartSound = root.pluginService.loadPluginData(root.pluginId, "fartSound", false);
+                root.voiceLang = root.pluginService.loadPluginData(root.pluginId, "voiceLang", "fr");
+                root.chatLang = root.pluginService.loadPluginData(root.pluginId, "chatLang", "fr");
+                root.model = root.pluginService.loadPluginData(root.pluginId, "model", "claude-opus-5-5");
             }
         }
     }
@@ -207,6 +215,16 @@ Item {
         if (pluginService && (v === "smooth" || v === "spiderverse"))
             pluginService.savePluginData(pluginId, "motion", v);
     }
+    // The strip's language button is the Dictation language setting
+    function setVoiceLang(v) {
+        if (pluginService && ["fr", "en", "auto"].includes(v))
+            pluginService.savePluginData(pluginId, "voiceLang", v);
+    }
+    // A model picked in the chat's menu becomes Settings › Model
+    function setModel(v) {
+        if (pluginService && v)
+            pluginService.savePluginData(pluginId, "model", v);
+    }
 
     // The charger plugged in on a low battery: Bmo swaps his batteries (the rule is in recharge.mjs)
     property var charge: null
@@ -266,6 +284,14 @@ Item {
                     item.comic = Qt.binding(() => root.motion === "spiderverse");
                 if (item.fartSound !== undefined)
                     item.fartSound = Qt.binding(() => root.fartSound);
+                item.langRequested?.connect(root.setVoiceLang);
+                if (item.lang !== undefined)
+                    item.lang = Qt.binding(() => root.voiceLang);
+                if (item.chatLang !== undefined)
+                    item.chatLang = Qt.binding(() => root.chatLang);
+                item.modelRequested?.connect(root.setModel);
+                if (item.defaultModel !== undefined)
+                    item.defaultModel = Qt.binding(() => root.model);
                 if (root.pendingScene && typeof item.play === "function") {
                     item.play(root.pendingScene);
                     root.pendingScene = "";
@@ -299,6 +325,11 @@ Item {
                     if (item.comic !== undefined)
                         item.comic = Qt.binding(() => root.motion === "spiderverse");
                     item.fartSound = Qt.binding(() => root.fartSound);
+                    item.langRequested.connect(root.setVoiceLang);
+                    item.lang = Qt.binding(() => root.voiceLang);
+                    item.chatLang = Qt.binding(() => root.chatLang);
+                    item.modelRequested.connect(root.setModel);
+                    item.defaultModel = Qt.binding(() => root.model);
                     item.focusFace?.();
                 }
             }

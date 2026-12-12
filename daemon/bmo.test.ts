@@ -7,7 +7,14 @@ import { createInterface } from 'node:readline';
 import { mkdtemp, writeFile, chmod, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { cleanKeys } from './bmo.ts';
+import { cleanKeys, claudeArgs } from './bmo.ts';
+
+test('reply language: fr and en tip unclear words, auto and junk keep the plain line', () => {
+  const prompt = (lang?: string) => { const a = claudeArgs('m', 's', { lang }); return a[a.indexOf('--system-prompt') + 1]; };
+  assert.match(prompt('fr'), /French unless they clearly use another/);
+  assert.match(prompt('en'), /English unless they clearly use another/);
+  for (const l of ['auto', undefined, 'xx']) assert.match(prompt(l), /^- Answer in the language the user writes or speaks to you in\.$/m);
+});
 
 test('act keys: clamped, out-of-order and bad keys dropped, at most 24', () => {
   assert.equal(cleanKeys('nope'), undefined);

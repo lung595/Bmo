@@ -23,6 +23,43 @@ PluginSettings {
     }
 
     SelectionSetting {
+        settingKey: "voiceLang"
+        label: "Dictation language"
+        description: "The language whisper hears when you hold Space. Auto guesses it, but short words can come out in the wrong language. The FR/EN/AUTO button under the chat changes this too."
+        options: [
+            { "label": "Français", "value": "fr" },
+            { "label": "English", "value": "en" },
+            { "label": "Auto", "value": "auto" }
+        ]
+        defaultValue: "fr"
+    }
+
+    SelectionSetting {
+        settingKey: "chatLang"
+        label: "Reply language"
+        description: "The language BMO answers in and reads unclear words in (\"pète\" is a fart, not a pet). If you clearly write in another language, he answers in it. Auto: always your language."
+        options: [
+            { "label": "Français", "value": "fr" },
+            { "label": "English", "value": "en" },
+            { "label": "Auto", "value": "auto" }
+        ]
+        defaultValue: "fr"
+    }
+
+    SelectionSetting {
+        settingKey: "model"
+        label: "Model"
+        description: "The model BMO thinks with. Picking one in the chat's menu changes this too."
+        options: [
+            { "label": "Opus 5.5 (strongest)", "value": "claude-opus-5-5" },
+            { "label": "Sonnet 5.5 (balanced)", "value": "claude-sonnet-5-5" },
+            { "label": "Haiku 5.5 (fast, light)", "value": "claude-haiku-5-5" },
+            { "label": "Fable 5.2", "value": "claude-fable-5-2" }
+        ]
+        defaultValue: "claude-opus-5-5"
+    }
+
+    SelectionSetting {
         settingKey: "shortcut"
         label: "Shortcut"
         description: "What the shortcut opens once BMO has his own window."

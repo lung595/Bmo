@@ -28,6 +28,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Live widgets in the chat: Network (Wi-Fi, networks, Bluetooth devices), Audio (volume, output, now playing), Screen (brightness per screen, night mode) and Power (battery, time left, profiles). They show when BMO touches the subject or when asked; the card of the exchange on screen is live, older ones show what changed. While you hold a control, or for 2 s after, your value wins and BMO is told.
 - The two looks cover everything: in Spider-Verse the big moves (flips, cartwheel, jump, celebrate, a shock) and the moves BMO writes as keyframes get a comic freeze frame with English lettering; all the swap's bubbles are in English. Ask BMO to switch looks and the setting follows.
 - The recharge: "recharge-toi" plays the battery swap in BMO's box in the chat; on a laptop it plays when you plug the charger in under the DMS low threshold, once per discharge, not in fullscreen or Do Not Disturb.
-- Gags: `dms ipc call heybmo fart` (also when asked, or rarely on his own; Settings › Fart sound plays a generated sound, different each time) and `dms ipc call heybmo hey` (in Spider-Verse a bare greeting gets it 1 time in 5, answered at once without the model). The hey face is a placeholder until the user's mockup.
+- Gags: `dms ipc call heybmo fart` (also when asked, or rarely on his own; Settings › Fart sound plays a generated sound, different each time) and `dms ipc call heybmo hey` (in Spider-Verse a bare greeting gets it 1 time in 5, answered at once without the model). The hey face is the user's mockup in pixel art, 48 by 40 cells in the screen's greens (neutral, then shy, then "hey" with the mouth open); in Spider-Verse it gets a pink comic panel with "HEY!". The comic lettering gained E, D and V.
 - The composer: the mic in the strip opens a menu (mute, volume, sources); the model menu matches it; both are frosted glass. The strip under it shows speed, tokens, cost, context and minutes left in segments. The timeline can be dragged; ↑ / ↓ recall what you asked.
+- The fart cloud has volume: more lumps, a darker belly, a light top, and three wavy smell lines.
+- Settings › Dictation language (FR, EN or Auto; the strip's language button writes it), Reply language (BMO answers in it and reads unclear words in it, but a clearly different language still wins) and Model (a model picked in the chat's menu stays the default).
+- The face repaints at 60 frames a second only while he moves; at rest 30, and 12 in Spider-Verse, and the drawing is rasterised off the UI thread (it took about half a core).
+- The timeline's chosen step is opaque, so the rail's line no longer shows through it.
+
+### Fixed
+
+- The chat's gear opened the settings of the old plugin id (`plugin:bmo`, "Plugin not found").
+
+### Changed
+
 - The plugin is heyBMO: id `heybmo`, `dms ipc call heybmo …`, the `heybmo` command, data in `~/.local/share/heybmo`, repository lung595/heyBMO.
