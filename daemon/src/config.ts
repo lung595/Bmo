@@ -13,6 +13,8 @@ export const LOG_FILE = join(homedir(), '.local/state/heybmo/daemon.log');
 export const BRAIN_DIR = join(homedir(), '.local/share/heybmo/brain');
 // The timeline and the conversation's state, so both outlive the daemon, DMS and a reboot (holds the user's chats: 0600)
 export const HISTORY_FILE = process.env.BMO_HISTORY || join(homedir(), '.local/share/heybmo/history.json');
+// Each song's tempo, heard once (beat.ts); BMO_TEMPO for the tests
+export const TEMPO_FILE = process.env.BMO_TEMPO || join(homedir(), '.local/share/heybmo/tempo.json');
 // The brains' settings (no key in there) and, without a keyring, the keys (0600)
 export const CONFIG_DIR = join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'heybmo');
 // Model lists, prices and what each model can do, fetched and kept a day

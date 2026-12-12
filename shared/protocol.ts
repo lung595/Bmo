@@ -203,7 +203,12 @@ export type ClientMessage =
   // show_widget; the user kept their value against a change (from a card); what changed in the exchange at `at`
   | { type: 'widget'; name: Widget }
   | { type: 'override'; key: string; value: string | number | boolean }
-  | { type: 'changes'; at: number; changes: string[] };
+  | { type: 'changes'; at: number; changes: string[] }
+  // music (the chat knows what plays, from MPRIS, and whether BMO shows): the tempo of a track, by its key.
+  // The cached one comes back at once; unknown, and listen (BMO shows, on AC), the daemon hears ~6 s of the
+  // default sink once, in memory only; pos: the track's position in seconds at the time at (ms since the epoch),
+  // rate its speed, so the beat comes back in track time. abort: the track was paused or moved, drop the listening
+  | { type: 'tempo'; key: string; pos?: number; at?: number; rate?: number; listen?: boolean; abort?: boolean };
 
 // ── Daemon → clients ──
 
@@ -261,7 +266,10 @@ export type ServerEvent =
   | { type: 'cmd'; cmd: Omit<Cmd, 'out'> }
   | { type: 'out'; id: string; text: string }
   | { type: 'widget'; name: Widget }
-  | { type: 'override'; key: string; value: string };
+  | { type: 'override'; key: string; value: string }
+  // a track's tempo: beat n falls at offset + n * 60 / bpm seconds of the track; energy 0 calm to 1 wild; heard:
+  // just measured (else from the cache). bpm null: unknown and not heard (on battery, silence), the chat guesses
+  | { type: 'tempo'; key: string; bpm: number | null; offset?: number; energy?: number; heard?: boolean };
 
 // Sent to one client only: the answer to its ask (the tool), or the chat's Stop for its command
 export type ToolEvent = { type: 'answer'; id: string; yes: boolean } | { type: 'stop'; id: string };

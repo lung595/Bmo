@@ -6,7 +6,8 @@ import { createConnection, createServer, type Socket } from 'node:net';
 import { type ServerEvent, WIDGETS, type Widget } from '../../shared/protocol.ts';
 import { actEvent } from './act.ts';
 import { Approvals } from './approvals.ts';
-import { BRAIN_DIR, IDLE_MS, SOCKET_PATH } from './config.ts';
+import { Beat } from './beat.ts';
+import { BRAIN_DIR, IDLE_MS, SOCKET_PATH, TEMPO_FILE } from './config.ts';
 import { Conversation } from './conversation.ts';
 import { Dictation } from './dictation.ts';
 import { loadHistory } from './history.ts';
@@ -14,6 +15,7 @@ import { readLines, writeLine } from './json-lines.ts';
 import { Brains } from './providers/hub.ts';
 import { isProvider } from './providers/registry.ts';
 import { Speaker } from './speech.ts';
+import { TempoCache } from './tempo-cache.ts';
 
 const isWidget = (name: unknown): name is Widget => WIDGETS.includes(name as Widget);
 
@@ -48,6 +50,7 @@ export async function serve(): Promise<void> {
   const saved = await loadHistory();
   const brains = await Brains.open(Conversation.savedBrains(saved));
   const speaker = new Speaker(broadcast);
+  const beat = new Beat(broadcast, new TempoCache(TEMPO_FILE));
   const conversation = new Conversation(saved, { broadcast, approvals, speaker, touch, brains });
   const config = () => broadcast(conversation.config());
 
@@ -164,6 +167,9 @@ export async function serve(): Promise<void> {
         break;
       case 'changes':
         if (Array.isArray(m.changes)) conversation.noteChanges(m.at, m.changes);
+        break;
+      case 'tempo':
+        beat.handle(m).catch((e) => console.error(`bmo: tempo failed: ${e?.message}`));
         break;
     }
   }
