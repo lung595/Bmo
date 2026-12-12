@@ -2,7 +2,8 @@ import QtQuick
 
 // Draws one face at a run of clock times, for review (sequence.ts): contact sheets and GIFs of a move.
 // Arguments, after `--`: the face's URL and a JSON spec: { "out": folder, "name": prefix, "props": the face's
-// properties for the whole run, "frames": [the properties of each frame, t and clock among them] }.
+// properties for the whole run, "calls": [[a method of the face, its arguments…]] made once after them,
+// "frames": [the properties of each frame, t and clock among them] }.
 Window {
     id: seq
 
@@ -23,6 +24,8 @@ Window {
     function start(face) {
         face.playing = false;
         set(face, spec.props);
+        for (const c of spec.calls ?? [])
+            face[c[0]](...c.slice(1));
         face.painted.connect(settle.restart);
         next(face);
     }

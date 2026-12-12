@@ -627,6 +627,16 @@ function pose(o, b, opt) {
     o.dance.w = w;
 }
 
+// The raise angle of each arm of a dance pose (a fall's keys start from them): from the shoulder to the wrist
+function armAngles(o) {
+    var B = LEG + (o.bob || 0);
+    return [-1, 1].map(function (sx) {
+        var q = (sx > 0 ? o.armR : o.armL) || {};
+        if (!q.wr) return q.a === undefined ? 0.45 : q.a;
+        return Math.atan2(sx * (q.wr[0] - (sx * W) / 2), B + ARM_Y - q.wr[1]);
+    });
+}
+
 // Spider-Verse: the freeze frame due between beats b0 (excluded) and b1, as a moment for the comic page, or null
 function holdBetween(seed, E, b0, b1) {
     if (!(b1 > b0)) return null;
@@ -645,6 +655,7 @@ function holdBetween(seed, E, b0, b1) {
 }
 
 export {
+    armAngles,
     calmP,
     danceP,
     FRONT,

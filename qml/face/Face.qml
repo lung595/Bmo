@@ -302,6 +302,13 @@ Item {
         if (act === "skate") {
             keys[0].lift = cur.skLift;
             keys[0].turn = cur.turn - restTurn - yawOff - Poses.idleAt(t).turn;
+        } else if (cur.dance) {
+            // from the dance: his turn and his arms too (facing us, an arm out), so the fall starts where he was
+            const arms = Dance.armAngles(cur);
+            keys[0].turn = cur.turn - restTurn - yawOff - Poses.idleAt(t).turn;
+            keys[0].armL = arms[0];
+            keys[0].armR = arms[1];
+            keys[0].t = 0;
         }
         // how he gets up: the face on the last key, and what he says in the chat
         const reaction = ["vexed", "dazed", "laugh"][Math.floor(Math.random() * 3)];
