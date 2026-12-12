@@ -35,8 +35,7 @@ export function render(seed: number): Buffer {
   const out = new Float32Array(n);
   let ph = 0,
     lp = 0,
-    nlp = 0,
-    peak = 1e-9;
+    nlp = 0;
   for (let i = 0; i < n; i++) {
     const t = i / RATE,
       u = t / dur;
@@ -53,23 +52,30 @@ export function render(seed: number): Buffer {
       v += 0.4 * Math.sin(Math.PI * q) * Math.sin(2 * Math.PI * squeak.f * (1 + (squeak.to - 1) * q) * t);
     }
     out[i] = v;
-    peak = Math.max(peak, Math.abs(v));
   }
-  const wav = Buffer.alloc(44 + n * 2);
-  wav.write('RIFF', 0);
-  wav.writeUInt32LE(36 + n * 2, 4);
-  wav.write('WAVEfmt ', 8);
-  wav.writeUInt32LE(16, 16);
-  wav.writeUInt16LE(1, 20);
-  wav.writeUInt16LE(1, 22);
-  wav.writeUInt32LE(RATE, 24);
-  wav.writeUInt32LE(RATE * 2, 28);
-  wav.writeUInt16LE(2, 32);
-  wav.writeUInt16LE(16, 34);
-  wav.write('data', 36);
-  wav.writeUInt32LE(n * 2, 40);
-  for (let i = 0; i < n; i++) wav.writeInt16LE(Math.round((out[i] / peak) * PEAK * 32767), 44 + i * 2);
-  return wav;
+  return wav(out, RATE);
+}
+
+// Samples as a mono 16-bit WAV, scaled so the loudest is PEAK of full scale
+export function wav(out: Float32Array, rate: number): Buffer {
+  const n = out.length;
+  let peak = 1e-9;
+  for (const v of out) peak = Math.max(peak, Math.abs(v));
+  const w = Buffer.alloc(44 + n * 2);
+  w.write('RIFF', 0);
+  w.writeUInt32LE(36 + n * 2, 4);
+  w.write('WAVEfmt ', 8);
+  w.writeUInt32LE(16, 16);
+  w.writeUInt16LE(1, 20);
+  w.writeUInt16LE(1, 22);
+  w.writeUInt32LE(rate, 24);
+  w.writeUInt32LE(rate * 2, 28);
+  w.writeUInt16LE(2, 32);
+  w.writeUInt16LE(16, 34);
+  w.write('data', 36);
+  w.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) w.writeInt16LE(Math.round((out[i] / peak) * PEAK * 32767), 44 + i * 2);
+  return w;
 }
 
 if (import.meta.main) {

@@ -267,6 +267,11 @@ Item {
         function fall(kind: string): string {
             return root.play("fall:" + kind);
         }
+        // dms ipc call heybmo skate kickflip|random|combo|bail, or a list (kickflip,manual): his skateboard;
+        // ":bail" after a trick makes it fail, ":clean" lands them all (else one in six fails)
+        function skate(tricks: string): string {
+            return root.play("skate:" + tricks);
+        }
         // dms ipc call heybmo snap /path.png: saves the open sheet as an image (a screenshot would
         // put its own notice in the Island and push Bmo out)
         function snap(path: string): string {

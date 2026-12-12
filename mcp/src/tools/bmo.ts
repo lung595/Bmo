@@ -1,7 +1,7 @@
 // BMO himself: his body in the Island (bmo_act) and the live cards under his screen (show_widget). Harmless.
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { LOOKS, MOODS, MOVES, WIDGETS } from '../../../shared/protocol.ts';
+import { LOOKS, MAX_TRICKS, MOODS, MOVES, TRICKS, WIDGETS } from '../../../shared/protocol.ts';
 import { tell } from '../island.ts';
 import { text } from '../run.ts';
 
@@ -18,7 +18,24 @@ export function registerBmo(s: McpServer): void {
           .enum(MOVES)
           .optional()
           .describe(
-            'recharge: his battery swap scene (when the user asks him to recharge); fart: he turns around and lets one go (when asked)',
+            'recharge: his battery swap scene (when the user asks him to recharge); fart: he turns around and lets one go (when asked); ' +
+              'skate: his skateboard rolls in, he hops on, does trick (or the tricks in a row, a combo) on the spot and kicks it away. ' +
+              'Asked for a skate trick without a name, pick one yourself. He sometimes bails and falls: that is part of the fun',
+          ),
+        trick: z
+          .enum(TRICKS)
+          .optional()
+          .describe(
+            'With move skate: the trick. ollie (a jump with the board), kickflip and heelflip (the board flips along its length, ' +
+              'one way or the other), shove_it (it spins half a turn under him), tre_flip (360 flip: a kickflip and a full spin), ' +
+              'frontside_180 and backside_180 (he and the board turn half round), manual (riding on the back wheels), pivot',
+          ),
+        tricks: z
+          .array(z.enum(TRICKS))
+          .max(MAX_TRICKS)
+          .optional()
+          .describe(
+            'With move skate: a combo, several tricks in a row without getting off (after trick, if both are given)',
           ),
         mood: z.enum(MOODS).optional(),
         look: z
@@ -56,8 +73,10 @@ export function registerBmo(s: McpServer): void {
           ),
       },
     },
-    async ({ move, mood, keys, look }) =>
-      (await tell({ type: 'act', move, mood, keys, look })) ? text('ok') : text("Bmo's Island is not running.", true),
+    async ({ move, mood, keys, look, trick, tricks }) =>
+      (await tell({ type: 'act', move, mood, keys, look, trick, tricks }))
+        ? text('ok')
+        : text("Bmo's Island is not running.", true),
   );
 
   s.registerTool(

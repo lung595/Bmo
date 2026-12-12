@@ -30,7 +30,7 @@ FocusScope {
     // Settings › Motion, passed on to the face
     property alias poseRate: box.poseRate
     property alias comic: box.comic
-    // Settings › Fart sound
+    // Settings › Sounds: the fart and the skateboard
     property bool fartSound: false
     // the exchange on screen, kept by the plugin while BMO moves between the Island and the window
     property alias selectedAt: daemon.selectedAt
@@ -51,19 +51,27 @@ FocusScope {
     onIslandHeightChanged: controller?.setDestinationContentHeight("powermenu", islandHeight)
     readonly property bool muted: AudioService.source?.audio?.muted ?? false
 
-    // a scene, or a gag: fart, hey
+    // a scene, or a gag: fart, hey, skate:<tricks> (as `dms ipc call heybmo skate` takes them)
     function play(name) {
         if (name === "fart" || name === "hey")
             doAct(name, "");
+        else if (name.startsWith("skate"))
+            doAct("skate", "", null, {
+                "words": name.slice(6)
+            });
         else if (name.startsWith("fall"))
             box.face.fall(1, 0, name.split(":")[1]);
         else
             box.face.play(name);
     }
-    function doAct(move, mood, keys) {
-        box.face.doAct(move, mood, keys);
+    // skate: the tricks asked for (Face.doAct)
+    function doAct(move, mood, keys, skate) {
+        box.face.doAct(move, mood, keys, skate);
         if (box.face.act === "fart" && fartSound)
             fartNoise.restart();
+        // the wheels, the pops and the landings, one sound for the whole ride, held moments included
+        if (box.face.act === "skate" && fartSound)
+            Quickshell.execDetached(["node", daemon.daemonDir + "/skate-sound.ts", JSON.stringify(box.face.skatePlan.sounds.map(e => [box.face.realAt(e[0])].concat(e.slice(1))))]);
     }
     // nothing going on: no reply, no scene or move, nobody typing or talking
     function idle() {
@@ -95,7 +103,9 @@ FocusScope {
         id: daemon
         comic: chat.comic
         onHeard: text => composer.addHeard(text)
-        onActed: (move, mood, keys) => chat.doAct(move, mood, keys)
+        onActed: (move, mood, keys, tricks) => chat.doAct(move, mood, keys, {
+                "tricks": tricks
+            })
         onRechargeRequested: chat.play("swap")
         onHeyRequested: box.face.doAct("hey", "")
         onLookRequested: look => chat.lookRequested(look)

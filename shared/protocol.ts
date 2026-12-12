@@ -29,8 +29,23 @@ export const MOVES = [
   'celebrate',
   'recharge',
   'fart',
+  'skate',
 ] as const;
 export type Move = (typeof MOVES)[number];
+// His skateboard tricks (move skate); a combo is up to MAX_TRICKS of them in a row
+export const TRICKS = [
+  'ollie',
+  'kickflip',
+  'heelflip',
+  'shove_it',
+  'tre_flip',
+  'frontside_180',
+  'backside_180',
+  'manual',
+  'pivot',
+] as const;
+export type Trick = (typeof TRICKS)[number];
+export const MAX_TRICKS = 5;
 // His faces
 export const MOODS = ['happy', 'surprised', 'tired', 'content', 'wink'] as const;
 export type Mood = (typeof MOODS)[number];
@@ -98,7 +113,7 @@ export type ClientMessage =
   | { type: 'listen'; on: false }
   | { type: 'listen'; cancel: true }
   // bmo_act: relayed to every client, checked
-  | { type: 'act'; move?: string; mood?: string; keys?: unknown; look?: string }
+  | { type: 'act'; move?: string; mood?: string; keys?: unknown; look?: string; trick?: string; tricks?: unknown }
   // a tool asks the human (the card in the chat), then streams what its command prints
   | { type: 'ask'; id: string; title: string; detail: string; why?: string; admin?: boolean; kind?: string }
   | { type: 'out'; id: string; text: string }
@@ -125,7 +140,8 @@ export type ServerEvent =
   | { type: 'error'; message: string }
   // a bare greeting in Spider-Verse, now and then: BMO's hey face
   | { type: 'hey' }
-  | { type: 'act'; move: Move | ''; mood: Mood | ''; keys?: Key[]; look?: Look }
+  // tricks: with move skate only, the ones asked for in order (none: he picks one)
+  | { type: 'act'; move: Move | ''; mood: Mood | ''; keys?: Key[]; look?: Look; tricks?: Trick[] }
   // the dictation: recording or not, the level every 40 ms, the mic warning, what whisper heard
   | { type: 'listen'; on: boolean }
   | { type: 'level'; rms: number; peak: number }

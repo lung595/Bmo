@@ -16,7 +16,21 @@ Item {
     // the reply language: fr, en or auto (auto speaks French, like the rest of the plugin)
     property string lang: "fr"
 
-    // knocked over: how he takes it, in the reply language
+    // knocked over: how he takes it, in the reply language (off his skateboard: skateLines)
+    readonly property var skateLines: ({
+            "vexed": {
+                "fr": ["La planche a triché !", "Elle a bougé toute seule, BMO le jure."],
+                "en": ["The board cheated!", "It moved by itself, BMO swears."]
+            },
+            "dazed": {
+                "fr": ["Ouh... la planche tourne encore ?", "BMO a vu sa vie défiler."],
+                "en": ["Ooh... is the board still spinning?", "BMO saw his whole life go by."]
+            },
+            "laugh": {
+                "fr": ["Hihi ! Une chute de pro !", "C'était un nouveau trick. Si si."],
+                "en": ["Hehe! A pro fall!", "That was a new trick. Really."]
+            }
+        })
     readonly property var fallLines: ({
             "vexed": {
                 "fr": ["Hé ! BMO dansait !", "Pas gentil ! BMO était occupé.", "Aïe ! On ne pousse pas BMO !"],
@@ -38,8 +52,8 @@ Item {
         anchors.fill: parent
         anchors.topMargin: 44
         // once he is up, a line in a bubble over him
-        onFell: (reaction, upAt) => {
-            const says = box.fallLines[reaction][box.lang === "en" ? "en" : "fr"];
+        onFell: (reaction, upAt, what) => {
+            const says = (what === "skate" ? box.skateLines : box.fallLines)[reaction][box.lang === "en" ? "en" : "fr"];
             fallLine.text = says[Math.floor(Math.random() * says.length)];
             fallSay.interval = upAt * 1000;
             fallSay.restart();

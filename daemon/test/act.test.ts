@@ -1,7 +1,7 @@
 // bmo_act's message, checked before it reaches the chats.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actEvent, cleanKeys } from '../src/act.ts';
+import { actEvent, cleanKeys, cleanTricks } from '../src/act.ts';
 
 test('act keys: clamped, out-of-order and bad keys dropped, at most 24', () => {
   assert.equal(cleanKeys('nope'), undefined);
@@ -36,4 +36,22 @@ test('act: unknown moves, moods and looks are dropped', () => {
     keys: [{ t: 1, turn: 1 }],
     look: 'spiderverse',
   });
+});
+
+test('act skate: trick then the combo, unknown ones dropped, at most 5, only with move skate', () => {
+  assert.equal(cleanTricks(undefined, undefined), undefined);
+  assert.equal(cleanTricks('moonwalk', 'kickflip'), undefined);
+  assert.deepEqual(cleanTricks('ollie', ['kickflip', 'nope', 'pivot']), ['ollie', 'kickflip', 'pivot']);
+  assert.equal(cleanTricks(undefined, Array(9).fill('manual'))!.length, 5);
+  assert.deepEqual(actEvent({ move: 'skate', trick: 'tre_flip' }), {
+    type: 'act',
+    move: 'skate',
+    mood: '',
+    keys: undefined,
+    look: undefined,
+    tricks: ['tre_flip'],
+  });
+  // none named: he picks one himself
+  assert.equal(actEvent({ move: 'skate' }).type === 'act' && 'tricks' in actEvent({ move: 'skate' }), false);
+  assert.equal('tricks' in actEvent({ move: 'spin', trick: 'kickflip' }), false);
 });

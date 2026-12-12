@@ -21,7 +21,8 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
 ## Run
 
 - `dms ipc call heybmo toggle` opens BMO in the Island; `window`, `show`, `hide` too.
-- `dms ipc call heybmo swap | fart | hey | fall <kind>` plays a scene or a gag; `snap /path.png` saves the open
+- `dms ipc call heybmo swap | fart | hey | fall <kind>` plays a scene or a gag; `skate kickflip|random|combo|bail`
+  (or a list, `kickflip,manual:bail`) rides the skateboard; `snap /path.png` saves the open
   sheet as an image.
 - `heybmo "texte"` talks to the daemon from a terminal; `heybmo --serve` runs it in the foreground.
 - The daemon logs to `~/.local/state/heybmo/daemon.log`; the shell's log is under
