@@ -3,7 +3,8 @@ import QtQuick
 // Draws one face at a run of clock times, for review (sequence.ts): contact sheets and GIFs of a move.
 // Arguments, after `--`: the face's URL and a JSON spec: { "out": folder, "name": prefix, "props": the face's
 // properties for the whole run, "calls": [[a method of the face, its arguments…]] made once after them,
-// "frames": [the properties of each frame, t and clock among them] }.
+// "frames": [the properties of each frame, t and clock among them; "$calls" (as calls) and "$run" (seconds of
+// the face's clocks at 60 steps a second) are done first] }.
 Window {
     id: seq
 
@@ -19,7 +20,8 @@ Window {
 
     function set(face, props) {
         for (const k in props)
-            face[k] = props[k];
+            if (k[0] !== "$")
+                face[k] = props[k];
     }
     function start(face) {
         face.playing = false;
@@ -35,7 +37,12 @@ Window {
             Qt.quit();
             return;
         }
-        set(face, spec.frames[index]);
+        const fr = spec.frames[index];
+        for (const c of fr.$calls ?? [])
+            face[c[0]](...c.slice(1));
+        for (let i = 0; i < Math.round((fr.$run ?? 0) * 60); i++)
+            face.step(1 / 60);
+        set(face, fr);
         face.redraw();
     }
     function save(face) {
