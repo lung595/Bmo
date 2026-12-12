@@ -150,6 +150,25 @@ FocusScope {
     function focusFace() {
         composer.focusInput();
     }
+    // Space is the key to talk, heard by the text field: a click that hands the keyboard to a button, a slider or
+    // a card gives it back at once, else Space would press that control (a card opening and closing while held).
+    // A real text field keeps it (the Wi-Fi password), and so does an open menu
+    function keepKeys() {
+        const f = chat.Window.activeFocusItem;
+        if (!f || "cursorPosition" in f || composer.menuOpen)
+            return;
+        for (let p = f; p; p = p.parent)
+            if (p === chat) {
+                composer.focusInput();
+                return;
+            }
+    }
+    Connections {
+        target: chat.Window.window
+        function onActiveFocusItemChanged() {
+            Qt.callLater(chat.keepKeys);
+        }
+    }
 
     // The plugin hands the controller over once the chat is loaded, after onCompleted
     onControllerChanged: {
