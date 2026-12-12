@@ -12,7 +12,7 @@ Anything risky waits for your yes.
 </div>
 
 > [!NOTE]
-> **Not installable yet, but it runs.** `dms ipc call heybmo toggle` (niri: Mod+Shift+B) opens BMO in the Island, or detached in a window: a chat with his green screen, a two-part composer, dictation (hold Space) and his own spoken voice, live widgets and command cards. The brain is a local daemon on your Claude subscription (the `claude` CLI), an API key (Anthropic, OpenAI, OpenRouter) or a model on your PC (Ollama, LM Studio, any OpenAI-compatible server), with a local MCP server that acts on the PC. Two looks: Smooth or Spider-Verse (Settings › Motion, or ask him). The [roadmap](ROADMAP.md) says what is done and what comes next.
+> **Early, but it installs and runs** (see [Install](#install)). `dms ipc call heybmo toggle` (niri: Mod+Shift+B) opens BMO in the Island, or detached in a window: a chat with his green screen, a two-part composer, dictation (hold Space) and his own spoken voice, live widgets and command cards. The brain is a local daemon on your Claude subscription (the `claude` CLI), an API key (Anthropic, OpenAI, OpenRouter) or a model on your PC (Ollama, LM Studio, any OpenAI-compatible server), with a local MCP server that acts on the PC. Two looks: Smooth or Spider-Verse (Settings › Motion, or ask him). The [roadmap](ROADMAP.md) says what is done and what comes next.
 
 ## What it does
 
@@ -22,13 +22,52 @@ Anything risky waits for your yes.
 - **Acts on your PC**: media, volume, apps and niri windows, Wi-Fi, Bluetooth, screen, power profiles, files and terminal. Live cards in the chat let you take over; you always win.
 - **Asks first**: files and shell wait for _Allow_ on a card that shows the exact command and why; admin goes through the system password dialog, never through BMO.
 - **Any brain**: the `claude` CLI on your subscription, Anthropic, OpenAI or OpenRouter with a key (kept in the system keyring), or a local model (Ollama, LM Studio, llama.cpp, vLLM). Pick a model in the composer, browse and pin more in Settings › Brain; speed, tokens and cost (from models.dev) show under it. Optional failover to the next brain when one fails.
+- **Dances to your music**: when a player plays music and BMO is on screen, he dances on its beat (heard once per song, locally); a video gets him sitting with its thumbnail on his screen, like a TV.
 - **A bit of fun**: the battery swap when you plug the charger in low (or ask him), skateboard tricks (and bails), comic freeze frames in Spider-Verse, and a couple of gags.
 
 ## Requirements
 
-DMS 2.1 or later on niri, Node 22.18 or later, a brain (the `claude` CLI signed in, an API key, or a local model server), `secret-tool` (libsecret) for the keys, for dictation whisper.cpp built with `scripts/install-whisper.sh` (Vulkan), and for his voice Piper (`scripts/install-voice.sh`, about 210 MB) and PipeWire's `pw-play`. Data lives in `~/.local/share/heybmo`.
+- [DankMaterialShell](https://github.com/AvengeMedia/DankMaterialShell) 2.1 or later on [niri](https://github.com/YaLTeR/niri), PipeWire.
+- Node 22.18 or later (it runs the TypeScript as is) and git.
+- A brain: the `claude` CLI signed in to your subscription, an API key (Anthropic, OpenAI, OpenRouter), or a model
+  server on your PC (Ollama, LM Studio…). `secret-tool` (libsecret) keeps the keys.
+- For dictation (optional): a Vulkan GPU driver and the tools to build whisper.cpp
+  (Fedora: `sudo dnf install -y glslc vulkan-tools cmake gcc-c++ git`).
+- For his voice (optional): `uv`, or Python 3.11/3.12.
 
-Clone the repository into `~/.config/dms/plugins/heyBMO`, run `npm install` there (the MCP server's dependencies), enable heyBMO in DMS's plugin settings and bind `dms ipc call heybmo toggle` to a key. `scripts/heybmo` is the terminal command: link it onto your `PATH`. More in [CONTRIBUTING.md](CONTRIBUTING.md).
+## Install
+
+```sh
+# 1. The plugin, where DMS looks for it
+git clone https://github.com/lung595/heyBMO.git ~/.config/dms/plugins/heyBMO
+cd ~/.config/dms/plugins/heyBMO
+npm install
+
+# 2. Dictation (hold Space): builds whisper.cpp with Vulkan and fetches its model (about 600 MB)
+scripts/install-whisper.sh
+
+# 3. His voice: Piper in its own venv (about 210 MB); the voice itself is in the repo
+scripts/install-voice.sh
+
+# 4. The terminal command (optional): heybmo "text" asks BMO from a shell
+ln -s "$PWD/scripts/heybmo" ~/.local/bin/heybmo
+```
+
+5. Restart DMS (`dms restart`), then turn heyBMO on in DMS's settings, under Plugins.
+6. Give him a key to open him, in niri's config (`~/.config/niri/config.kdl`):
+
+   ```kdl
+   binds {
+       Mod+Shift+B { spawn "dms" "ipc" "call" "heybmo" "toggle"; }
+   }
+   ```
+
+7. Pick his brain in Settings › heyBMO › Brain: nothing to do if `claude` is signed in, else paste an API key or
+   choose a local server. Everything he keeps (history, models, tempo of your songs) lives in
+   `~/.local/share/heybmo`; his settings for the brains in `~/.config/heybmo`.
+
+To update later: `git pull && npm install` in the plugin's folder, then `dms restart`. Developers: see
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## How it is built
 

@@ -20,7 +20,8 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
   - [x] The "hey" face redrawn from the user's own mockup, with a "HEY!" comic panel in Spider-Verse.
 - [x] Knocked over by a hard grab while he moves: seven falls, he gets up by himself with a line he says aloud.
 - [x] Skateboarding: the board rolls in, BMO jumps on and does a trick on the spot when asked (ollie, kickflip, heelflip, shove-it, 360 flip, 180, manual, pivot) or a combo, and bails now and then (1 in 6), with made-up wheel, pop and landing sounds.
-- [ ] Idle life: blinks, sleep, a dance when music plays, a reaction to notifications. Tired when the battery runs low, more so under the critical threshold.
+- [x] A dance when music plays: MPRIS says what plays (no listening for that), the beat of each song is heard once (about 6 s, on AC only) and kept; nine moves from the show's clip in sets of 8 or 16 beats, mirrored, front or three-quarters, with the song's energy; a video gets him sitting with its thumbnail on his screen, a new song shows its cover. A living GROOVE! panel in Spider-Verse.
+- [ ] Idle life: blinks, sleep, a reaction to notifications. Tired when the battery runs low, more so under the critical threshold.
 - [ ] Battery swap: when you plug in the charger under the DMS low-battery threshold, Bmo changes its batteries. New ones drop from the top, it opens the hatch on its back, throws the old ones away, powers off, reboots and smiles.
   - [x] The scene, version 2, rated 8/10: 10 s at 60 fps on the show's staging, ending with Bmo falling on his back onto the new batteries. Play it with `dms ipc call heybmo swap`.
   - [x] A Spider-Verse version, picked in Settings › Motion: 12 drawings a second, halftone, smears, a glitch at the power cut, and comic-panel freezes with lettering at the catch, the throw, the fall and the leap (16.6 s).
@@ -59,7 +60,8 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 ## Voice
 
 - [x] Spoken replies in BMO's own English voice (a fan-made Piper model in `assets/voice`, run locally), whichever brain answers, with lip sync; Settings › Voice: Off, Dictation or Always.
-- [ ] A French voice: still open.
+- [ ] A French voice: not planned for now (BMO speaks English, the screen keeps your language).
+- [ ] A more expressive voice, as light as Piper: in research (expressive takes distilled into a small Piper voice).
 
 ## Waiting on Dux Modular Shell
 
