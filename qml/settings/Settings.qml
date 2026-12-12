@@ -1,8 +1,10 @@
 import QtQuick
 import qs.Modules.Plugins
+import "defaults.mjs" as Defaults
 
+// Settings › heyBMO, the page DMS shows for the plugin. Defaults live in defaults.mjs, shared with Store.qml.
 PluginSettings {
-    pluginId: "heybmo"
+    pluginId: Defaults.PLUGIN_ID
 
     SelectionSetting {
         settingKey: "motion"
@@ -12,14 +14,14 @@ PluginSettings {
             { "label": "Smooth (60 fps)", "value": "smooth" },
             { "label": "Spider-Verse (12 drawings/s)", "value": "spiderverse" }
         ]
-        defaultValue: "smooth"
+        defaultValue: Defaults.DEFAULTS.motion
     }
 
     ToggleSetting {
         settingKey: "fartSound"
         label: "Fart sound"
         description: "A short made-up fart sound (pw-play) when BMO farts. Each one is new."
-        defaultValue: false
+        defaultValue: Defaults.DEFAULTS.fartSound
     }
 
     SelectionSetting {
@@ -31,7 +33,7 @@ PluginSettings {
             { "label": "English", "value": "en" },
             { "label": "Auto", "value": "auto" }
         ]
-        defaultValue: "fr"
+        defaultValue: Defaults.DEFAULTS.voiceLang
     }
 
     SelectionSetting {
@@ -43,7 +45,7 @@ PluginSettings {
             { "label": "English", "value": "en" },
             { "label": "Auto", "value": "auto" }
         ]
-        defaultValue: "fr"
+        defaultValue: Defaults.DEFAULTS.chatLang
     }
 
     SelectionSetting {
@@ -56,7 +58,7 @@ PluginSettings {
             { "label": "Haiku 5.5 (fast, light)", "value": "claude-haiku-5-5" },
             { "label": "Fable 5.2", "value": "claude-fable-5-2" }
         ]
-        defaultValue: "claude-opus-5-5"
+        defaultValue: Defaults.DEFAULTS.model
     }
 
     SelectionSetting {
@@ -67,6 +69,6 @@ PluginSettings {
             { "label": "Where I left him (the window while it is open)", "value": "last" },
             { "label": "Always the Island", "value": "island" }
         ]
-        defaultValue: "last"
+        defaultValue: Defaults.DEFAULTS.shortcut
     }
 }

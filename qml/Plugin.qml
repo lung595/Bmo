@@ -5,103 +5,61 @@ import qs.Common
 import qs.Services
 import qs.Widgets
 import "common/recharge.mjs" as Recharge
+import "settings"
 
-// Bmo, instantiated once. `dms ipc call heybmo toggle` (niri: Mod+Shift+B) shows
-// Bmo and his chat in the Island of the focused screen.
-//
-// DMS 2.1 has no plugin face for the Island (IslandActivityService comes
-// later, see ROADMAP): like Sands, Bmo lends its face to the power menu slot
-// and gives the slot back once the Island has closed. Every internal read is
-// checked first, so a DMS that renames one makes `toggle` answer "no Island".
+// heyBMO, the DMS daemon plugin, instantiated once. `dms ipc call heybmo toggle` (niri: Mod+Shift+B) shows
+// Bmo and his chat in the Island of the focused screen (IslandSlot), or brings back his own window. It also
+// plays the battery swap when the charger comes in on a low battery, and now and then a gag.
 Item {
     id: root
 
     property string pluginId: "heybmo"
     property var pluginService: null
 
-    // The Island the face is lent to, { content, controller }, or null
-    property var lent: null
-    property var original: null
-    // Read again at each opening (the query skips QML's component cache), so
-    // a change to the face shows without restarting DMS
-    property url faceUrl: ""
-    // The face once loaded, and a scene waiting for it
-    property var faceItem: null
+    // The chat, read again at each opening (the query skips QML's component cache), so a change to Chat.qml
+    // shows without restarting DMS; the files it uses need `dms restart`
+    property url chatUrl: ""
+    // The chat once loaded (in the Island or the window), and a scene waiting for it
+    property var chat: null
     property string pendingScene: ""
-    // Settings › Motion: "smooth" (60 fps) or "spiderverse" (12 drawings a second)
-    property string motion: pluginService ? pluginService.loadPluginData(pluginId, "motion", "smooth") : "smooth"
-    readonly property real poseRate: motion === "spiderverse" ? 12 : 0
-    // Settings › Shortcut: "last" brings back the window while it is open, "island" always opens the Island
-    property string shortcut: pluginService ? pluginService.loadPluginData(pluginId, "shortcut", "last") : "last"
-    // Settings › Fart sound
-    property bool fartSound: pluginService ? pluginService.loadPluginData(pluginId, "fartSound", false) : false
-    // Settings › Dictation language and Reply language: "fr", "en" or "auto"
-    property string voiceLang: pluginService ? pluginService.loadPluginData(pluginId, "voiceLang", "fr") : "fr"
-    property string chatLang: pluginService ? pluginService.loadPluginData(pluginId, "chatLang", "fr") : "fr"
-    // Settings › Model
-    property string model: pluginService ? pluginService.loadPluginData(pluginId, "model", "claude-opus-5-5") : "claude-opus-5-5"
+    // Settings › Motion in Spider-Verse holds each drawing for 1/12 s
+    readonly property real poseRate: settings.motion === "spiderverse" ? 12 : 0
     // Bmo in his own window (never at the same time as the Island)
     property bool windowOpen: false
     // the exchange on screen (its time), carried from the Island to the window and back; the daemon keeps the rest
     property real selectedAt: 0
-    function keepSelected(item) {
-        if (item.selectedAt === undefined)
-            return;
+    readonly property bool showing: island.showing
+
+    Store {
+        id: settings
+        pluginService: root.pluginService
+    }
+
+    IslandSlot {
+        id: island
+        sheet: islandSheet
+        // after a detach, the chat is already the window's
+        onReturned: if (!root.windowOpen)
+            root.chat = null
+    }
+
+    function chatFile() {
+        return Qt.resolvedUrl("chat/Chat.qml") + "?v=" + Date.now();
+    }
+    // What the Island's chat and the window's share: the settings, and the requests that change them
+    function connectChat(item) {
+        root.chat = item;
         item.selectedAt = selectedAt;
         item.selectedAtChanged.connect(() => root.selectedAt = item.selectedAt);
-    }
-
-    Connections {
-        target: root.pluginService
-        function onPluginDataChanged(id) {
-            if (id === root.pluginId)
-{
-                root.motion = root.pluginService.loadPluginData(root.pluginId, "motion", "smooth");
-                root.shortcut = root.pluginService.loadPluginData(root.pluginId, "shortcut", "last");
-                root.fartSound = root.pluginService.loadPluginData(root.pluginId, "fartSound", false);
-                root.voiceLang = root.pluginService.loadPluginData(root.pluginId, "voiceLang", "fr");
-                root.chatLang = root.pluginService.loadPluginData(root.pluginId, "chatLang", "fr");
-                root.model = root.pluginService.loadPluginData(root.pluginId, "model", "claude-opus-5-5");
-            }
-        }
-    }
-
-    readonly property bool showing: !!lent && lent.controller.expanded === true && lent.controller.activeActivity === "powermenu"
-
-    // The Island of the screen named `name` if Bmo can borrow its power menu slot, or null
-    function islandOf(name) {
-        if (typeof IslandHostRegistry === "undefined")
-            return null;
-        const hosts = Object.values(IslandHostRegistry.hosts ?? {});
-        for (let i = 0; i < hosts.length; i++) {
-            const h = hosts[i], c = h?.islandController;
-            if (name && h?.screen?.name !== name)
-                continue;
-            if (!["requestActivity", "requestCollapse", "markVisualsReady", "setVisualsReady", "setPowerMenuContentWidth", "setDestinationContentHeight"].every(f => typeof c?.[f] === "function") || typeof c.expanded !== "boolean" || typeof c.activeActivity !== "string" || !c.destinationState?.powermenu)
-                continue;
-            const content = contentOf(h.surface);
-            if (content)
-                return { "content": content, "controller": c };
-        }
-        return null;
-    }
-    function contentOf(node) {
-        if (!node)
-            return null;
-        if (node.powerMenuExpandedComponent !== undefined)
-            return node;
-        const kids = node.children ?? [];
-        for (let i = 0; i < kids.length; i++) {
-            const found = contentOf(kids[i]);
-            if (found)
-                return found;
-        }
-        return null;
-    }
-    function focusedName() {
-        if (typeof CompositorService.getFocusedScreenName === "function")
-            return CompositorService.getFocusedScreenName() || "";
-        return CompositorService.getFocusedScreen?.()?.name ?? "";
+        item.lookRequested.connect(settings.setMotion);
+        item.langRequested.connect(settings.setVoiceLang);
+        item.modelRequested.connect(settings.setModel);
+        item.poseRate = Qt.binding(() => root.poseRate);
+        item.comic = Qt.binding(() => settings.comic);
+        item.fartSound = Qt.binding(() => settings.fartSound);
+        item.lang = Qt.binding(() => settings.voiceLang);
+        item.chatLang = Qt.binding(() => settings.chatLang);
+        item.defaultModel = Qt.binding(() => settings.model);
     }
 
     // Island → window: the Island closes, the window opens with the same conversation (the daemon keeps it)
@@ -123,7 +81,7 @@ Item {
     }
     // the shortcut: the open window comes to the front, else the Island opens or closes
     function toggle() {
-        if (windowOpen && shortcut === "last") {
+        if (windowOpen && settings.shortcut === "last") {
             focusWindow.running = true;
             return "window";
         }
@@ -152,81 +110,37 @@ Item {
         }
         if (showing)
             return "shown";
-        giveBackLater.stop();
-        if (!lent) {
-            faceUrl = chatFile();
-            const at = islandOf(focusedName()) ?? islandOf("");
-            if (!at)
-                return "no Island";
-            original = at.content.powerMenuExpandedComponent;
-            at.content.powerMenuExpandedComponent = face;
-            lent = at;
-        }
-        // true: the Island takes the keyboard, for the chat's field
-        if (!lent.controller.requestActivity("powermenu", true, true)) {
-            giveBack();
-            return "the Island is busy";
-        }
-        return "shown";
-    }
-    function chatFile() {
-        return Qt.resolvedUrl("chat/Chat.qml") + "?v=" + Date.now();
+        if (!island.lent)
+            chatUrl = chatFile();
+        return island.open();
     }
     function hide() {
-        if (lent && showing)
-            lent.controller.requestCollapse();
-        giveBackLater.restart();
+        island.close();
         return "hidden";
-    }
-    function giveBack() {
-        if (!lent)
-            return;
-        try {
-            if (lent.content.powerMenuExpandedComponent === face)
-                lent.content.powerMenuExpandedComponent = original;
-        } catch (e) {} // the Island left first (screen unplugged)
-        lent = null;
-        original = null;
-        // after a detach, faceItem is already the window's chat
-        if (!windowOpen)
-            faceItem = null;
     }
     // Opens the Island if needed and plays a scene there; in the window when it is open
     function play(name) {
-        if (windowOpen && faceItem) {
-            faceItem.play(name);
+        if (windowOpen && chat) {
+            chat.play(name);
             return "playing " + name;
         }
         pendingScene = name;
         const r = show();
         if (r !== "shown")
             return r;
-        if (faceItem && typeof faceItem.play === "function") {
-            faceItem.play(name);
+        if (chat) {
+            chat.play(name);
             pendingScene = "";
         }
         return "playing " + name;
     }
 
-    // Bmo picks his look in the chat: it is the Motion setting, so the settings page follows
-    function setMotion(v) {
-        if (pluginService && (v === "smooth" || v === "spiderverse"))
-            pluginService.savePluginData(pluginId, "motion", v);
-    }
-    // The strip's language button is the Dictation language setting
-    function setVoiceLang(v) {
-        if (pluginService && ["fr", "en", "auto"].includes(v))
-            pluginService.savePluginData(pluginId, "voiceLang", v);
-    }
-    // A model picked in the chat's menu becomes Settings › Model
-    function setModel(v) {
-        if (pluginService && v)
-            pluginService.savePluginData(pluginId, "model", v);
-    }
-
     // The charger plugged in on a low battery: Bmo swaps his batteries (the rule is in recharge.mjs)
     property var charge: null
-    Component.onCompleted: charge = { "armed": true, "plugged": BatteryService.isPluggedIn }
+    Component.onCompleted: charge = {
+        "armed": true,
+        "plugged": BatteryService.isPluggedIn
+    }
     function chargerCheck() {
         if (!BatteryService.batteryAvailable || !charge)
             return;
@@ -235,7 +149,7 @@ Item {
             "level": BatteryService.batteryLevel,
             "threshold": SettingsData.batteryLowThreshold,
             "dnd": SessionData.doNotDisturb,
-            "fullscreen": typeof CompositorService.fullscreenToplevelOnScreen === "function" && CompositorService.fullscreenToplevelOnScreen(focusedName())
+            "fullscreen": typeof CompositorService.fullscreenToplevelOnScreen === "function" && CompositorService.fullscreenToplevelOnScreen(island.focusedName())
         });
         if (charge.play)
             play("swap");
@@ -255,43 +169,28 @@ Item {
     Timer {
         interval: 60000
         repeat: true
-        running: !!root.faceItem
-        onTriggered: if (Date.now() - root.lastFart > 3600000 && Math.random() < 0.05 && root.faceItem?.idle?.()) {
+        running: !!root.chat
+        onTriggered: if (Date.now() - root.lastFart > 3600000 && Math.random() < 0.05 && root.chat?.idle()) {
             root.lastFart = Date.now();
-            root.faceItem.play("fart");
+            root.chat.play("fart");
         }
     }
 
+    // The chat in the Island's slot
     Component {
-        id: face
+        id: islandSheet
         Loader {
             // the Island calls this once it gave the sheet the keyboard
             function focusFace() {
-                item?.focusFace?.();
+                item?.focusFace();
             }
             focus: true
-            source: root.faceUrl
+            source: root.chatUrl
             onLoaded: {
-                item.controller = Qt.binding(() => root.lent?.controller ?? null);
-                root.keepSelected(item);
-                item.detachRequested?.connect(root.detach);
-                item.lookRequested?.connect(root.setMotion);
-                root.faceItem = item;
-                if (item.poseRate !== undefined)
-                    item.poseRate = Qt.binding(() => root.poseRate);
-                if (item.comic !== undefined)
-                    item.comic = Qt.binding(() => root.motion === "spiderverse");
-                if (item.fartSound !== undefined)
-                    item.fartSound = Qt.binding(() => root.fartSound);
-                item.langRequested?.connect(root.setVoiceLang);
-                if (item.lang !== undefined)
-                    item.lang = Qt.binding(() => root.voiceLang);
-                if (item.chatLang !== undefined)
-                    item.chatLang = Qt.binding(() => root.chatLang);
-                item.modelRequested?.connect(root.setModel);
-                if (item.defaultModel !== undefined)
-                    item.defaultModel = Qt.binding(() => root.model);
-                if (root.pendingScene && typeof item.play === "function") {
+                item.controller = Qt.binding(() => island.controller);
+                root.connectChat(item);
+                item.detachRequested.connect(root.detach);
+                if (root.pendingScene) {
                     item.play(root.pendingScene);
                     root.pendingScene = "";
                 }
@@ -316,49 +215,12 @@ Item {
                 source: root.chatFile()
                 onLoaded: {
                     item.windowed = true;
-                    root.keepSelected(item);
+                    root.connectChat(item);
                     item.attachRequested.connect(root.attach);
-                    item.lookRequested.connect(root.setMotion);
-                    root.faceItem = item;
-                    if (item.poseRate !== undefined)
-                        item.poseRate = Qt.binding(() => root.poseRate);
-                    if (item.comic !== undefined)
-                        item.comic = Qt.binding(() => root.motion === "spiderverse");
-                    item.fartSound = Qt.binding(() => root.fartSound);
-                    item.langRequested.connect(root.setVoiceLang);
-                    item.lang = Qt.binding(() => root.voiceLang);
-                    item.chatLang = Qt.binding(() => root.chatLang);
-                    item.modelRequested.connect(root.setModel);
-                    item.defaultModel = Qt.binding(() => root.model);
-                    item.focusFace?.();
+                    item.focusFace();
                 }
             }
         }
-    }
-
-    // The Island closed or moved to something else: the slot goes back to the power menu
-    Connections {
-        target: root.lent?.controller ?? null
-        ignoreUnknownSignals: true
-        function onExpandedChanged() {
-            giveBackLater.restart();
-        }
-        function onActiveActivityChanged() {
-            giveBackLater.restart();
-        }
-    }
-    // Waits for the Island's closing morph, so the power menu does not flash in it
-    Timer {
-        id: giveBackLater
-        interval: 600
-        onTriggered: if (!root.showing)
-            root.giveBack()
-    }
-
-    Component.onDestruction: {
-        if (showing)
-            lent.controller.requestCollapse();
-        giveBack();
     }
 
     IpcHandler {
@@ -397,9 +259,9 @@ Item {
         // dms ipc call heybmo snap /path.png: saves the open sheet as an image (a screenshot would
         // put its own notice in the Island and push Bmo out)
         function snap(path: string): string {
-            if (!root.faceItem)
+            if (!root.chat)
                 return "not open";
-            root.faceItem.grabToImage(r => r.saveToFile(path));
+            root.chat.grabToImage(r => r.saveToFile(path));
             return "saving " + path;
         }
     }

@@ -1,0 +1,53 @@
+import QtQuick
+import "defaults.mjs" as Defaults
+
+// The plugin's settings as properties, read from DMS's plugin data and read again when the settings page
+// changes them. The chat changes some of them too (its look, the dictation language, the model): those go
+// through save, so the settings page follows.
+Item {
+    id: store
+
+    property var pluginService: null
+    readonly property string pluginId: Defaults.PLUGIN_ID
+
+    property string motion: load("motion")
+    property string shortcut: load("shortcut")
+    property bool fartSound: load("fartSound")
+    property string voiceLang: load("voiceLang")
+    property string chatLang: load("chatLang")
+    property string model: load("model")
+    readonly property bool comic: motion === "spiderverse"
+
+    function load(key) {
+        return pluginService ? pluginService.loadPluginData(pluginId, key, Defaults.DEFAULTS[key]) : Defaults.DEFAULTS[key];
+    }
+    function save(key, value) {
+        if (pluginService)
+            pluginService.savePluginData(pluginId, key, value);
+    }
+    // Bmo picks his look in the chat: it is the Motion setting
+    function setMotion(v) {
+        if (Defaults.MOTIONS.includes(v))
+            save("motion", v);
+    }
+    // The strip's language button is the Dictation language setting
+    function setVoiceLang(v) {
+        if (Defaults.LANGS.includes(v))
+            save("voiceLang", v);
+    }
+    // A model picked in the chat's menu becomes Settings › Model
+    function setModel(v) {
+        if (v)
+            save("model", v);
+    }
+
+    Connections {
+        target: store.pluginService
+        function onPluginDataChanged(id) {
+            if (id !== store.pluginId)
+                return;
+            for (const key in Defaults.DEFAULTS)
+                store[key] = store.load(key);
+        }
+    }
+}

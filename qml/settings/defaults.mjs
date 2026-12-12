@@ -1,0 +1,18 @@
+// The plugin's settings and their defaults, one place for the settings page (Settings.qml) and the plugin
+// (Store.qml).
+export const PLUGIN_ID = "heybmo";
+
+export const DEFAULTS = {
+    // "smooth" (60 fps) or "spiderverse" (12 drawings a second)
+    motion: "smooth",
+    // "last" brings back the window while it is open, "island" always opens the Island
+    shortcut: "last",
+    fartSound: false,
+    // "fr", "en" or "auto"
+    voiceLang: "fr",
+    chatLang: "fr",
+    model: "claude-opus-5-5",
+};
+
+export const MOTIONS = ["smooth", "spiderverse"];
+export const LANGS = ["fr", "en", "auto"];
