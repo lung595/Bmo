@@ -19,11 +19,14 @@ export async function readImages(paths: unknown): Promise<{ blocks: ImageBlock[]
   const skipped: string[] = [];
   for (const p of Array.isArray(paths) ? paths : []) {
     const type = typeof p === 'string' ? IMAGE_TYPES[p.split('.').pop()?.toLowerCase() ?? ''] : undefined;
-    if (!type || !p.startsWith('/') || ((await stat(p).catch(() => null))?.size ?? IMAGE_MAX + 1) > IMAGE_MAX) {
+    const ok = type && p.startsWith('/') && ((await stat(p).catch(() => null))?.size ?? IMAGE_MAX + 1) <= IMAGE_MAX;
+    // a file it cannot read (no permission, gone meanwhile) is skipped like the rest
+    const data = ok ? await readFile(p).catch(() => null) : null;
+    if (!type || !data) {
       skipped.push(String(p));
       continue;
     }
-    blocks.push({ type: 'image', source: { type: 'base64', media_type: type, data: (await readFile(p)).toString('base64') } });
+    blocks.push({ type: 'image', source: { type: 'base64', media_type: type, data: data.toString('base64') } });
   }
   return { blocks, skipped };
 }
