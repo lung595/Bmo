@@ -65,6 +65,9 @@ Item {
                   silver: "#c5cbce", noise: "#eef7f0", dust: "#cfd6d2" };
         // The compartment's two places for a battery, in the body's frame (x, height from the ground, depth)
         var SLOTS = [[0, LEG + 0.54, -D / 2 + 0.04], [0, LEG + 0.38, -D / 2 + 0.04]];
+        // Where the last full drawing put him on the canvas, for the mouse: the box's outline and
+        // the buttons (empty while his front faces away)
+        var TOUCH = { body: [], buttons: [] };
 
         function hash3(x, y, z, s) {
             var a = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + s * 19.3) * 43758.5453;
@@ -566,6 +569,7 @@ Item {
             });
             // the silhouette first, so the gaps the rounded corners leave are filled and inked
             poly(ctx, hull(all), C.side, true, ink * 2.3);
+            if (!flat) { TOUCH.body = hull(all); TOUCH.buttons = []; }
             // comic: dots in a face in the shade, bigger toward its bottom
             var tone = function (f) {
                 var top = L(onFace(f, 0, f.hv)), ax = sub(L(onFace(f, 0, -f.hv)), top), l2 = ax[0] * ax[0] + ax[1] * ax[1] || 1;
@@ -610,11 +614,13 @@ Item {
             function front(f) {
                 var F = function (pts, dz) { return pts.map(function (q) { return L(onFace(f, q[0], q[1] + 0, dz)); }); };
                 // a button stands a little proud of the face: its side wall in a darker tone
-                var raised = function (pts, col) {
-                    var n = 4, k;
-                    for (k = 0; k <= n; k++) poly(ctx, F(pts, KEY_RAISE * k / n), null, true, ink * 1.6);
-                    for (k = 0; k < n; k++) poly(ctx, F(pts, KEY_RAISE * k / n), shade(col, 0.6), false);
-                    poly(ctx, F(pts, KEY_RAISE), col, true, ink * 0.8);
+                // pressed (o.press is its id), it sinks almost flush with the face
+                var raised = function (pts, col, id) {
+                    var n = 4, k, rz = id === o.press ? KEY_RAISE * 0.15 : KEY_RAISE;
+                    for (k = 0; k <= n; k++) poly(ctx, F(pts, rz * k / n), null, true, ink * 1.6);
+                    for (k = 0; k < n; k++) poly(ctx, F(pts, rz * k / n), shade(col, 0.6), false);
+                    poly(ctx, F(pts, rz), id === o.press ? shade(col, 0.8) : col, true, ink * 0.8);
+                    TOUCH.buttons.push({ id: id, pts: F(pts, rz) });
                 };
                 fringe(function () { poly(ctx, F(rrect(-0.02, 0.24, 0.46, 0.38, 0.05)), null, true, ink); });
                 poly(ctx, F(rrect(-0.02, 0.24, 0.46, 0.38, 0.05)), sc.flash ? C.noise : sc.off ? C.screenOff : C.screen, true, ink);
@@ -628,14 +634,14 @@ Item {
                     screenFace(F);
                 }
                 poly(ctx, F(rrect(-0.12, -0.04, 0.3, 0.025, 0.004)), C.slot, true, ink * 0.8);
-                raised(circle(0.22, -0.04, 0.018), C.blue);
+                raised(circle(0.22, -0.04, 0.018), C.blue, "blue");
                 var cx0 = -0.17, cy0 = -0.16, a1 = 0.065, b1 = 0.022;
-                raised([[cx0 - b1, cy0 + a1], [cx0 + b1, cy0 + a1], [cx0 + b1, cy0 + b1], [cx0 + a1, cy0 + b1], [cx0 + a1, cy0 - b1], [cx0 + b1, cy0 - b1], [cx0 + b1, cy0 - a1], [cx0 - b1, cy0 - a1], [cx0 - b1, cy0 - b1], [cx0 - a1, cy0 - b1], [cx0 - a1, cy0 + b1], [cx0 - b1, cy0 + b1]], C.dpad);
-                raised([[0.06, -0.12], [0.11, -0.12], [0.085, -0.075]], C.tri);
-                raised(circle(0.2, -0.14, 0.034), C.green);
-                raised(circle(0.1, -0.23, 0.052), C.red);
-                raised(rrect(-0.2, -0.36, 0.09, 0.026, 0.013), C.blue);
-                raised(rrect(-0.07, -0.36, 0.09, 0.026, 0.013), C.blue);
+                raised([[cx0 - b1, cy0 + a1], [cx0 + b1, cy0 + a1], [cx0 + b1, cy0 + b1], [cx0 + a1, cy0 + b1], [cx0 + a1, cy0 - b1], [cx0 + b1, cy0 - b1], [cx0 + b1, cy0 - a1], [cx0 - b1, cy0 - a1], [cx0 - b1, cy0 - b1], [cx0 - a1, cy0 - b1], [cx0 - a1, cy0 + b1], [cx0 - b1, cy0 + b1]], C.dpad, "dpad");
+                raised([[0.06, -0.12], [0.11, -0.12], [0.085, -0.075]], C.tri, "tri");
+                raised(circle(0.2, -0.14, 0.034), C.green, "green");
+                raised(circle(0.1, -0.23, 0.052), C.red, "red");
+                raised(rrect(-0.2, -0.36, 0.09, 0.026, 0.013), C.blue, "pillL");
+                raised(rrect(-0.07, -0.36, 0.09, 0.026, 0.013), C.blue, "pillR");
             }
 
             // The screen's face: eyes open, wide, half (tired), closed (content); mouth smile,
@@ -658,7 +664,7 @@ Item {
                         for (k = 0; k <= 8; k++) { t = Math.PI * (1 + k / 8); pts.push([ex + 0.016 * Math.cos(t), 0.262 + 0.014 * Math.sin(t)]); }
                         poly(ctx, F(pts), C.ink, false);
                         stroke(ctx, path([[ex - 0.026, 0.264], [ex + 0.026, 0.264]]), ink, C.ink);
-                    } else if (o.blink || sc.blink)
+                    } else if (o.blink || sc.blink || (sc.wink && ex > 0))
                         stroke(ctx, path([[ex - 0.02, 0.265], [ex + 0.02, 0.265]]), ink, C.ink);
                     else if (eyes === "wide")
                         poly(ctx, F(circle(ex, 0.275, 0.019, 0.026)), C.ink, false);
@@ -757,7 +763,8 @@ Item {
         function frame(o, w, h, sheetW, sheetH) {
             var k = Math.min(w / sheetW, h / sheetH), c = o.cam || CAM0;
             o.yaw = -0.45;
-            o.pitch = c[4];
+            // camTilt: the mouse tilts him toward the viewer or away (the idle alone sets it)
+            o.pitch = c[4] + (o.camTilt || 0);
             o.s = 190 * k * c[3];
             var r = view({ yaw: o.yaw, pitch: o.pitch, ox: 0, oy: 0, s: o.s }).p([c[0], c[1], c[2]]);
             o.ox = w / 2 + (c[5] - 17) * k - r[0];
@@ -1601,7 +1608,7 @@ Item {
             ctx.restore();
         }
 
-        return { "draw": draw, "frame": frame, "sceneAt": sceneAt, "home": HOME, "swapLength": SWAP_LENGTH, "comicLength": COMIC_LENGTH, "comicTime": comicTime, "comicPaint": comicPaint, "ones": ONES };
+        return { "draw": draw, "frame": frame, "sceneAt": sceneAt, "home": HOME, "swapLength": SWAP_LENGTH, "comicLength": COMIC_LENGTH, "comicTime": comicTime, "comicPaint": comicPaint, "ones": ONES, "touch": TOUCH };
     })()
 
     function redraw() {
@@ -1647,7 +1654,73 @@ Item {
         }
         if (talking)
             o.screen.mouth = Math.floor(t * 7) % 2 ? "open" : "smile";
+        o.turn += restTurn + yawOff;
+        o.camTilt = pitchOff;
+        if (pressed && (grab.pressed || clock < pressUntil))
+            o.press = pressed;
+        if (reaction && clock < reactUntil)
+            Object.assign(o.screen, reaction);
         return o;
+    }
+
+    // At rest he faces the chat on his right. A drag turns him off it (yawOff about his upright
+    // axis, pitchOff his top toward the viewer or away) against a rubber band; let go, a spring takes him back
+    readonly property real restTurn: 0.9
+    property real yawOff: 0
+    property real pitchOff: 0
+    property real yawVel: 0
+    property real pitchVel: 0
+    // The most a pull can give: tanh never gets there, and the yaw stays short of his back's full view one way (pi - 0.45)
+    readonly property real yawMax: 3.0
+    readonly property real pitchMax: 0.22
+    // A button held down, or just clicked, and his answer to a click
+    property string pressed: ""
+    property real pressUntil: 0
+    property var reaction: null
+    property real reactUntil: 0
+    readonly property var reactions: ({
+        "dpad": { "wink": true, "mouth": "open" },
+        "tri": { "eyes": "wide", "mouth": "o" },
+        "green": { "eyes": "happy", "mouth": "open" },
+        "red": { "eyes": "wide", "mouth": "open" },
+        "blue": { "eyes": "half", "mouth": "flat" },
+        "pillL": { "eyes": "closed", "mouth": "smile" },
+        "pillR": { "eyes": "closed", "mouth": "smile" },
+        "body": { "blink": true }
+    })
+
+    // A damped spring to rest: 12 rad/s, damping ratio 0.6, so it overshoots by about a tenth
+    function settle(dt) {
+        if (grab.dragging)
+            return;
+        yawVel += (-144 * yawOff - 14.4 * yawVel) * dt;
+        yawOff += yawVel * dt;
+        pitchVel += (-144 * pitchOff - 14.4 * pitchVel) * dt;
+        pitchOff += pitchVel * dt;
+    }
+
+    // What is under (x, y) on the last drawing: a button's id, "body" or ""
+    function hit(x, y) {
+        const b = bmo.touch.buttons.find(b => {
+            const xs = b.pts.map(p => p[0]), ys = b.pts.map(p => p[1]);
+            // the box around the button and 3 px more: the small ones are only a few pixels wide
+            return x > Math.min(...xs) - 3 && x < Math.max(...xs) + 3 && y > Math.min(...ys) - 3 && y < Math.max(...ys) + 3;
+        });
+        if (b)
+            return b.id;
+        const q = bmo.touch.body;
+        let inside = false;
+        for (let i = 0, j = q.length - 1; i < q.length; j = i++)
+            if ((q[i][1] > y) !== (q[j][1] > y) && x < q[i][0] + (q[j][0] - q[i][0]) * (y - q[i][1]) / (q[j][1] - q[i][1]))
+                inside = !inside;
+        return inside ? "body" : "";
+    }
+
+    // A click: the button stays down a moment, his face answers for about a second
+    function poke(id) {
+        pressUntil = clock + 0.15;
+        reaction = reactions[id] || null;
+        reactUntil = clock + (id === "body" ? 0.3 : 1.0);
     }
 
     // The idle at t seconds: breathing, a blink now and then, a wave every 8 s
@@ -1731,10 +1804,14 @@ Item {
                     face.scene = "";
                     face.startPose = null;
                     face.t = 0;
+                    // the scene ends facing front: he turns back to the chat on the spring
+                    face.yawOff = -face.restTurn;
+                    face.yawVel = 0;
                     face.sceneFinished();
                 }
             } else {
                 face.t += dt;
+                face.settle(dt);
             }
             // the lines boil when the drawing changes
             face.pose = Math.floor((face.scene ? face.sceneT : face.t) * face.boilRate);
@@ -1776,6 +1853,62 @@ Item {
                 face.bmo.draw(ctx, o);
             }
             face.paintMs = Date.now() - t0;
+        }
+    }
+
+    // Press on him and drag to turn him; a press that hardly moves is a click
+    MouseArea {
+        id: grab
+        property bool dragging: false
+        property bool over: false
+        property point from
+        // where the rubber band stood at the press, so a grab mid-spring does not jump
+        property real yaw0: 0
+        property real pitch0: 0
+
+        function atanh(x) {
+            x = Math.max(-0.999, Math.min(0.999, x));
+            return 0.5 * Math.log((1 + x) / (1 - x));
+        }
+
+        anchors.fill: parent
+        enabled: !face.scene
+        hoverEnabled: true
+        cursorShape: dragging ? Qt.ClosedHandCursor : over ? Qt.OpenHandCursor : Qt.ArrowCursor
+        onPressed: mouse => {
+            const id = face.hit(mouse.x, mouse.y);
+            if (!id) {
+                mouse.accepted = false;
+                return;
+            }
+            from = Qt.point(mouse.x, mouse.y);
+            yaw0 = atanh(face.yawOff / face.yawMax);
+            pitch0 = atanh(face.pitchOff / face.pitchMax);
+            face.pressed = id === "body" ? "" : id;
+        }
+        onPositionChanged: mouse => {
+            over = !!face.hit(mouse.x, mouse.y);
+            if (!pressed)
+                return;
+            const dx = mouse.x - from.x, dy = mouse.y - from.y;
+            if (!dragging && Math.hypot(dx, dy) < 5)
+                return;
+            dragging = true;
+            face.pressed = "";
+            // the rubber band: the further the pull, the less he gives
+            face.yawOff = face.yawMax * Math.tanh(yaw0 + dx / 450);
+            face.pitchOff = face.pitchMax * Math.tanh(pitch0 + dy / 160);
+            face.yawVel = 0;
+            face.pitchVel = 0;
+        }
+        onReleased: mouse => {
+            if (!dragging)
+                face.poke(face.hit(mouse.x, mouse.y) || "body");
+            dragging = false;
+        }
+        onCanceled: {
+            dragging = false;
+            face.pressed = "";
         }
     }
 }

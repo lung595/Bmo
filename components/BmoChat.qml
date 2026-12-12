@@ -259,7 +259,7 @@ FocusScope {
             anchors.topMargin: 44
             dancing: chat.busy
             talking: talkHold.running
-            rotation: chat.listening ? -7 : 0
+            rotation: chat.listening ? 7 : 0
             transformOrigin: Item.Bottom
             Behavior on rotation {
                 SpringAnimation {
