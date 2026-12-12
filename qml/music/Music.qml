@@ -141,6 +141,7 @@ Item {
             stopHearing();
         ask();
         sync();
+        settleBeat.restart();
     }
     onMayListenChanged: ask()
     onActiveChanged: sync()
@@ -190,18 +191,25 @@ Item {
     }
     // the face's clock and the player's drift apart a little (a frame that took too long): a look every few
     // seconds, from what Quickshell already knows (no call to the player)
+    function checkDrift() {
+        const g = face?.groove;
+        if (!g || !dancing || !player?.positionSupported)
+            return;
+        const want = Media.beatAt(player.position, tempo && tempo.key === key ? tempo : Media.DEFAULT_TEMPO);
+        if (Math.abs(g.b0 + (face.t - g.t0) * g.bpm / 60 - want) > 0.03)
+            sync();
+    }
     Timer {
         interval: 5000
         repeat: true
         running: music.dancing && !!music.face && !!music.player?.positionSupported
-        onTriggered: {
-            const g = music.face.groove;
-            if (!g)
-                return;
-            const want = Media.beatAt(music.player.position, music.tempo && music.tempo.key === music.key ? music.tempo : Media.DEFAULT_TEMPO);
-            if (Math.abs(g.b0 + (music.face.t - g.t0) * g.bpm / 60 - want) > 0.03)
-                music.sync();
-        }
+        onTriggered: music.checkDrift()
+    }
+    // a player that just started reports its position a moment late: a first look soon after
+    Timer {
+        id: settleBeat
+        interval: 1200
+        onTriggered: music.checkDrift()
     }
     // the picture, to know its shape (a wide thumbnail is a video's) and to show it on his screen
     Image {
