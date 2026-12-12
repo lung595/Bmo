@@ -55,6 +55,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- A new cover or video thumbnail at the same path but of another size no longer cuts BMO's drawing (no buttons or arms, frozen while it lasted): his face shows until the picture can be drawn.
 - BMO no longer contradicts what he did when another brain takes over (the Claude subscription at its limit, failover to Anthropic): each exchange keeps its tool calls with their outcome, and a brain that starts from the conversation's text reads after each reply a `[BMO did: …]` line (the tools and their results, the commands with their state and exit code, the cards, the changes). Anthropic's and the other API brains' own memory kept only the last step of a turn and lost its tool calls: it keeps them all now.
 - BMO never claims an action he did not do: for every brain, an action is said done only when its tool ran in that turn and worked; a failure or a refusal is said plainly, in his voice, and the record of earlier turns is trusted, never denied nor made up.
 - Holding Space talks even after a click on a widget card: a button, slider or card no longer keeps the keyboard, so Space no longer opens and closes the card over and over. A tap on Space still opens or closes the card clicked last.

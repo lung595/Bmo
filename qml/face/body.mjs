@@ -701,13 +701,20 @@ function draw(ctx, o) {
                 );
             }
         } else if (!sc.off && !sc.flash) {
-            if (!sc.art || sc.art.k < 1) {
+            var faceOn = !sc.art || sc.art.k < 1;
+            if (faceOn) {
                 fringe(function () {
                     screenFace(F);
                 });
                 screenFace(F);
             }
-            if (sc.art && !flat) screenArt(F, sc.art);
+            // a picture the canvas refuses: his face rather than nothing
+            if (sc.art && !flat && !screenArt(F, sc.art) && !faceOn) {
+                fringe(function () {
+                    screenFace(F);
+                });
+                screenFace(F);
+            }
         }
         if (!flat) {
             TOUCH.screen = F(rrect(0, 0.24, 0.46, 0.38, 0.05));
@@ -889,7 +896,7 @@ function draw(ctx, o) {
     }
 
     // A picture on the screen (a video's, a song's cover), k its opacity, cut to fill the screen like a TV;
-    // ui ("play" or "pause"): the media controls along its bottom, under the pointer
+    // ui ("play" or "pause"): the media controls along its bottom, under the pointer. false: the canvas refused it
     function screenArt(F, art) {
         var edge = F(rrect(0, 0.24, 0.46, 0.38, 0.05)),
             q = F([
@@ -923,7 +930,15 @@ function draw(ctx, o) {
             q[0][0],
             q[0][1],
         );
-        ctx.drawImage(art.url, (iw - sw) / 2, (ih - sh) / 2, sw, sh, 0, 0, sw, sh);
+        // a picture whose size is not the one it was given (a new one still loading) is refused by the canvas:
+        // his face shows instead, and the rest of him is still drawn
+        try {
+            ctx.drawImage(art.url, (iw - sw) / 2, (ih - sh) / 2, sw, sh, 0, 0, sw, sh);
+        } catch (_e) {
+            ctx.restore();
+            ctx.restore();
+            return false;
+        }
         ctx.restore();
         if (art.ui) {
             ctx.globalAlpha = 0.72 * art.k;
@@ -964,6 +979,7 @@ function draw(ctx, o) {
         }
         ctx.restore();
         poly(ctx, edge, null, true, ink);
+        return true;
     }
 
     // The hey face: its cells over the screen (0.46 by 0.38), a run of one colour drawn as one quad

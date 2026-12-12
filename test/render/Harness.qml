@@ -405,6 +405,25 @@ Window {
                 };
                 f.artK = 0.8;
             }
+        },
+        {
+            // a picture of another size at the same path (the canvas keeps the one it loaded): it refuses to draw
+            // it, he shows his face, and the rest of him is drawn
+            "name": "art-refused",
+            "setup": f => {
+                f.t = 0.5;
+                f.art = {
+                    "url": Qt.resolvedUrl("cover.png"),
+                    "w": 200,
+                    "h": 200
+                };
+                f.art = {
+                    "url": Qt.resolvedUrl("cover.png"),
+                    "w": 400,
+                    "h": 100
+                };
+                f.artK = 1;
+            }
         }
     ])
     property int index: -1
