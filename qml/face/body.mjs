@@ -754,6 +754,39 @@ function draw(ctx, o) {
                 sm.push([0.06 * Math.cos(t), 0.215 + 0.06 * Math.sin(t)]);
             }
             poly(ctx, F(sm), C.mouth, true, ink);
+        } else if (mouth === "wide" || mouth === "fv") {
+            // speaking: a wide shallow D (e, i), or a small one with the upper teeth on the lip (f, v)
+            var fv = mouth === "fv",
+                rx = fv ? 0.05 : 0.07,
+                ry = fv ? 0.032 : 0.036,
+                top = fv ? 0.208 : 0.212;
+            for (k = 0; k <= 12; k++) {
+                t = Math.PI * (1 + k / 12);
+                sm.push([rx * Math.cos(t), top + ry * Math.sin(t)]);
+            }
+            poly(ctx, F(sm), C.mouth, !fv, ink);
+            if (fv) {
+                poly(
+                    ctx,
+                    F([
+                        [-0.038, top],
+                        [0.038, top],
+                        [0.03, top - 0.013],
+                        [-0.03, top - 0.013],
+                    ]),
+                    C.noise,
+                    false,
+                );
+                poly(ctx, F(sm), null, true, ink);
+            }
+        } else if (mouth === "round") poly(ctx, F(circle(0, 0.185, 0.03, 0.036)), C.mouth, true, ink);
+        else if (mouth === "closed") {
+            // speaking: the lips shut on m, b, p, a short line with its corners up
+            for (k = 0; k <= 8; k++) {
+                t = -1 + k / 4;
+                sm.push([0.045 * t, 0.196 + 0.008 * t * t]);
+            }
+            stroke(ctx, path(sm), ink, C.ink);
         } else if (mouth === "o") poly(ctx, F(circle(0, 0.18, 0.022, 0.028)), C.mouth, true, ink);
         else if (mouth === "flat")
             stroke(

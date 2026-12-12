@@ -2,6 +2,7 @@ import QtQuick
 import "acts.mjs" as Acts
 import "body.mjs" as Body
 import "comic.mjs" as Comic
+import "lipsync.mjs" as Lipsync
 import "moves.mjs" as Moves
 import "poses.mjs" as Poses
 import "projection.mjs" as Projection
@@ -90,11 +91,26 @@ Item {
     property bool talking: false
     property bool dancing: false
 
+    // His voice: each sentence's mouth shapes (lipsync.mjs), on the face's clock
+    property var mouthTracks: []
+    // at: when the sentence's sound starts (ms since the epoch); shapes: [ms from then, viseme]; len in ms
+    function speak(at, shapes, len) {
+        speakAt(clock + (at - Date.now()) / 1000, shapes, len);
+    }
+    function speakAt(from, shapes, len) {
+        mouthTracks = Lipsync.addTrack(mouthTracks, from, shapes, len, clock);
+    }
+    function hush() {
+        mouthTracks = [];
+    }
+
     function poseAt(t) {
         const o = Poses.idleAt(t);
         if (dancing)
             Poses.dance(o, t);
-        if (talking)
+        // the voice's mouth at the time this drawing stands for (a held one in Spider-Verse)
+        const voiced = mouthTracks.length ? Lipsync.mouthAt(mouthTracks, clock - (face.t - t)) : "";
+        if (talking && !voiced)
             Poses.talk(o, t);
         const ax = actX();
         if (ax < actLen) {
@@ -105,6 +121,8 @@ Item {
                 Poses.keyPose(o, actKeys, ax);
             Acts.gag(o, act, fallKind, ax);
         }
+        if (voiced)
+            o.screen.mouth = voiced;
         o.turn += restTurn + yawOff;
         o.camTilt = (o.camTilt || 0) + pitchOff;
         if (pressed && (grab.pressed || clock < pressUntil))

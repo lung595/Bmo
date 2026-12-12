@@ -234,7 +234,21 @@ Window {
                 f.sceneT = SwapComic.sceneTime(SwapComic.MOMENTS[1].t, 0.88); // qmllint disable missing-property
             }
         }
-    ]
+    ].concat(["closed", "open", "round", "wide", "fv"].map(v => ({
+                "name": "talk-" + v,
+                "setup": f => {
+                    f.t = 0.5;
+                    f.speakAt(-0.5, [[0, v]], 2000);
+                }
+            })), ["closed", "open", "round", "wide", "fv"].map(v => ({
+                "name": "sv-talk-" + v,
+                "setup": f => {
+                    f.comic = true;
+                    f.poseRate = 12;
+                    f.t = 1.0;
+                    f.speakAt(-0.5, [[0, v]], 2000);
+                }
+            })))
     property int index: -1
 
     width: 320
