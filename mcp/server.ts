@@ -324,6 +324,15 @@ export function buildServer(): McpServer {
     return change('night', dms('night', action === 'night_on' ? 'enable' : 'disable'));
   });
 
+  s.registerTool('power_profile', {
+    description: 'Battery and power: status (battery level and state if there is a battery, and the power profile), or set the power profile.',
+    inputSchema: { action: z.enum(['status', 'set']), profile: z.enum(['power-saver', 'balanced', 'performance']).optional() },
+  }, async ({ action, profile }) => {
+    if (action === 'set') return profile ? change('profile', () => run('dms', ['ipc', 'call', 'powerprofile', 'set', profile])) : text('set needs profile', true);
+    const bat = (await run('sh', ['-c', 'for b in /sys/class/power_supply/BAT*; do echo "battery $(cat $b/capacity)% $(cat $b/status)"; done 2>/dev/null'])).out;
+    return text((bat.includes('%') ? bat : 'no battery') + '\nprofile: ' + (await run('dms', ['ipc', 'call', 'powerprofile', 'status'])).out);
+  });
+
   s.registerTool('bluetooth', {
     description: 'Bluetooth: status (on or off, and the paired devices with their address, connected or not, battery), on, off, or connect or disconnect a paired device by its address.',
     inputSchema: { action: z.enum(['status', 'on', 'off', 'connect', 'disconnect']), address: z.string().regex(/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i).optional() },

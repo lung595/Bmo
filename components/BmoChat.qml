@@ -111,6 +111,7 @@ FocusScope {
             "wifi": ["wifi", "wi-fi"],
             "bluetooth": ["bluetooth", "bluetooth"],
             "screen": ["brightness_medium", "screen"],
+            "power_profile": ["battery_std", "power"],
             "show_widget": ["widgets", "card"]
         })
 
@@ -123,7 +124,8 @@ FocusScope {
             "audio_output": "audio",
             "wifi": "network",
             "bluetooth": "network",
-            "screen": "screen"
+            "screen": "screen",
+            "power_profile": "power"
         })
     readonly property bool liveShown: selected >= 0 && selected === exchanges.length - 1
     readonly property var liveWidgets: liveShown ? shown?.widgets ?? [] : []
@@ -146,6 +148,9 @@ FocusScope {
                 "Connected": (BluetoothService.pairedDevices ?? []).filter(d => d.connected).map(d => d.name).join(", ") || "none"
             },
             "screen": screen,
+            "power": {
+                "Power profile": Theme.getPowerProfileLabel(PowerProfileWatcher.currentProfile)
+            },
             "audio": {
                 "Volume": !sink?.audio ? "none" : sink.audio.muted ? "muted" : Math.round(sink.audio.volume * 100) + "%",
                 "Output": sink ? AudioService.displayName(sink) : "none"
@@ -1086,6 +1091,14 @@ FocusScope {
                     active: chat.liveWidgets.includes("screen")
                     visible: active
                     sourceComponent: ScreenWidget {
+                        onKept: (k, v) => chat.overrode(k, v)
+                    }
+                }
+                Loader {
+                    width: parent.width
+                    active: chat.liveWidgets.includes("power")
+                    visible: active
+                    sourceComponent: PowerWidget {
                         onKept: (k, v) => chat.overrode(k, v)
                     }
                 }

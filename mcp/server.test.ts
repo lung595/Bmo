@@ -23,7 +23,7 @@ async function stdioClient(confirm: string) {
 test('stdio: tools, safe calls, confirmation gate', async () => {
   const c = await stdioClient('no');
   const names = (await c.listTools()).tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ['audio_output', 'bluetooth', 'bmo_act', 'focus_window', 'list_apps', 'list_windows', 'media_control', 'open_app', 'read_file', 'run_shell', 'screen', 'show_widget', 'volume', 'wifi', 'write_file']);
+  assert.deepEqual(names, ['audio_output', 'bluetooth', 'bmo_act', 'focus_window', 'list_apps', 'list_windows', 'media_control', 'open_app', 'power_profile', 'read_file', 'run_shell', 'screen', 'show_widget', 'volume', 'wifi', 'write_file']);
   assert.match(textOf(await c.callTool({ name: 'list_apps', arguments: { query: 'firefox' } })) + 'x', /x/);
   assert.equal((await c.callTool({ name: 'list_windows', arguments: {} })).isError, false);
   const shell = await c.callTool({ name: 'run_shell', arguments: { command: 'echo hi', why: 'test' } });
@@ -55,7 +55,7 @@ test('http: token and host checks, then a call', async () => {
     assert.equal(evil, 403);
     const c = new Client({ name: 'test', version: '0' });
     await c.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { authorization: 'Bearer ' + tok } } }));
-    assert.equal((await c.listTools()).tools.length, 15);
+    assert.equal((await c.listTools()).tools.length, 16);
     await c.close();
   } finally { srv.kill(); }
 });
