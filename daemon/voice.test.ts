@@ -1,0 +1,87 @@
+// Self-check of Bmo's ears: level, warnings, WAV header, and the listen round trip through the
+// daemon with a fake pw-record (a loud tone) and a fake whisper on PATH.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createConnection } from 'node:net';
+import { createInterface } from 'node:readline';
+import { mkdtemp, writeFile, chmod } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { level, Judge, wav } from './voice.ts';
+
+const tone = (amp: number, n = 640) => { const b = Buffer.alloc(n * 2); for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(amp * 32767 * Math.sin(i / 3)), i * 2); return b; };
+
+test('level, warnings, wav', () => {
+  const l = level(tone(0.5));
+  assert.ok(l.rms > 0.33 && l.rms < 0.37, String(l.rms));
+  assert.ok(l.peak > 0.49 && l.peak <= 0.5);
+  assert.deepEqual(level(Buffer.alloc(0)), { rms: 0, peak: 0 });
+
+  const quiet = new Judge();
+  let w = null;
+  for (let i = 0; i < 25; i++) w = quiet.add(level(tone(0.005)));
+  assert.equal(w, 'low');
+  const ok = new Judge();
+  for (let i = 0; i < 25; i++) w = ok.add(level(tone(0.3)));
+  assert.equal(w, null);
+  const loud = new Judge();
+  for (let i = 0; i < 3; i++) w = loud.add(level(tone(1)));
+  assert.equal(w, 'clip');
+
+  const f = wav(Buffer.alloc(100));
+  assert.equal(f.length, 144);
+  assert.equal(f.toString('ascii', 0, 4), 'RIFF');
+  assert.equal(f.readUInt32LE(24), 16000);
+  assert.equal(f.readUInt32LE(40), 100);
+});
+
+const PWREC = `#!/usr/bin/env node
+// a loud tone in 40 ms chunks until SIGINT
+const b = Buffer.alloc(1280); for (let i = 0; i < 640; i++) b.writeInt16LE(Math.round(20000 * Math.sin(i / 3)), i * 2);
+const t = setInterval(() => process.stdout.write(b), 40);
+process.on('SIGINT', () => { clearInterval(t); process.exit(0); });
+`;
+const WHISPER = `#!/usr/bin/env node
+const a = process.argv; console.log('  bonjour  Bmo (' + a[a.indexOf('-l') + 1] + ', ' + require('fs').statSync(a[a.indexOf('-f') + 1]).size + ' o)');
+`;
+
+test('listen: level, warn, heard', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'bmo-v-'));
+  await writeFile(join(dir, 'pw-record'), PWREC);
+  await writeFile(join(dir, 'whisper'), WHISPER);
+  await chmod(join(dir, 'pw-record'), 0o755);
+  await chmod(join(dir, 'whisper'), 0o755);
+  const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir, BMO_WHISPER: join(dir, 'whisper') };
+  const d = spawn(process.execPath, [join(import.meta.dirname, 'bmo.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+  await new Promise((r) => d.stderr!.once('data', r));
+  try {
+    const c = createConnection(join(dir, 'bmo.sock')).on('error', () => {});
+    const evs: any[] = [];
+    const lines = createInterface({ input: c });
+    const next = (type: string) => new Promise<any>((r) => { const f = (l: string) => { const e = JSON.parse(l); evs.push(e); if (e.type === type) { lines.off('line', f); r(e); } }; lines.on('line', f); });
+    await next('history');
+    c.write(JSON.stringify({ type: 'listen', on: true, lang: 'en' }) + '\n');
+    assert.equal((await next('listen')).on, true);
+    const lv = await next('level');
+    assert.ok(lv.rms > 0.3, JSON.stringify(lv));
+    await new Promise((r) => setTimeout(r, 600));
+    c.write(JSON.stringify({ type: 'listen', on: false }) + '\n');
+    const h = await next('heard');
+    assert.match(h.text, /^bonjour Bmo \(en, \d+ o\)$/);
+    assert.ok(Number(h.text.match(/(\d+) o/)[1]) > 16000, 'about half a second or more of audio');
+    assert.ok(evs.some((e) => e.type === 'listen' && e.on === false));
+    assert.ok(!evs.some((e) => e.type === 'warn' && e.warn), 'a normal level gives no warning');
+
+    // a cancelled recording gives no text
+    c.write(JSON.stringify({ type: 'listen', on: true }) + '\n');
+    await next('level');
+    c.write(JSON.stringify({ type: 'listen', cancel: true }) + '\n');
+    assert.equal((await next('listen')).on, false);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(evs.filter((e) => e.type === 'heard').length, 1);
+    c.end();
+  } finally {
+    d.kill();
+  }
+});

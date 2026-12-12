@@ -1,0 +1,114 @@
+// Bmo's ears: records the default microphone with pw-record (16 kHz mono, 16-bit), reports the level
+// every 40 ms, warns when the mic is too quiet or clips, and turns the recording into text with
+// whisper.cpp (built with Vulkan by scripts/install-whisper.sh).
+import { spawn, type ChildProcess } from 'node:child_process';
+import { writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+const RATE = 16000;
+const FRAME = 640 * 2; // 40 ms of 16-bit samples
+const WHISPER = process.env.BMO_WHISPER || join(homedir(), '.local/src/whisper.cpp/build/bin/whisper-cli');
+const MODEL = process.env.BMO_WHISPER_MODEL || join(homedir(), '.local/share/bmo/models/ggml-large-v3-turbo-q5_0.bin');
+// Silero voice detection: without it whisper invents a phrase on silence ("Merci d'avoir regardé cette vidéo !")
+const VAD = join(homedir(), '.local/share/bmo/models/ggml-silero-v5.1.2.bin');
+export const LANGS = ['fr', 'en', 'auto'];
+
+export type Level = { rms: number; peak: number };
+export type Warn = 'low' | 'clip' | null;
+
+// rms and peak of one frame of 16-bit little-endian samples, 0..1
+export function level(pcm: Buffer): Level {
+  let sum = 0, peak = 0;
+  const n = pcm.length >> 1;
+  for (let i = 0; i < n; i++) {
+    const v = Math.abs(pcm.readInt16LE(i * 2)) / 32768;
+    sum += v * v;
+    if (v > peak) peak = v;
+  }
+  return { rms: n ? Math.sqrt(sum / n) : 0, peak };
+}
+
+// Watches the frames as they come: too quiet after a second of loud-enough-to-be-speech never
+// happening, or clipping on a few frames
+export class Judge {
+  frames = 0;
+  loudest = 0;
+  clipped = 0;
+  add(l: Level): Warn {
+    this.frames++;
+    this.loudest = Math.max(this.loudest, l.rms);
+    if (l.peak >= 0.98) this.clipped++;
+    if (this.clipped >= 3) return 'clip';
+    if (this.frames >= 25 && this.loudest < 0.015) return 'low';
+    return null;
+  }
+}
+
+// a WAV file around raw 16 kHz mono 16-bit samples
+export function wav(pcm: Buffer): Buffer {
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVE', 8);
+  h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(RATE, 24); h.writeUInt32LE(RATE * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34);
+  h.write('data', 36); h.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([h, pcm]);
+}
+
+export class Mic {
+  private p: ChildProcess | null = null;
+  private chunks: Buffer[] = [];
+  get on() { return !!this.p; }
+
+  start(onLevel: (l: Level, warn: Warn) => void, onFail: (msg: string) => void) {
+    if (this.p) return;
+    this.chunks = [];
+    const judge = new Judge();
+    let rest = Buffer.alloc(0);
+    const p = spawn('pw-record', ['--rate', String(RATE), '--channels', '1', '--format', 's16', '-'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    this.p = p;
+    p.stdout!.on('data', (d: Buffer) => {
+      this.chunks.push(d);
+      rest = Buffer.concat([rest, d]);
+      while (rest.length >= FRAME) {
+        const l = level(rest.subarray(0, FRAME));
+        rest = rest.subarray(FRAME);
+        onLevel(l, judge.add(l));
+      }
+    });
+    let err = '';
+    p.stderr!.on('data', (d) => { err = (err + d).slice(-500); });
+    p.on('error', (e) => { if (this.p === p) { this.p = null; onFail('pw-record : ' + e.message); } });
+    p.on('exit', (code) => { if (this.p === p && code) { this.p = null; onFail('pw-record a quitté (' + code + ') ' + err.trim()); } });
+  }
+
+  // stops recording and returns what was heard
+  stop(): Promise<Buffer> {
+    const p = this.p;
+    this.p = null;
+    if (!p) return Promise.resolve(Buffer.alloc(0));
+    return new Promise((done) => {
+      p.once('exit', () => done(Buffer.concat(this.chunks)));
+      p.kill('SIGINT');
+    });
+  }
+
+  cancel() { const p = this.p; this.p = null; p?.kill(); }
+}
+
+export async function transcribe(pcm: Buffer, lang: string): Promise<string> {
+  if (pcm.length < RATE * 2 * 0.3) return ''; // under 0.3 s: a slip of the key
+  const file = join(process.env.XDG_RUNTIME_DIR || '/tmp', 'bmo-voice.wav');
+  await writeFile(file, wav(pcm));
+  return new Promise((done, fail) => {
+    const args = ['-m', MODEL, '-f', file, '-l', LANGS.includes(lang) ? lang : 'fr', '-nt', '-np'];
+    if (existsSync(VAD)) args.push('--vad', '-vm', VAD);
+    const p = spawn(WHISPER, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', err = '';
+    p.stdout!.on('data', (d) => { out += d; });
+    p.stderr!.on('data', (d) => { err = (err + d).slice(-500); });
+    p.on('error', (e) => fail(new Error('whisper : ' + e.message)));
+    p.on('exit', (code) => code ? fail(new Error('whisper a quitté (' + code + ') ' + err.trim().split('\n').pop())) : done(out.replace(/\s+/g, ' ').trim()));
+  });
+}

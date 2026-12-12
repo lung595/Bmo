@@ -2,13 +2,16 @@
 // `node bmo.ts --start` only makes sure the daemon runs.
 // The daemon keeps one `claude -p` session (stream-json) and talks JSON lines to clients over a Unix socket:
 //   in:  {"type":"say","text":"…"} | {"type":"reset"}
-//   out: {"type":"history","messages":[{role,text,at}]} on connect (at: ms since epoch), then user | delta | tool | done | error, sent to every client.
+//        {"type":"listen","on":true,"lang":"fr|en|auto"} | {"type":"listen","on":false} (then transcribe) | {"type":"listen","cancel":true}
+//   out: {"type":"history","messages":[{role,text,at}]} on connect (at: ms since epoch), then user | delta | tool | done | error,
+//        listen{on} | level{rms,peak} every 40 ms | warn{warn: "low"|"clip"|null} | heard{text}, sent to every client.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer, createConnection, type Socket } from 'node:net';
 import { createInterface } from 'node:readline';
 import { mkdir, rm, open } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { Mic, transcribe, type Warn } from './voice.ts';
 
 export const SOCK = join(process.env.XDG_RUNTIME_DIR || '/tmp', 'bmo.sock');
 // After 10 minutes without a message the daemon quits, so nothing runs at rest; the next message starts it again
@@ -36,6 +39,9 @@ async function serve() {
   let claude: ChildProcess | null = null;
   let reply = '';
   let idle: ReturnType<typeof setTimeout> | undefined;
+  const mic = new Mic();
+  let lang = 'fr';
+  let warned: Warn = null;
 
   const send = (ev: object) => { const line = JSON.stringify(ev) + '\n'; for (const c of clients) c.write(line); };
   const stop = () => { claude?.kill(); claude = null; };
@@ -80,6 +86,29 @@ async function serve() {
     touch();
   }
 
+  // Space held in the Island: record, stream the level, then hand back the text for review
+  function listen(m: any) {
+    touch();
+    if (m.cancel) { mic.cancel(); send({ type: 'listen', on: false }); return; }
+    if (m.on) {
+      if (mic.on) return;
+      if (typeof m.lang === 'string') lang = m.lang;
+      warned = null;
+      send({ type: 'warn', warn: null });
+      mic.start((l, w) => {
+        send({ type: 'level', rms: +l.rms.toFixed(4), peak: +l.peak.toFixed(4) });
+        if (w !== warned) { warned = w; send({ type: 'warn', warn: w }); }
+      }, (msg) => { send({ type: 'listen', on: false }); send({ type: 'error', message: msg }); });
+      send({ type: 'listen', on: true });
+      return;
+    }
+    if (!mic.on) return;
+    mic.stop().then((pcm) => {
+      send({ type: 'listen', on: false });
+      return transcribe(pcm, lang);
+    }).then((text) => send({ type: 'heard', text }), (e) => send({ type: 'error', message: e.message }));
+  }
+
   // a second daemon (two starts at once) leaves the first one its socket
   if (await new Promise((done) => createConnection(SOCK).once('connect', function () { this.end(); done(true); }).once('error', () => done(false)))) {
     console.error('bmo: already running');
@@ -97,10 +126,11 @@ async function serve() {
       try { m = JSON.parse(line); } catch { return; }
       if (m.type === 'say' && typeof m.text === 'string') say(m.text);
       else if (m.type === 'reset') reset();
+      else if (m.type === 'listen') listen(m);
     });
   });
   server.listen(SOCK, () => console.error('bmo listening on ' + SOCK));
-  function quit() { stop(); server.close(); rm(SOCK, { force: true }).finally(() => process.exit(0)); }
+  function quit() { stop(); mic.cancel(); server.close(); rm(SOCK, { force: true }).finally(() => process.exit(0)); }
   process.on('SIGTERM', quit).on('SIGINT', quit);
   touch();
 }
