@@ -114,6 +114,14 @@ for the timeline in `TOPICS` (`qml/chat/exchanges.mjs`), and extend `mcp/test/se
 4. Bind it where it is used, in `connectChat()` (`qml/Plugin.qml`); if the daemon needs it, add it to the `set`
    message in `shared/protocol.ts` and handle it in `Conversation.set()` and `Client.qml`.
 
+### Let a read-only program run without a card
+
+Add it to `READERS` in `mcp/src/safety/programs.ts` when no option of it writes or runs anything, else a check in
+`CHECKS` that returns `strict` for its writing options (so Always allow never covers them) and `ask` for the
+rest that may change things; a tool with subcommands also goes in `MULTI` and `SUBS`. Add its lines, the
+allowed ones and the tricky refused ones, to the tables of `mcp/test/safety.test.ts`. A private place goes in
+`mcp/src/safety/sensitive.ts`. When in doubt, leave it out: an unknown program shows the card.
+
 ### Add a provider
 
 1. Its id in `PROVIDERS` (`shared/protocol.ts`), its name, kind, key and default URL in `PROVIDER_DEFS`, and its
