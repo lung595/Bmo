@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 
 // The open Island's face, drawn like the show in 2D: flat fills, black ink.
 // The box is projected, so it turns in volume, never like a card.
@@ -1605,7 +1606,11 @@ Item {
     })()
 
     function redraw() {
-        canvas.requestPaint();
+        gpu.visible = !comic && gpu.paint();
+        if (gpu.visible)
+            painted();
+        else
+            canvas.requestPaint();
     }
 
     function play(name) {
@@ -1732,40 +1737,152 @@ Item {
             }
             // the lines boil when the drawing changes
             face.pose = Math.floor((face.scene ? face.sceneT : face.t) * face.boilRate);
-            canvas.requestPaint();
+            face.redraw();
+        }
+    }
+
+    // The drawing for ctx, a Canvas context or the recorder below
+    function paintWith(ctx) {
+        const t0 = Date.now();
+        ctx.reset();
+        if (face.comic) {
+            const inScene = face.scene === "swap";
+            // the comic scene's clock holds the action at each comic moment
+            const ct = inScene ? face.bmo.comicTime(face.sceneT) : { "a": face.t, "fz": -1, "u": 0 };
+            const x = ct.a;
+            const th = face.held(x);
+            const from = face.startPose;
+            face.bmo.comicPaint(ctx, face.width, face.height, face.sheetWidth, face.sheetHeight, {
+                "pose": inScene ? (time => face.bmo.sceneAt(time, from)) : face.poseAt,
+                "t": x, "th": th, "dt": 1 / (face.rateAt(x) || 12), "scene": inScene, "fz": ct.fz, "u": ct.u,
+                "key": (inScene ? "s" : "i") + th + (from ? ":" + from.turn : ""),
+                // the lines boil when the drawing changes
+                "boil": face.boil, "seed": face.poseRate > 0 ? (Math.round(th * 24) + Math.floor(ct.u * 12)) % 5 : face.pose % 5
+            });
+        } else {
+            const o = face.poseNow();
+            face.bmo.frame(o, face.width, face.height, face.sheetWidth, face.sheetHeight);
+            o.boil = face.boil;
+            o.seed = face.pose % 5;
+            face.bmo.draw(ctx, o);
+        }
+        face.paintMs = Date.now() - t0;
+    }
+
+    // On the GPU: ctx records each fill, stroke and text as a ShapePath, in drawing order. A clip
+    // (the comic look, the open hatch) throws, and that frame goes to the Canvas.
+    Item {
+        id: gpu
+        anchors.fill: parent
+        property var segs: []
+        readonly property var caps: ({ "butt": ShapePath.FlatCap, "round": ShapePath.RoundCap, "square": ShapePath.SquareCap })
+        readonly property var joins: ({ "miter": ShapePath.MiterJoin, "round": ShapePath.RoundJoin, "bevel": ShapePath.BevelJoin })
+        FontMetrics { id: fm }
+
+        function paint() {
+            const keys = ["fillStyle", "strokeStyle", "lineWidth", "lineCap", "lineJoin", "miterLimit", "globalAlpha", "font", "textAlign"];
+            const k = n => Math.round(n * 100) / 100;
+            let seg = -1, text = null;
+            // a text needs its own Shape, which takes the transform; the paths around it go in others
+            const put = (isText, d, fill, stroke, w, cap, join, miter, t) => {
+                if (isText || text !== false) {
+                    text = isText;
+                    let s = segs[++seg];
+                    if (!s) {
+                        s = Qt.createQmlObject("import QtQuick; import QtQuick.Shapes; Shape { preferredRendererType: Shape.CurveRenderer; property var pool: []; property int used: 0; transform: Matrix4x4 {} }", gpu);
+                        segs.push(s);
+                    }
+                    s.used = 0;
+                    s.visible = true;
+                    s.transform[0].matrix = isText ? t.m : Qt.matrix4x4();
+                }
+                const s = segs[seg];
+                let p = s.pool[s.used];
+                if (!p) {
+                    p = Qt.createQmlObject("import QtQuick; import QtQuick.Shapes; ShapePath { fillRule: ShapePath.WindingFill; PathSvg {} PathText {} }", s);
+                    s.pool.push(p);
+                    s.data.push(p);
+                }
+                s.used++;
+                p.fillColor = fill;
+                p.strokeColor = stroke;
+                p.strokeWidth = w;
+                if (cap) {
+                    p.capStyle = caps[cap];
+                    p.joinStyle = joins[join];
+                    p.miterLimit = miter;
+                }
+                p.pathElements[0].path = d;
+                const pt = p.pathElements[1];
+                pt.text = t ? t.s : "";
+                if (t) {
+                    pt.font = fm.font;
+                    pt.x = t.x;
+                    pt.y = t.y;
+                }
+            };
+            const ctx = {
+                m: [1, 0, 0, 1, 0, 0], st: [], d: "", fillStyle: "#000000", strokeStyle: "#000000", lineWidth: 1, lineCap: "butt", lineJoin: "miter", miterLimit: 10, globalAlpha: 1, font: "10px sans-serif", textAlign: "start",
+                P(x, y) { const m = this.m; return k(m[0] * x + m[2] * y + m[4]) + " " + k(m[1] * x + m[3] * y + m[5]); },
+                reset() { this.m = [1, 0, 0, 1, 0, 0]; this.d = ""; },
+                save() { this.st.push([this.m].concat(keys.map(q => this[q]))); },
+                restore() { const s = this.st.pop(); this.m = s[0]; keys.forEach((q, i) => this[q] = s[i + 1]); },
+                setTransform(a, b, c, d, e, f) { this.m = [a, b, c, d, e, f]; },
+                transform(a, b, c, d, e, f) { const m = this.m; this.m = [m[0] * a + m[2] * b, m[1] * a + m[3] * b, m[0] * c + m[2] * d, m[1] * c + m[3] * d, m[0] * e + m[2] * f + m[4], m[1] * e + m[3] * f + m[5]]; },
+                translate(x, y) { this.transform(1, 0, 0, 1, x, y); },
+                scale(x, y) { this.transform(x, 0, 0, y, 0, 0); },
+                rotate(a) { const c = Math.cos(a), s = Math.sin(a); this.transform(c, s, -s, c, 0, 0); },
+                beginPath() { this.d = ""; },
+                moveTo(x, y) { this.d += "M" + this.P(x, y); },
+                lineTo(x, y) { this.d += "L" + this.P(x, y); },
+                bezierCurveTo(a, b, c, d, x, y) { this.d += "C" + this.P(a, b) + " " + this.P(c, d) + " " + this.P(x, y); },
+                closePath() { this.d += "Z"; },
+                rect(x, y, w, h) { this.d += "M" + this.P(x, y) + "L" + this.P(x + w, y) + "L" + this.P(x + w, y + h) + "L" + this.P(x, y + h) + "Z"; },
+                // four cubics, as Qt draws an ellipse
+                ellipse(x, y, w, h) {
+                    const rx = w / 2, ry = h / 2, cx = x + rx, cy = y + ry, a = 0.5523 * rx, b = 0.5523 * ry, P = (u, v) => this.P(cx + u, cy + v);
+                    this.d += "M" + P(rx, 0) + "C" + P(rx, b) + " " + P(a, ry) + " " + P(0, ry) + "C" + P(-a, ry) + " " + P(-rx, b) + " " + P(-rx, 0) + "C" + P(-rx, -b) + " " + P(-a, -ry) + " " + P(0, -ry) + "C" + P(a, -ry) + " " + P(rx, -b) + " " + P(rx, 0) + "Z";
+                },
+                clip() { throw "clip"; },
+                col(c) { const q = Qt.darker(c, 1); return Qt.rgba(q.r, q.g, q.b, q.a * this.globalAlpha); },
+                fill() { if (this.d) put(false, this.d, this.col(this.fillStyle), "transparent", -1); },
+                stroke() { if (this.d) put(false, this.d, "transparent", this.col(this.strokeStyle), this.lineWidth * Math.sqrt(Math.abs(this.m[0] * this.m[3] - this.m[1] * this.m[2])), this.lineCap, this.lineJoin, this.miterLimit); },
+                // "bold 17px sans-serif", left, center or right, on the alphabetic baseline
+                fillText(s, x, y) {
+                    const f = /(italic )?(bold )?(\d+)px (.+)/.exec(this.font);
+                    fm.font = Qt.font({ "family": f[4], "pixelSize": +f[3], "bold": !!f[2], "italic": !!f[1] });
+                    // PathText puts the top of the ink at y; the Canvas measures in whole pixels
+                    const w = Math.round(fm.advanceWidth(s)), r = fm.tightBoundingRect(s), m = this.m;
+                    put(true, "", this.col(this.fillStyle), "transparent", -1, null, null, 10, { s, "x": x - (this.textAlign === "center" ? w / 2 : this.textAlign === "right" ? w : 0), "y": y + r.y, "m": Qt.matrix4x4(m[0], m[2], 0, m[4], m[1], m[3], 0, m[5], 0, 0, 1, 0, 0, 0, 0, 1) });
+                }
+            };
+            try {
+                face.paintWith(ctx);
+            } catch (e) {
+                if (e !== "clip")
+                    throw e;
+                return false;
+            } finally {
+                // empty what this frame left over
+                segs.forEach((s, i) => {
+                    if (i > seg)
+                        s.visible = false;
+                    else
+                        for (let j = s.used; j < s.pool.length; j++) {
+                            s.pool[j].pathElements[0].path = "";
+                            s.pool[j].pathElements[1].text = "";
+                        }
+                });
+            }
+            return true;
         }
     }
 
     Canvas {
         id: canvas
         anchors.fill: parent
+        visible: !gpu.visible
         onPainted: face.painted()
-        onPaint: {
-            const t0 = Date.now();
-            const ctx = getContext("2d");
-            ctx.reset();
-            if (face.comic) {
-                const inScene = face.scene === "swap";
-                // the comic scene's clock holds the action at each comic moment
-                const ct = inScene ? face.bmo.comicTime(face.sceneT) : { "a": face.t, "fz": -1, "u": 0 };
-                const x = ct.a;
-                const th = face.held(x);
-                const from = face.startPose;
-                face.bmo.comicPaint(ctx, width, height, face.sheetWidth, face.sheetHeight, {
-                    "pose": inScene ? (time => face.bmo.sceneAt(time, from)) : face.poseAt,
-                    "t": x, "th": th, "dt": 1 / (face.rateAt(x) || 12), "scene": inScene, "fz": ct.fz, "u": ct.u,
-                    "key": (inScene ? "s" : "i") + th + (from ? ":" + from.turn : ""),
-                    // the lines boil when the drawing changes
-                    "boil": face.boil, "seed": face.poseRate > 0 ? (Math.round(th * 24) + Math.floor(ct.u * 12)) % 5 : face.pose % 5
-                });
-            } else {
-                const o = face.poseNow();
-                face.bmo.frame(o, width, height, face.sheetWidth, face.sheetHeight);
-                o.boil = face.boil;
-                o.seed = face.pose % 5;
-                face.bmo.draw(ctx, o);
-            }
-            face.paintMs = Date.now() - t0;
-        }
+        onPaint: face.paintWith(getContext("2d"))
     }
 }
