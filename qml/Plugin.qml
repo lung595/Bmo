@@ -280,6 +280,16 @@ Item {
         function timeline(): string {
             return root.chat ? JSON.stringify(root.chat.timelineState()) : "not open";
         }
+        // dms ipc call heybmo select <i>: shows exchange i; stepmenu <i>: opens its step's menu, as a right click
+        function select(i: int): string {
+            if (!root.chat)
+                return "not open";
+            root.chat.selectExchange(i);
+            return "selected " + i;
+        }
+        function stepmenu(i: int): string {
+            return !root.chat ? "not open" : root.chat.exchangeMenuOf(i) ? "menu " + i : "no step " + i;
+        }
         // dms ipc call heybmo snap /path.png: saves the open sheet as an image (a screenshot would
         // put its own notice in the Island and push Bmo out)
         function snap(path: string): string {

@@ -35,6 +35,10 @@ Item {
         const c = steps.itemAt(i), g = gapBefore(i);
         return c ? c.mapToGlobal(g + (c.width - g) / 2, c.height / 2) : null;
     }
+    // the step of exchange i (its cell), for the IPC's tests
+    function cellOf(i) {
+        return steps.itemAt(i);
+    }
     // the room a new conversation leaves before its first step
     readonly property int conversationGap: 14
     function gapBefore(i) {

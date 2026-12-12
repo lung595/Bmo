@@ -82,6 +82,25 @@ FocusScope {
             "deletePoint": exchangeMenu.open ? pt(exchangeMenu.deletePoint()) : null
         };
     }
+    // a step's menu, under the step (a right click on the timeline)
+    function openExchangeMenu(at, anchor) {
+        const p = anchor.mapToItem(chat, anchor.width / 2, anchor.height + 6);
+        exchangeMenu.at = at;
+        exchangeMenu.x = Math.max(8, Math.min(chat.width - exchangeMenu.width - 8, p.x - exchangeMenu.width / 2));
+        exchangeMenu.y = p.y;
+        modelMenu.open = micMenu.open = false;
+        exchangeMenu.open = true;
+    }
+    // for the IPC's tests: show exchange i, or open its step's menu as a right click does
+    function selectExchange(i) {
+        daemon.select(i);
+    }
+    function exchangeMenuOf(i) {
+        const cell = header.timeline.cellOf(i);
+        if (cell)
+            openExchangeMenu(daemon.exchanges[i].at, cell);
+        return !!cell;
+    }
     // nothing going on: no reply, no scene or move, nobody typing or talking
     function idle() {
         return !daemon.busy && !daemon.listening && !daemon.listenAsked && !composer.text && !box.face.scene && box.face.actX() >= box.face.actLen;
@@ -167,14 +186,7 @@ FocusScope {
                 controller: chat.controller
                 onDetachRequested: chat.detachRequested()
                 onAttachRequested: chat.attachRequested()
-                onExchangeMenuAsked: (at, anchor) => {
-                    const p = anchor.mapToItem(chat, anchor.width / 2, anchor.height + 6);
-                    exchangeMenu.at = at;
-                    exchangeMenu.x = Math.max(8, Math.min(chat.width - exchangeMenu.width - 8, p.x - exchangeMenu.width / 2));
-                    exchangeMenu.y = p.y;
-                    modelMenu.open = micMenu.open = false;
-                    exchangeMenu.open = true;
-                }
+                onExchangeMenuAsked: (at, anchor) => chat.openExchangeMenu(at, anchor)
             }
             ReplyScreen {
                 id: screen
