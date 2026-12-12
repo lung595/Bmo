@@ -5,22 +5,31 @@ import { hash3 } from "./geometry.mjs";
 
 // The camera: world (x right, y up, z toward the viewer) to canvas pixels
 function view(o) {
-    var cy = Math.cos(o.yaw), sy = Math.sin(o.yaw), cp = Math.cos(o.pitch), sp = Math.sin(o.pitch);
+    var cy = Math.cos(o.yaw),
+        sy = Math.sin(o.yaw),
+        cp = Math.cos(o.pitch),
+        sp = Math.sin(o.pitch);
     var rv = function (v) {
-        var x1 = v[0] * cy + v[2] * sy, z1 = -v[0] * sy + v[2] * cy;
+        var x1 = v[0] * cy + v[2] * sy,
+            z1 = -v[0] * sy + v[2] * cy;
         return [x1, v[1] * cp - z1 * sp, v[1] * sp + z1 * cp];
     };
     return {
         p: function (v) {
             var r = rv(v);
             // boil: each point wobbles a little at each pose, the same for every shape that shares it
-            var k = (o.boil || 0) * 2, h = hash3(v[0], v[1], v[2], o.seed || 0);
+            var k = (o.boil || 0) * 2,
+                h = hash3(v[0], v[1], v[2], o.seed || 0);
             return [o.ox + o.s * r[0] + k * (h[0] - 0.5), o.oy - o.s * r[1] + k * (h[1] - 0.5)];
         },
-        depth: function (v) { return rv(v)[2]; },
-        facing: function (n) { return rv(n)[2] > 0.001; },
+        depth: function (v) {
+            return rv(v)[2];
+        },
+        facing: function (n) {
+            return rv(n)[2] > 0.001;
+        },
         // the unit vector that points at the viewer
-        toward: [-sy * cp, sp, cy * cp]
+        toward: [-sy * cp, sp, cy * cp],
     };
 }
 
@@ -30,29 +39,62 @@ function view(o) {
 // depth), a shift (height, depth), turn about y, then pos. inv and invDir go back from
 // the world to the box's own frame.
 function bodyXf(o) {
-    var sq = o.sq || 1, sz = o.sz || 1, k = 1 / Math.sqrt(sq), kz = 1 / Math.sqrt(sz);
-    var kx = k * kz, ky = sq * kz, zb = -D / 2 * k;
-    var lean = o.lean || 0, turn = o.turn || 0, roll = o.roll || 0, P = o.pos || [0, 0, 0], fc = o.fc || 0;
-    var cf = Math.cos(o.flip || 0), sf = Math.sin(o.flip || 0);
-    var pv = o.pv || [0, o.pivot === undefined ? -D / 2 : o.pivot], sh = o.shift || [0, 0];
-    var cl = Math.cos(lean), sl = Math.sin(lean), ct = Math.cos(turn), st = Math.sin(turn), cr = Math.cos(roll), sr = Math.sin(roll);
+    var sq = o.sq || 1,
+        sz = o.sz || 1,
+        k = 1 / Math.sqrt(sq),
+        kz = 1 / Math.sqrt(sz);
+    var kx = k * kz,
+        ky = sq * kz,
+        zb = (-D / 2) * k;
+    var lean = o.lean || 0,
+        turn = o.turn || 0,
+        roll = o.roll || 0,
+        P = o.pos || [0, 0, 0],
+        fc = o.fc || 0;
+    var cf = Math.cos(o.flip || 0),
+        sf = Math.sin(o.flip || 0);
+    var pv = o.pv || [0, o.pivot === undefined ? -D / 2 : o.pivot],
+        sh = o.shift || [0, 0];
+    var cl = Math.cos(lean),
+        sl = Math.sin(lean),
+        ct = Math.cos(turn),
+        st = Math.sin(turn),
+        cr = Math.cos(roll),
+        sr = Math.sin(roll);
     var r = function (v, py, pz, dy, dz, c) {
-        var x = v[0] * cr - (v[1] - c) * sr, y0 = v[0] * sr + (v[1] - c) * cr;
-        var y = y0 * cf - v[2] * sf + c, z = y0 * sf + v[2] * cf;
-        var y1 = (y - py) * cl - (z - pz) * sl + py + dy, z1 = (y - py) * sl + (z - pz) * cl + pz + dz;
+        var x = v[0] * cr - (v[1] - c) * sr,
+            y0 = v[0] * sr + (v[1] - c) * cr;
+        var y = y0 * cf - v[2] * sf + c,
+            z = y0 * sf + v[2] * cf;
+        var y1 = (y - py) * cl - (z - pz) * sl + py + dy,
+            z1 = (y - py) * sl + (z - pz) * cl + pz + dz;
         return [x * ct + z1 * st, y1, -x * st + z1 * ct];
     };
     var ri = function (w, py, pz, dy, dz, c) {
-        var x = w[0] * ct - w[2] * st, z1 = w[0] * st + w[2] * ct - dz - pz, y1 = w[1] - dy - py;
-        var y = y1 * cl + z1 * sl + py - c, z = -y1 * sl + z1 * cl + pz;
+        var x = w[0] * ct - w[2] * st,
+            z1 = w[0] * st + w[2] * ct - dz - pz,
+            y1 = w[1] - dy - py;
+        var y = y1 * cl + z1 * sl + py - c,
+            z = -y1 * sl + z1 * cl + pz;
         var y0 = y * cf + z * sf;
         return [x * cr + y0 * sr, -x * sr + y0 * cr + c, -y * sf + z * cf];
     };
     return {
-        pt: function (q) { var w = r([q[0] * kx, q[1] * ky, zb + (q[2] * k - zb) * sz], pv[0], pv[1], sh[0], sh[1], fc); return [P[0] + w[0], P[1] + w[1], P[2] + w[2]]; },
-        dir: function (n) { return r(n, 0, 0, 0, 0, 0); },
-        inv: function (w) { var q = ri([w[0] - P[0], w[1] - P[1], w[2] - P[2]], pv[0], pv[1], sh[0], sh[1], fc); return [q[0] / kx, q[1] / ky, (zb + (q[2] - zb) / sz) / k]; },
-        invDir: function (d) { var q = ri(d, 0, 0, 0, 0, 0); return [q[0] / kx, q[1] / ky, q[2] / (k * sz)]; }
+        pt: function (q) {
+            var w = r([q[0] * kx, q[1] * ky, zb + (q[2] * k - zb) * sz], pv[0], pv[1], sh[0], sh[1], fc);
+            return [P[0] + w[0], P[1] + w[1], P[2] + w[2]];
+        },
+        dir: function (n) {
+            return r(n, 0, 0, 0, 0, 0);
+        },
+        inv: function (w) {
+            var q = ri([w[0] - P[0], w[1] - P[1], w[2] - P[2]], pv[0], pv[1], sh[0], sh[1], fc);
+            return [q[0] / kx, q[1] / ky, (zb + (q[2] - zb) / sz) / k];
+        },
+        invDir: function (d) {
+            var q = ri(d, 0, 0, 0, 0, 0);
+            return [q[0] / kx, q[1] / ky, q[2] / (k * sz)];
+        },
     };
 }
 
@@ -60,7 +102,8 @@ function bodyXf(o) {
 // the zoom, the pitch, and that point's shift on the sheet in pixels
 var CAM0 = [0, 0, 0, 1, 0.3, 0, 0];
 function frame(o, w, h, sheetW, sheetH) {
-    var k = Math.min(w / sheetW, h / sheetH), c = o.cam || CAM0;
+    var k = Math.min(w / sheetW, h / sheetH),
+        c = o.cam || CAM0;
     o.yaw = -0.45;
     // camTilt: the mouse tilts him toward the viewer or away (the idle alone sets it)
     o.pitch = c[4] + (o.camTilt || 0);

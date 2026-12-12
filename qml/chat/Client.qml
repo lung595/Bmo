@@ -203,8 +203,8 @@ Scope {
             busy = true;
         } else if (ev.type === "delta") {
             updateLast(e => Object.assign({}, e, {
-                "reply": e.reply + ev.text
-            }));
+                    "reply": e.reply + ev.text
+                }));
             spoke();
         } else if (ev.type === "tool") {
             if (Exchanges.WIDGET_FOR[ev.name])
@@ -213,17 +213,17 @@ Scope {
                     "name": Exchanges.WIDGET_FOR[ev.name]
                 });
             updateLast(e => Object.assign({}, e, {
-                "tools": e.tools.concat([ev.name])
-            }));
+                    "tools": e.tools.concat([ev.name])
+                }));
         } else if (ev.type === "done") {
             updateLast(e => Object.assign({}, e, ev.text ? {
-                "reply": ev.text,
-                "stats": ev.stats,
-                "cmds": ev.cmds ?? []
-            } : {
-                "stats": ev.stats,
-                "cmds": ev.cmds ?? []
-            }));
+                    "reply": ev.text,
+                    "stats": ev.stats,
+                    "cmds": ev.cmds ?? []
+                } : {
+                    "stats": ev.stats,
+                    "cmds": ev.cmds ?? []
+                }));
             busy = false;
         } else if (ev.type === "listen") {
             listening = ev.on;
@@ -278,8 +278,8 @@ Scope {
             asks = asks.filter(a => a.id !== ev.id);
         } else if (ev.type === "error") {
             updateLast(e => Object.assign({}, e, {
-                "reply": e.reply + "\n⚠ " + ev.message
-            }));
+                    "reply": e.reply + "\n⚠ " + ev.message
+                }));
             busy = false;
             listening = false;
         }

@@ -70,9 +70,9 @@ WidgetCard {
             onClicked: muteHold.set(!root.audio.muted)
         }
         DSlider {
+            id: slider
             // in the carousel the wheel moves between cards, not the value (an open card keeps it)
             wheelEnabled: !root.inRow || root.full
-            id: slider
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width - muteBtn.width - 8
             minimum: 0

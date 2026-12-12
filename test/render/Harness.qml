@@ -12,30 +12,217 @@ Window {
 
     // Each case starts from a fresh face; setup puts it in the state to draw
     readonly property var cases: [
-        { "name": "idle", "setup": f => { f.t = 0.5; } },
-        { "name": "idle-wave", "setup": f => { f.t = 11.0; } },
-        { "name": "dance-talk", "setup": f => { f.dancing = true; f.talking = true; f.t = 2.3; } },
-        { "name": "backflip", "setup": f => { f.t = 0.5; f.doAct("backflip", ""); f.clock = 0.75; } },
-        { "name": "cartwheel", "setup": f => { f.t = 0.5; f.doAct("cartwheel", ""); f.clock = 0.8; } },
-        { "name": "wave-mood", "setup": f => { f.t = 0.5; f.doAct("wave", "surprised"); f.clock = 0.6; } },
-        { "name": "keys", "setup": f => { f.t = 0.5; f.doAct("", "", [{ "t": 0.4, "turn": 1.2, "lean": 0.4, "lift": 0.2, "armL": 2.6, "mood": "wink" }]); f.clock = 0.4; } },
-        { "name": "hey", "setup": f => { f.t = 0.5; f.doAct("hey", ""); f.clock = 1.5; } },
-        { "name": "fart", "setup": f => { f.t = 0.5; f.doAct("fart", ""); f.clock = 1.6; } },
-        { "name": "fall-dizzy", "setup": f => { f.t = 0.5; f.fall(1, 0, "dizzy"); f.clock = 1.2; } },
-        { "name": "fall-sit", "setup": f => { f.t = 0.5; f.fall(-1, 0, "sit"); f.clock = 0.5; } },
-        { "name": "fall-head", "setup": f => { f.t = 0.5; f.fall(0, 1, "head"); f.clock = 1.0; } },
-        { "name": "swap-walk", "setup": f => { f.t = 0.5; f.play("swap"); f.sceneT = 2.2; } },
-        { "name": "swap-hatch", "setup": f => { f.t = 0.5; f.play("swap"); f.sceneT = 5.0; } },
-        { "name": "swap-lying", "setup": f => { f.t = 0.5; f.play("swap"); f.sceneT = 7.0; } },
-        { "name": "swap-leap", "setup": f => { f.t = 0.5; f.play("swap"); f.sceneT = 8.9; } },
-        { "name": "sv-idle", "setup": f => { f.comic = true; f.poseRate = 12; f.t = 1.0; } },
-        { "name": "sv-backflip-held", "setup": f => { f.comic = true; f.poseRate = 12; f.t = 0.5; f.doAct("backflip", ""); f.clock = 1.2; } },
-        { "name": "sv-cartwheel-smear", "setup": f => { f.comic = true; f.poseRate = 12; f.t = 0.5; f.doAct("cartwheel", ""); f.clock = 0.55; } },
-        { "name": "sv-hey-held", "setup": f => { f.comic = true; f.poseRate = 12; f.t = 0.5; f.doAct("hey", ""); f.clock = 1.8; } },
-        { "name": "sv-fall-back", "setup": f => { f.comic = true; f.poseRate = 12; f.t = 0.5; f.fall(1, -1, "back"); f.clock = 0.9; } },
-        { "name": "sv-swap-catch", "setup": f => { f.comic = true; f.poseRate = 12; f.t = 0.5; f.play("swap"); f.sceneT = 2.5; } },
-        { "name": "sv-swap-glitch", "setup": f => { f.comic = true; f.poseRate = 12; f.t = 0.5; f.play("swap"); f.sceneT = 10.2; } },
-        { "name": "sv-swap-leap", "setup": f => { f.comic = true; f.poseRate = 12; f.t = 0.5; f.play("swap"); f.sceneT = 13.9; } }
+        {
+            "name": "idle",
+            "setup": f => {
+                f.t = 0.5;
+            }
+        },
+        {
+            "name": "idle-wave",
+            "setup": f => {
+                f.t = 11.0;
+            }
+        },
+        {
+            "name": "dance-talk",
+            "setup": f => {
+                f.dancing = true;
+                f.talking = true;
+                f.t = 2.3;
+            }
+        },
+        {
+            "name": "backflip",
+            "setup": f => {
+                f.t = 0.5;
+                f.doAct("backflip", "");
+                f.clock = 0.75;
+            }
+        },
+        {
+            "name": "cartwheel",
+            "setup": f => {
+                f.t = 0.5;
+                f.doAct("cartwheel", "");
+                f.clock = 0.8;
+            }
+        },
+        {
+            "name": "wave-mood",
+            "setup": f => {
+                f.t = 0.5;
+                f.doAct("wave", "surprised");
+                f.clock = 0.6;
+            }
+        },
+        {
+            "name": "keys",
+            "setup": f => {
+                f.t = 0.5;
+                f.doAct("", "", [
+                    {
+                        "t": 0.4,
+                        "turn": 1.2,
+                        "lean": 0.4,
+                        "lift": 0.2,
+                        "armL": 2.6,
+                        "mood": "wink"
+                    }
+                ]);
+                f.clock = 0.4;
+            }
+        },
+        {
+            "name": "hey",
+            "setup": f => {
+                f.t = 0.5;
+                f.doAct("hey", "");
+                f.clock = 1.5;
+            }
+        },
+        {
+            "name": "fart",
+            "setup": f => {
+                f.t = 0.5;
+                f.doAct("fart", "");
+                f.clock = 1.6;
+            }
+        },
+        {
+            "name": "fall-dizzy",
+            "setup": f => {
+                f.t = 0.5;
+                f.fall(1, 0, "dizzy");
+                f.clock = 1.2;
+            }
+        },
+        {
+            "name": "fall-sit",
+            "setup": f => {
+                f.t = 0.5;
+                f.fall(-1, 0, "sit");
+                f.clock = 0.5;
+            }
+        },
+        {
+            "name": "fall-head",
+            "setup": f => {
+                f.t = 0.5;
+                f.fall(0, 1, "head");
+                f.clock = 1.0;
+            }
+        },
+        {
+            "name": "swap-walk",
+            "setup": f => {
+                f.t = 0.5;
+                f.play("swap");
+                f.sceneT = 2.2;
+            }
+        },
+        {
+            "name": "swap-hatch",
+            "setup": f => {
+                f.t = 0.5;
+                f.play("swap");
+                f.sceneT = 5.0;
+            }
+        },
+        {
+            "name": "swap-lying",
+            "setup": f => {
+                f.t = 0.5;
+                f.play("swap");
+                f.sceneT = 7.0;
+            }
+        },
+        {
+            "name": "swap-leap",
+            "setup": f => {
+                f.t = 0.5;
+                f.play("swap");
+                f.sceneT = 8.9;
+            }
+        },
+        {
+            "name": "sv-idle",
+            "setup": f => {
+                f.comic = true;
+                f.poseRate = 12;
+                f.t = 1.0;
+            }
+        },
+        {
+            "name": "sv-backflip-held",
+            "setup": f => {
+                f.comic = true;
+                f.poseRate = 12;
+                f.t = 0.5;
+                f.doAct("backflip", "");
+                f.clock = 1.2;
+            }
+        },
+        {
+            "name": "sv-cartwheel-smear",
+            "setup": f => {
+                f.comic = true;
+                f.poseRate = 12;
+                f.t = 0.5;
+                f.doAct("cartwheel", "");
+                f.clock = 0.55;
+            }
+        },
+        {
+            "name": "sv-hey-held",
+            "setup": f => {
+                f.comic = true;
+                f.poseRate = 12;
+                f.t = 0.5;
+                f.doAct("hey", "");
+                f.clock = 1.8;
+            }
+        },
+        {
+            "name": "sv-fall-back",
+            "setup": f => {
+                f.comic = true;
+                f.poseRate = 12;
+                f.t = 0.5;
+                f.fall(1, -1, "back");
+                f.clock = 0.9;
+            }
+        },
+        {
+            "name": "sv-swap-catch",
+            "setup": f => {
+                f.comic = true;
+                f.poseRate = 12;
+                f.t = 0.5;
+                f.play("swap");
+                f.sceneT = 2.5;
+            }
+        },
+        {
+            "name": "sv-swap-glitch",
+            "setup": f => {
+                f.comic = true;
+                f.poseRate = 12;
+                f.t = 0.5;
+                f.play("swap");
+                f.sceneT = 10.2;
+            }
+        },
+        {
+            "name": "sv-swap-leap",
+            "setup": f => {
+                f.comic = true;
+                f.poseRate = 12;
+                f.t = 0.5;
+                f.play("swap");
+                f.sceneT = 13.9;
+            }
+        }
     ]
     property int index: -1
 

@@ -3,6 +3,7 @@ import { C0 } from "./ink.mjs";
 
 // Comic lettering, drawn as fat strokes so it needs no font: a letter is its width and
 // its strokes on a grid 6 high (y down)
+// biome-ignore format: tables of keys and data read best as rows
 var GLYPH = {
     A: [4, [[0, 6], [2, 0], [4, 6]], [[1, 4], [3, 4]]],
     B: [4, [[0, 3], [3, 3], [4, 2], [4, 1], [3, 0], [0, 0], [0, 6], [3, 6], [4, 5], [4, 4], [3, 3]]],
@@ -33,7 +34,11 @@ var GLYPH = {
 // An onomatopoeia: its middle at x, y (sheet pixels), size high, each letter a little
 // off its line and bigger than the one before; n names the drawing (the letters shake)
 function lettering(ctx, text, x, y, size, rot, fill, n, pop) {
-    var u = size / 7.3, sw = 1.3, adv = 2.1, total = -adv, i;
+    var u = size / 7.3,
+        sw = 1.3,
+        adv = 2.1,
+        total = -adv,
+        i;
     for (i = 0; i < text.length; i++) total += (GLYPH[text[i]] || GLYPH[" "])[0] + adv;
     ctx.save();
     ctx.translate(x, y);
@@ -43,12 +48,19 @@ function lettering(ctx, text, x, y, size, rot, fill, n, pop) {
     ctx.lineJoin = "miter";
     ctx.miterLimit = 2;
     // a hard shadow, the ink round the letters, their colour, a shine
-    [[C0.ink, sw + 0.75, 0.55], [C0.ink, sw + 0.75, 0], [fill, sw, 0], ["#ffffff", 0.28, -0.3]].forEach(function (ps) {
+    [
+        [C0.ink, sw + 0.75, 0.55],
+        [C0.ink, sw + 0.75, 0],
+        [fill, sw, 0],
+        ["#ffffff", 0.28, -0.3],
+    ].forEach(function (ps) {
         var cx = -total / 2;
         ctx.strokeStyle = ps[0];
         ctx.lineWidth = ps[1];
         for (i = 0; i < text.length; i++) {
-            var gl = GLYPH[text[i]] || GLYPH[" "], h = hash3(i, n, 7.7, 1.3), g = 0.92 + 0.16 * i / text.length;
+            var gl = GLYPH[text[i]] || GLYPH[" "],
+                h = hash3(i, n, 7.7, 1.3),
+                g = 0.92 + (0.16 * i) / text.length;
             ctx.save();
             ctx.translate(cx + gl[0] / 2 + ps[2], (h[1] - 0.5) * 0.9 + ps[2]);
             ctx.rotate((h[0] - 0.5) * 0.18);
@@ -57,7 +69,8 @@ function lettering(ctx, text, x, y, size, rot, fill, n, pop) {
             gl.slice(1).forEach(function (st) {
                 // slanted by hand: Qt's transform() would slant against the canvas origin
                 ctx.moveTo(st[0][0] - gl[0] / 2 - 0.2 * (st[0][1] - 3), st[0][1] - 3);
-                for (var j = 1; j < st.length; j++) ctx.lineTo(st[j][0] - gl[0] / 2 - 0.2 * (st[j][1] - 3), st[j][1] - 3);
+                for (var j = 1; j < st.length; j++)
+                    ctx.lineTo(st[j][0] - gl[0] / 2 - 0.2 * (st[j][1] - 3), st[j][1] - 3);
             });
             ctx.stroke();
             ctx.restore();

@@ -6,6 +6,7 @@
 export const ACT_LENGTHS = { spin: 1.6, jump: 1.2, dance: 3.0, wave: 1.6, nod: 1.2, shake: 1.2, "": 1.5 };
 
 // The named moves made of keyframes (keys as bmo_act's: t, turn, flip, roll, lift, lean, legs, armL, armR, sq, mood)
+// biome-ignore format: tables of keys and data read best as rows
 export const KEY_MOVES = {
     "backflip": [{ "t": 0.3, "sq": 0.8, "lift": 0, "flip": 0.12, "armL": 0.1, "armR": 0.1 },
                  { "t": 0.45, "sq": 1.12, "lift": 0.15, "flip": -0.3, "armL": 2.8, "armR": 2.8, "mood": "happy" },
@@ -68,6 +69,7 @@ export const KEY_MOVES = {
 
 // Spider-Verse: a big move is held a moment at its peak as a freeze frame with its word (at: seconds into the
 // move, len: the hold, bg and word as in the swap's moments)
+// biome-ignore format: tables of keys and data read best as rows
 export const ACT_MOMENTS = {
     "backflip": { "at": 0.75, "len": 0.8, "bg": ["#ff5fae", "#f0328c", "#c9207a", "#ffe9f4"], "word": ["FLIP !", 160, 318, 48, -0.06, "#ffe23d"] },
     "frontflip": { "at": 0.75, "len": 0.8, "bg": ["#2a33b8", "#3d55e0", "#22d4e8", "#fffbe6"], "word": ["FLIP !", 160, 318, 48, 0.06, "#ff2e6e"] },

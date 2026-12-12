@@ -36,9 +36,9 @@ WidgetCard {
             onKept: (k, v) => root.kept(k, v)
         }
         DSlider {
+            id: lineSlider
             // in the carousel the wheel moves between cards, not the value (an open card keeps it)
             wheelEnabled: !root.inRow || root.full
-            id: lineSlider
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width
             visible: root.first !== null
@@ -81,8 +81,8 @@ WidgetCard {
                 font.weight: Font.Medium
             }
             DSlider {
-                wheelEnabled: !root.inRow || root.full
                 id: slider
+                wheelEnabled: !root.inRow || root.full
                 width: parent.width
                 minimum: BrightnessService.brightnessMinimum(scr.modelData)
                 maximum: BrightnessService.brightnessMaximum(scr.modelData)
@@ -152,8 +152,8 @@ WidgetCard {
         }
     }
     DSlider {
-        wheelEnabled: !root.inRow || root.full
         id: temp
+        wheelEnabled: !root.inRow || root.full
         width: parent.width
         visible: NightModeService.automationAvailable
         minimum: 1000

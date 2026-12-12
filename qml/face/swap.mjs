@@ -7,32 +7,56 @@ import { a3, clamp, lerp, m3, mix3, n3, s3, sstep } from "./geometry.mjs";
 import { idleArm, step, track } from "./motion.mjs";
 import { bodyXf } from "./projection.mjs";
 
-var PI = Math.PI, SWAP_LENGTH = 10;
-
+var PI = Math.PI,
+    SWAP_LENGTH = 10;
 
 // The stage. He stands at HOME, walks DW along FW, lays the batteries down ahead of
 // him, hops HB back as he turns, and falls on his back onto them.
-var HOME = [-0.05, 0, -0.3], TW = -0.15, TB = TW + PI, DW = 0.5, HB = 0.5;
-var FW = [Math.sin(TW), 0, Math.cos(TW)], EX_W = [Math.cos(TW), 0, -Math.sin(TW)];
-var P_LAY = a3(HOME, m3(FW, DW)), P_FALL = a3(HOME, m3(FW, DW - HB)), P_END = a3(P_FALL, m3(FW, 0.42));
+var HOME = [-0.05, 0, -0.3],
+    TW = -0.15,
+    TB = TW + PI,
+    DW = 0.5,
+    HB = 0.5;
+var FW = [Math.sin(TW), 0, Math.cos(TW)],
+    EX_W = [Math.cos(TW), 0, -Math.sin(TW)];
+var P_LAY = a3(HOME, m3(FW, DW)),
+    P_FALL = a3(HOME, m3(FW, DW - HB)),
+    P_END = a3(P_FALL, m3(FW, 0.42));
 // Tipping back he turns on his heels until the box's bottom edge touches the ground
 // (at PHI_C), then on that edge
-var PHI_C = Math.atan2(LEG, D / 2), TIP_PV = [LEG, -D / 2];
-var TIP_SHIFT = [-LEG, D / 2 - (LEG * Math.sin(PHI_C) + D / 2 * Math.cos(PHI_C))];
+var PHI_C = Math.atan2(LEG, D / 2),
+    TIP_PV = [LEG, -D / 2];
+var TIP_SHIFT = [-LEG, D / 2 - (LEG * Math.sin(PHI_C) + (D / 2) * Math.cos(PHI_C))];
 var LIE = bodyXf({ pos: P_FALL, turn: TB, lean: -PI / 2, pv: TIP_PV, shift: TIP_SHIFT });
-var COM = [0, LEG + H / 2, 0], C_LIE = LIE.pt(COM), C_END = a3(P_END, COM);
+var COM = [0, LEG + H / 2, 0],
+    C_LIE = LIE.pt(COM),
+    C_END = a3(P_END, COM);
 // Where the compartment's two places are on the ground once he lies there is where
 // the new batteries must wait
-var SPOT = SLOTS.map(LIE.pt), SPOT_AX = LIE.dir([1, 0, 0]);
+var SPOT = SLOTS.map(LIE.pt),
+    SPOT_AX = LIE.dir([1, 0, 0]);
 
 // The clock. Sides are 1 (his right arm, +x) and -1.
-var T_CATCH = { "1": 1.42, "-1": 1.52 }, FALL = 0.75;
-var WALK0 = 1.84, STEP = 0.26, WALK1 = WALK0 + 4 * STEP;
-var T_LAY = { "1": 3.2, "-1": 3.3 };
-var HOP0 = 3.82, HOP1 = 4.08, T_GRIP = 4.42, T_OPEN = 4.66;
-var T_GRAB = { "1": 4.98, "-1": 5.05 }, T_REL = { "1": 5.86, "-1": 5.93 };
-var T_DIE = 6.3, TIP0 = 6.44, IMPACT = 6.8, T_ON = 8.0, JUMP0 = 8.72, JUMP1 = 9.08;
+var T_CATCH = { 1: 1.42, "-1": 1.52 },
+    FALL = 0.75;
+var WALK0 = 1.84,
+    STEP = 0.26,
+    WALK1 = WALK0 + 4 * STEP;
+var T_LAY = { 1: 3.2, "-1": 3.3 };
+var HOP0 = 3.82,
+    HOP1 = 4.08,
+    T_GRIP = 4.42,
+    T_OPEN = 4.66;
+var T_GRAB = { 1: 4.98, "-1": 5.05 },
+    T_REL = { 1: 5.86, "-1": 5.93 };
+var T_DIE = 6.3,
+    TIP0 = 6.44,
+    IMPACT = 6.8,
+    T_ON = 8.0,
+    JUMP0 = 8.72,
+    JUMP1 = 9.08;
 
+// biome-ignore format: tables of keys and data read best as rows
 var K = {
     turn: [[0, 0], [1.72, 0], [1.84, 0.06], [2.12, TW], [3.6, TW], [3.8, TW - 0.32], [4.07, TB + 0.22], [4.21, TB - 0.06], [4.34, TB],
            [9.22, TB], [9.34, TB + 0.26], [9.58, -0.13], [9.74, 0.035], [9.88, 0], [10, 0]],
@@ -74,24 +98,35 @@ var K = {
              [9.82, { eyes: "open", mouth: "open" }], [9.92, { eyes: "open", mouth: "smile" }], [9.96, { eyes: "open", mouth: "smile", blink: true }]]
 };
 
-function walkS(u) { return 0.72 * u + 0.28 * sstep(u); }
+function walkS(u) {
+    return 0.72 * u + 0.28 * sstep(u);
+}
 function bodyAt(t) {
-    var o = { turn: track(K.turn, t), sq: track(K.sq, t), sz: track(K.sz, t), bob: track(K.bob, t), roll: track(K.roll, t),
-              pv: [LEG, 0.1], shift: [0, 0], pos: HOME };   // standing, he leans from the hips
+    var o = {
+        turn: track(K.turn, t),
+        sq: track(K.sq, t),
+        sz: track(K.sz, t),
+        bob: track(K.bob, t),
+        roll: track(K.roll, t),
+        pv: [LEG, 0.1],
+        shift: [0, 0],
+        pos: HOME,
+    }; // standing, he leans from the hips
     var u, i, ph, env, side;
     // he breathes, deeper while he is tired, not at all with no power
-    o.sq += Math.sin(2 * PI * t / 1.6) * (0.006 + 0.008 * sstep(t / 0.4) * (1 - sstep((t - 0.7) / 0.2))) * (1 - sstep((t - T_DIE + 0.2) / 0.2) + sstep((t - JUMP1 - 0.3) / 0.3)) * (1 - sstep((t - 9.7) / 0.3));
-    if (t < TIP0)
-        o.lean = track(K.lean, t);
+    o.sq +=
+        Math.sin((2 * PI * t) / 1.6) *
+        (0.006 + 0.008 * sstep(t / 0.4) * (1 - sstep((t - 0.7) / 0.2))) *
+        (1 - sstep((t - T_DIE + 0.2) / 0.2) + sstep((t - JUMP1 - 0.3) / 0.3)) *
+        (1 - sstep((t - 9.7) / 0.3));
+    if (t < TIP0) o.lean = track(K.lean, t);
     else if (t < IMPACT)
         // the fall: slow, then faster and faster
-        o.lean = -PI / 2 * (Math.cosh(3.4 * (t - TIP0) / (IMPACT - TIP0)) - 1) / (Math.cosh(3.4) - 1);
+        o.lean = ((-PI / 2) * (Math.cosh((3.4 * (t - TIP0)) / (IMPACT - TIP0)) - 1)) / (Math.cosh(3.4) - 1);
     else if (t < JUMP0)
         o.lean = -PI / 2 + 0.075 * Math.exp(-10 * (t - IMPACT)) * Math.abs(Math.sin(2 * PI * 3.4 * (t - IMPACT)));
-    else if (t < JUMP1)
-        o.lean = -PI / 2 * (1 - sstep((t - JUMP0) / (JUMP1 - JUMP0) / 0.85));
-    else
-        o.lean = track(K.lean2, t);
+    else if (t < JUMP1) o.lean = (-PI / 2) * (1 - sstep((t - JUMP0) / (JUMP1 - JUMP0) / 0.85));
+    else o.lean = track(K.lean2, t);
     // the shiver as the power dies
     if (t > T_DIE && t < T_DIE + 0.24) o.roll += 0.03 * Math.sin(2 * PI * 14 * (t - T_DIE)) * (1 - (t - T_DIE) / 0.24);
     if (t >= WALK0 && t < WALK1) {
@@ -99,7 +134,7 @@ function bodyAt(t) {
         i = Math.floor((t - WALK0) / STEP);
         ph = (t - WALK0) / STEP - i;
         env = sstep(u / 0.12) * sstep((1 - u) / 0.12);
-        side = i % 2 ? -1 : 1;   // the foot in the air
+        side = i % 2 ? -1 : 1; // the foot in the air
         // down after each contact, up as the leg passes; the weight goes over the standing foot
         o.bob += (-0.03 * Math.cos(2 * PI * (ph - 0.12)) - 0.008) * env;
         o.roll += side * 0.06 * Math.sin(PI * ph) * env;
@@ -129,14 +164,35 @@ function bodyAt(t) {
 
 // A foot on the ground under a body at base turned to th, lifted and pitched (toe up > 0)
 function plant(sx, base, th, lift, pitch) {
-    var c = Math.cos(th), s = Math.sin(th), hx = sx * W / 4, cp = Math.cos(pitch), sp = Math.sin(pitch);
+    var c = Math.cos(th),
+        s = Math.sin(th),
+        hx = (sx * W) / 4,
+        cp = Math.cos(pitch),
+        sp = Math.sin(pitch);
     // toe down: the foot turns on its toe, which stays on the ground
-    return { p: [base[0] + hx * c, lift + Math.max(0, -sp) * 0.08, base[2] - hx * s], f: [s * cp, sp, c * cp], u: [-s * sp, cp, -c * sp] };
+    return {
+        p: [base[0] + hx * c, lift + Math.max(0, -sp) * 0.08, base[2] - hx * s],
+        f: [s * cp, sp, c * cp],
+        u: [-s * sp, cp, -c * sp],
+    };
 }
 // Each foot's footfalls on the walk: [the step it swings in, where the body would stand, heading]
 var PLANTS = (function () {
-    var at = function (i) { return a3(HOME, m3(FW, Math.min(DW, DW * walkS((i + 1) / 4) + 0.06))); };
-    return { "1": [[0, HOME, 0], [0, at(0), TW], [2, P_LAY, TW]], "-1": [[0, HOME, 0], [1, at(1), TW], [3, P_LAY, TW]] };
+    var at = function (i) {
+        return a3(HOME, m3(FW, Math.min(DW, DW * walkS((i + 1) / 4) + 0.06)));
+    };
+    return {
+        1: [
+            [0, HOME, 0],
+            [0, at(0), TW],
+            [2, P_LAY, TW],
+        ],
+        "-1": [
+            [0, HOME, 0],
+            [1, at(1), TW],
+            [3, P_LAY, TW],
+        ],
+    };
 })();
 function footAt(sx, t, b, xf) {
     var u, k, pl, th;
@@ -147,8 +203,14 @@ function footAt(sx, t, b, xf) {
             u = (t - WALK0 - pl[k][0] * STEP) / STEP;
             if (u < 0) return plant(sx, pl[k - 1][1], pl[k - 1][2], 0, 0);
             // the swing: heel up first, toe up before the heel strikes, then the foot slaps flat
-            if (u < 1) return plant(sx, mix3(pl[k - 1][1], pl[k][1], sstep(u)), lerp(pl[k - 1][2], pl[k][2], sstep(u)), (k === 2 && sx < 0 ? 0.06 : 0.1) * Math.sin(PI * Math.pow(u, 0.8)),
-                                    u < 0.45 ? -0.6 * Math.sin(PI * u / 0.45) : 0.4 * Math.sin(PI * (u - 0.45) / 1.1));
+            if (u < 1)
+                return plant(
+                    sx,
+                    mix3(pl[k - 1][1], pl[k][1], sstep(u)),
+                    lerp(pl[k - 1][2], pl[k][2], sstep(u)),
+                    (k === 2 && sx < 0 ? 0.06 : 0.1) * Math.sin(PI * Math.pow(u, 0.8)),
+                    u < 0.45 ? -0.6 * Math.sin((PI * u) / 0.45) : 0.4 * Math.sin((PI * (u - 0.45)) / 1.1),
+                );
             if (u < 1.3) return plant(sx, pl[k][1], pl[k][2], 0, 0.4 * (1 - (u - 1) / 0.3));
         }
         return plant(sx, P_LAY, TW, 0, 0);
@@ -160,15 +222,26 @@ function footAt(sx, t, b, xf) {
     }
     if (t < TIP0) return plant(sx, P_FALL, TB, 0, 0);
     // stiff with the body from the fall to the landing
-    if (t < JUMP1) return { p: xf.pt([sx * W / 4, track(K.legTuck, t), t < IMPACT ? 0 : track(K.legDrop, t)]), f: xf.dir([0, 0, 1]), u: xf.dir([0, 1, 0]) };
+    if (t < JUMP1)
+        return {
+            p: xf.pt([(sx * W) / 4, track(K.legTuck, t), t < IMPACT ? 0 : track(K.legDrop, t)]),
+            f: xf.dir([0, 0, 1]),
+            u: xf.dir([0, 1, 0]),
+        };
     // he turns to us in two steps, one foot after the other
     u = (t - (sx > 0 ? 9.36 : 9.46)) / 0.13;
-    return plant(sx, P_END, lerp(TB, 0, sstep(u)), u > 0 && u < 1 ? 0.045 * Math.sin(PI * u) : 0, u > 0 && u < 1 ? -0.3 * Math.sin(PI * u) : 0);
+    return plant(
+        sx,
+        P_END,
+        lerp(TB, 0, sstep(u)),
+        u > 0 && u < 1 ? 0.045 * Math.sin(PI * u) : 0,
+        u > 0 && u < 1 ? -0.3 * Math.sin(PI * u) : 0,
+    );
 }
-
 
 // The arms' keys, in the body's frame (x to his right, y up from the ground, z to his
 // front) unless marked: w in the world, grip on the hatch's edge, hang limp
+// biome-ignore format: tables of keys and data read best as rows
 var ARMS = (function () {
     var A = function (p, hd) { return { p: p, hd: hd }; };
     var M = function (q) { return { p: [-q.p[0], q.p[1], q.p[2]], hd: [-q.hd[0], q.hd[1], q.hd[2]] }; };
@@ -214,7 +287,9 @@ var ARMS = (function () {
 })();
 
 function hatchAt(t) {
-    var hang = PI - 0.16, u, h;
+    var hang = PI - 0.16,
+        u,
+        h;
     if (t < T_GRIP) return 0;
     if (t < T_OPEN) return track(K.hatchPull, t);
     if (t < IMPACT - 0.04) {
@@ -224,18 +299,27 @@ function hatchAt(t) {
     }
     // flat under him on the ground, trailing in the air, slammed shut by the landing
     if (t < JUMP0) return lerp(hang, PI, sstep((t - IMPACT + 0.04) / 0.04));
-    if (t < JUMP1) { u = (t - JUMP0) / (JUMP1 - JUMP0); return PI - 0.25 * sstep(u) - 0.9 * Math.sin(PI * u); }
+    if (t < JUMP1) {
+        u = (t - JUMP0) / (JUMP1 - JUMP0);
+        return PI - 0.25 * sstep(u) - 0.9 * Math.sin(PI * u);
+    }
     return track(K.hatchShut, t);
 }
 // An arm with no power: it hangs from its socket, trails behind what the socket does
 // and lies on the ground where the ground stops it
 function limp(sx, t, xf) {
-    var S = [sx * (W / 2 + 0.05), LEG + ARM_Y, 0], Sw = xf.pt(S), Sp = bodyXf(bodyAt(t - 0.08)).pt(S), out = xf.dir([sx, 0, 0]);
+    var S = [sx * (W / 2 + 0.05), LEG + ARM_Y, 0],
+        Sw = xf.pt(S),
+        Sp = bodyXf(bodyAt(t - 0.08)).pt(S),
+        out = xf.dir([sx, 0, 0]);
     var dir = n3([out[0] * 0.3 + (Sp[0] - Sw[0]) * 6, -1 + (Sp[1] - Sw[1]) * 6, out[2] * 0.3 + (Sp[2] - Sw[2]) * 6]);
-    var len = 0.27, p = a3(Sw, m3(dir, len)), g = 0.035;
+    var len = 0.27,
+        p = a3(Sw, m3(dir, len)),
+        g = 0.035;
     if (t > IMPACT) g += 0.09 * Math.exp(-7 * (t - IMPACT)) * Math.abs(Math.sin(2 * PI * 2.6 * (t - IMPACT)));
     if (p[1] < g) {
-        var r = Math.sqrt(Math.max(0.0036, len * len - (Sw[1] - g) * (Sw[1] - g))), hd = n3([dir[0], 0, dir[2]]);
+        var r = Math.sqrt(Math.max(0.0036, len * len - (Sw[1] - g) * (Sw[1] - g))),
+            hd = n3([dir[0], 0, dir[2]]);
         p = [Sw[0] + hd[0] * r, g, Sw[2] + hd[2] * r];
     }
     return { p: p, hd: n3(s3(p, Sw)) };
@@ -247,62 +331,86 @@ function armAt(sx, t, b, xf) {
         if (q.grip) {
             // on the hatch's top edge, wherever the hatch is
             var h = hatchAt(t);
-            return { p: xf.pt([-0.04, LEG + 0.3 + 0.3 * Math.cos(h), -D / 2 - 0.3 * Math.sin(h) - 0.015]), hd: xf.dir(n3([0.25, -0.2 - 0.5 * Math.sin(h), 1 - 0.6 * Math.sin(h)])) };
+            return {
+                p: xf.pt([-0.04, LEG + 0.3 + 0.3 * Math.cos(h), -D / 2 - 0.3 * Math.sin(h) - 0.015]),
+                hd: xf.dir(n3([0.25, -0.2 - 0.5 * Math.sin(h), 1 - 0.6 * Math.sin(h)])),
+            };
         }
         return { p: xf.pt(q.p), hd: xf.dir(n3(q.hd)) };
     });
-    var p = a.p, hd = a.hd, u;
+    var p = a.p,
+        hd = a.hd,
+        u;
     // carried batteries bounce a little late with each step
     if (t > WALK0 && t < WALK1 + 0.1) {
         u = (t - WALK0) / STEP;
-        p = a3(p, [0, 0.022 * Math.sin(2 * PI * u - 1.9) * sstep((WALK1 + 0.1 - t) / 0.2) * sstep((t - WALK0) / 0.15), 0]);
+        p = a3(p, [
+            0,
+            0.022 * Math.sin(2 * PI * u - 1.9) * sstep((WALK1 + 0.1 - t) / 0.2) * sstep((t - WALK0) / 0.15),
+            0,
+        ]);
     }
     // a quick turn leaves the arms behind
-    var d = clamp(-(track(K.turn, t) - track(K.turn, t - 0.05)) / 0.05 * 0.035, -0.7, 0.7);
+    var d = clamp((-(track(K.turn, t) - track(K.turn, t - 0.05)) / 0.05) * 0.035, -0.7, 0.7);
     if (Math.abs(d) > 0.002) {
-        var c = Math.cos(d), s = Math.sin(d), r = s3(p, b.pos);
+        var c = Math.cos(d),
+            s = Math.sin(d),
+            r = s3(p, b.pos);
         p = [b.pos[0] + r[0] * c + r[2] * s, p[1], b.pos[2] - r[0] * s + r[2] * c];
         hd = [hd[0] * c + hd[2] * s, hd[1], -hd[0] * s + hd[2] * c];
     }
     return { w: p, hd: n3(hd) };
 }
-function handPt(a) { return a3(a.w, m3(a.hd, 0.035)); }
+function handPt(a) {
+    return a3(a.w, m3(a.hd, 0.035));
+}
 // where a hand is at a set time (a catch, a throw)
 var memo = {};
 function handAt(sx, t) {
     var k = sx + ":" + t;
-    if (!memo[k]) { var b = bodyAt(t); memo[k] = handPt(armAt(sx, t, b, bodyXf(b))); }
+    if (!memo[k]) {
+        var b = bodyAt(t);
+        memo[k] = handPt(armAt(sx, t, b, bodyXf(b)));
+    }
     return memo[k];
 }
 
 // The four batteries. The new ones fall into the hands, are carried, laid down and end
 // in the compartment when he lands on them; the old ones leave it and are thrown away.
 function propsAt(t, o, xf) {
-    var out = [], hp = function (sx) { return handPt(sx > 0 ? o.armR : o.armL); };
-    var spin = function (a) { return [Math.sin(a), Math.cos(a), 0]; };
+    var out = [],
+        hp = function (sx) {
+            return handPt(sx > 0 ? o.armR : o.armL);
+        };
+    var spin = function (a) {
+        return [Math.sin(a), Math.cos(a), 0];
+    };
     [1, -1].forEach(function (sx) {
-        var tc = T_CATCH[sx], slot = sx > 0 ? 0 : 1, dt = tc - t;
+        var tc = T_CATCH[sx],
+            slot = sx > 0 ? 0 : 1,
+            dt = tc - t;
         if (dt > FALL) return;
         if (dt > 0) {
             var c = handAt(sx, tc);
             out.push({ p: [c[0], c[1] + 1.9 * dt + 3.6 * dt * dt, c[2]], ax: spin(sx * 5 * dt), far: 0.05 * dt });
-        } else if (t < T_LAY[sx] + 0.05)
-            out.push({ p: hp(sx), ax: xf.dir(n3(track(K.axNew, t))), hand: sx });
-        else if (t < IMPACT)
-            out.push({ p: SPOT[slot], ax: SPOT_AX });
-        else
-            out.push({ slot: slot });
+        } else if (t < T_LAY[sx] + 0.05) out.push({ p: hp(sx), ax: xf.dir(n3(track(K.axNew, t))), hand: sx });
+        else if (t < IMPACT) out.push({ p: SPOT[slot], ax: SPOT_AX });
+        else out.push({ slot: slot });
     });
     [1, -1].forEach(function (sx) {
-        var slot = sx > 0 ? 1 : 0, dt = t - T_REL[sx];
-        if (t < T_GRAB[sx])
-            out.push({ slot: slot });
-        else if (dt < 0)
-            out.push({ p: hp(sx), ax: xf.dir(n3(track(K.axOld, t - (sx > 0 ? 0 : 0.07)))), hand: sx });
+        var slot = sx > 0 ? 1 : 0,
+            dt = t - T_REL[sx];
+        if (t < T_GRAB[sx]) out.push({ slot: slot });
+        else if (dt < 0) out.push({ p: hp(sx), ax: xf.dir(n3(track(K.axOld, t - (sx > 0 ? 0 : 0.07)))), hand: sx });
         else if (dt < 1) {
             // thrown off to his side, up and a little toward us, spinning
-            var r = handAt(sx, T_REL[sx]), vel = a3(m3(SPOT_AX, sx * 2.3), a3([0, 2.1, 0], m3(FW, 0.35)));
-            out.push({ p: [r[0] + vel[0] * dt, r[1] + vel[1] * dt - 3.75 * dt * dt, r[2] + vel[2] * dt], ax: n3(a3(m3(SPOT_AX, Math.cos(1.2 + sx * 15 * dt)), [0, Math.sin(1.2 + sx * 15 * dt), 0])), far: Math.min(0.05, 0.07 * dt) });
+            var r = handAt(sx, T_REL[sx]),
+                vel = a3(m3(SPOT_AX, sx * 2.3), a3([0, 2.1, 0], m3(FW, 0.35)));
+            out.push({
+                p: [r[0] + vel[0] * dt, r[1] + vel[1] * dt - 3.75 * dt * dt, r[2] + vel[2] * dt],
+                ax: n3(a3(m3(SPOT_AX, Math.cos(1.2 + sx * 15 * dt)), [0, Math.sin(1.2 + sx * 15 * dt), 0])),
+                far: Math.min(0.05, 0.07 * dt),
+            });
         }
     });
     return out;
@@ -310,8 +418,20 @@ function propsAt(t, o, xf) {
 
 // Dust where he lands: [start, where, which way it drifts, size, seconds]
 var DUST = (function () {
-    var d = [], ex = LIE.dir([1, 0, 0]), ex0 = [1, 0, 0], g = function (q) { var w = LIE.pt(q); return [w[0], 0.03, w[2]]; };
-    [[-1, 0.5, 0], [1, 0.62, 0.02], [-1, 0.95, 0.03], [1, 1.12, 0.01], [-1, 1.2, 0.05]].forEach(function (k) {
+    var d = [],
+        ex = LIE.dir([1, 0, 0]),
+        ex0 = [1, 0, 0],
+        g = function (q) {
+            var w = LIE.pt(q);
+            return [w[0], 0.03, w[2]];
+        };
+    [
+        [-1, 0.5, 0],
+        [1, 0.62, 0.02],
+        [-1, 0.95, 0.03],
+        [1, 1.12, 0.01],
+        [-1, 1.2, 0.05],
+    ].forEach(function (k) {
         d.push([IMPACT + k[2], g([k[0] * (W / 2 + 0.02), k[1], -D / 2]), m3(ex, k[0]), 0.05, 0.5]);
     });
     d.push([IMPACT + 0.02, g([0.12, LEG + H + 0.03, -D / 2]), FW, 0.045, 0.45]);
@@ -326,14 +446,19 @@ function fxAt(t) {
     DUST.forEach(function (d) {
         var u = (t - d[0]) / d[4];
         if (u <= 0 || u >= 1) return;
-        fx.push({ p: a3(a3(d[1], m3(d[2], 0.2 * (1 - (1 - u) * (1 - u)))), [0, 0.06 * u, 0]), size: d[3] * (0.5 + 0.8 * u) * (u > 0.55 ? (1 - u) / 0.45 : 1) });
+        fx.push({
+            p: a3(a3(d[1], m3(d[2], 0.2 * (1 - (1 - u) * (1 - u)))), [0, 0.06 * u, 0]),
+            size: d[3] * (0.5 + 0.8 * u) * (u > 0.55 ? (1 - u) / 0.45 : 1),
+        });
     });
     return fx;
 }
 
 // The scene's pose at t; from is the idle pose it started from, left over a moment
 function sceneAt(t, from) {
-    var o = bodyAt(t), xf = bodyXf(o), w;
+    var o = bodyAt(t),
+        xf = bodyXf(o),
+        w;
     o.armR = armAt(1, t, o, xf);
     o.armL = armAt(-1, t, o, xf);
     o.footR = footAt(1, t, o, xf);
@@ -346,15 +471,22 @@ function sceneAt(t, from) {
     o.shadow = track(K.shadow, t);
     o.props = propsAt(t, o, xf);
     o.slots = [false, false];
-    o.props.forEach(function (pr) { if (pr.slot !== undefined) o.slots[pr.slot] = true; });
+    o.props.forEach(function (pr) {
+        if (pr.slot !== undefined) o.slots[pr.slot] = true;
+    });
     o.fx = fxAt(t);
     if (from && t < 0.4) {
         w = 1 - sstep(t / 0.4);
         o.turn = lerp(o.turn, from.turn || 0, w);
         o.bob = lerp(o.bob, from.bob || 0, w);
         xf = bodyXf(o);
-        [["armR", 1], ["armL", -1]].forEach(function (s) {
-            var q = from[s[0]] || {}, i = idleArm(s[1], q.a === undefined ? 0.45 : q.a, q.bend), a = o[s[0]];
+        [
+            ["armR", 1],
+            ["armL", -1],
+        ].forEach(function (s) {
+            var q = from[s[0]] || {},
+                i = idleArm(s[1], q.a === undefined ? 0.45 : q.a, q.bend),
+                a = o[s[0]];
             o[s[0]] = { w: mix3(a.w, xf.pt(i.p), w), hd: n3(mix3(a.hd, xf.dir(i.hd), w)) };
         });
         if (w > 0.5) o.screen = from.screen || o.screen;

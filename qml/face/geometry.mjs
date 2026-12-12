@@ -8,33 +8,79 @@ function hash3(x, y, z, s) {
 }
 function shade(hex, k) {
     var n = parseInt(hex.slice(1), 16);
-    var c = function (x) { x = Math.round(Math.min(255, x * k)); return (x < 16 ? "0" : "") + x.toString(16); };
+    var c = function (x) {
+        x = Math.round(Math.min(255, x * k));
+        return (x < 16 ? "0" : "") + x.toString(16);
+    };
     return "#" + c((n >> 16) & 255) + c((n >> 8) & 255) + c(n & 255);
 }
 
 // 2D (screen) and 3D helpers
-function sub(a, b) { return [a[0] - b[0], a[1] - b[1]]; }
-function add(a, b) { return [a[0] + b[0], a[1] + b[1]]; }
-function mul(a, k) { return [a[0] * k, a[1] * k]; }
-function norm(a) { var l = Math.hypot(a[0], a[1]) || 1; return [a[0] / l, a[1] / l]; }
-function rot(a, t) { var c = Math.cos(t), s = Math.sin(t); return [a[0] * c - a[1] * s, a[0] * s + a[1] * c]; }
-function a3(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
-function s3(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
-function m3(a, k) { return [a[0] * k, a[1] * k, a[2] * k]; }
-function n3(a) { var l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
+function sub(a, b) {
+    return [a[0] - b[0], a[1] - b[1]];
+}
+function add(a, b) {
+    return [a[0] + b[0], a[1] + b[1]];
+}
+function mul(a, k) {
+    return [a[0] * k, a[1] * k];
+}
+function norm(a) {
+    var l = Math.hypot(a[0], a[1]) || 1;
+    return [a[0] / l, a[1] / l];
+}
+function rot(a, t) {
+    var c = Math.cos(t),
+        s = Math.sin(t);
+    return [a[0] * c - a[1] * s, a[0] * s + a[1] * c];
+}
+function a3(a, b) {
+    return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+}
+function s3(a, b) {
+    return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+}
+function m3(a, k) {
+    return [a[0] * k, a[1] * k, a[2] * k];
+}
+function n3(a) {
+    var l = Math.hypot(a[0], a[1], a[2]) || 1;
+    return [a[0] / l, a[1] / l, a[2] / l];
+}
 
-function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
-function sstep(x) { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }
-function lerp(a, b, k) { return a + (b - a) * k; }
-function mix3(a, b, k) { return a.map(function (x, i) { return x + (b[i] - x) * k; }); }
-function dist3(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
+function clamp(x, a, b) {
+    return x < a ? a : x > b ? b : x;
+}
+function sstep(x) {
+    x = clamp(x, 0, 1);
+    return x * x * (3 - 2 * x);
+}
+function lerp(a, b, k) {
+    return a + (b - a) * k;
+}
+function mix3(a, b, k) {
+    return a.map(function (x, i) {
+        return x + (b[i] - x) * k;
+    });
+}
+function dist3(a, b) {
+    return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+}
 
 // Points of a rounded rectangle centred at (cx, cy) in a face's 2D frame
 function rrect(cx, cy, w, h, r) {
-    var pts = [], k, a, corners = [[cx + w / 2 - r, cy + h / 2 - r, 0], [cx - w / 2 + r, cy + h / 2 - r, 1], [cx - w / 2 + r, cy - h / 2 + r, 2], [cx + w / 2 - r, cy - h / 2 + r, 3]];
+    var pts = [],
+        k,
+        a,
+        corners = [
+            [cx + w / 2 - r, cy + h / 2 - r, 0],
+            [cx - w / 2 + r, cy + h / 2 - r, 1],
+            [cx - w / 2 + r, cy - h / 2 + r, 2],
+            [cx + w / 2 - r, cy - h / 2 + r, 3],
+        ];
     for (var c = 0; c < 4; c++)
         for (k = 0; k <= 5; k++) {
-            a = (corners[c][2] + k / 5) * Math.PI / 2;
+            a = ((corners[c][2] + k / 5) * Math.PI) / 2;
             pts.push([corners[c][0] + r * Math.cos(a), corners[c][1] + r * Math.sin(a)]);
         }
     return pts;
@@ -42,26 +88,61 @@ function rrect(cx, cy, w, h, r) {
 function circle(cx, cy, rx, ry) {
     var pts = [];
     for (var k = 0; k < 24; k++)
-        pts.push([cx + rx * Math.cos(k / 24 * 2 * Math.PI), cy + (ry || rx) * Math.sin(k / 24 * 2 * Math.PI)]);
+        pts.push([cx + rx * Math.cos((k / 24) * 2 * Math.PI), cy + (ry || rx) * Math.sin((k / 24) * 2 * Math.PI)]);
     return pts;
 }
 // An ellipse on screen: centre c, radius ra along the unit vector e, rb across it
 function ellipse(c, e, ra, rb) {
-    var n = [-e[1], e[0]], pts = [];
+    var n = [-e[1], e[0]],
+        pts = [];
     for (var k = 0; k < 20; k++) {
-        var t = k / 20 * 2 * Math.PI;
+        var t = (k / 20) * 2 * Math.PI;
         pts.push(add(c, add(mul(e, ra * Math.cos(t)), mul(n, rb * Math.sin(t)))));
     }
     return pts;
 }
 function hull(pts) {
-    var p = pts.slice().sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
-    var cr = function (o, a, b) { return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); };
-    var lo = [], up = [], i;
-    for (i = 0; i < p.length; i++) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p[i]) <= 0) lo.pop(); lo.push(p[i]); }
-    for (i = p.length - 1; i >= 0; i--) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p[i]) <= 0) up.pop(); up.push(p[i]); }
-    up.pop(); lo.pop();
+    var p = pts.slice().sort(function (a, b) {
+        return a[0] - b[0] || a[1] - b[1];
+    });
+    var cr = function (o, a, b) {
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    };
+    var lo = [],
+        up = [],
+        i;
+    for (i = 0; i < p.length; i++) {
+        while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p[i]) <= 0) lo.pop();
+        lo.push(p[i]);
+    }
+    for (i = p.length - 1; i >= 0; i--) {
+        while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p[i]) <= 0) up.pop();
+        up.push(p[i]);
+    }
+    up.pop();
+    lo.pop();
     return lo.concat(up);
 }
 
-export { hash3, shade, sub, add, mul, norm, rot, a3, s3, m3, n3, clamp, sstep, lerp, mix3, dist3, rrect, circle, ellipse, hull };
+export {
+    hash3,
+    shade,
+    sub,
+    add,
+    mul,
+    norm,
+    rot,
+    a3,
+    s3,
+    m3,
+    n3,
+    clamp,
+    sstep,
+    lerp,
+    mix3,
+    dist3,
+    rrect,
+    circle,
+    ellipse,
+    hull,
+};

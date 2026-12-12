@@ -37,7 +37,11 @@ export function gag(o, act, fallKind, ax) {
 export const FALL_KINDS = ["back", "belly", "side", "roll", "head", "dizzy", "sit"];
 // the pull's way picks among the falls that go that way: sideways rolls, a pull down pitches forward
 export function fallsFor(dx, dy) {
-    return Math.abs(dx) > Math.abs(dy) ? ["side", "roll", "back", "dizzy", "sit"] : dy > 0 ? ["belly", "head", "sit"] : ["back", "dizzy", "sit"];
+    return Math.abs(dx) > Math.abs(dy)
+        ? ["side", "roll", "back", "dizzy", "sit"]
+        : dy > 0
+          ? ["belly", "head", "sit"]
+          : ["back", "dizzy", "sit"];
 }
 // how he gets up: his face on the last key, for how he takes it
 export const FALL_MOODS = { vexed: "embarrassed", dazed: "tired", laugh: "happy" };
@@ -53,6 +57,7 @@ export function fallMoment(kind, dx) {
 
 // s: the side of the pull (1 his left, to the screen's right). Each fall: the hit at 0.4 s,
 // lying there, then up again; keys as bmo_act's, the end goes back to rest by itself
+// biome-ignore format: tables of keys and data read best as rows
 export function fallKeys(kind, s) {
     const P = Math.PI / 2, hit = { "sq": 0.88, "armL": 2.9, "armR": 2.9, "mood": "surprised" };
     const lie = (c, v, more) => [Object.assign({ "t": 0.4, "lift": 0 }, hit, { [c]: v }, more || {}),
