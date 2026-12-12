@@ -15,6 +15,44 @@ WidgetCard {
 
     icon: "brightness_medium"
     title: "Screen"
+    readonly property var first: screens[0] ?? null
+    readonly property int firstLevel: {
+        BrightnessService.brightnessVersion;
+        return first ? Math.round(BrightnessService.getDeviceBrightness(first.name)) : 0;
+    }
+    summary: (first ? firstLevel + "%" : "") + (NightModeService.nightModeEnabled ? (first ? " · " : "") + "night" : "")
+
+    // the first screen's brightness: the card's line
+    lineMin: 80
+    line: Item {
+        width: parent?.width ?? 0
+        height: parent?.height ?? 0
+        Hold {
+            id: lineHold
+            key: "brightness:" + (root.first?.name ?? "")
+            value: root.firstLevel
+            pressed: lineSlider.isDragging
+            onApply: v => BrightnessService.setBrightness(v, root.first.name, true)
+            onKept: (k, v) => root.kept(k, v)
+        }
+        DSlider {
+            // in the carousel the wheel moves between cards, not the value (an open card keeps it)
+            wheelEnabled: !root.inRow || root.full
+            id: lineSlider
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width
+            visible: root.first !== null
+            minimum: root.first ? BrightnessService.brightnessMinimum(root.first) : 0
+            maximum: root.first ? BrightnessService.brightnessMaximum(root.first) : 100
+            unit: "%"
+            onSliderValueChanged: v => lineHold.set(v)
+            Binding on value {
+                value: root.firstLevel
+                when: !lineSlider.isDragging
+                restoreMode: Binding.RestoreNone
+            }
+        }
+    }
 
     // one slider per screen, its name above
     Repeater {
@@ -43,6 +81,7 @@ WidgetCard {
                 font.weight: Font.Medium
             }
             DSlider {
+                wheelEnabled: !root.inRow || root.full
                 id: slider
                 width: parent.width
                 minimum: BrightnessService.brightnessMinimum(scr.modelData)
@@ -113,6 +152,7 @@ WidgetCard {
         }
     }
     DSlider {
+        wheelEnabled: !root.inRow || root.full
         id: temp
         width: parent.width
         visible: NightModeService.automationAvailable

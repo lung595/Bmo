@@ -36,10 +36,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Settings › Dictation language (FR, EN or Auto; the strip's language button writes it), Reply language (BMO answers in it and reads unclear words in it, but a clearly different language still wins) and Model (a model picked in the chat's menu stays the default).
 - The face repaints at 60 frames a second only while he moves; at rest 30, and 12 in Spider-Verse, and the drawing is rasterised off the UI thread (it took about half a core).
 - The timeline's chosen step is opaque, so the rail's line no longer shows through it.
+- The history is saved (`~/.local/share/heybmo/history.json`, readable by you only, the last 200 messages) and outlives the daemon, DMS and a reboot; the conversation resumes where it was. Detaching the Island to a window keeps the chat and the exchange on screen.
+- Widget cards are compact: one card is a single line with its main control (volume, brightness, Wi-Fi and Bluetooth, power profile); several sit in DMS's M3 carousel, the one in focus wide, the others pills. A click anywhere on a card opens it, and the open Island grows to fit it. The wheel moves between cards, not the sliders' value.
 
 ### Fixed
 
 - The chat's gear opened the settings of the old plugin id (`plugin:bmo`, "Plugin not found").
+- BMO read a wired connection as offline, could not read the brightness, and saw a battery on a desktop.
 
 ### Changed
 

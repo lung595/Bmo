@@ -32,6 +32,49 @@ WidgetCard {
 
     icon: "wifi"
     title: "Network"
+    summary: (root.hasWifi ? (NetworkService.wifiEnabled ? (NetworkService.currentWifiSSID || "not connected") : "Wi-Fi off") : NetworkService.ethernetConnected ? "wired" : "offline") + " · BT " + (BluetoothService.enabled ? "on" : "off")
+
+    // Wi-Fi and Bluetooth on or off: the card's line
+    lineMin: netLine.implicitWidth
+    line: Row {
+        id: netLine
+        height: parent?.height ?? 0
+        anchors.right: parent?.right
+        spacing: 10
+        Row {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.hasWifi
+            spacing: 4
+            DIcon {
+                anchors.verticalCenter: parent.verticalCenter
+                name: "wifi"
+                size: 16
+                color: Theme.surfaceVariantText
+            }
+            DToggle {
+                anchors.verticalCenter: parent.verticalCenter
+                checked: NetworkService.wifiEnabled
+                toggling: NetworkService.wifiToggling
+                onToggled: v => wifiHold.set(v)
+            }
+        }
+        Row {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: BluetoothService.available
+            spacing: 4
+            DIcon {
+                anchors.verticalCenter: parent.verticalCenter
+                name: "bluetooth"
+                size: 16
+                color: Theme.surfaceVariantText
+            }
+            DToggle {
+                anchors.verticalCenter: parent.verticalCenter
+                checked: BluetoothService.enabled
+                onToggled: v => btHold.set(v)
+            }
+        }
+    }
 
     Component.onCompleted: {
         NetworkService.addRef();

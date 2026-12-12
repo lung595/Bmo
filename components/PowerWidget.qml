@@ -15,6 +15,27 @@ WidgetCard {
 
     icon: BatteryService.batteryAvailable ? "battery_full" : "power"
     title: BatteryService.batteryAvailable ? "Battery" : "Power"
+    summary: BatteryService.batteryAvailable ? Math.round(BatteryService.batteryLevel) + "%" + (BatteryService.isCharging ? " · charging" : "") : "mains power"
+
+    // the power profile: the card's line, one segment of at least 48 px each
+    lineMin: PowerProfileWatcher.available ? root.profiles.length * 48 : 0
+    line: DButtonGroup {
+        anchors.verticalCenter: parent?.verticalCenter
+        width: parent?.width ?? 0
+        visible: PowerProfileWatcher.available && root.profiles.length > 0
+        fillWidth: true
+        checkEnabled: false
+        size: "small"
+        model: root.profiles.map(p => ({
+                    "text": Theme.getPowerProfileLabel(p),
+                    "icon": ["eco", "speed", "bolt"][p]
+                }))
+        currentIndex: root.profiles.indexOf(PowerProfileWatcher.currentProfile)
+        onSelectionChanged: (index, selected) => {
+            if (selected)
+                profileHold.set(PowerProfileWatcher.profileSlug(root.profiles[index]));
+        }
+    }
 
     Component.onCompleted: BatteryService.addRef()
     Component.onDestruction: BatteryService.removeRef()

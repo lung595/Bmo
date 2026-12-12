@@ -18,11 +18,9 @@ WidgetCard {
 
     icon: "volume_up"
     title: "Audio"
-    header: Text {
-        text: root.audio?.muted ? "muted" : root.volume + "%"
-        color: Theme.surfaceVariantText
-        font.pixelSize: 12
-    }
+    summary: root.audio?.muted ? "muted" : root.volume + "%"
+    lineWhenFull: true
+    lineMin: 128
 
     Hold {
         id: volumeHold
@@ -56,9 +54,10 @@ WidgetCard {
         onKept: (k, v) => root.kept(k, v)
     }
 
-    // the volume, the mute on its left
-    Row {
-        width: parent.width
+    // the volume, the mute on its left: the card's line
+    line: Row {
+        width: parent?.width ?? 0
+        height: parent?.height ?? 0
         spacing: 8
         DActionButton {
             id: muteBtn
@@ -71,6 +70,8 @@ WidgetCard {
             onClicked: muteHold.set(!root.audio.muted)
         }
         DSlider {
+            // in the carousel the wheel moves between cards, not the value (an open card keeps it)
+            wheelEnabled: !root.inRow || root.full
             id: slider
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width - muteBtn.width - 8

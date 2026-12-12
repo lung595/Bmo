@@ -44,6 +44,14 @@ Item {
     property string model: pluginService ? pluginService.loadPluginData(pluginId, "model", "claude-opus-5-5") : "claude-opus-5-5"
     // Bmo in his own window (never at the same time as the Island)
     property bool windowOpen: false
+    // the exchange on screen (its time), carried from the Island to the window and back; the daemon keeps the rest
+    property real selectedAt: 0
+    function keepSelected(item) {
+        if (item.selectedAt === undefined)
+            return;
+        item.selectedAt = selectedAt;
+        item.selectedAtChanged.connect(() => root.selectedAt = item.selectedAt);
+    }
 
     Connections {
         target: root.pluginService
@@ -189,7 +197,9 @@ Item {
         } catch (e) {} // the Island left first (screen unplugged)
         lent = null;
         original = null;
-        faceItem = null;
+        // after a detach, faceItem is already the window's chat
+        if (!windowOpen)
+            faceItem = null;
     }
     // Opens the Island if needed and plays a scene there (the 2D face only); in the window when it is open
     function play(name) {
@@ -275,6 +285,7 @@ Item {
             source: root.faceUrl
             onLoaded: {
                 item.controller = Qt.binding(() => root.lent?.controller ?? null);
+                root.keepSelected(item);
                 item.detachRequested?.connect(root.detach);
                 item.lookRequested?.connect(root.setMotion);
                 root.faceItem = item;
@@ -317,6 +328,7 @@ Item {
                 source: Qt.resolvedUrl("components/BmoChat.qml") + "?v=" + Date.now()
                 onLoaded: {
                     item.windowed = true;
+                    root.keepSelected(item);
                     item.attachRequested.connect(root.attach);
                     item.lookRequested.connect(root.setMotion);
                     root.faceItem = item;
