@@ -24,7 +24,7 @@ function qmlBinary(): string {
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
 const run = spawnSync(qmlBinary(), [join(here, 'Harness.qml'), '--', pathToFileURL(FACE).href, OUT], {
-  env: { ...process.env, QT_QPA_PLATFORM: 'offscreen' },
+  env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', QML_XHR_ALLOW_FILE_READ: '1' },
   encoding: 'utf8',
   timeout: 120000,
 });

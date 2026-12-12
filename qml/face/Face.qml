@@ -83,6 +83,7 @@ Item {
     }
 
     Component.onCompleted: {
+        loadArt();
         controller?.setPowerMenuContentWidth(sheetWidth);
         controller?.setDestinationContentHeight("powermenu", sheetHeight);
         controller?.markVisualsReady("powermenu");
@@ -150,12 +151,42 @@ Item {
         artUntil = clock + 2.2;
     }
     // the picture is loaded at most this big: a video's full HD thumbnail drawn at each paint costs a lot
-    readonly property var artSize: art?.w > 0 && art?.h > 0 ? {
-        "w": Math.round(art.w * Math.min(1, 360 / Math.max(art.w, art.h))),
-        "h": Math.round(art.h * Math.min(1, 360 / Math.max(art.w, art.h)))
-    } : null
-    onArtChanged: if (art?.url)
-        canvas.loadImage(art.url, artSize ? Qt.size(artSize.w, artSize.h) : Qt.size(360, 360))
+    function sizeOf(a) {
+        const k = a?.w > 0 && a?.h > 0 ? Math.min(1, 360 / Math.max(a.w, a.h)) : 0;
+        return k ? {
+            "w": Math.round(a.w * k),
+            "h": Math.round(a.h * k)
+        } : null;
+    }
+    readonly property var artSize: sizeOf(art)
+    // The canvas keeps a picture by its URL at the size of its first load: the size comes from the new art
+    // itself (artSize may not follow yet), and a picture no longer shown is let go (a video's thumbnail can be
+    // a data: URL of hundreds of kB)
+    property var artLoaded: null
+    // the canvas holds the picture art names, ready to draw
+    property bool artReady: false
+    onArtChanged: loadArt()
+    function loadArt() {
+        const s = sizeOf(art), was = artLoaded;
+        if (was && (was.url !== art?.url || !s || was.w !== s.w || was.h !== s.h)) {
+            canvas.unloadImage(was.url);
+            artLoaded = null;
+        }
+        if (!art?.url || artLoaded) {
+            artReady = !!artLoaded && canvas.isImageLoaded(art.url);
+            return;
+        }
+        artLoaded = {
+            "url": art.url,
+            "w": s?.w ?? 0,
+            "h": s?.h ?? 0
+        };
+        if (s)
+            canvas.loadImage(art.url, Qt.size(s.w, s.h));
+        else
+            canvas.loadImage(art.url);
+        artReady = canvas.isImageLoaded(art.url);
+    }
 
     // His voice: each sentence's mouth shapes (lipsync.mjs), on the face's clock
     property var mouthTracks: []
@@ -219,7 +250,7 @@ Item {
         // the board on its own, knocked away with him
         if (looseBoard)
             Skate.loose(o, looseBoard, clock - looseBoard.at);
-        if (artK > 0.001 && art)
+        if (artK > 0.001 && art && artReady)
             o.screen.art = {
                 "url": art.url,
                 "w": artSize?.w ?? 0,
@@ -524,7 +555,7 @@ Item {
             grooveLast = null;
         calmW = toward(calmW, talking || mouthTracks.length ? 1 : 0, 2, dt);
         tvW = toward(tvW, tv ? 1 : 0, 1.8, dt);
-        artK = toward(artK, art && canvas.isImageLoaded(art.url) && (tv || clock < artUntil) ? 1 : 0, 4, dt);
+        artK = toward(artK, art && artReady && (tv || clock < artUntil) ? 1 : 0, 4, dt);
         // Spider-Verse: now and then a freeze frame on the dance, on the beat its set holds it
         if (grooveHold && clock - grooveHold.from >= SwapComic.holdTime(grooveHold.mo))
             grooveHold = null;
@@ -581,7 +612,10 @@ Item {
         renderStrategy: Canvas.Threaded
         onPainted: face.painted()
         // his screen's picture came in
-        onImageLoaded: requestPaint()
+        onImageLoaded: {
+            face.artReady = !!face.art && isImageLoaded(face.art.url);
+            requestPaint();
+        }
         onPaint: {
             const t0 = Date.now();
             const ctx = getContext("2d");

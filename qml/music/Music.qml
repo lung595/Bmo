@@ -30,20 +30,31 @@ Item {
         "title": player.trackTitle,
         "artist": player.trackArtist,
         "album": player.trackAlbum,
-        "artW": art.status === Image.Ready ? art.implicitWidth : 0,
-        "artH": art.status === Image.Ready ? art.implicitHeight : 0
+        "artW": picture?.w ?? 0,
+        "artH": picture?.h ?? 0
     } : null
     readonly property string kind: meta ? Media.mediaKind(meta).kind : ""
     readonly property string key: meta ? Media.trackKey(meta) : ""
     // a song playing: he dances; a video on (playing or paused): he watches
     readonly property bool dancing: playing && kind === "music"
     readonly property bool watching: !!player && kind === "video" && player.playbackState !== MprisPlaybackState.Stopped
-    // the picture for his screen, once loaded
-    readonly property var picture: artUrl && art.status === Image.Ready ? {
+    // the picture for his screen, once loaded: its size is the new picture's, never the last one's (the
+    // bindings may see the new URL while the Image still holds the old picture)
+    property var artInfo: null
+    // the URL the Image was given, as the player wrote it (a QUrl may write it another way)
+    property string artFor: artUrl
+    readonly property var picture: artUrl && artInfo?.url === artUrl ? {
         "url": artUrl,
-        "w": art.implicitWidth,
-        "h": art.implicitHeight
+        "w": artInfo.w,
+        "h": artInfo.h
     } : null
+    function artCheck() {
+        artInfo = art.status === Image.Ready ? {
+            "url": artFor,
+            "w": art.implicitWidth,
+            "h": art.implicitHeight
+        } : null;
+    }
 
     // the song's tempo (bpm, offset, energy, key; guess: none known), the key asked for and whether he listens
     property var tempo: null
@@ -217,5 +228,11 @@ Item {
         visible: false
         asynchronous: true
         source: music.artUrl
+        onSourceChanged: {
+            music.artInfo = null;
+            music.artFor = music.artUrl;
+            Qt.callLater(music.artCheck);
+        }
+        onStatusChanged: music.artCheck()
     }
 }

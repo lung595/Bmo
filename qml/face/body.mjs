@@ -930,10 +930,11 @@ function draw(ctx, o) {
             q[0][0],
             q[0][1],
         );
-        // a picture whose size is not the one it was given (a new one still loading) is refused by the canvas:
+        // the whole picture, its overflow cut by the screen's edge: a source rectangle is refused (index size
+        // error) when the picture the canvas holds is smaller than art says. Should the canvas still refuse it,
         // his face shows instead, and the rest of him is still drawn
         try {
-            ctx.drawImage(art.url, (iw - sw) / 2, (ih - sh) / 2, sw, sh, 0, 0, sw, sh);
+            ctx.drawImage(art.url, (sw - iw) / 2, (sh - ih) / 2, iw, ih);
         } catch (_e) {
             ctx.restore();
             ctx.restore();

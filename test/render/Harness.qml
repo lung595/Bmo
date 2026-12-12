@@ -407,26 +407,54 @@ Window {
             }
         },
         {
-            // a picture of another size at the same path (the canvas keeps the one it loaded): it refuses to draw
-            // it, he shows his face, and the rest of him is drawn
-            "name": "art-refused",
+            // the same picture announced at another size (the canvas kept the first load): it is loaded again at
+            // its size and shows, with all of him
+            "name": "art-resized",
             "setup": f => {
                 f.t = 0.5;
+                f.art = {
+                    "url": Qt.resolvedUrl("cover.png"),
+                    "w": 400,
+                    "h": 100
+                };
                 f.art = {
                     "url": Qt.resolvedUrl("cover.png"),
                     "w": 200,
                     "h": 200
                 };
+                f.artK = 1;
+            }
+        },
+        {
+            // a video's wide thumbnail, then a tall poster as a data: URL (Jellyfin's): the poster, cut to his
+            // screen, and the rest of him drawn
+            "name": "tv-poster-data",
+            "setup": f => {
+                f.t = 5;
+                f.tv = true;
+                f.tvW = 1;
                 f.art = {
-                    "url": Qt.resolvedUrl("cover.png"),
-                    "w": 400,
-                    "h": 100
+                    "url": Qt.resolvedUrl("thumb.png"),
+                    "w": 320,
+                    "h": 180
+                };
+                f.art = {
+                    "url": harness.poster,
+                    "w": 200,
+                    "h": 300
                 };
                 f.artK = 1;
             }
         }
     ])
     property int index: -1
+    // a tall poster as a data: URL, as Jellyfin gives a video's picture
+    readonly property string poster: {
+        const x = new XMLHttpRequest();
+        x.open("GET", Qt.resolvedUrl("poster.datauri"), false);
+        x.send();
+        return x.responseText.trim();
+    }
 
     // a face dancing at beat b of a song at 110 BPM (seed 1); g: more of the groove (move, energy)
     function dance(f, b, g) {
