@@ -231,6 +231,19 @@ Window {
     visible: true
     color: "transparent"
 
+    // a fresh face, frozen, set up for the case and painted
+    function start(face) {
+        face.playing = false;
+        cases[index].setup(face);
+        face.painted.connect(settle.restart);
+        face.redraw();
+    }
+    function save(face, file) {
+        face.grabToImage(r => {
+            r.saveToFile(file);
+            next();
+        });
+    }
     function next() {
         index++;
         if (index >= cases.length) {
@@ -244,12 +257,7 @@ Window {
     Loader {
         id: loader
         anchors.fill: parent
-        onLoaded: {
-            item.playing = false;
-            harness.cases[harness.index].setup(item);
-            item.painted.connect(settle.restart);
-            item.redraw();
-        }
+        onLoaded: harness.start(item)
     }
     // the threaded canvas hands its picture to the scene graph a little after it painted
     Timer {
@@ -257,10 +265,7 @@ Window {
         interval: 150
         onTriggered: {
             const name = harness.cases[harness.index].name;
-            loader.item.grabToImage(r => {
-                r.saveToFile(harness.outDir + "/" + name + ".png");
-                harness.next();
-            });
+            harness.save(loader.item, harness.outDir + "/" + name + ".png");
         }
     }
     Component.onCompleted: next()

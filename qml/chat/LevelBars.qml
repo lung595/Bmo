@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 
 // Bars that follow the voice: one per level (0..1), newest on the right; empty slots stay as dots.

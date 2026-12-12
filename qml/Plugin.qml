@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -60,6 +62,28 @@ Item {
         item.lang = Qt.binding(() => settings.voiceLang);
         item.chatLang = Qt.binding(() => settings.chatLang);
         item.defaultModel = Qt.binding(() => settings.model);
+    }
+
+    // The chat in the Island: told the Island's controller, it can move to the window, and plays what waited
+    function chatInIsland(item) {
+        item.controller = Qt.binding(() => island.controller);
+        connectChat(item);
+        item.detachRequested.connect(detach);
+        if (pendingScene) {
+            item.play(pendingScene);
+            pendingScene = "";
+        }
+    }
+    // The chat in the window: it can go back to the Island, and takes the keyboard at once
+    function chatInWindow(item) {
+        item.windowed = true;
+        connectChat(item);
+        item.attachRequested.connect(attach);
+        item.focusFace();
+    }
+    // The Island calls this once it gave the sheet the keyboard
+    function focusChat(item) {
+        item?.focusFace();
     }
 
     // Island → window: the Island closes, the window opens with the same conversation (the daemon keeps it)
@@ -182,19 +206,11 @@ Item {
         Loader {
             // the Island calls this once it gave the sheet the keyboard
             function focusFace() {
-                item?.focusFace();
+                root.focusChat(item);
             }
             focus: true
             source: root.chatUrl
-            onLoaded: {
-                item.controller = Qt.binding(() => island.controller);
-                root.connectChat(item);
-                item.detachRequested.connect(root.detach);
-                if (root.pendingScene) {
-                    item.play(root.pendingScene);
-                    root.pendingScene = "";
-                }
-            }
+            onLoaded: root.chatInIsland(item)
         }
     }
 
@@ -213,12 +229,7 @@ Item {
                 anchors.fill: parent
                 focus: true
                 source: root.chatFile()
-                onLoaded: {
-                    item.windowed = true;
-                    root.connectChat(item);
-                    item.attachRequested.connect(root.attach);
-                    item.focusFace();
-                }
+                onLoaded: root.chatInWindow(item)
             }
         }
     }

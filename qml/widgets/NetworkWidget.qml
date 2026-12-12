@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import qs.Common
 import qs.Services
@@ -162,13 +164,14 @@ WidgetCard {
         }
     }
     component Section: Item {
+        id: section
         property string text
         default property alias trailing: sectionRight.data
         width: parent?.width ?? 0
         height: 30
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            text: parent.text
+            text: section.text
             color: Theme.surfaceVariantText
             font.pixelSize: 12
             font.weight: Font.Medium
@@ -272,6 +275,7 @@ WidgetCard {
         Repeater {
             model: root.devices
             Line {
+                id: device
                 required property var modelData
                 icon: BluetoothService.getDeviceIcon(modelData)
                 text: modelData.name || modelData.deviceName || "Device"
@@ -279,7 +283,7 @@ WidgetCard {
                 active: modelData.connected
                 onClicked: modelData.connected ? modelData.disconnect() : BluetoothService.connectDeviceWithTrust(modelData)
                 Row {
-                    visible: modelData.batteryAvailable ?? false
+                    visible: device.modelData.batteryAvailable ?? false
                     spacing: 2
                     DIcon {
                         anchors.verticalCenter: parent.verticalCenter
@@ -289,7 +293,7 @@ WidgetCard {
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: Math.round((modelData.battery ?? 0) * 100) + "%"
+                        text: Math.round((device.modelData.battery ?? 0) * 100) + "%"
                         color: Theme.surfaceVariantText
                         font.pixelSize: 12
                     }

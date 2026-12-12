@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 
 // Bmo asks before he runs a command or touches a file: why (and admin), the exact thing, then Deny or Allow

@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import qs.Common
 import qs.Services
@@ -17,7 +19,8 @@ WidgetCard {
     title: "Screen"
     readonly property var first: screens[0] ?? null
     readonly property int firstLevel: {
-        BrightnessService.brightnessVersion;
+        // read for the dependency only: getDeviceBrightness() is a function, no binding sees it change
+        BrightnessService.brightnessVersion; // qmllint disable confusing-expression-statement
         return first ? Math.round(BrightnessService.getDeviceBrightness(first.name)) : 0;
     }
     summary: (first ? firstLevel + "%" : "") + (NightModeService.nightModeEnabled ? (first ? " · " : "") + "night" : "")
@@ -61,7 +64,8 @@ WidgetCard {
             id: scr
             required property var modelData
             readonly property int level: {
-                BrightnessService.brightnessVersion;
+                // read for the dependency only: getDeviceBrightness() is a function, no binding sees it change
+                BrightnessService.brightnessVersion; // qmllint disable confusing-expression-statement
                 return Math.round(BrightnessService.getDeviceBrightness(modelData.name));
             }
             width: parent.width

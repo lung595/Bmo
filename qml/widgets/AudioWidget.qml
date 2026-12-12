@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell.Widgets
 import qs.Common
@@ -96,38 +98,39 @@ WidgetCard {
         Repeater {
             model: root.outputs
             Rectangle {
+                id: chip
                 required property var modelData
                 readonly property bool current: modelData === AudioService.sink
                 width: chipRow.implicitWidth + 20
                 height: 30
                 radius: 8
-                color: current ? Qt.alpha(Theme.primary, 0.16) : "transparent"
+                color: chip.current ? Qt.alpha(Theme.primary, 0.16) : "transparent"
                 border.width: 1
-                border.color: current ? Qt.alpha(Theme.primary, 0.45) : Qt.alpha(Theme.outline, 0.3)
+                border.color: chip.current ? Qt.alpha(Theme.primary, 0.45) : Qt.alpha(Theme.outline, 0.3)
                 Row {
                     id: chipRow
                     anchors.centerIn: parent
                     spacing: 6
                     DIcon {
                         anchors.verticalCenter: parent.verticalCenter
-                        name: AudioService.sinkIcon(modelData)
+                        name: AudioService.sinkIcon(chip.modelData)
                         size: 15
-                        color: current ? Theme.primary : Theme.surfaceVariantText
+                        color: chip.current ? Theme.primary : Theme.surfaceVariantText
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         width: Math.min(implicitWidth, root.width - 90)
-                        text: AudioService.displayName(modelData)
+                        text: AudioService.displayName(chip.modelData)
                         elide: Text.ElideRight
-                        color: current ? Theme.primary : Theme.surfaceText
+                        color: chip.current ? Theme.primary : Theme.surfaceText
                         font.pixelSize: 12
-                        font.weight: current ? Font.DemiBold : Font.Normal
+                        font.weight: chip.current ? Font.DemiBold : Font.Normal
                     }
                 }
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: outputHold.set(modelData.name)
+                    onClicked: outputHold.set(chip.modelData.name)
                 }
             }
         }

@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import qs.DCommon.Common
 import qs.DCommon.Widgets
@@ -37,7 +39,9 @@ DFlickable {
         // the card open across the strip, if any
         property string open: ""
         readonly property string across: names.includes(open) ? open : names.length === 1 ? names[0] : ""
-        readonly property real need: single.item?.full ? single.item.fullHeight : 44
+        // the card open across the strip, as a card
+        readonly property WidgetCard card: single.item as WidgetCard
+        readonly property real need: card?.full ? card.fullHeight : 44
         // where the open card comes from in the carousel, 0 to 1 while it grows to the full width
         property real fromX: 0
         property real fromWidth: width
@@ -58,14 +62,14 @@ DFlickable {
             grown = 0;
             grow.to = 1;
             grow.restart();
-            single.item.full = true;
+            card.full = true;
         }
         function close() {
-            if (single.item)
-                single.item.full = false;
+            if (card)
+                card.full = false;
         }
         width: cards.width
-        height: single.item ? single.item.height : names.length > 1 ? carousel.height : 0
+        height: card ? card.height : names.length > 1 ? carousel.height : 0
 
         DAnim {
             id: grow
@@ -85,14 +89,14 @@ DFlickable {
             sourceComponent: active ? cardsCol.compFor(cardsCol.across) : null
         }
         Connections {
-            target: single.item
+            target: cardsCol.card
             function onFullChanged() {
                 // closed while several cards show: it folds back into its slot first
-                if (!single.item.full && cardsCol.names.length > 1) {
+                if (!cardsCol.card.full && cardsCol.names.length > 1) {
                     grow.to = 0;
                     grow.restart();
                 } else {
-                    cardsCol.open = single.item.full ? cardsCol.across : "";
+                    cardsCol.open = cardsCol.card.full ? cardsCol.across : "";
                 }
             }
         }
@@ -122,7 +126,7 @@ DFlickable {
             }
             width: parent.width
             height: 44
-            visible: cardsCol.names.length > 1 && !single.item
+            visible: cardsCol.names.length > 1 && !cardsCol.card
             // kept while a card is open, so the carousel comes back where it was
             model: cardsCol.names.length > 1 ? cardsCol.names : []
             // the pill is a 44 px touch target
@@ -163,7 +167,7 @@ DFlickable {
                     x: carousel.xAt(cardSlot.index) - (cardSlot.x - carousel.contentX)
                     width: carousel.sizeAt(cardSlot.index)
                     sourceComponent: cardsCol.compFor(cardSlot.modelData)
-                    onLoaded: item.inRow = true
+                    onLoaded: (item as WidgetCard).inRow = true
                 }
                 Binding {
                     target: slotCard.item
