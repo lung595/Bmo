@@ -16,10 +16,10 @@ Anything risky waits for your yes.
 
 ## What it does
 
-- **Lives in the Island**: an animated 2D BMO next to a chat. He faces you, reacts to clicks, turns when you grab him, and moves when asked (flips, cartwheels, dances, or moves the model writes as keyframes). Detach him into his own window.
+- **Lives in the Island**: an animated 2D BMO next to a chat. He faces you, reacts to clicks, turns when you grab him, and moves when asked (flips, up to five in a row, cartwheels, dances, or moves the model writes as keyframes). Detach him into his own window.
 - **Talks your language**: write, or hold Space and speak (whisper.cpp on the GPU, all local). ↑ brings back what you asked, like a shell.
 - **Speaks back**: BMO answers aloud in his own (fan-made) English voice, a short spoken version of his reply whichever brain wrote it, with his mouth in sync; the screen keeps your language. Piper on the CPU, all local. Settings › Voice: Off, Dictation (when you dictated) or Always.
-- **Acts on your PC**: media, volume, apps and niri windows, Wi-Fi, Bluetooth, screen, power profiles, files and terminal. Live cards in the chat let you take over; you always win.
+- **Acts on your PC**: media, volume, apps and niri windows, Wi-Fi, Bluetooth, screen, power profiles, files and terminal. Live cards in the chat let you take over; you always win. He says what he really did, and what failed or you refused, even when another brain takes over.
 - **Asks first**: files and shell wait for _Allow_ on a card that shows the exact command and why; admin goes through the system password dialog, never through BMO.
 - **Any brain**: the `claude` CLI on your subscription, Anthropic, OpenAI or OpenRouter with a key (kept in the system keyring), or a local model (Ollama, LM Studio, llama.cpp, vLLM). Pick a model in the composer, browse and pin more in Settings › Brain; speed, tokens and cost (from models.dev) show under it. Optional failover to the next brain when one fails.
 - **Dances to your music**: when a player plays music and BMO is on screen, he dances on its beat (heard once per song, locally); a video gets him sitting with its thumbnail on his screen, like a TV.

@@ -21,7 +21,8 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
 ## Run
 
 - `dms ipc call heybmo toggle` opens BMO in the Island; `window`, `show`, `hide` too.
-- `dms ipc call heybmo swap | fart | hey | fall <kind>` plays a scene or a gag; `skate kickflip|random|combo|bail`
+- `dms ipc call heybmo swap | fart | hey | fall <kind>` plays a scene or a gag; `move frontflip:5` a named move
+  (times in a row, at most 5); `skate kickflip|random|combo|bail`
   (or a list, `kickflip,manual:bail`) rides the skateboard; `snap /path.png` saves the open
   sheet as an image.
 - `dms ipc call heybmo timeline` prints the open chat's timeline as JSON; `select <i>` shows exchange i,
@@ -83,6 +84,8 @@ and is skipped without it.
 - A **move drawn by a formula**: add a branch to `formulaMove()` in `qml/face/acts.mjs` and its length to
   `ACT_LENGTHS`.
 - A **gag** with its own picture: draw it in `gag()` (`acts.mjs`), with an effect in `effects.mjs` if needed.
+- A named move of keys can be done several times in a row (`times`, `repeatKeys()` in `moves.mjs`): end it at a
+  whole turn so the next one goes on from there.
 - To let the model ask for it by name, add it to `MOVES` in `shared/protocol.ts` (the daemon and the
   `bmo_act` tool both read it), and say when to use it in the tool's description (`mcp/src/tools/bmo.ts`).
 - Add a render case to `test/render/Harness.qml`, run `npm run test:render`, check the new frame, `--update`.
