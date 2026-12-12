@@ -14,10 +14,10 @@ Rectangle {
 
     width: row.implicitWidth + 20
     height: 36
-    radius: 18
+    radius: 8
     color: listening ? Theme.primary : muted ? Qt.alpha(Theme.error, 0.16) : "transparent"
-    border.width: listening ? 0 : 1.5
-    border.color: muted ? Theme.error : Theme.outline
+    border.width: listening ? 0 : 1
+    border.color: muted ? Theme.error : Qt.alpha(Theme.outline, 0.4)
     Behavior on width {
         NumberAnimation {
             duration: 220
@@ -63,7 +63,7 @@ Rectangle {
             visible: !pill.muted
             width: key.implicitWidth + 14
             height: 22
-            radius: 7
+            radius: 5
             color: pill.listening ? Theme.onPrimary : Theme.surfaceContainerHighest
             Text {
                 id: key

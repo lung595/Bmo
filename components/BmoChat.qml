@@ -343,9 +343,12 @@ FocusScope {
                             readonly property var topic: chat.topic(chat.exchanges[index])
                             anchors.verticalCenter: parent.verticalCenter
                             width: bar.stepWidth(d)
-                            height: [42, 34, 28, 24, 10][d] ?? 6
-                            radius: height / 2
-                            color: d === 0 ? Theme.primary : d === 1 ? Theme.surfaceContainerHighest : d < 4 ? Theme.surfaceContainerHigh : Theme.outline
+                            height: [38, 32, 28, 24, 8][d] ?? 6
+                            // flat: barely rounded tabs; the chosen one a quiet tint of your colour
+                            radius: d < 4 ? 8 : height / 2
+                            color: d === 0 ? Qt.alpha(Theme.primary, 0.14) : d < 4 ? Theme.surfaceContainer : Theme.outline
+                            border.width: d === 0 ? 1 : 0
+                            border.color: Qt.alpha(Theme.primary, 0.35)
                             opacity: d === 5 ? 0.5 : 1
                             clip: true
                             Behavior on width {
@@ -388,7 +391,7 @@ FocusScope {
                                     name: step.topic.icon
                                     size: step.d === 0 ? 18 : step.d === 3 ? 12 : 15
                                     filled: step.d === 0
-                                    color: step.d === 0 ? Theme.onPrimary : step.d === 1 ? Theme.surfaceText : Theme.surfaceVariantText
+                                    color: step.d === 0 ? Theme.primary : step.d === 1 ? Theme.surfaceText : Theme.surfaceVariantText
                                 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
@@ -396,9 +399,9 @@ FocusScope {
                                     text: Qt.formatTime(new Date(chat.exchanges[step.index]?.at ?? 0), "HH:mm") + (step.d === 0 ? "  ·  " + step.topic.label : "")
                                     width: Math.min(implicitWidth, step.width - 50)
                                     elide: Text.ElideRight
-                                    color: step.d === 0 ? Theme.onPrimary : step.d === 1 ? Theme.surfaceText : Theme.surfaceVariantText
-                                    font.pixelSize: step.d === 0 ? 14 : step.d === 1 ? 12 : 11
-                                    font.weight: step.d === 0 ? Font.Bold : Font.Medium
+                                    color: step.d === 0 ? Theme.primary : step.d === 1 ? Theme.surfaceText : Theme.surfaceVariantText
+                                    font.pixelSize: step.d === 0 ? 13 : step.d === 1 ? 12 : 11
+                                    font.weight: step.d === 0 ? Font.DemiBold : Font.Medium
                                 }
                             }
                             MouseArea {
