@@ -468,6 +468,47 @@ Window {
         {
             "name": "tv-after-fall",
             "setup": f => harness.afterAct(f, () => f.fall(1, 0, "sit"), 1.5)
+        },
+        // his face replaces the picture while he does a move in front of a video
+        {
+            "name": "tv-move-face",
+            "setup": f => {
+                harness.afterAct(f, () => {}, 0);
+                f.doAct("backflip", "");
+                harness.run(f, 0.3);
+                f.artK = 1;
+            }
+        },
+        // the old TV's switch: the picture squeezed to a line, the line shrunk toward a dot, the picture opening
+        {
+            "name": "tv-off-squeeze",
+            "setup": f => harness.tube(f, "off", 0.05)
+        },
+        {
+            "name": "tv-off-line",
+            "setup": f => harness.tube(f, "off", 0.1)
+        },
+        {
+            "name": "tv-on-open",
+            "setup": f => harness.tube(f, "on", 0.15)
+        },
+        {
+            "name": "sv-tv-off-line",
+            "setup": f => {
+                f.comic = true;
+                f.poseRate = 12;
+                harness.tube(f, "off", 0.1);
+            }
+        },
+        // the video paused: he stood up, himself again
+        {
+            "name": "tv-paused-stand",
+            "setup": f => {
+                harness.afterAct(f, () => {}, 0);
+                f.artPlaying = false;
+                harness.run(f, 1.5);
+                f.artK = 1;
+            }
         }
     ])
     property int index: -1
@@ -488,6 +529,7 @@ Window {
     function afterAct(f, act, after) {
         f.t = 5;
         f.tv = true;
+        f.artPlaying = true;
         f.art = {
             "url": Qt.resolvedUrl("thumb.png"),
             "w": 320,
@@ -499,6 +541,24 @@ Window {
         f.artK = 1;
     }
 
+    // seated in front of a playing video, s seconds into the switch dir ("off": picture to face, "on": face to
+    // picture)
+    function tube(f, dir, s) {
+        f.t = 5;
+        f.clock = 10;
+        f.tv = true;
+        f.artPlaying = true;
+        f.tvW = 1;
+        f.art = {
+            "url": Qt.resolvedUrl("thumb.png"),
+            "w": 320,
+            "h": 180
+        };
+        f.artK = 1;
+        f.tvScreen = dir === "off" ? "face" : "art";
+        f.tvTube = dir;
+        f.tvAt = 10 - s;
+    }
     // a face dancing at beat b of a song at 110 BPM (seed 1); g: more of the groove (move, energy)
     function dance(f, b, g) {
         f.t = 10 + b * 60 / 110;

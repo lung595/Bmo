@@ -1,6 +1,8 @@
-// The face in front of a video, headless (TvProbe.qml): after any move he hops back into his seat facing us,
-// with no jump from one frame to the next, and his screen's picture shows when the same URL comes back at
-// another size and when it is a data: URL (Jellyfin's). Needs Qt 6's `qml` (skipped without it).
+// The face in front of a video, headless (TvProbe.qml): his face on his screen whenever he is himself (a move, a
+// gag, a scene, his voice, the chat thinking, the video paused) and the picture once he sits again; paused he
+// stands; after any move he hops back into his seat, facing us, with no jump from one
+// frame to the next; the media controls only with the picture; and his screen's picture shows when the same URL
+// comes back at another size and when it is a data: URL (Jellyfin's). Needs Qt 6's `qml` (skipped without it).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -20,9 +22,12 @@ type Result = {
   facing?: number;
   ready?: boolean;
   size?: number[] | null;
+  screens?: Record<string, [string, number]>;
+  art?: boolean;
+  face?: boolean;
 };
 
-test('in front of a video: back in his seat facing us after any move, and the picture shows', { skip: !QML }, () => {
+test('in front of a video: his face or the picture, seated or up, never a jump', { skip: !QML }, () => {
   const run = spawnSync(
     QML!,
     [
@@ -67,6 +72,21 @@ test('in front of a video: back in his seat facing us after any move, and the pi
     assert.equal(r.legs, 1, `${name}: not back in his seat`);
     assert.ok((r.facing ?? 0) > 0.95, `${name}: not facing us as before (${r.facing})`);
   }
+  // his face whenever he is himself; the picture once he sits and watches; paused, he stands
+  const S = results.get('screens')?.screens;
+  assert.ok(S, run.stderr);
+  const face = (k: string) => assert.equal(S[k][0], 'face', `${k}: ${JSON.stringify(S[k])}`);
+  const art = (k: string) => assert.deepEqual(S[k], ['art', 1], `${k}: ${JSON.stringify(S[k])}`);
+  art('seated');
+  for (const k of ['move', 'move-hop', 'repeat', 'skate', 'keys', 'hey', 'fart', 'swap']) face(k);
+  for (const k of ['think', 'talk', 'voice']) assert.deepEqual(S[k], ['face', 1], `${k}: seated, his face`);
+  for (const k of ['move-after', 'swap-after', 'think-after', 'talk-after', 'voice-after', 'replay', 'video-again'])
+    art(k);
+  face('paused');
+  assert.deepEqual(S['paused-up'], ['face', 0], 'paused: he stands up');
+  face('replay-hop');
+  assert.deepEqual(S.stopped, ['', 0], 'stopped: out of video mode');
+  assert.deepEqual(results.get('controls'), { name: 'controls', art: true, face: false });
   assert.deepEqual(results.get('art-0'), { name: 'art-0', ready: true, size: [200, 200] });
   assert.deepEqual(results.get('art-1'), { name: 'art-1', ready: true, size: [200, 300] });
 });

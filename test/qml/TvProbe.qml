@@ -22,6 +22,7 @@ Window {
     }
     function seated() {
         face.tv = true;
+        face.artPlaying = true;
         run(2);
     }
     // the act's start, then the frames from 0.1 s before its end to 2 s after
@@ -70,6 +71,73 @@ Window {
         act("fall", () => f.fall(1, 0, "sit"));
         act("backflip", () => f.doAct("backflip", ""));
         act("cartwheel", () => f.doAct("cartwheel", ""));
+        screens();
+    }
+    // what his screen shows (and whether he sits) for each thing he does in front of a video
+    function screens() {
+        const f = face, out = {};
+        const at = (name, s) => {
+            run(s);
+            out[name] = [f.tvScreen, Math.round(f.tvW * 100) / 100];
+        };
+        f.tv = false;
+        run(1);
+        seated();
+        at("seated", 0.5);
+        f.doAct("backflip", "");
+        at("move", 0.3);
+        at("move-hop", f.actLen - 0.3 + 0.2);
+        at("move-after", 1.5);
+        f.doAct("frontflip", "", null, null, 3);
+        at("repeat", 1);
+        run(f.actLen + 2);
+        f.doAct("skate", "", null, {
+            "words": "kickflip:clean"
+        });
+        at("skate", 0.5);
+        run(f.actLen + 2);
+        f.doAct("", "", [
+            {
+                "t": 0.4,
+                "turn": 1.2
+            }
+        ]);
+        at("keys", 0.2);
+        run(f.actLen + 2);
+        f.doAct("hey", "");
+        at("hey", 0.3);
+        run(f.actLen + 2);
+        f.doAct("fart", "");
+        at("fart", 0.3);
+        run(f.actLen + 2);
+        f.play("swap");
+        at("swap", 1);
+        at("swap-after", f.sceneLength + 1.5);
+        f.dancing = true;
+        at("think", 0.5);
+        f.dancing = false;
+        at("think-after", 0.7);
+        f.talking = true;
+        at("talk", 0.3);
+        f.talking = false;
+        at("talk-after", 0.7);
+        f.speakAt(f.clock + 0.1, [[0, "open"], [300, "rest"]], 900);
+        at("voice", 0.5);
+        at("voice-after", 1.2);
+        f.artPlaying = false;
+        at("paused", 0.2);
+        at("paused-up", 1);
+        f.artPlaying = true;
+        at("replay-hop", 0.3);
+        at("replay", 1.2);
+        f.tv = false;
+        at("stopped", 1);
+        f.tv = true;
+        at("video-again", 2);
+        console.info("RESULT " + JSON.stringify({
+            "name": "screens",
+            "screens": out
+        }));
     }
 
     Loader {
@@ -120,6 +188,18 @@ Window {
                 return;
             }
             stop();
+            // the media controls only with the picture on his screen
+            f.tv = true;
+            f.artPlaying = true;
+            probe.run(2);
+            const withArt = f.tvControls();
+            f.doAct("backflip", "");
+            probe.run(0.3);
+            console.info("RESULT " + JSON.stringify({
+                "name": "controls",
+                "art": withArt,
+                "face": f.tvControls()
+            }));
             // a last paint with the picture on his screen, for the canvas to say if it refuses it
             f.artK = 1;
             f.painted.connect(() => Qt.callLater(Qt.quit));

@@ -10,12 +10,14 @@ import "projection.mjs" as Projection
 import "skate.mjs" as Skate
 import "swap.mjs" as Swap
 import "swap-comic.mjs" as SwapComic
+import "tv.mjs" as Tv
 
 // The open Island's face, drawn like the show in 2D: flat fills, black ink.
 // The box is projected, so it turns in volume, never like a card. This item runs the clocks, picks the pose
 // (the idle, a move, a gag, a fall, a scene) and paints it on a canvas; the drawing itself is in the .mjs
 // modules next to it: body (the drawing), projection, poses and moves, acts (gags and falls), swap (the battery
-// swap scene), comic (Spider-Verse's panels and lettering), effects, ink (colours and strokes).
+// swap scene), tv (his screen in front of a video), comic (Spider-Verse's panels and lettering), effects, ink
+// (colours and strokes).
 Item {
     id: face
 
@@ -145,6 +147,26 @@ Item {
     property real artUntil: -1
     // the pointer is on his screen: the media controls show there
     property bool screenHover: false
+    // what his screen shows in video mode (tv.mjs): "" (not in it), "art" or "face"; the old TV's switch to it
+    // ("off": the picture goes, "on": it comes), from tvAt on the clock
+    property string tvScreen: ""
+    property string tvTube: ""
+    property real tvAt: -1
+    // he spoke or thought until then: his face stays a moment between two sentences
+    property real faceUntil: -1
+    // the video plays: he sits and watches it; paused, he is himself
+    readonly property bool watching: tv && artPlaying
+    function tubeRunning() {
+        return tvTube !== "" && clock - tvAt < Tv.tubeLen(tvTube);
+    }
+    // the media controls are there: the picture on his screen, not switching
+    function tvControls() {
+        return tv && tvScreen !== "face" && !tubeRunning() && artK > 0.5;
+    }
+    // his voice plays (or is about to)
+    function voiceOn() {
+        return mouthTracks.some(tr => clock >= tr.from - 0.2 && clock < tr.from + tr.len);
+    }
     // a click on his screen in video mode: "prev", "toggle" or "next"
     signal screenClicked(string what)
     function flashArt() {
@@ -250,14 +272,21 @@ Item {
         // the board on its own, knocked away with him
         if (looseBoard)
             Skate.loose(o, looseBoard, clock - looseBoard.at);
-        if (artK > 0.001 && art && artReady)
+        // the picture, or his face, or the old TV's switch between them at this drawing's time
+        const tube = tvTube && art && artReady ? Tv.tubeAt(tvTube, clock - (face.t - t) - tvAt) : null;
+        if (tube?.fx)
+            o.screen.tube = tube.fx;
+        const showArt = tube ? tube.show === "art" : tvScreen !== "face";
+        if (showArt && artK > 0.001 && art && artReady)
             o.screen.art = {
                 "url": art.url,
                 "w": artSize?.w ?? 0,
                 "h": artSize?.h ?? 0,
-                "k": artK,
-                "ui": tv && screenHover ? (artPlaying ? "pause" : "play") : ""
+                "k": tube ? 1 : artK,
+                "ui": !tube && tvControls() && screenHover ? (artPlaying ? "pause" : "play") : ""
             };
+        else if (tube?.show === "none")
+            o.screen.blank = true;
         o.turn += restTurn + yawOff;
         Dance.finish(o);
         o.camTilt = (o.camTilt || 0) + pitchOff;
@@ -485,7 +514,7 @@ Item {
     }
     // In front of a video, his screen is a TV: along its bottom, previous, play or pause, next; elsewhere play or pause
     function screenControl(x, y) {
-        const p = tv && artK > 0.5 ? screenAt(x, y) : null;
+        const p = tvControls() ? screenAt(x, y) : null;
         if (!p)
             return "";
         if (p.v > 0.72 && screenHover)
@@ -525,7 +554,7 @@ Item {
     // a scene, a move, a drag, the turn back; at rest 30, and 12 in Spider-Verse, its drawing rate
     property real maxFps: 60
     function paintFps() {
-        const moving = scene !== "" || grab.dragging || Math.abs(yawVel) + Math.abs(pitchVel) > 0.05 || (act !== "" && clock - actFrom < actLen + holdLen() + 0.6);
+        const moving = scene !== "" || grab.dragging || Math.abs(yawVel) + Math.abs(pitchVel) > 0.05 || (act !== "" && clock - actFrom < actLen + holdLen() + 0.6) || tubeRunning() || (tvW > 0.001 && tvW < 0.999);
         if (moving)
             return maxFps;
         // Spider-Verse draws on twos anyway; sitting in front of a video he hardly moves
@@ -550,13 +579,20 @@ Item {
             grooveLast = target;
         }
         const g = grooveNow();
-        grooveW = toward(grooveW, target && !tv ? 1 : 0, 1.6, dt);
+        grooveW = toward(grooveW, target && !watching ? 1 : 0, 1.6, dt);
         if (!target && grooveW <= 0)
             grooveLast = null;
         calmW = toward(calmW, talking || mouthTracks.length ? 1 : 0, 2, dt);
-        // a move or a scene stands him up; after it he hops back into his seat, never snapped down
-        tvW = toward(tvW, tv && !scene && !(act !== "" && actX() < actLen) ? 1 : 0, 1.8, dt);
+        // a move, a scene or the video paused stands him up; after it he hops back into his seat, never snapped down
+        const acting = act !== "" && actX() < actLen;
+        tvW = toward(tvW, Tv.seatWant({
+            "tv": tv,
+            "playing": artPlaying,
+            "acting": acting,
+            "scene": !!scene
+        }) ? 1 : 0, 1.8, dt);
         artK = toward(artK, art && artReady && (tv || clock < artUntil) ? 1 : 0, 4, dt);
+        tvSwitch(acting);
         // Spider-Verse: now and then a freeze frame on the dance, on the beat its set holds it
         if (grooveHold && clock - grooveHold.from >= SwapComic.holdTime(grooveHold.mo))
             grooveHold = null;
@@ -573,8 +609,38 @@ Item {
         lastBeat = b;
     }
 
+    // His screen in video mode: his face whenever he is himself (a move, a gag, a scene, his voice, the chat
+    // thinking, the video paused, not yet back in his seat), else the picture; one switch at a time, each the
+    // old TV's
+    function tvSwitch(acting) {
+        if (talking || dancing || voiceOn())
+            faceUntil = clock + 0.4;
+        const want = Tv.screenWant({
+            "tv": tv,
+            "playing": artPlaying,
+            "acting": acting,
+            "scene": !!scene,
+            "seated": tvW > 0.999,
+            "held": clock < faceUntil
+        });
+        if (want === tvScreen || tubeRunning())
+            return;
+        const visible = art && artReady && artK > 0.5;
+        tvTube = tvScreen === "art" && visible ? "off" : want === "art" && art && artReady ? "on" : "";
+        tvAt = clock;
+        // out of video mode the picture is gone (the switch drew it): only a song's cover comes back
+        if (want === "")
+            artK = 0;
+        tvScreen = want;
+    }
+
     // dt seconds of the clocks; the tests call it to run him frozen (playing false) at a fixed rate
     function step(dt) {
+        // opened in front of a video that plays: already in his seat
+        if (clock === 0 && watching && !scene && !act) {
+            tvW = 1;
+            tvScreen = "art";
+        }
         clock += dt;
         sincePaint += dt;
         if (scene) {
@@ -696,7 +762,7 @@ Item {
         anchors.fill: parent
         enabled: !face.scene
         hoverEnabled: true
-        cursorShape: dragging ? Qt.ClosedHandCursor : face.screenHover ? Qt.PointingHandCursor : over ? Qt.OpenHandCursor : Qt.ArrowCursor
+        cursorShape: dragging ? Qt.ClosedHandCursor : face.screenHover && face.tvControls() ? Qt.PointingHandCursor : over ? Qt.OpenHandCursor : Qt.ArrowCursor
         onPressed: mouse => {
             const id = face.hit(mouse.x, mouse.y);
             if (!id) {

@@ -680,8 +680,16 @@ function draw(ctx, o) {
         fringe(function () {
             poly(ctx, F(rrect(0, 0.24, 0.46, 0.38, 0.05)), null, true, ink);
         });
-        poly(ctx, F(rrect(0, 0.24, 0.46, 0.38, 0.05)), sc.flash ? C.noise : sc.off ? C.screenOff : C.screen, true, ink);
-        if (sc.static) {
+        var tube = sc.tube;
+        poly(
+            ctx,
+            F(rrect(0, 0.24, 0.46, 0.38, 0.05)),
+            sc.flash ? C.noise : sc.off || tube ? C.screenOff : C.screen,
+            true,
+            ink,
+        );
+        if (tube) tubeDraw(F, tube);
+        else if (sc.static) {
             for (var i = 0; i < 9; i++) {
                 var h = hash3(i, o.seed || 0, 3.1, 7.7),
                     y = 0.07 + 0.34 * h[0],
@@ -762,6 +770,48 @@ function draw(ctx, o) {
         raised(circle(0.1, -0.23, 0.052), C.red, "red");
         raised(rrect(-0.2, -0.36, 0.09, 0.026, 0.013), C.blue, "pillL");
         raised(rrect(-0.07, -0.36, 0.09, 0.026, 0.013), C.blue, "pillR");
+    }
+
+    // The old TV's switch: what shows (the picture, his face or nothing) squeezed about the screen's centre to a
+    // line or a dot, glowing, on the dark screen
+    function tubeDraw(F0, tb) {
+        var F = function (pts, dz) {
+                return F0(
+                    pts.map(function (q) {
+                        return [q[0] * tb.sx, 0.24 + (q[1] - 0.24) * tb.sy];
+                    }),
+                    dz,
+                );
+            },
+            edge = rrect(0, 0.24, 0.46, 0.38, 0.05);
+        if (sc.art) screenArt(F, sc.art, true);
+        else if (!sc.blank) {
+            poly(ctx, F(edge), C.screen, false);
+            screenFace(F);
+        }
+        if (tb.glow <= 0.001) return;
+        ctx.save();
+        ctx.globalAlpha = 0.45 * tb.glow;
+        poly(
+            ctx,
+            F0(
+                edge.map(function (q) {
+                    return [
+                        q[0] * Math.min(1, tb.sx * 1.15 + 0.03),
+                        0.24 + (q[1] - 0.24) * Math.min(1, tb.sy * 3 + 0.03),
+                    ];
+                }),
+            ),
+            C.glow,
+            false,
+        );
+        ctx.globalAlpha = tb.glow;
+        poly(ctx, F(edge), C.glow, false);
+        ctx.restore();
+        if (comic && tb.glow > 0.5)
+            fringe(function () {
+                poly(ctx, F(edge), null, true, ink * 0.8);
+            });
     }
 
     // The screen's face: eyes open, wide, half (tired), closed (content); mouth smile,
@@ -897,7 +947,7 @@ function draw(ctx, o) {
 
     // A picture on the screen (a video's, a song's cover), k its opacity, cut to fill the screen like a TV;
     // ui ("play" or "pause"): the media controls along its bottom, under the pointer. false: the canvas refused it
-    function screenArt(F, art) {
+    function screenArt(F, art, bare) {
         var edge = F(rrect(0, 0.24, 0.46, 0.38, 0.05)),
             q = F([
                 [-0.23, 0.43],
@@ -979,7 +1029,7 @@ function draw(ctx, o) {
                 );
         }
         ctx.restore();
-        poly(ctx, edge, null, true, ink);
+        if (!bare) poly(ctx, edge, null, true, ink);
         return true;
     }
 

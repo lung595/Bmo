@@ -6,7 +6,8 @@ import "media.mjs" as Media
 // The music, while BMO shows: the player DMS's media widget follows (MprisController), read from its events
 // alone (no polling, nothing heard to know that something plays). A song: he dances on its beat (the tempo
 // from the daemon: cached, or heard once on AC; else 110), its cover on his screen a moment. A video: he sits
-// and watches it on his screen. Nothing here runs while active is false: the player is not even looked at.
+// and watches it on his screen while it plays (paused, he stands up). Nothing here runs while active is false:
+// the player is not even looked at.
 Item {
     id: music
 

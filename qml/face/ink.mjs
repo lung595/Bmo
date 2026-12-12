@@ -8,7 +8,7 @@ var C = { ink: "#1c1c1c", top: "#7fdcc2", front: "#64c4a7", side: "#4fa58c", bac
           screen: "#d3f6d8", screenOff: "#1b3631", limb: "#5aa0ad", dpad: "#f6d824", tri: "#33d3e3",
           green: "#2fe244", red: "#eb2160", blue: "#2a33b8", slot: "#103d2e", letter: "#14231d",
           mouth: "#1f7a52", vent: "#0f3a2c", hole: "#113328", batt: "#262a4d", copper: "#d38c4c",
-          silver: "#c5cbce", noise: "#eef7f0", dust: "#cfd6d2" };
+          silver: "#c5cbce", noise: "#eef7f0", dust: "#cfd6d2", glow: "#f4fff6" };
 
 // comic: a colour while a plate is drawn, and then every fill and line is flat in it
 var MONO = null,
@@ -192,6 +192,7 @@ var ALT = (function () {
             back: "#dd4497",
             screen: "#fff27a",
             screenOff: "#35104d",
+            glow: "#fffbe6",
             limb: "#ffd23f",
             dpad: "#22e0ee",
             tri: "#ffffff",
