@@ -14,11 +14,13 @@ import {
   type ModelRef,
   type ServerEvent,
   type Stats,
+  type ToolUse,
   VOICE_MODES,
   type VoiceMode,
   type Widget,
 } from '../../shared/protocol.ts';
 import { loadSkills } from '../../shared/skills.ts';
+import { inputOf, withActions } from './action-log.ts';
 import type { Approvals } from './approvals.ts';
 import { SESSION_GAP_MS } from './config.ts';
 import { heyFace } from './hey.ts';
@@ -67,6 +69,10 @@ export class Conversation {
   private utterance = '';
   // the tools used this turn: a turn that acted is not given to another brain
   private acted = false;
+  // this turn's tool calls by their id, to note their outcome
+  private calls = new Map<string, ToolUse>();
+  // a turn acted then failed: no brain's memory holds that exchange, so the next one starts from the text
+  private behind = false;
   private firstDelta = 0;
   private sentAt = 0;
   // the previous greeting got the hey face
@@ -338,6 +344,7 @@ export class Conversation {
     this.conv = 0;
     this.forget = false;
     this.lastBrain = null;
+    this.behind = false;
   }
 
   // an exchange of this conversation went: the brain holding it drops it, or the next message starts anew
@@ -389,6 +396,7 @@ export class Conversation {
     this.asked = at;
     this.reply = '';
     this.acted = false;
+    this.calls = new Map();
     this.approvals.cmds = [];
     this.speakTurn = this.voice === 'always' || (this.voice === 'dictation' && dictated);
     if (this.speakTurn) this.speaker.warm();
@@ -428,7 +436,7 @@ export class Conversation {
         if (shownTools === null && ref === first) this.broadcast(this.config());
         const skills = tools ? await loadSkills() : [];
         const sees = this.brains.vision(p, model) !== false;
-        const carry = this.lastBrain && this.lastBrain !== p ? context : null;
+        const carry = this.behind || (this.lastBrain && this.lastBrain !== p) ? withActions(context) : null;
         this.answering = p;
         const end = await this.brains.brain(p).run(
           {
@@ -446,8 +454,15 @@ export class Conversation {
             delta: (t) => {
               if (this.stopper === stopper) this.onDelta(t);
             },
-            tool: (name) => {
-              if (this.stopper === stopper) this.onTool(name);
+            tool: (name, input, id) => {
+              if (this.stopper === stopper) this.onTool(name, input, id);
+            },
+            toolEnd: (id, ok, output) => {
+              const call = this.stopper === stopper ? this.calls.get(id) : undefined;
+              if (!call) return;
+              call.ok = ok;
+              if (output) call.result = output;
+              this.persist();
             },
           },
         );
@@ -471,6 +486,7 @@ export class Conversation {
       }
     }
     if (this.stopper !== stopper) return;
+    if (this.acted) this.behind = true;
     // what came before the brain failed is kept, marked interrupted
     if (this.reply.trim() || this.approvals.cmds.length)
       this.history.push({
@@ -532,10 +548,18 @@ export class Conversation {
     for (const s of list) this.speaker.add(this.utterance, s);
   }
 
-  private onTool(name: string): void {
+  // a tool call: the exchange's topic (after a reload too), and the call kept to note its outcome
+  private onTool(name: string, input?: unknown, id?: string): void {
     this.acted = true;
-    // the exchange's topic, after a reload too
-    this.history.findLast((x) => x.role === 'user')?.tools?.push(name);
+    const u = this.history.findLast((x) => x.role === 'user');
+    u?.tools?.push(name);
+    if (u) {
+      const shown = inputOf(input);
+      const call: ToolUse = { name, ...(shown ? { input: shown } : {}) };
+      u.did ??= [];
+      u.did.push(call);
+      if (id) this.calls.set(id, call);
+    }
     this.broadcast({ type: 'tool', name });
   }
 
@@ -548,6 +572,7 @@ export class Conversation {
       return;
     }
     this.lastBrain = ref.provider;
+    this.behind = false;
     if (end.warning) this.broadcast({ type: 'error', message: end.warning });
     const rest = this.block.end();
     this.speak(rest.said, true);

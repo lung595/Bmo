@@ -447,3 +447,121 @@ test("claude's limit is an error, not a reply: alone it says so, with failover t
     await d.stop();
   }
 });
+
+// the subscription for one turn, then its limit: the first message is answered after a bmo_act call (its
+// tool_use and its result, as stream-json shows them); every later one hits the weekly limit. Logs each line.
+const ACTS_THEN_LIMITED_CLAUDE = `#!/usr/bin/env node
+const fs = require('fs');
+if (process.argv[2] === '--version') { console.log('9.9.9 (Claude Code)'); process.exit(0); }
+const out = (o) => console.log(JSON.stringify(o));
+const notice = "You've hit your weekly limit · resets 3am (Europe/Zurich)";
+const state = process.env.CLI_LOG + '.n';
+require('readline').createInterface({ input: process.stdin }).on('line', (l) => {
+  fs.appendFileSync(process.env.CLI_LOG, l + '\\n');
+  const n = fs.existsSync(state) ? +fs.readFileSync(state, 'utf8') : 0;
+  fs.writeFileSync(state, String(n + 1));
+  if (n === 0) {
+    out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_a', name: 'mcp__bmo-pc__bmo_act', input: { move: 'frontflip' } }] } });
+    out({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_a', content: [{ type: 'text', text: 'ok' }] }] } });
+    out({ type: 'stream_event', event: { delta: { type: 'text_delta', text: 'Flip!' } } });
+    out({ type: 'result', result: 'Flip!', total_cost_usd: 0.01, usage: { input_tokens: 10, output_tokens: 5 } });
+    return;
+  }
+  out({ type: 'assistant', error: 'rate_limit', message: { model: '<synthetic>', role: 'assistant', content: [{ type: 'text', text: notice }] } });
+  out({ type: 'result', subtype: 'success', is_error: true, api_error_status: 429, result: notice, total_cost_usd: 0, usage: {} });
+});
+`;
+
+// The user's case: the subscription hits its limit, failover hands each turn to Anthropic, and BMO is asked
+// whether he really did what he said. Every brain must see the record of the earlier turns' actions.
+test('failover keeps the record of what BMO did: carried as an action log, kept as tool calls', async () => {
+  const text = (m: any) =>
+    typeof m.content === 'string' ? m.content : m.content.map((p: any) => p.text ?? JSON.stringify(p)).join(' ');
+  const dir = await mkdtemp(join(tmpdir(), 'bmo-p-'));
+  const d = await startDaemon({ dir, claude: ACTS_THEN_LIMITED_CLAUDE, extra: { CLI_LOG: join(dir, 'cli.log') } });
+  try {
+    const c = await d.client();
+    await c.next('config');
+    await setup(c, 'anthropic', `${an.url}/v1`, 'sk-ant-test-abcdefgh');
+    await setup(c, 'openai', `${oa.url}/v1`, 'sk-openai-abcdefgh');
+    c.send({ type: 'failover', on: true, chain: [{ provider: 'anthropic', model: 'claude-sonnet-5-5' }] });
+    await c.next('config');
+    c.send({ type: 'set', provider: 'claude', model: 'claude-sonnet-5-5' });
+    await c.next('config');
+
+    // 1. the subscription answers, after a frontflip
+    c.send({ type: 'say', text: 'do a frontflip' });
+    assert.equal((await c.next('done', 20000)).text, 'Flip!');
+
+    // 2. its limit: Anthropic takes the turn from the text, and the text says the flip was done
+    an.script([
+      { calls: [{ name: 'run_shell', args: { command: 'echo would-update', why: 'Update the PC.' } }] },
+      { text: ['You said no, so nothing ran.'] },
+    ]);
+    const before = an.seen.length;
+    c.send({ type: 'say', text: 'update the PC' });
+    const ask = await c.next('ask', 20000);
+    assert.equal(ask.detail, 'echo would-update');
+    c.send({ type: 'answer', id: ask.id, yes: false });
+    const done2 = await c.next('done', 20000);
+    assert.match(done2.by, /^Anthropic/);
+    const carried = an.seen[before].body.messages.map(text);
+    assert.deepEqual(carried.slice(0, 2), ['do a frontflip', 'Flip!\n[BMO did: bmo_act {"move":"frontflip"} → ok]']);
+    // the record is in the history too (written half a second later)
+    await new Promise((r) => setTimeout(r, 700));
+    const h = JSON.parse(await readFile(join(dir, 'history.json'), 'utf8')).history;
+    assert.deepEqual(h[0].did, [{ name: 'bmo_act', input: '{"move":"frontflip"}', ok: true, result: 'ok' }]);
+    assert.deepEqual(h[2].did, [
+      {
+        name: 'run_shell',
+        input: '{"command":"echo would-update","why":"Update the PC."}',
+        ok: false,
+        result: 'Denied by the user.',
+      },
+    ]);
+
+    // 3. "did you do it?": the subscription fails again, Anthropic answers from its own memory, which holds the
+    // refused call and its result, and the first turn's record
+    an.script([{ text: ['No: you refused it.'] }]);
+    c.send({ type: 'say', text: 'did you do it?' });
+    assert.equal((await c.next('done', 20000)).text, 'No: you refused it.');
+    const msgs = an.seen.at(-1)!.body.messages;
+    assert.match(msgs[1].content.map((p: any) => p.text).join(''), /\[BMO did: bmo_act \{"move":"frontflip"\} → ok\]/);
+    const use = msgs
+      .flatMap((m: any) => (Array.isArray(m.content) ? m.content : []))
+      .find((p: any) => p.type === 'tool_use');
+    assert.equal(use.name, 'run_shell');
+    const result = msgs
+      .flatMap((m: any) => (Array.isArray(m.content) ? m.content : []))
+      .find((p: any) => p.type === 'tool_result');
+    assert.equal(result.tool_use_id, use.id);
+    assert.match(JSON.stringify(result), /Denied by the user/);
+    assert.equal(msgs.at(-1).content.at(-1).text ?? msgs.at(-1).content, 'did you do it?');
+    // the subscription was offered every turn: from the second, with the record carried in its transcript
+    const lines = (await readFile(join(dir, 'cli.log'), 'utf8')).trim().split('\n');
+    assert.equal(lines.length, 3);
+    assert.match(
+      JSON.parse(lines[2]).message.content,
+      /BMO: You said no, so nothing ran\.\n\[BMO did: run_shell `echo would-update` → refused by the user, not run\]/,
+    );
+
+    // 4. another brain from the text: the refusal and the flip are in its messages
+    oa.script([{ text: ['ok'] }]);
+    c.send({ type: 'set', provider: 'openai', model: 'model-a' });
+    await c.next('config');
+    c.send({ type: 'say', text: 'and now?' });
+    await c.next('done', 20000);
+    const plain = streamed(oa)
+      .at(-1)!
+      .body.messages.map((m: any) => m.content);
+    assert.ok(plain.includes('Flip!\n[BMO did: bmo_act {"move":"frontflip"} → ok]'), plain.join(' | '));
+    assert.ok(
+      plain.includes(
+        'You said no, so nothing ran.\n[BMO did: run_shell `echo would-update` → refused by the user, not run]',
+      ),
+      plain.join(' | '),
+    );
+  } finally {
+    await d.stop();
+  }
+});

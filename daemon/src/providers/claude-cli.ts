@@ -12,7 +12,7 @@ export type ClaudeSaved = { session: string; turns: number };
 export type Cli = Pick<ClaudeSession, 'write' | 'stop'>;
 export type CliFactory = (args: () => string[], on: SessionHandlers) => Cli;
 
-// Earlier messages as a block the model reads before the new one
+// Earlier messages as a block the model reads before the new one (the replies carry their action log)
 export function transcript(carry: Message[]): string {
   const lines = carry
     .filter((m) => m.text)
@@ -54,7 +54,8 @@ export class ClaudeCliBrain implements Brain {
         this.running.text += text;
         this.running.events.delta(text);
       },
-      tool: (name) => this.running?.events.tool(name),
+      tool: (name, input, id) => this.running?.events.tool(name, input, id),
+      toolEnd: (id, ok, output) => this.running?.events.toolEnd(id, ok, output),
       result: (r) => this.onResult(r),
       resumeLost: () => {
         // claude's own copy of the saved conversation is gone: a new one starts and the message goes again

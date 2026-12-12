@@ -15,12 +15,19 @@ export type Turn = {
   instructions: string;
   tools: boolean;
   fast: boolean;
-  // the conversation went on with another brain: its earlier messages, as plain text, to start from
+  // the conversation went on with another brain: its earlier messages, as plain text with each exchange's action
+  // log (action-log.ts), to start from
   carry: Message[] | null;
   signal: AbortSignal;
 };
 
-export type TurnEvents = { delta(text: string): void; tool(name: string): void };
+// tool: a call (id: the backend's call id, which its toolEnd names); toolEnd: its outcome, ok false when the tool
+// failed or was refused, with the start of what it answered
+export type TurnEvents = {
+  delta(text: string): void;
+  tool(name: string, input?: unknown, id?: string): void;
+  toolEnd(id: string, ok: boolean, output: string): void;
+};
 
 // tokens: null when the server did not count them; cost: what the backend itself reported, else null (the
 // conversation prices it); window: the model's context, 0 if unknown

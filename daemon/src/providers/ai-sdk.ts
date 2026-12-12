@@ -3,7 +3,8 @@
 // and saves them, pictures left out, so a restart goes on like the CLI's --resume. The tools are bmo-pc's,
 // through the MCP client (pc-tools.ts).
 import { isStepCount, type ModelMessage, streamText, type ToolSet } from 'ai';
-import type { Message } from '../../../shared/protocol.ts';
+import type { Message, ToolUse } from '../../../shared/protocol.ts';
+import { actionLog, inputOf, isErrorResult, resultText } from '../action-log.ts';
 import { explain } from './errors.ts';
 import { languageModel, type ProviderDef } from './registry.ts';
 import { type Brain, BrainError, type Turn, type TurnEnd, type TurnEvents } from './types.ts';
@@ -20,7 +21,8 @@ const KEEP = 120;
 // What a saved tool result keeps
 const SAVED_OUT = 4000;
 
-// The earlier conversation as plain text messages, for a brain that did not see it
+// The earlier conversation as plain text messages, for a brain that did not see it (the replies carry their
+// action log in their text: tool calls of another backend cannot be replayed as calls)
 export function plainMessages(carry: Message[]): ModelMessage[] {
   return carry
     .filter((m) => m.text.trim())
@@ -125,6 +127,8 @@ export class AiSdkBrain implements Brain {
         // no hands this time; the reply still comes
       }
     let text = '';
+    // this turn's calls, for an aborted turn whose messages the SDK does not give
+    const did = new Map<string, ToolUse>();
     let aborted = false;
     let failed: unknown = null;
     let usage: { in?: number; out?: number; cacheRead?: number; cacheWrite?: number } = {};
@@ -144,8 +148,18 @@ export class AiSdkBrain implements Brain {
         if (part.type === 'text-delta') {
           text += part.text;
           events.delta(part.text);
-        } else if (part.type === 'tool-call') events.tool(part.toolName);
-        else if (part.type === 'error') {
+        } else if (part.type === 'tool-call') {
+          did.set(part.toolCallId, { name: part.toolName, input: inputOf(part.input) });
+          events.tool(part.toolName, part.input, part.toolCallId);
+        } else if (part.type === 'tool-result') {
+          if (part.preliminary) continue;
+          const ok = !isErrorResult(part.output);
+          Object.assign(did.get(part.toolCallId) ?? {}, { ok, result: resultText(part.output) });
+          events.toolEnd(part.toolCallId, ok, resultText(part.output));
+        } else if (part.type === 'tool-error') {
+          Object.assign(did.get(part.toolCallId) ?? {}, { ok: false, result: resultText(String(part.error)) });
+          events.toolEnd(part.toolCallId, false, resultText(String(part.error)));
+        } else if (part.type === 'error') {
           failed = part.error;
           break;
         } else if (part.type === 'abort') aborted = true;
@@ -164,15 +178,18 @@ export class AiSdkBrain implements Brain {
     }
     if (turn.signal.aborted) aborted = true;
     if (failed && !aborted) throw explain(failed, this.def, { url, model: turn.model, key });
+    // the words with what was done, when the SDK cannot give the turn's messages (tool calls included)
+    const said = [text, actionLog({ role: 'user', text: '', at: 0, did: [...did.values()] })]
+      .filter(Boolean)
+      .join('\n');
+    const plain: ModelMessage[] = said ? [{ role: 'assistant', content: said }] : [];
     if (aborted) {
-      this.keep(turn.at, [user, ...(text ? [{ role: 'assistant' as const, content: text }] : [])]);
+      this.keep(turn.at, [user, ...plain]);
       return { text, tokensIn: null, tokensOut: null, cost: null, window: 0 };
     }
-    const response = await Promise.resolve(result.response).catch(() => null);
-    this.keep(turn.at, [
-      user,
-      ...(response?.messages ?? (text ? [{ role: 'assistant' as const, content: text }] : [])),
-    ]);
+    // every step's messages, tool calls and results included (result.response holds the last step's only)
+    const messages = await Promise.resolve(result.responseMessages).catch(() => null);
+    this.keep(turn.at, [user, ...(messages?.length ? messages : plain)]);
     return {
       text,
       tokensIn: usage.in ?? null,

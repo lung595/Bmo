@@ -138,6 +138,10 @@ export type Cmd = {
   out: string;
 };
 
+// A tool BMO called during a turn: its name, its input (short JSON), whether it worked (missing: no result came,
+// the turn was cut) and the start of what it answered
+export type ToolUse = { name: string; input?: string; ok?: boolean; result?: string };
+
 // One message of the timeline, as saved and as sent in `history`. at: ms since the epoch; a user message's at
 // names its exchange (the question and BMO's reply)
 export type Message = {
@@ -147,10 +151,12 @@ export type Message = {
   stats?: Stats;
   cmds?: Cmd[];
   // on a user message: the cards shown, what changed during the exchange, the tools used, the pictures by path,
-  // the claude session it was asked in (a new one: a new conversation in the timeline)
+  // the claude session it was asked in (a new one: a new conversation in the timeline); did: each tool call with
+  // its outcome, what another brain is told BMO did
   widgets?: string[];
   changes?: string[];
   tools?: string[];
+  did?: ToolUse[];
   images?: string[];
   session?: string;
   // on a bmo message: the reply was cut short (the daemon or the brain died mid-reply); text is what came

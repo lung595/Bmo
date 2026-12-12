@@ -5,6 +5,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { actionLog, withActions } from '../src/action-log.ts';
 import { systemPrompt } from '../src/prompt.ts';
 import { plainMessages } from '../src/providers/ai-sdk.ts';
 import { transcript } from '../src/providers/claude-cli.ts';
@@ -62,6 +63,65 @@ test('another brain starts from the text: messages for the AI SDK, a block for t
   ]);
   assert.equal(transcript(carry), '(Our conversation so far:\nUser: hi\nBMO: beep)\n\n');
   assert.equal(transcript([]), '');
+});
+
+test('the action log: each tool with its outcome, each command with its state', () => {
+  const cmd = (state: any, code?: number) => ({
+    id: 'a',
+    title: 't',
+    command: 'dnf upgrade',
+    why: '',
+    admin: true,
+    kind: 'shell',
+    state,
+    out: '',
+    ...(code === undefined ? {} : { code }),
+  });
+  const user = {
+    role: 'user' as const,
+    text: 'next song, then update',
+    at: 1,
+    tools: ['media_control', 'run_shell', 'volume'],
+    did: [
+      { name: 'media_control', input: '{"action":"next"}', ok: true, result: 'ok' },
+      { name: 'run_shell', input: '{"command":"dnf upgrade"}', ok: false, result: 'Denied by the user.' },
+      { name: 'volume', input: '{"level":300}', ok: false, result: 'out of range' },
+    ],
+    changes: ['Volume 30%'],
+  };
+  assert.equal(
+    actionLog(user, { role: 'bmo', text: '', at: 2, cmds: [cmd('denied')] }),
+    '[BMO did: media_control {"action":"next"} → ok; volume {"level":300} → FAILED: out of range; ' +
+      'run_shell `dnf upgrade` → refused by the user, not run; changed: Volume 30%]',
+  );
+  assert.match(actionLog(user, { role: 'bmo', text: '', at: 2, cmds: [cmd('done', 1)] }), /ran, FAILED with exit 1/);
+  // no command kept: the call's own outcome
+  assert.match(actionLog(user), /run_shell \{"command":"dnf upgrade"\} → FAILED: Denied by the user\./);
+  // an old exchange: names only; nothing done: no log
+  assert.equal(
+    actionLog({ role: 'user', text: 'x', at: 1, tools: ['wifi'], widgets: ['network'] }),
+    '[BMO did: wifi (outcome not recorded); showed the network card]',
+  );
+  assert.equal(actionLog({ role: 'user', text: 'hi', at: 1, tools: [] }), '');
+  // in the carried conversation: after the reply, or alone when the reply never came
+  const carried = withActions([
+    { role: 'user', text: 'flip', at: 1, did: [{ name: 'bmo_act', input: '{"move":"frontflip"}', ok: true }] },
+    { role: 'bmo', text: 'Flip!', at: 2 },
+    { role: 'user', text: 'hi', at: 3 },
+    { role: 'bmo', text: 'Hi.', at: 4 },
+    { role: 'user', text: 'update', at: 5, did: [{ name: 'run_shell' }] },
+  ]);
+  assert.deepEqual(
+    carried.map((m) => m.text),
+    [
+      'flip',
+      'Flip!\n[BMO did: bmo_act {"move":"frontflip"} → ok]',
+      'hi',
+      'Hi.',
+      'update',
+      '[BMO did: run_shell → no result (cut short)]',
+    ],
+  );
 });
 
 test('settings: a broken or odd file gives safe values', async () => {

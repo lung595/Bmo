@@ -2,6 +2,7 @@
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
+import { resultText } from './action-log.ts';
 import { BRAIN_DIR } from './config.ts';
 import { systemPrompt } from './prompt.ts';
 
@@ -54,7 +55,9 @@ export type TurnResult = {
 
 export type SessionHandlers = {
   delta(text: string): void;
-  tool(name: string): void;
+  tool(name: string, input: unknown, id: string): void;
+  // a tool's outcome, by its call's id (is_error: it failed or was refused)
+  toolEnd(id: string, ok: boolean, output: string): void;
   result(r: TurnResult): void;
   // claude's own copy of the conversation to resume is gone
   resumeLost(): void;
@@ -123,7 +126,10 @@ export class ClaudeSession {
     if (ev.type === 'stream_event' && ev.event?.delta?.type === 'text_delta') this.on.delta(ev.event.delta.text);
     else if (ev.type === 'assistant') {
       for (const b of ev.message?.content ?? [])
-        if (b.type === 'tool_use') this.on.tool(String(b.name).replace(/^mcp__bmo-pc__/, ''));
+        if (b.type === 'tool_use') this.on.tool(String(b.name).replace(/^mcp__bmo-pc__/, ''), b.input, String(b.id));
+    } else if (ev.type === 'user' && Array.isArray(ev.message?.content)) {
+      for (const b of ev.message.content)
+        if (b.type === 'tool_result') this.on.toolEnd(String(b.tool_use_id), b.is_error !== true, resultText(b));
     } else if (ev.type === 'result' && ev.startup_failure_reason === 'resume_target_not_found') {
       this.proc = null;
       p.kill();
