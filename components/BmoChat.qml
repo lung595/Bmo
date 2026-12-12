@@ -35,6 +35,37 @@ FocusScope {
     property int selected: -1
     readonly property var shown: selected >= 0 && selected < exchanges.length ? exchanges[selected] : null
     property bool busy: false
+    // a reply as rich text: `commands` and ```blocks``` become links that copy themselves
+    function rich(s) {
+        const codes = [];
+        const esc = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        const link = (code, block) => {
+            codes.push(code.trim());
+            const body = esc(code.trim()).replace(/\n/g, "<br>");
+            return '<a href="copy:' + (codes.length - 1) + '">' + body + '</a>' + (block ? "<br>" : "");
+        };
+        let html = "", rest = s;
+        const re = /```[a-z]*\n?([\s\S]*?)```|`([^`\n]+)`/g;
+        let m, last = 0;
+        while ((m = re.exec(s))) {
+            html += esc(s.slice(last, m.index)).replace(/\n/g, "<br>") + link(m[1] ?? m[2], m[1] !== undefined);
+            last = re.lastIndex;
+        }
+        html += esc(s.slice(last)).replace(/\n/g, "<br>");
+        return { "html": html, "codes": codes };
+    }
+    // the command just copied, shown a moment on the screen
+    property string copied: ""
+    Timer {
+        id: copiedClear
+        interval: 1400
+        onTriggered: chat.copied = ""
+    }
+    function copy(code) {
+        Quickshell.execDetached(["wl-copy", "--", code]);
+        copied = code.length > 40 ? code.slice(0, 40) + "…" : code;
+        copiedClear.restart();
+    }
     // what a bmo-pc tool asks you (run a command, read or write a file): the first one is on the screen
     property var asks: []
     function answer(yes) {
@@ -58,15 +89,15 @@ FocusScope {
     // exchanges from this index on pop into the timeline (older ones came with the history)
     property int popFrom: 0
     readonly property var topics: ({
-            "media_control": ["music_note", "musique"],
+            "media_control": ["music_note", "music"],
             "volume": ["volume_up", "volume"],
-            "list_windows": ["select_window", "fenêtres"],
-            "focus_window": ["select_window", "fenêtres"],
-            "list_apps": ["apps", "applis"],
-            "open_app": ["apps", "applis"],
-            "run_shell": ["terminal", "commande"],
-            "read_file": ["description", "fichier"],
-            "write_file": ["edit_document", "fichier"]
+            "list_windows": ["select_window", "windows"],
+            "focus_window": ["select_window", "windows"],
+            "list_apps": ["apps", "apps"],
+            "open_app": ["apps", "apps"],
+            "run_shell": ["terminal", "command"],
+            "read_file": ["description", "file"],
+            "write_file": ["edit_document", "file"]
         })
 
     // The icon and the word for an exchange: from the first tool it used, else its first words
@@ -162,14 +193,14 @@ FocusScope {
         }
         const ls = [...exchanges].reverse().find(e => e.stats)?.stats;
         if (ls) {
-            out.push("conversation " + usd(ls.conv));
+            out.push("chat " + usd(ls.conv));
             if (ls.window)
-                out.push("contexte " + Math.max(1, Math.round(ls.ctx / ls.window * 100)) + " %");
+                out.push("context " + Math.max(1, Math.round(ls.ctx / ls.window * 100)) + " %");
         }
         if (last) {
             const left = Math.ceil((10 * 60000 - (now - last.at)) / 60000);
             if (left > 0)
-                out.push("oublie dans " + left + " min");
+                out.push("forgets in " + left + " min");
         }
         return out;
     }
@@ -523,7 +554,7 @@ FocusScope {
                 DButton {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: chat.selected < chat.exchanges.length - 2
-                    text: "Maintenant"
+                    text: "Now"
                     onClicked: chat.selected = chat.exchanges.length - 1
                 }
                 component TopButton: Rectangle {
@@ -586,7 +617,7 @@ FocusScope {
             border.color: Qt.alpha("#6fc596", 0.12)
             readonly property bool live: chat.listening
             readonly property var ask: chat.asks[0] ?? null
-            readonly property string label: ask ? "> " + ask.title.toUpperCase() : chat.listening ? "> J'ÉCOUTE…" : chat.shown ? "> " + chat.shown.ask.toUpperCase() : "> BIP !"
+            readonly property string label: ask ? "> " + ask.title.toUpperCase() : chat.listening ? "> LISTENING…" : chat.copied ? "> COPIED ✓  " + chat.copied : chat.shown ? "> " + chat.shown.ask.toUpperCase() : "> BEEP!"
             Flickable {
                 id: replyView
                 anchors.fill: parent
@@ -646,7 +677,7 @@ FocusScope {
                         Row {
                             spacing: 8
                             Repeater {
-                                model: [{ "yes": false, "label": "Refuser", "key": "Échap" }, { "yes": true, "label": "Autoriser", "key": "Entrée" }]
+                                model: [{ "yes": false, "label": "Deny", "key": "Esc" }, { "yes": true, "label": "Allow", "key": "Enter" }]
                                 Rectangle {
                                     required property var modelData
                                     width: askBtn.implicitWidth + 28
@@ -673,9 +704,16 @@ FocusScope {
                         }
                     }
                     Text {
+                        id: replyText
                         width: parent.width
                         visible: !screen.live && !screen.ask
-                        text: (chat.shown ? (chat.shown.reply || "") : "Écris-moi en bas, ou maintiens Espace et parle-moi.") + (chat.busy && chat.selected === chat.exchanges.length - 1 ? " █" : "")
+                        readonly property var r: chat.rich(chat.shown ? (chat.shown.reply || "") : "Write to me below, or hold Space and talk.")
+                        textFormat: Text.RichText
+                        text: "<style>a { color: #ffcf7a; text-decoration: none; font-family: monospace; font-size: 15px; }</style>" + r.html + (chat.busy && chat.selected === chat.exchanges.length - 1 ? " █" : "")
+                        onLinkActivated: link => chat.copy(r.codes[Number(link.slice(5))] ?? "")
+                        HoverHandler {
+                            cursorShape: replyText.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        }
                         color: "#b9f5cf"
                         font.family: vt323.name
                         font.pixelSize: 23
@@ -848,7 +886,7 @@ FocusScope {
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: !input.text && !input.preeditText
-                                text: !socket.connected ? "Bmo se réveille…" : chat.asks.length ? "Entrée pour autoriser, Échap pour refuser" : "Écrire à Bmo…"
+                                text: !socket.connected ? "Bmo is waking up…" : chat.asks.length ? "Enter to allow, Esc to deny" : "Write to Bmo…"
                                 color: Theme.surfaceVariantText
                                 font: input.font
                             }
@@ -1030,7 +1068,7 @@ FocusScope {
                     Tool {
                         id: fastTool
                         icon: "bolt"
-                        label: "Rapide"
+                        label: "Fast"
                         on: chat.fast
                         onClicked: chat.setConfig({ "fast": !chat.fast })
                     }
@@ -1109,7 +1147,7 @@ FocusScope {
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: chat.warn !== ""
-                    text: chat.warn === "clip" ? "ça sature : baisse le micro" : "micro trop faible : monte-le"
+                    text: chat.warn === "clip" ? "clipping: turn the mic down" : "mic too quiet: turn it up"
                     color: Theme.error
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
@@ -1201,7 +1239,7 @@ FocusScope {
                         anchors.right: parent.right
                         anchors.rightMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
-                        text: soon ? "bientôt" : modelData.about ?? ""
+                        text: soon ? "soon" : modelData.about ?? ""
                         color: Theme.surfaceVariantText
                         font.pixelSize: 11
                     }
@@ -1237,7 +1275,7 @@ FocusScope {
     // the paper clip: pick pictures
     Process {
         id: pick
-        command: ["zenity", "--file-selection", "--multiple", "--separator=\n", "--title=Images pour Bmo", "--file-filter=Images | *.png *.jpg *.jpeg *.gif *.webp"]
+        command: ["zenity", "--file-selection", "--multiple", "--separator=\n", "--title=Pictures for Bmo", "--file-filter=Images | *.png *.jpg *.jpeg *.gif *.webp"]
         stdout: StdioCollector {
             onStreamFinished: chat.attach(text.split("\n").filter(s => s))
         }

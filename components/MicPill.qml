@@ -53,7 +53,7 @@ Rectangle {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             visible: pill.muted
-            text: "micro coupé"
+            text: "mic muted"
             color: Theme.error
             font.pixelSize: Theme.fontSizeSmall
             font.weight: Font.Bold

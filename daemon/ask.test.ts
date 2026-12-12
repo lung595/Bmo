@@ -27,8 +27,8 @@ test('a tool asks, the Island sees it and answers', async () => {
       if (e.type === 'ask') island.write(JSON.stringify({ type: 'answer', id: e.id, yes: e.detail === 'ls' }) + '\n');
     });
     await new Promise((r) => setTimeout(r, 400));
-    assert.equal(await askIsland('Bmo veut lancer une commande', 'ls'), true);
-    assert.equal(await askIsland('Bmo veut lancer une commande', 'rm -rf ~'), false);
+    assert.equal(await askIsland('Bmo wants to run a command', 'ls'), true);
+    assert.equal(await askIsland('Bmo wants to run a command', 'rm -rf ~'), false);
     await new Promise((r) => setTimeout(r, 400)); // the last "answered" is still on its way
     assert.equal(seen.filter((e) => e.type === 'answered').length, 2);
     // nobody answers: no after the wait

@@ -27,7 +27,7 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
   assert.equal((await c.callTool({ name: 'list_windows', arguments: {} })).isError, false);
   const shell = await c.callTool({ name: 'run_shell', arguments: { command: 'echo hi' } });
   assert.equal(shell.isError, true);
-  assert.match(textOf(shell), /Refusé/);
+  assert.match(textOf(shell), /Denied/);
   assert.match(textOf(await c.callTool({ name: 'open_app', arguments: { id: 'nope-not-an-app' } })), /unknown app id/);
   await c.close();
 });

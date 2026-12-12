@@ -127,6 +127,11 @@ Item {
     }
 
     function show() {
+        // never both: with the window open, it is the one that comes forward
+        if (windowOpen) {
+            focusWindow.running = true;
+            return "window";
+        }
         if (showing)
             return "shown";
         giveBackLater.stop();

@@ -73,7 +73,7 @@ test('say, stream, history, reset, client command', async () => {
     assert.equal(cf.fast, true);
     // a picture that is not one is refused, the text still goes
     c.write(JSON.stringify({ type: 'say', text: 'vu', images: ['/etc/passwd'] }) + '\n');
-    assert.match((await next('error')).message, /Image ignorée/);
+    assert.match((await next('error')).message, /Picture skipped/);
     assert.equal((await next('done')).text, 'écho vu');
 
     const cli = spawn(process.execPath, [join(import.meta.dirname, 'bmo.ts'), 'deux'], { env });

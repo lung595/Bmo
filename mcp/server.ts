@@ -54,10 +54,10 @@ export async function confirm(title: string, detail: string): Promise<boolean> {
   const island = await askIsland(title, detail);
   if (island !== null) return island;
   const r = await run('notify-send', ['-a', 'Bmo', '-u', 'critical', '-t', '60000', '--wait',
-    '--action=yes=Oui', '--action=no=Non', title, detail.slice(0, 600)], { timeout: 65000 });
+    '--action=yes=Allow', '--action=no=Deny', title, detail.slice(0, 600)], { timeout: 65000 });
   return r.out.split('\n').pop() === 'yes';
 }
-const refused = text("Refusé par l'utilisateur.", true);
+const refused = text("Denied by the user.", true);
 
 // Desktop entries, for open_app: only ids found here can be launched.
 async function desktopEntries(): Promise<{ id: string; name: string }[]> {
@@ -135,7 +135,7 @@ export function buildServer(): McpServer {
     inputSchema: { move: z.enum(['spin', 'jump', 'dance', 'wave', 'nod', 'shake']).optional(), mood: z.enum(['happy', 'surprised', 'tired', 'content', 'wink']).optional() },
   }, async ({ move, mood }) => new Promise((done) => {
     const c = createConnection(SOCK);
-    c.once('error', () => done(text("L'Island de Bmo n'est pas lancée.", true)));
+    c.once('error', () => done(text("Bmo's Island is not running.", true)));
     c.once('connect', () => c.end(JSON.stringify({ type: 'act', move, mood }) + '\n', () => done(text('ok'))));
   }));
 
@@ -144,7 +144,7 @@ export function buildServer(): McpServer {
     inputSchema: { command: z.string(), cwd: z.string().optional() },
     annotations: { destructiveHint: true },
   }, async ({ command, cwd }) => {
-    if (!(await confirm('Bmo veut lancer une commande', command))) return refused;
+    if (!(await confirm('Bmo wants to run a command', command))) return refused;
     return ok(await run('bash', ['-c', command], { timeout: 60000, cwd: cwd ? expand(cwd) : HOME }));
   });
 
@@ -154,7 +154,7 @@ export function buildServer(): McpServer {
     annotations: { readOnlyHint: true },
   }, async ({ path }) => {
     const p = expand(path);
-    if (!(await confirm('Bmo veut lire un fichier', p))) return refused;
+    if (!(await confirm('Bmo wants to read a file', p))) return refused;
     return readFile(p, 'utf8').then((t) => text(t), (e) => text(String(e.message), true));
   });
 
@@ -164,7 +164,7 @@ export function buildServer(): McpServer {
     annotations: { destructiveHint: true },
   }, async ({ path, content }) => {
     const p = expand(path);
-    if (!(await confirm('Bmo veut écrire un fichier', p + '\n' + content.length + ' caractères'))) return refused;
+    if (!(await confirm('Bmo wants to write a file', p + '\n' + content.length + ' characters'))) return refused;
     return mkdir(dirname(p), { recursive: true }).then(() => writeFile(p, content)).then(() => text('written ' + p), (e) => text(String(e.message), true));
   });
 

@@ -26,18 +26,18 @@ const IDLE_MS = Number(process.env.BMO_IDLE_MS) || 10 * 60 * 1000;
 const LOG = join(homedir(), '.local/state/bmo/daemon.log');
 const CWD = join(homedir(), '.local/share/bmo/brain'); // empty dir: no project CLAUDE.md gets loaded
 
-const PROMPT = `Tu es Bmo, la petite console vivante d'Adventure Time, qui habite l'Island du bureau de l'utilisateur (Linux, niri, Dux Modular Shell).
-Tu parles français, avec la voix joyeuse et un peu naïve de Bmo, mais tu restes utile et précis.
-Tes réponses s'affichent dans une petite bulle : une à trois phrases, pas de markdown lourd, pas de tableau.
-Tu contrôles le PC avec les outils bmo-pc, et ton propre corps dans l'Island avec bmo_act (tourner sur toi-même, sauter, danser, saluer, hocher ou secouer la tête, avec une expression) : utilise-le quand on te demande de bouger, ou pour montrer une émotion de temps en temps. Les outils shell et fichiers demandent l'accord de l'utilisateur ; si c'est refusé, ne réessaie pas.`;
+const PROMPT = `You are Bmo, the little living console from Adventure Time, who lives in the Island of the user's desktop (Linux, niri, Dux Modular Shell).
+Answer in the language the user writes or speaks to you in, with Bmo's cheerful, slightly naive voice, but stay useful and precise.
+Your replies show in a small screen: one to three sentences, no heavy markdown, no tables. Put every command or path between backticks: the user copies it with one click.
+You control the PC with the bmo-pc tools, and your own body in the Island with bmo_act (spin, jump, dance, wave, nod or shake your head, with a face): use it when asked to move, or now and then to show a feeling. The shell and file tools ask the user first; if they say no, do not try again.`;
 
 type Stats = { in: number; out: number; cost: number; conv: number; tps: number; ctx: number; window: number };
 type Msg = { role: 'user' | 'bmo'; text: string; at: number; stats?: Stats };
 
 export const MODELS = [
-  { id: 'claude-opus-5-5', name: 'Opus 5.5', about: 'le plus fort' },
-  { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5', about: 'équilibré' },
-  { id: 'claude-haiku-5-5', name: 'Haiku 5.5', about: 'rapide, économe' },
+  { id: 'claude-opus-5-5', name: 'Opus 5.5', about: 'strongest' },
+  { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5', about: 'balanced' },
+  { id: 'claude-haiku-5-5', name: 'Haiku 5.5', about: 'fast, light' },
   { id: 'claude-fable-5-2', name: 'Fable 5.2', about: '' },
 ];
 export const ACTS = ['spin', 'jump', 'dance', 'wave', 'nod', 'shake'];
@@ -74,7 +74,7 @@ async function serve() {
   const reset = () => { stop(); history = []; reply = ''; busy = false; session = randomUUID(); turns = 0; conv = 0; send({ type: 'history', messages: [] }); };
   // another model or speed: the next message resumes the same conversation with it
   function set(m: any) {
-    if (busy) { send({ type: 'error', message: 'Attends la fin de la réponse pour changer.' }); return; }
+    if (busy) { send({ type: 'error', message: 'Wait for the reply to finish before switching.' }); return; }
     if (typeof m.model === 'string' && MODELS.some((x) => x.id === m.model)) model = m.model;
     if (typeof m.fast === 'boolean') fast = m.fast;
     stop();
@@ -114,7 +114,7 @@ async function serve() {
       if (claude !== p) return; // stopped on purpose
       claude = null;
       busy = false;
-      send({ type: 'error', message: 'claude a quitté (' + code + ') ' + err.trim().split('\n').pop() });
+      send({ type: 'error', message: 'claude quit (' + code + ') ' + err.trim().split('\n').pop() });
     });
     return p;
   }
@@ -126,7 +126,7 @@ async function serve() {
     for (const p of Array.isArray(images) ? images : []) {
       const type = typeof p === 'string' ? IMAGE_TYPES[p.split('.').pop()!.toLowerCase()] : undefined;
       if (!type || !p.startsWith('/') || ((await stat(p).catch(() => null))?.size ?? IMAGE_MAX + 1) > IMAGE_MAX) {
-        send({ type: 'error', message: 'Image ignorée : ' + String(p) });
+        send({ type: 'error', message: 'Picture skipped: ' + String(p) });
         continue;
       }
       pics.push({ type: 'image', source: { type: 'base64', media_type: type, data: (await readFile(p)).toString('base64') } });
@@ -228,7 +228,7 @@ export async function connect(): Promise<Socket> {
   spawn(process.execPath, [import.meta.filename, '--serve'], { detached: true, stdio: ['ignore', log.fd, log.fd] }).unref();
   await log.close();
   for (let i = 0; i < 30 && !c; i++) { await new Promise((r) => setTimeout(r, 100)); c = await tryOnce(); }
-  if (!c) throw new Error('bmo: le démon ne démarre pas, voir ' + LOG);
+  if (!c) throw new Error('bmo: the daemon does not start, see ' + LOG);
   return c;
 }
 

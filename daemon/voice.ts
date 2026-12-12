@@ -85,7 +85,7 @@ export class Mic {
     p.stderr!.on('data', (d) => { err = (err + d).slice(-500); });
     p.on('error', (e) => { if (this.p === p) { this.p = null; onFail('pw-record : ' + e.message); } });
     // an exit we did not ask for (device gone, busy) ends the listening too
-    p.on('exit', (code) => { if (this.p === p) { this.p = null; onFail('pw-record s\'est arrêté (' + code + ') ' + err.trim()); } });
+    p.on('exit', (code) => { if (this.p === p) { this.p = null; onFail('pw-record stopped (' + code + ') ' + err.trim()); } });
   }
 
   // stops recording and returns what was heard
@@ -114,6 +114,6 @@ export async function transcribe(pcm: Buffer, lang: string): Promise<string> {
     p.stdout!.on('data', (d) => { out += d; });
     p.stderr!.on('data', (d) => { err = (err + d).slice(-500); });
     p.on('error', (e) => fail(new Error('whisper : ' + e.message)));
-    p.on('exit', (code) => code ? fail(new Error('whisper a quitté (' + code + ') ' + err.trim().split('\n').pop())) : done(out.replace(/\s+/g, ' ').trim()));
+    p.on('exit', (code) => code ? fail(new Error('whisper quit (' + code + ') ' + err.trim().split('\n').pop())) : done(out.replace(/\s+/g, ' ').trim()));
   });
 }
