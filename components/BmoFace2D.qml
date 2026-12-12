@@ -1713,12 +1713,18 @@ Item {
         return o;
     }
 
+    // Paints a second at most: the clocks run at the screen's rate, the drawing is redone at most
+    // this often (a 165 Hz screen would repaint him 165 times a second for no visible gain)
+    property real maxFps: 60
+    property real sincePaint: 0
+
     // The clocks run on the time that really passed, at the screen's rate
     FrameAnimation {
         running: face.visible && face.playing
         onTriggered: {
             const dt = Math.min(0.1, frameTime);
             face.clock += dt;
+            face.sincePaint += dt;
             if (face.scene) {
                 face.sceneT += dt;
                 if (face.sceneT >= face.sceneLength) {
@@ -1732,7 +1738,11 @@ Item {
             }
             // the lines boil when the drawing changes
             face.pose = Math.floor((face.scene ? face.sceneT : face.t) * face.boilRate);
-            canvas.requestPaint();
+            // a little slack so a frame that lands just early still paints
+            if (face.sincePaint >= 0.95 / face.maxFps) {
+                face.sincePaint = 0;
+                canvas.requestPaint();
+            }
         }
     }
 
