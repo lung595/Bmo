@@ -46,6 +46,8 @@ Item {
     signal sceneFinished()
     // after each paint, for video frames
     signal painted()
+    // knocked over: how he takes it (vexed, dazed, laugh) and the seconds until he is up again
+    signal fell(string reaction, real upAt)
 
     // The drawing, kept in this file rather than an imported .js: QML caches an import
     // by URL, and the daemon reloads this file with a fresh query at each opening
@@ -600,10 +602,14 @@ Item {
             // f toward the toe, u up through the ankle), so a planted foot stays where it is
             // while the box moves; without one it stands under its hip.
             function drawLeg(sx, over) {
-                var q = (sx > 0 ? o.footR : o.footL) || { p: xf.pt([sx * W / 4, 0, 0]), f: xf.dir([0, 0, 1]), u: xf.dir([0, 1, 0]) };
-                var lw = aw * 1.05, r = lw / 2 / s, Hw = xf.pt([sx * W / 4, B + (over ? 0 : 0.05), 0]);
+                // legs (0 to 1): the legs swing out straight in front, toes up, as when he sits on the ground
+                var kl = legK(o, sx);
+                var q = (sx > 0 ? o.footR : o.footL) || { p: xf.pt([sx * W / 4, kl * B, kl * (D / 2 + LEG * 1.2)]), f: xf.dir(n3([0, kl, 1 - kl])), u: xf.dir(n3([0, 1 - kl, -kl])) };
+                // sitting, the hips move to the front edge so the legs clear the box
+                var lw = aw * 1.05, r = lw / 2 / s, Hw = xf.pt([sx * W / 4, B + (over ? 0 : 0.05) * (1 - kl), kl * (D / 2 - 0.04)]);
                 var A = a3(q.p, m3(q.u, r)), toe = a3(A, m3(q.f, r * 4.2));
-                var len = dist3(Hw, A), down = xf.dir([0, -1, 0]), fw = xf.dir([0, 0, 1]);
+                // down: the way the leg leaves the hip (forward when the legs are out); fw: the way the knee bends
+                var len = dist3(Hw, A), down = xf.dir(n3([0, -(1 - kl), kl])), fw = xf.dir(n3([0, kl, 1 - kl]));
                 // a leg shorter than its rest length bends at the knee, forward
                 var slack = Math.max(0, LEG + 0.01 - len);
                 var k1 = a3(a3(Hw, m3(down, len * 0.5)), m3(fw, slack * 1.5 - 0.025));
@@ -656,7 +662,8 @@ Item {
             fx.forEach(function (f) { f.under = layer(xf.inv(f.p)) === 1; if (f.under) fxDraw(ctx, v, s, ink, f); });
 
             // Far limbs first; the box hides the root of an arm whose O faces away
-            var nearSide = up([1, 0, 0]) ? 1 : -1, legsOver = up([0, -1, 0]);
+            // the legs go over the box when the way they point faces us: down, or out in front (legs)
+            var nearSide = up([1, 0, 0]) ? 1 : -1, legsOver = up(n3([0, -(1 - (o.legs || 0)), o.legs || 0]));
             arms[1] = armGeo(1);
             arms[-1] = armGeo(-1);
             drawArm(-nearSide, 1);
@@ -947,11 +954,17 @@ Item {
             return herm(g(im), g(i), g(i + 1), g(i2), keys[im][0], keys[i][0], keys[i + 1][0], keys[i2][0], t);
         }
         // How far his lowest point (box corners, soles, wrists) is above the ground, for a pose with pos at height 0
+        // how far a leg swings out in front (0 under the hip, 1 straight out): legsL/legsR, else legs
+        function legK(o, sx) {
+            var k = sx > 0 ? o.legsR : o.legsL;
+            return k === undefined ? o.legs || 0 : k;
+        }
         function lowest(o) {
             var xf = bodyXf(o), B = LEG + (o.bob || 0), lo = 1e9, at = function (q) { lo = Math.min(lo, xf.pt(q)[1]); };
             [-1, 1].forEach(function (sx) {
                 [B, B + H].forEach(function (y) { at([sx * W / 2, y, -D / 2]); at([sx * W / 2, y, D / 2]); });
-                at([sx * W / 4, 0, 0]); at([sx * W / 4, 0, 0.09]);
+                var kl = legK(o, sx);
+                at([sx * W / 4, kl * B, kl * (D / 2 + LEG * 1.2)]); at([sx * W / 4, kl * (B + 0.09), (1 - kl) * 0.09 + kl * (D / 2 + LEG * 1.2)]);
                 var q = (sx > 0 ? o.armR : o.armL) || {};
                 if (q.a !== undefined) at(idleArm(sx, q.a, q.bend).p);
             });
@@ -1836,6 +1849,14 @@ Item {
                 o.screen = { "hey": ax < 0.55 ? 0 : ax < 1.3 ? 1 : 2 };
             else if (act === "fart")
                 o.fx = fartCloud(ax);
+            else if (act === "fall" && fallKind === "dizzy")
+                o.fx = dizzyStars(ax);
+            else if (act === "fall" && fallKind === "head" && ax > 0.5 && ax < 1.45) {
+                // upside down, the legs kick in turn, fading in and out so nothing pops
+                const k = (ax - 0.5) * 2 * Math.PI * 2.6, env = Math.sin(Math.PI * (ax - 0.5) / 0.95);
+                o.legsL = 0.6 * env * (0.5 + 0.5 * Math.sin(k));
+                o.legsR = 0.6 * env * (0.5 + 0.5 * Math.sin(k + Math.PI));
+            }
         }
         o.turn += restTurn + yawOff;
         o.camTilt = (o.camTilt || 0) + pitchOff;
@@ -1859,6 +1880,7 @@ Item {
         "content": { "eyes": "closed", "mouth": "smile" },
         "wink": { "wink": true, "mouth": "smile" },
         "embarrassed": { "eyes": "half", "mouth": "flat", "look": [0.035, -0.015] },
+        "dizzy": { "eyes": "closed", "mouth": "o" },
         "proud": { "eyes": "closed", "mouth": "open" }
     })
     function doAct(move, mood, keys) {
@@ -1909,6 +1931,72 @@ Item {
         return [{ "p": [r[0] + 0.1 * u, r[1] + 0.12 * u, r[2]], "size": 0.05 + 0.09 * g, "col": "#a6dd5a", "a": a, "gas": true },
                 { "p": [r[0] - 0.08 - 0.06 * u, r[1] + 0.05 + 0.2 * u, r[2]], "size": 0.035 * g, "col": "#c4ea7c", "a": a }];
     }
+    // Knocked over by a hard pull while he moves (a move, a dance), never at rest or in a scene
+    property string fallKind: ""
+    function canFall() {
+        if (scene || act === "fall")
+            return false;
+        return dancing || (act !== "" && actX() < actLen);
+    }
+    // s: the side of the pull (1 his left, to the screen's right). Each fall: the hit at 0.4 s,
+    // lying there, then up again; keys as bmo_act's, the end goes back to rest by itself
+    function fallKeys(kind, s) {
+        const P = Math.PI / 2, hit = { "sq": 0.88, "armL": 2.9, "armR": 2.9, "mood": "surprised" };
+        const lie = (c, v, more) => [Object.assign({ "t": 0.4, "lift": 0 }, hit, { [c]: v }, more || {}),
+                                     { "t": 0.5, "sq": 1.05, "lift": 0.03 }, { "t": 0.62, "sq": 1, "lift": 0 },
+                                     Object.assign({ "t": 1.7, "lift": 0, "armL": 2.4, "armR": 2.4, "mood": "tired" }, { [c]: v }, more || {})];
+        switch (kind) {
+        case "back": return lie("flip", -P).concat([{ "t": 2.3, "flip": 0, "armL": 0.45, "armR": 0.45 }]);
+        case "belly": return lie("flip", P).concat([{ "t": 2.3, "flip": 0, "armL": 0.45, "armR": 0.45 }]);
+        case "side": return lie("roll", s * P).concat([{ "t": 2.3, "roll": 0, "armL": 0.45, "armR": 0.45 }]);
+        // he rolls over once and lands on his side, then rolls up the rest of the way
+        case "roll": return [{ "t": 0.25, "roll": s * 2, "lift": 0.12, "mood": "surprised" }, { "t": 0.55, "roll": s * (2 * Math.PI + P), "lift": 0, "sq": 0.9, "armL": 2.9, "armR": 2.9 },
+                             { "t": 0.7, "sq": 1 }, { "t": 1.7, "roll": s * (2 * Math.PI + P), "mood": "tired" }, { "t": 2.3, "roll": s * 2 * Math.PI, "armL": 0.45, "armR": 0.45 }];
+        // head first, the legs kicking in the air, then a roll forward back onto his feet
+// (the legs kick one after the other: headKick in poseAt)
+        case "head": return [{ "t": 0.4, "flip": Math.PI, "turn": 0.6, "lift": 0, "sq": 0.85, "armL": 2.9, "armR": 2.9, "mood": "surprised" }, { "t": 0.55, "sq": 1 },
+                             { "t": 1.35, "flip": Math.PI, "turn": 0.6, "mood": "tired" }, { "t": 2.2, "flip": 2 * Math.PI, "armL": 0.45, "armR": 0.45 }];
+        // on his back with a bounce, stars round his head
+        case "dizzy": return [Object.assign({ "t": 0.4, "flip": -P, "lift": 0 }, hit), { "t": 0.55, "lift": 0.13, "flip": -1.3, "sq": 1.06 },
+                              { "t": 0.72, "lift": 0, "flip": -P, "sq": 0.95, "mood": "dizzy" }, { "t": 0.82, "sq": 1 },
+                              { "t": 2.1, "flip": -P, "armL": 2.4, "armR": 2.4, "mood": "dizzy" }, { "t": 2.7, "flip": 0, "armL": 0.45, "armR": 0.45 }];
+        // on his bottom, legs out in front, like the show's sitting BMO
+        // the legs swing out and back in the air (a small hop each way), never through the box or the ground
+        default: return [{ "t": 0.2, "lift": 0.16, "legs": 0.15, "armL": 1.8, "armR": 1.8, "mood": "surprised" },
+                         { "t": 0.32, "lift": 0.1, "legs": 1 },
+                         { "t": 0.4, "lift": 0, "legs": 1, "flip": -0.12, "sq": 0.84, "armL": 1.4, "armR": 1.4 },
+                         { "t": 0.52, "sq": 1.04 }, { "t": 0.64, "sq": 1 }, { "t": 1.6, "lift": 0, "legs": 1, "flip": -0.05, "armL": 0.6, "armR": 0.6, "mood": "tired" },
+                         { "t": 1.72, "lift": 0, "sq": 0.9 }, { "t": 1.86, "lift": 0.16, "legs": 1, "sq": 1.06, "flip": 0 },
+                         { "t": 1.98, "lift": 0.14, "legs": 0 }, { "t": 2.12, "lift": 0, "sq": 0.92 }, { "t": 2.3, "sq": 1, "armL": 0.45, "armR": 0.45 }];
+        }
+    }
+    function fall(dx, dy, kind) {
+        const kinds = ["back", "belly", "side", "roll", "head", "dizzy", "sit"];
+        // the pull's way picks among the falls that go that way: sideways rolls, a pull down pitches forward
+        const pool = Math.abs(dx) > Math.abs(dy) ? ["side", "roll", "back", "dizzy", "sit"] : dy > 0 ? ["belly", "head", "sit"] : ["back", "dizzy", "sit"];
+        fallKind = kinds.includes(kind) ? kind : pool[Math.floor(Math.random() * pool.length)];
+        // from where he is now (mid-flip, mid-dance), so the fall starts with no jump
+        const cur = poseAt(t);
+        const keys = [{ "t": 0.02, "flip": cur.flip || 0, "roll": cur.roll || 0, "lean": cur.lean || 0, "sq": cur.sq || 1 }].concat(fallKeys(fallKind, dx >= 0 ? 1 : -1));
+        // how he gets up: the face on the last key, and what he says in the chat
+        const reaction = ["vexed", "dazed", "laugh"][Math.floor(Math.random() * 3)];
+        keys[keys.length - 1].mood = ({ "vexed": "embarrassed", "dazed": "tired", "laugh": "happy" })[reaction];
+        doAct("", "", keys);
+        act = "fall";
+        actHold = comic ? { "at": 0.4, "len": 0.7, "bg": ["#ff7a2a", "#f0522c", "#c9302a", "#fff2d6"],
+                            "word": [({ "roll": "CRASH !", "head": "OUCH !" })[fallKind] ?? "BONK !", 160, 318, 46, dx >= 0 ? -0.07 : 0.07, "#ffe23d"] } : null;
+        fell(reaction, keys[keys.length - 1].t);
+    }
+    // three stars going round over his head while he lies dazed
+    function dizzyStars(x) {
+        if (x < 0.75 || x > 2.2)
+            return [];
+        const h = bmo.home, a = 1 - Math.max(0, (x - 1.9) / 0.3);
+        return [0, 1, 2].map(i => {
+            const k = x * 5 + i * 2.1;
+            return { "p": [h[0] + 0.2 * Math.cos(k), 0.66 + 0.04 * Math.sin(k * 2), h[2] + 0.12 * Math.sin(k)], "size": 0.022, "col": "#ffe23d", "a": a };
+        });
+    }
     // Seconds into the act, stopped while its moment is held
     function actX() {
         const x = clock - actFrom, h = actHold;
@@ -1927,7 +2015,7 @@ Item {
     // and he comes back to rest (the nearest full turn) half a second after the last one
     property var actKeys: null
     readonly property var keyRanges: ({ "turn": [-12.6, 12.6], "flip": [-12.6, 12.6], "roll": [-12.6, 12.6], "lift": [0, 1.5],
-                                        "lean": [-1.2, 1.2], "armL": [-0.5, 3.1], "armR": [-0.5, 3.1], "sq": [0.7, 1.3] })
+                                        "lean": [-1.2, 1.2], "legs": [0, 1], "armL": [-0.5, 3.1], "armR": [-0.5, 3.1], "sq": [0.7, 1.3] })
     readonly property var keyMoves: ({
         "backflip": [{ "t": 0.3, "sq": 0.8, "lift": 0, "flip": 0.12, "armL": 0.1, "armR": 0.1 },
                      { "t": 0.45, "sq": 1.12, "lift": 0.15, "flip": -0.3, "armL": 2.8, "armR": 2.8, "mood": "happy" },
@@ -2018,6 +2106,7 @@ Item {
         o.roll = at("roll", 0);
         o.lean = at("lean", 0);
         o.sq = at("sq", 1);
+        o.legs = at("legs", 0);
         o.fc = bmo.centre;
         o.pv = [bmo.centre - 0.5, 0];
         if (K.armL)
@@ -2241,6 +2330,9 @@ Item {
         property bool dragging: false
         property bool over: false
         property point from
+        // the pointer's last place and time, for its speed
+        property point last
+        property real lastAt: 0
         // where the rubber band stood at the press, so a grab mid-spring does not jump
         property real yaw0: 0
         property real pitch0: 0
@@ -2261,6 +2353,8 @@ Item {
                 return;
             }
             from = Qt.point(mouse.x, mouse.y);
+            last = from;
+            lastAt = Date.now();
             yaw0 = atanh(face.yawOff / face.yawMax);
             pitch0 = atanh(face.pitchOff / face.pitchMax);
             face.pressed = id === "body" ? "" : id;
@@ -2272,6 +2366,16 @@ Item {
             const dx = mouse.x - from.x, dy = mouse.y - from.y;
             if (!dragging && Math.hypot(dx, dy) < 5)
                 return;
+            // a hard pull while he moves knocks him over, toward the pull
+            const now = Date.now(), dt = Math.max(1, now - lastAt), sp = Math.hypot(mouse.x - last.x, mouse.y - last.y) / dt * 1000;
+            last = Qt.point(mouse.x, mouse.y);
+            lastAt = now;
+            if (face.canFall() && Math.hypot(dx, dy) > 40 && sp > 900) {
+                dragging = false;
+                face.pressed = "";
+                face.fall(dx, dy);
+                return;
+            }
             dragging = true;
             face.pressed = "";
             // the rubber band: the further the pull, the less he gives

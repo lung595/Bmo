@@ -202,6 +202,8 @@ FocusScope {
     function play(name) {
         if (name === "fart" || name === "hey")
             doAct(name, "");
+        else if (name.startsWith("fall"))
+            face.fall(1, 0, name.split(":")[1]);
         else
             face.play(name);
     }
@@ -627,6 +629,47 @@ FocusScope {
             anchors.topMargin: 44
             dancing: chat.busy
             talking: talkHold.running
+            // knocked over: once he is up, a line in a bubble over him, in the reply language
+            onFell: (reaction, upAt) => {
+                const fr = chat.chatLang !== "en", says = {
+                    "vexed": fr ? ["Hé ! BMO dansait !", "Pas gentil ! BMO était occupé.", "Aïe ! On ne pousse pas BMO !"] : ["Hey! BMO was dancing!", "Not nice! BMO was busy.", "Ow! No pushing BMO!"],
+                    "dazed": fr ? ["Ouh... BMO voit des étoiles.", "Où suis-je ? Ah, chez moi."] : ["Ooh... BMO sees stars.", "Where am I? Oh, home."],
+                    "laugh": fr ? ["Hihi ! Encore !", "BMO a fait exprès. Si si."] : ["Hehe! Again!", "BMO did that on purpose. Really."]
+                }[reaction];
+                fallLine.text = says[Math.floor(Math.random() * says.length)];
+                fallSay.interval = upAt * 1000;
+                fallSay.restart();
+            }
+            Timer {
+                id: fallSay
+                onTriggered: { fallBubble.opacity = 1; fallHide.restart(); }
+            }
+            Timer {
+                id: fallHide
+                interval: 2600
+                onTriggered: fallBubble.opacity = 0
+            }
+            Rectangle {
+                id: fallBubble
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: -34
+                width: fallLine.implicitWidth + 20
+                height: fallLine.implicitHeight + 10
+                radius: 10
+                color: "#fffbe6"
+                border.color: "#1c1c1c"
+                border.width: 2
+                opacity: 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: 160 } }
+                Text {
+                    id: fallLine
+                    anchors.centerIn: parent
+                    color: "#1c1c1c"
+                    font.pixelSize: 12
+                    font.weight: Font.Bold
+                }
+            }
             rotation: chat.listening ? 7 : 0
             transformOrigin: Item.Bottom
             Behavior on rotation {

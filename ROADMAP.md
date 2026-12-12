@@ -18,6 +18,7 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] Two looks for everything: Smooth, or Spider-Verse (12 drawings a second, halftone, smears) where the big moves get a comic freeze frame with English lettering. Switch in Settings › Motion or by asking BMO.
 - [x] Gags: a fart (asked, or rarely on his own; an optional generated sound, never the same twice) and a "hey" face for a bare greeting in Spider-Verse (1 in 5).
   - [x] The "hey" face redrawn from the user's own mockup, with a "HEY!" comic panel in Spider-Verse.
+- [x] Knocked over by a hard grab while he moves: seven falls, he gets up by himself with a line.
 - [ ] Skateboarding: the board rolls in, BMO jumps on and does a trick on the spot when asked (ollie, kickflip, heelflip, shove-it, 360 flip, 180, manual, pivot), and bails now and then (1 in 6).
 - [ ] Idle life: blinks, sleep, a dance when music plays, a reaction to notifications. Tired when the battery runs low, more so under the critical threshold.
 - [ ] Battery swap: when you plug in the charger under the DMS low-battery threshold, Bmo changes its batteries. New ones drop from the top, it opens the hatch on its back, throws the old ones away, powers off, reboots and smiles.

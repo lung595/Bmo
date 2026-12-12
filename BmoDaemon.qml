@@ -390,6 +390,10 @@ Item {
         function hey(): string {
             return root.play("hey");
         }
+        // dms ipc call heybmo fall back|belly|side|roll|head|dizzy|sit: knocks him over, to test the falls
+        function fall(kind: string): string {
+            return root.play("fall:" + kind);
+        }
         // dms ipc call heybmo snap /path.png: saves the open sheet as an image (a screenshot would
         // put its own notice in the Island and push Bmo out)
         function snap(path: string): string {
