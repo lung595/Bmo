@@ -1,0 +1,27 @@
+# BMO's voice
+
+`bmo.onnx` and `bmo.onnx.json` are the **Custom BMO Voice Model (v1.0)** by brenpoly, from the release
+[`v1.0-voice`](https://github.com/brenpoly/be-more-agent/releases/tag/v1.0-voice) of
+[brenpoly/be-more-agent](https://github.com/brenpoly/be-more-agent), copied here unchanged.
+
+- **What it is:** a [Piper](https://github.com/OHF-Voice/piper1-gpl) text-to-speech voice, fine-tuned by
+  brenpoly on top of Piper's `en_US-amy-medium`. English only. heyBMO runs it with Piper
+  (`scripts/install-voice.sh`) in a separate process, on the CPU.
+- **Licence:** the be-more-agent project is released under the MIT License, Copyright (c) 2026 brenpoly:
+
+  > Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+  > documentation files (the "Software"), to deal in the Software without restriction, including without
+  > limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the
+  > Software, and to permit persons to whom the Software is furnished to do so, subject to the following
+  > conditions: The above copyright notice and this permission notice shall be included in all copies or
+  > substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+
+- **Piper** and its base voices come from the Rhasspy / Open Home Foundation projects (`en_US-amy-medium`: see
+  its model card). Piper itself (`piper-tts`, GPL-3.0) is not in this repo: the install script fetches it.
+
+## Fan project disclaimer
+
+heyBMO and this voice are a non-commercial fan project. "BMO" and Adventure Time are trademarks and copyrights of
+Cartoon Network and Warner Bros. Discovery. This project is not affiliated with, endorsed by, or sponsored by
+Cartoon Network or its parent companies. The voice imitates the character; it is meant for personal,
+non-commercial use.

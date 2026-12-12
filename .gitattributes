@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# BMO's voice model: binary, never diffed or normalised
+*.onnx binary
