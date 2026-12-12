@@ -1,6 +1,6 @@
 // The daemon: a Unix socket the chats, the `heybmo` command and the MCP server's tools connect to, speaking
-// JSON lines (shared/protocol.ts). It routes each message to the conversation, the approvals or the
-// dictation, sends their events to every client, and quits after a while with nothing to do.
+// JSON lines (shared/protocol.ts). It routes each message to the conversation (and its voice), the approvals or
+// the dictation, sends their events to every client, and quits after a while with nothing to do.
 import { mkdir, rm } from 'node:fs/promises';
 import { createConnection, createServer, type Socket } from 'node:net';
 import { type ServerEvent, WIDGETS, type Widget } from '../../shared/protocol.ts';
@@ -11,6 +11,7 @@ import { Conversation } from './conversation.ts';
 import { Dictation } from './dictation.ts';
 import { loadHistory } from './history.ts';
 import { readLines, writeLine } from './json-lines.ts';
+import { Speaker } from './speech.ts';
 
 const isWidget = (name: unknown): name is Widget => WIDGETS.includes(name as Widget);
 
@@ -42,13 +43,20 @@ export async function serve(): Promise<void> {
   };
   const approvals = new Approvals(broadcast);
   const dictation = new Dictation(broadcast);
-  const conversation = new Conversation(await loadHistory(), { broadcast, approvals, touch });
+  const speaker = new Speaker(broadcast);
+  const conversation = new Conversation(await loadHistory(), { broadcast, approvals, speaker, touch });
 
   function dispatch(m: Record<string, unknown>, from: Socket): void {
     const id = typeof m.id === 'string' ? m.id : null;
     switch (m.type) {
       case 'say':
-        if (typeof m.text === 'string') conversation.say(m.text, m.images, m.look);
+        if (typeof m.text === 'string') conversation.say(m.text, m.images, m.look, m.dictated === true);
+        break;
+      case 'speak':
+        if (typeof m.text === 'string') conversation.speakLine(m.text);
+        break;
+      case 'hush':
+        conversation.hush();
         break;
       case 'set':
         conversation.set(m);
@@ -61,6 +69,8 @@ export async function serve(): Promise<void> {
         break;
       case 'listen':
         touch();
+        // the user starts talking: BMO stops
+        if (m.on === true) conversation.hush();
         dictation.handle(m);
         break;
       case 'ask':

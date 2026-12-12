@@ -14,6 +14,15 @@ test('reply language: fr and en tip unclear words, auto and junk keep the plain 
     assert.match(prompt(l), /^- Answer in the language the user writes or speaks to you in\.$/m);
 });
 
+test('every reply starts with the spoken English block, and the reply language rules stay', () => {
+  const a = claudeArgs('m', 's', { lang: 'fr' });
+  const p = a[a.indexOf('--system-prompt') + 1];
+  assert.match(p, /always starts with a <say>\.\.\.<\/say> block/);
+  assert.match(p, /The block is always in English/);
+  assert.match(p, /French unless they clearly use another/);
+  assert.match(p, /You are BMO/);
+});
+
 test('a saved session is resumed, a new one gets its id, fast lowers the effort', () => {
   const a = claudeArgs('m', '/srv.ts', { session: 's1', resume: true, fast: true });
   assert.deepEqual(a.slice(a.indexOf('--resume'), a.indexOf('--resume') + 2), ['--resume', 's1']);

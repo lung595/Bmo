@@ -34,6 +34,13 @@ export type Move = (typeof MOVES)[number];
 // His faces
 export const MOODS = ['happy', 'surprised', 'tired', 'content', 'wink'] as const;
 export type Mood = (typeof MOODS)[number];
+// Settings › Voice: never, only to answer a dictated message, or always (gags and falls speak unless off)
+export const VOICE_MODES = ['off', 'dictation', 'always'] as const;
+export type VoiceMode = (typeof VOICE_MODES)[number];
+// His mouth shapes while he speaks: lips shut (m, b, p), open (a), round (o, u, w), wide (e, i and most
+// consonants), lower lip on the teeth (f, v), and at rest between phrases
+export const VISEMES = ['rest', 'closed', 'open', 'round', 'wide', 'fv'] as const;
+export type Viseme = (typeof VISEMES)[number];
 // The live cards under his screen
 export const WIDGETS = ['network', 'audio', 'screen', 'power'] as const;
 export type Widget = (typeof WIDGETS)[number];
@@ -88,11 +95,16 @@ export type Model = { id: string; name: string; about: string };
 // ── Client → daemon ──
 
 export type ClientMessage =
-  // the chat or `heybmo "…"`: a message; images are absolute paths; look is the chat's Motion
-  | { type: 'say'; text: string; images?: string[]; look?: Look }
+  // the chat or `heybmo "…"`: a message; images are absolute paths; look is the chat's Motion; dictated: it came
+  // from the mic (Voice › Dictation speaks the reply)
+  | { type: 'say'; text: string; images?: string[]; look?: Look; dictated?: boolean }
   | { type: 'reset' }
-  // another model, speed or reply language: the next message resumes the conversation with it
-  | { type: 'set'; model?: string; fast?: boolean; chatLang?: Lang }
+  // another model, speed or reply language: the next message resumes the conversation with it. voice applies
+  // at once, even during a reply
+  | { type: 'set'; model?: string; fast?: boolean; chatLang?: Lang; voice?: VoiceMode }
+  // BMO says a line of a gag or a fall aloud (English), unless Voice is off; hush: he goes quiet at once
+  | { type: 'speak'; text: string }
+  | { type: 'hush' }
   // Space held in the chat: start (lang: the Dictation language), stop and transcribe, or cancel
   | { type: 'listen'; on: true; lang?: Lang }
   | { type: 'listen'; on: false }
@@ -116,13 +128,26 @@ export type ClientMessage =
 export type ServerEvent =
   // on connect: the timeline, and a reply still streaming (busy, its text and its commands so far)
   | { type: 'history'; messages: Message[]; busy?: boolean; reply?: string; cmds?: Cmd[] }
-  | { type: 'config'; model: string; fast: boolean; chatLang: Lang; models: Model[] }
+  // voiceReady: Piper is installed (scripts/install-voice.sh)
+  | {
+      type: 'config';
+      model: string;
+      fast: boolean;
+      chatLang: Lang;
+      models: Model[];
+      voice: VoiceMode;
+      voiceReady: boolean;
+    }
   // a turn: the message as shown, the words as they come, each tool used, then the end
   | { type: 'user'; text: string; at: number }
   | { type: 'delta'; text: string }
   | { type: 'tool'; name: string }
   | { type: 'done'; text: string; stats?: Stats; cmds: Cmd[] }
   | { type: 'error'; message: string }
+  // his voice: speaking or not, and each sentence's mouth shapes as it plays. at: when its sound starts (ms since
+  // the epoch, the daemon's clock, which is the chat's); shapes: [ms from at, shape]; len: its length in ms
+  | { type: 'speaking'; on: boolean }
+  | { type: 'mouth'; at: number; shapes: [number, Viseme][]; len: number }
   // a bare greeting in Spider-Verse, now and then: BMO's hey face
   | { type: 'hey' }
   | { type: 'act'; move: Move | ''; mood: Mood | ''; keys?: Key[]; look?: Look }
