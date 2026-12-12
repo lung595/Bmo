@@ -221,7 +221,7 @@ Item {
         DFloatingWindow {
             title: "Bmo"
             implicitWidth: 720
-            implicitHeight: 440
+            implicitHeight: 528
             visible: true
             onVisibleChanged: if (!visible)
                 root.windowOpen = false
