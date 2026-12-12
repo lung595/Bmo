@@ -21,10 +21,12 @@ test('level, warnings, wav', () => {
   const quiet = new Judge();
   let w = null;
   for (let i = 0; i < 25; i++) w = quiet.add(level(tone(0.005)));
-  assert.equal(w, 'low');
+  assert.equal(w, null, 'not while recording');
+  assert.equal(quiet.end(), 'low');
   const ok = new Judge();
   for (let i = 0; i < 25; i++) w = ok.add(level(tone(0.3)));
   assert.equal(w, null);
+  assert.equal(ok.end(), null);
   const loud = new Judge();
   for (let i = 0; i < 3; i++) w = loud.add(level(tone(1)));
   assert.equal(w, 'clip');

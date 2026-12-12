@@ -105,6 +105,8 @@ async function serve() {
     if (!mic.on) return;
     mic.stop().then((pcm) => {
       send({ type: 'listen', on: false });
+      const w = mic.judge.end();
+      if (w !== warned) { warned = w; send({ type: 'warn', warn: w }); }
       return transcribe(pcm, lang);
     }).then((text) => send({ type: 'heard', text }), (e) => send({ type: 'error', message: e.message }));
   }

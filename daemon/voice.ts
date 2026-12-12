@@ -31,8 +31,8 @@ export function level(pcm: Buffer): Level {
   return { rms: n ? Math.sqrt(sum / n) : 0, peak };
 }
 
-// Watches the frames as they come: too quiet after a second of loud-enough-to-be-speech never
-// happening, or clipping on a few frames
+// Watches the frames: clipping on a few frames shows at once; too quiet is only said at the end,
+// when a whole recording of a second or more never got loud enough to be speech
 export class Judge {
   frames = 0;
   loudest = 0;
@@ -41,9 +41,11 @@ export class Judge {
     this.frames++;
     this.loudest = Math.max(this.loudest, l.rms);
     if (l.peak >= 0.98) this.clipped++;
+    return this.clipped >= 3 ? 'clip' : null;
+  }
+  end(): Warn {
     if (this.clipped >= 3) return 'clip';
-    if (this.frames >= 25 && this.loudest < 0.015) return 'low';
-    return null;
+    return this.frames >= 25 && this.loudest < 0.015 ? 'low' : null;
   }
 }
 
@@ -60,12 +62,13 @@ export function wav(pcm: Buffer): Buffer {
 export class Mic {
   private p: ChildProcess | null = null;
   private chunks: Buffer[] = [];
+  judge = new Judge();
   get on() { return !!this.p; }
 
   start(onLevel: (l: Level, warn: Warn) => void, onFail: (msg: string) => void) {
     if (this.p) return;
     this.chunks = [];
-    const judge = new Judge();
+    const judge = this.judge = new Judge();
     let rest = Buffer.alloc(0);
     const p = spawn('pw-record', ['--raw', '--rate', String(RATE), '--channels', '1', '--format', 's16', '-'], { stdio: ['ignore', 'pipe', 'pipe'] });
     this.p = p;
