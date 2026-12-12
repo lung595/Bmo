@@ -42,6 +42,8 @@ export function claudeArgs(
 // The end of a turn, as claude reports it. cost: this turn's share of what the process has cost so far
 export type TurnResult = {
   isError: boolean;
+  // the API's HTTP status behind an error (429 when a limit is hit), 0 when none was given
+  status: number;
   error: string;
   result: string;
   cost: number;
@@ -133,6 +135,7 @@ export class ClaudeSession {
       this.lastTotal = total;
       this.on.result({
         isError: !!ev.is_error,
+        status: Number(ev.api_error_status) || 0,
         error: String(ev.result || ev.subtype),
         result: String(ev.result ?? ''),
         cost,

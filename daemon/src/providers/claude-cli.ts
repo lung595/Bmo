@@ -135,14 +135,18 @@ export class ClaudeCliBrain implements Brain {
   }
 
   private onResult(r: TurnResult): void {
-    const text = this.running?.text.trim() || r.result;
+    // on an error the result is the CLI's own message ("You've hit your weekly limit…"), not a reply: only
+    // words the model really wrote count, so a refused turn stays an error and the failover can take it
+    const written = this.running?.text.trim() ?? '';
+    const text = written || (r.isError ? '' : r.result);
     this.turns++;
     if (r.isError && !text) {
-      const kind = /limit|quota|rate/i.test(r.error)
-        ? 'quota'
-        : /log ?in|auth|401|credential/i.test(r.error)
-          ? 'auth'
-          : 'server';
+      const kind =
+        r.status === 429 || /limit|quota|rate/i.test(r.error)
+          ? 'quota'
+          : r.status === 401 || r.status === 403 || /log ?in|auth|credential/i.test(r.error)
+            ? 'auth'
+            : 'server';
       this.end(null, new BrainError(kind, `Claude: ${r.error}`));
       return;
     }

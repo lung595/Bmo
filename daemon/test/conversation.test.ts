@@ -87,7 +87,16 @@ function open(file: string, clock: { t: number }, saved: Awaited<ReturnType<type
   });
   const reply = async (text: string) => {
     on.delta(text);
-    on.result({ isError: false, error: '', result: text, cost: 0.01, tokensIn: 1, tokensOut: 1, contextWindow: 0 });
+    on.result({
+      isError: false,
+      status: 0,
+      error: '',
+      result: text,
+      cost: 0.01,
+      tokensIn: 1,
+      tokensOut: 1,
+      contextWindow: 0,
+    });
     await tick();
   };
   const say = async (text: string) => {

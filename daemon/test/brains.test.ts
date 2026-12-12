@@ -409,3 +409,41 @@ test('a picture to a model that sees: sent as an image part', async () => {
     await d.stop();
   }
 });
+
+// what the claude CLI prints when the subscription's limit is hit: a rate_limit_event, a synthetic message with
+// the notice as text, and a result that is an error with the API's 429 (captured from claude 2026-12)
+const LIMITED_CLAUDE = `#!/usr/bin/env node
+if (process.argv[2] === '--version') { console.log('9.9.9 (Claude Code)'); process.exit(0); }
+const out = (o) => console.log(JSON.stringify(o));
+const notice = "You've hit your weekly limit · resets 3am (Europe/Zurich)";
+require('readline').createInterface({ input: process.stdin }).on('line', () => {
+  out({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day' } });
+  out({ type: 'assistant', error: 'rate_limit', message: { model: '<synthetic>', role: 'assistant', content: [{ type: 'text', text: notice }] } });
+  out({ type: 'result', subtype: 'success', is_error: true, api_error_status: 429, result: notice, total_cost_usd: 0, usage: {} });
+});
+`;
+
+test("claude's limit is an error, not a reply: alone it says so, with failover the next brain answers", async () => {
+  an.script([{ text: ['Anthropic here.'] }]);
+  const d = await startDaemon({ claude: LIMITED_CLAUDE });
+  try {
+    const c = await d.client();
+    await c.next('config');
+    c.send({ type: 'set', provider: 'claude', model: 'claude-sonnet-5-5' });
+    await c.next('config');
+    c.send({ type: 'say', text: 'hey' });
+    const err = await c.next('error', 20000);
+    assert.match(err.message, /weekly limit/);
+    assert.ok(!c.evs.some((e) => e.type === 'done' && /weekly limit/.test(e.text ?? '')), 'the notice is not a reply');
+
+    await setup(c, 'anthropic', `${an.url}/v1`, 'sk-ant-test-abcdefgh');
+    c.send({ type: 'failover', on: true, chain: [{ provider: 'anthropic', model: 'claude-sonnet-5-5' }] });
+    await c.next('config');
+    c.send({ type: 'say', text: 'hey again' });
+    const done = await c.next('done', 20000);
+    assert.equal(done.text, 'Anthropic here.');
+    assert.match(done.by, /^Anthropic/);
+  } finally {
+    await d.stop();
+  }
+});
