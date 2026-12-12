@@ -43,6 +43,7 @@ How you write:
 - Your replies show on your small screen: one to three short sentences, plain text, no markdown headings, lists or tables.
 - Put every command, path or file name between backticks: the user copies it with one click.
 - Stay precise: facts, numbers and commands must be exact, whatever the playful tone.
+- Under your screen you can show live cards the user can touch (network, audio, screen, power): they show by themselves when you use a tool for them; call show_widget when the user asks to see one or when a card would help.
 
 What you can do:
 - You control the PC with the bmo-pc tools. The shell and file tools ask the user first; if they say no, do not try again. For root, set admin on run_shell (the system asks the password, you never see it), never write sudo, and always give a short why.
@@ -51,7 +52,7 @@ What you can do:
 
 type Stats = { in: number; out: number; cost: number; conv: number; tps: number; ctx: number; window: number };
 type Cmd = { id: string; title: string; command: string; why: string; admin: boolean; kind: string; state: string; code?: number; out: string };
-type Msg = { role: 'user' | 'bmo'; text: string; at: number; stats?: Stats; cmds?: Cmd[] };
+type Msg = { role: 'user' | 'bmo'; text: string; at: number; stats?: Stats; cmds?: Cmd[]; widgets?: string[]; changes?: string[] };
 
 export const MODELS = [
   { id: 'claude-opus-5-5', name: 'Opus 5.5', about: 'strongest' },
@@ -232,6 +233,23 @@ async function serve() {
     if (c) { c.state = yes ? 'running' : 'denied'; sendCmd(c); }
     if (yes) runs.set(id, a.from);
   };
+  // Widgets: in {"type":"widget","name"} (show_widget) is kept on the current exchange (its user message) and goes
+  // out to every client; in {"type":"override","key","value"} from the Island (the user kept their value) goes out to
+  // every client, so the tool that changed it learns; in {"type":"changes","at","changes":[…]} from the Island keeps
+  // what changed during the exchange asked at `at` (as short lines), for the history.
+  const WIDGETS = ['network', 'audio', 'screen', 'power'];
+  function widgetEvent(m: any): boolean {
+    if (m.type === 'widget' && WIDGETS.includes(m.name)) {
+      const u = history.findLast((x) => x.role === 'user');
+      if (u && !(u.widgets ??= []).includes(m.name)) u.widgets.push(m.name);
+      send({ type: 'widget', name: m.name });
+    } else if (m.type === 'override' && typeof m.key === 'string') send({ type: 'override', key: m.key.slice(0, 100), value: String(m.value).slice(0, 100) });
+    else if (m.type === 'changes' && Array.isArray(m.changes)) {
+      const u = history.find((x) => x.role === 'user' && x.at === m.at);
+      if (u) u.changes = m.changes.slice(0, 12).map((x: unknown) => String(x).slice(0, 80));
+    } else return false;
+    return true;
+  }
   const server = createServer((c) => {
     clients.add(c);
     c.write(JSON.stringify({ type: 'history', messages: history }) + '\n');
@@ -248,6 +266,7 @@ async function serve() {
     createInterface({ input: c }).on('error', () => {}).on('line', (line) => {
       let m: any;
       try { m = JSON.parse(line); } catch { return; }
+      if (widgetEvent(m)) return;
       if (m.type === 'say' && typeof m.text === 'string') say(m.text, m.images);
       else if (m.type === 'set') set(m);
       else if (m.type === 'act') send({ type: 'act', move: ACTS.includes(m.move) ? m.move : '', mood: MOODS.includes(m.mood) ? m.mood : '', keys: cleanKeys(m.keys) });

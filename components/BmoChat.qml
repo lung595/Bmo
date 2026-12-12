@@ -106,8 +106,44 @@ FocusScope {
             "open_app": ["apps", "apps"],
             "run_shell": ["terminal", "command"],
             "read_file": ["description", "file"],
-            "write_file": ["edit_document", "file"]
+            "write_file": ["edit_document", "file"],
+            "audio_output": ["speaker", "output"],
+            "show_widget": ["widgets", "card"]
         })
+
+    // The live cards under the screen: the exchange shown last gets real ones, older ones only what changed.
+    // A card shows when a tool for it ran in the exchange (the sheet tells the daemon, which keeps it in the
+    // history), or when Bmo asked for it (show_widget).
+    readonly property var widgetFor: ({
+            "volume": "audio",
+            "media_control": "audio",
+            "audio_output": "audio"
+        })
+    readonly property bool liveShown: selected >= 0 && selected === exchanges.length - 1
+    readonly property var liveWidgets: liveShown ? shown?.widgets ?? [] : []
+    // what the cards show, in words: an exchange keeps only what changed during it (Volume 47% → 30%)
+    function snapshot() {
+        const sink = AudioService.sink;
+        return {
+            "audio": {
+                "Volume": !sink?.audio ? "none" : sink.audio.muted ? "muted" : Math.round(sink.audio.volume * 100) + "%",
+                "Output": sink ? AudioService.displayName(sink) : "none"
+            }
+        };
+    }
+    function changesOf(e) {
+        const now = snapshot(), out = [];
+        for (const w of e.widgets ?? [])
+            for (const k in now[w] ?? {})
+                if (e.before?.[w]?.[k] !== undefined && e.before[w][k] !== now[w][k])
+                    out.push(k + " " + e.before[w][k] + " → " + now[w][k]);
+        return out;
+    }
+    // the user kept their value against a change from elsewhere: the daemon tells the tool
+    function overrode(key, value) {
+        socket.write(JSON.stringify({ "type": "override", "key": key, "value": String(value) }) + "\n");
+        socket.flush();
+    }
 
     // The icon and the word for an exchange: from the first tool it used, else its first words
     function topic(e) {
@@ -236,7 +272,7 @@ FocusScope {
             const list = [];
             for (const m of ev.messages) {
                 if (m.role === "user")
-                    list.push({ "at": m.at, "ask": m.text, "reply": "", "tools": [] });
+                    list.push({ "at": m.at, "ask": m.text, "reply": "", "tools": [], "widgets": m.widgets ?? [], "changes": m.changes ?? [] });
                 else if (list.length) {
                     list[list.length - 1].reply = m.text;
                     list[list.length - 1].stats = m.stats;
@@ -244,11 +280,23 @@ FocusScope {
                 }
             }
             popFrom = list.length;
+            // shortcut: the last exchange's values from before it are lost when the sheet reloads; from now on, then
+            if (list.length)
+                list[list.length - 1].before = snapshot();
             exchanges = list;
             selected = list.length - 1;
             busy = false;
         } else if (ev.type === "user") {
-            update(l => l.push({ "at": ev.at || Date.now(), "ask": ev.text, "reply": "", "tools": [] }));
+            update(l => {
+                // the exchange that ends keeps what changed during it, here and in the daemon's history
+                const last = l[l.length - 1], changes = last?.before ? changesOf(last) : [];
+                if (changes.length) {
+                    l[l.length - 1] = Object.assign({}, last, { "changes": changes });
+                    socket.write(JSON.stringify({ "type": "changes", "at": last.at, "changes": changes }) + "\n");
+                    socket.flush();
+                }
+                l.push({ "at": ev.at || Date.now(), "ask": ev.text, "reply": "", "tools": [], "widgets": [], "changes": [], "before": snapshot() });
+            });
             busy = true;
         } else if (ev.type === "delta") {
             update(l => {
@@ -257,6 +305,10 @@ FocusScope {
             });
             talkHold.restart();
         } else if (ev.type === "tool") {
+            if (widgetFor[ev.name]) {
+                socket.write(JSON.stringify({ "type": "widget", "name": widgetFor[ev.name] }) + "\n");
+                socket.flush();
+            }
             update(l => {
                 if (l.length)
                     l[l.length - 1] = Object.assign({}, l[l.length - 1], { "tools": l[l.length - 1].tools.concat([ev.name]) });
@@ -303,6 +355,11 @@ FocusScope {
                     return;
                 const e = l[l.length - 1], list = (e.cmds ?? []).map(c => c.id === ev.id ? Object.assign({}, c, { "out": (c.out + ev.text).slice(-20000) }) : c);
                 l[l.length - 1] = Object.assign({}, e, { "cmds": list });
+            });
+        } else if (ev.type === "widget") {
+            update(l => {
+                if (l.length && !(l[l.length - 1].widgets ?? []).includes(ev.name))
+                    l[l.length - 1] = Object.assign({}, l[l.length - 1], { "widgets": (l[l.length - 1].widgets ?? []).concat([ev.name]) });
             });
         } else if (ev.type === "act") {
             face.doAct(ev.move, ev.mood, ev.keys);
@@ -513,7 +570,7 @@ FocusScope {
         y: 20
         width: parent.width - x - 22
         height: bottomBar.y - y - 18
-        spacing: 16
+        spacing: cards.visible ? 10 : 16
 
         // The timeline: a rail with one step per question. The chosen one is big (icon, time, what
         // it was about), its neighbours shrink step by step to an icon, then to dots. It stays in the
@@ -720,8 +777,8 @@ FocusScope {
         Rectangle {
             id: screen
             width: parent.width
-            // as tall as its text, up to the room left above the mic
-            height: Math.min(right.height - y, screenCol.height + 36)
+            // as tall as its text, up to the room left above the mic (and the cards, which leave it two lines)
+            height: Math.min(right.height - y - (cards.visible ? Math.min(cardsCol.height + right.spacing, right.height - y - 100) : 0), screenCol.height + 36)
             radius: 10
             Behavior on height {
                 NumberAnimation {
@@ -946,14 +1003,14 @@ FocusScope {
                             NumberAnimation { to: 1; duration: 450 }
                         }
                     }
-                    // what he touched; the live widgets come later
+                    // what he touched: what changed, on an older exchange; the tools no live card shows
                     Flow {
                         width: parent.width
                         spacing: 6
                         topPadding: 8
                         visible: !screen.live && !screen.ask
                         Repeater {
-                            model: (chat.shown?.tools ?? []).filter(t => !["run_shell", "read_file", "write_file"].includes(t))
+                            model: !chat.liveShown && chat.shown?.changes?.length ? chat.shown.changes : (chat.shown?.tools ?? []).filter(t => !["run_shell", "read_file", "write_file"].includes(t) && !(chat.liveShown && chat.widgetFor[t]))
                             Rectangle {
                                 required property string modelData
                                 width: chip.implicitWidth + 16
@@ -975,6 +1032,28 @@ FocusScope {
             }
         }
 
+        // The live cards of the exchange shown last, under the screen; they scroll when the room is short
+        DFlickable {
+            id: cards
+            width: parent.width
+            height: right.height - y
+            visible: chat.liveWidgets.length > 0
+            contentHeight: cardsCol.height
+            clip: true
+            Column {
+                id: cardsCol
+                width: cards.width
+                spacing: 8
+                Loader {
+                    width: parent.width
+                    active: chat.liveWidgets.includes("audio")
+                    visible: active
+                    sourceComponent: AudioWidget {
+                        onKept: (k, v) => chat.overrode(k, v)
+                    }
+                }
+            }
+        }
     }
 
     // The composer, at the foot of the sheet, in two parts: an opaque card where you write (it grows

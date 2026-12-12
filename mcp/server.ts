@@ -117,6 +117,29 @@ async function desktopEntries(): Promise<{ id: string; name: string }[]> {
 
 const expand = (p: string) => resolve(p.replace(/^~(?=\/|$)/, HOME));
 
+// ── Widgets: the live cards under Bmo's screen in the Island ──
+// The user always wins: while they hold a control in a card (or up to 2 s after letting go), the Island puts their
+// value back when something else changes it, and says so ({"type":"override","key","value"} through the daemon).
+// A change made by a tool listens a moment for that, so Bmo learns the user overrode him. key 'brightness' also
+// hears 'brightness:<device>'.
+export async function change(key: string, act: () => Promise<Run>, ms = 800) {
+  const c = await new Promise<ReturnType<typeof createConnection> | null>((res) => { const s = createConnection(SOCK); s.once('connect', () => res(s)).once('error', () => res(null)); });
+  let kept: string | null = null;
+  if (c) createInterface({ input: c }).on('error', () => {}).on('line', (l) => {
+    try { const m = JSON.parse(l); if (m.type === 'override' && (m.key === key || m.key.startsWith(key + ':'))) kept = String(m.value); } catch {}
+  });
+  const r = await act();
+  if (c) { await new Promise((w) => setTimeout(w, ms)); c.destroy(); }
+  if (kept !== null) return text('The user was adjusting this control and kept it at ' + kept + ': they override you. Do not set it again unless they ask.');
+  return ok(r);
+}
+// A line to the daemon, for the Island (false: no daemon)
+const tell = (ev: object) => new Promise<boolean>((done) => {
+  const c = createConnection(SOCK);
+  c.once('error', () => done(false));
+  c.once('connect', () => c.end(JSON.stringify(ev) + '\n', () => done(true)));
+});
+
 export function buildServer(): McpServer {
   const s = new McpServer({ name: 'bmo-pc', version: '0.1.0' });
 
@@ -131,7 +154,8 @@ export function buildServer(): McpServer {
   }, async ({ action, value }) => {
     const fn = { status: 'status', set: 'setvolume', up: 'increment', down: 'decrement', mute: 'mute' }[action];
     const args = action === 'set' ? [String(value ?? 50)] : action === 'up' || action === 'down' ? [String(value ?? 5)] : [];
-    return ok(await run('dms', ['ipc', 'call', 'audio', fn, ...args]));
+    const go = () => run('dms', ['ipc', 'call', 'audio', fn, ...args]);
+    return action === 'status' ? ok(await go()) : change(action === 'mute' ? 'mute' : 'volume', go);
   });
 
   s.registerTool('list_apps', {
@@ -240,6 +264,24 @@ export function buildServer(): McpServer {
     const p = expand(path);
     if (!(await confirm('Bmo wants to write a file', p + '\n' + content.length + ' characters', 'write'))) return refused;
     return mkdir(dirname(p), { recursive: true }).then(() => writeFile(p, content)).then(() => text('written ' + p), (e) => text(String(e.message), true));
+  });
+
+  // ── Widgets ──
+  s.registerTool('show_widget', {
+    description: "Show a live card under Bmo's screen in the Island, that the user can touch: network (Wi-Fi, Bluetooth), audio (volume, output, music), screen (brightness, night mode) or power (battery, power profile). Harmless, no approval needed.",
+    inputSchema: { name: z.enum(['network', 'audio', 'screen', 'power']) },
+  }, async ({ name }) => (await tell({ type: 'widget', name })) ? text('ok') : text("Bmo's Island is not running.", true));
+
+  s.registerTool('audio_output', {
+    description: 'Sound output devices: list them (the default one is marked), or set the default by its name from the list.',
+    inputSchema: { action: z.enum(['list', 'set']), name: z.string().optional() },
+  }, async ({ action, name }) => {
+    const r = await run('pactl', ['-f', 'json', 'list', 'sinks']), def = (await run('pactl', ['get-default-sink'])).out;
+    if (r.code !== 0) return ok(r);
+    const sinks = JSON.parse(r.out) as { name: string; description: string }[];
+    if (action === 'list') return text(sinks.map((x) => (x.name === def ? '* ' : '  ') + x.name + '\t' + x.description).join('\n') || 'no output');
+    if (!sinks.some((x) => x.name === name)) return text('unknown output: ' + name + ' (use list)', true);
+    return change('output', () => run('pactl', ['set-default-sink', name!]));
   });
 
   return s;

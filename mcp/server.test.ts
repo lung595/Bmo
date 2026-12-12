@@ -6,7 +6,8 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { spawn } from 'node:child_process';
 import { request } from 'node:http';
-import { readFile, mkdtemp } from 'node:fs/promises';
+import { readFile, mkdtemp, writeFile, chmod } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -22,7 +23,7 @@ async function stdioClient(confirm: string) {
 test('stdio: tools, safe calls, confirmation gate', async () => {
   const c = await stdioClient('no');
   const names = (await c.listTools()).tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ['bmo_act', 'focus_window', 'list_apps', 'list_windows', 'media_control', 'open_app', 'read_file', 'run_shell', 'volume', 'write_file']);
+  assert.deepEqual(names, ['audio_output', 'bmo_act', 'focus_window', 'list_apps', 'list_windows', 'media_control', 'open_app', 'read_file', 'run_shell', 'show_widget', 'volume', 'write_file']);
   assert.match(textOf(await c.callTool({ name: 'list_apps', arguments: { query: 'firefox' } })) + 'x', /x/);
   assert.equal((await c.callTool({ name: 'list_windows', arguments: {} })).isError, false);
   const shell = await c.callTool({ name: 'run_shell', arguments: { command: 'echo hi', why: 'test' } });
@@ -54,7 +55,29 @@ test('http: token and host checks, then a call', async () => {
     assert.equal(evil, 403);
     const c = new Client({ name: 'test', version: '0' });
     await c.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { authorization: 'Bearer ' + tok } } }));
-    assert.equal((await c.listTools()).tools.length, 10);
+    assert.equal((await c.listTools()).tools.length, 12);
     await c.close();
   } finally { srv.kill(); }
+});
+
+test('user wins: a change the user overrode tells Bmo so; show_widget reaches the daemon', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'bmo-w-'));
+  // a fake dms, so the test never touches the running shell
+  await writeFile(join(dir, 'dms'), '#!/bin/sh\necho "dms $*"\n');
+  await chmod(join(dir, 'dms'), 0o755);
+  // a fake daemon: on every connection, the Island says the user kept the volume at 47
+  const got: string[] = [];
+  const srv = createServer((s) => {
+    s.on('data', (d) => got.push(String(d))).on('error', () => {});
+    setTimeout(() => s.write(JSON.stringify({ type: 'override', key: 'volume', value: '47' }) + '\n'), 100);
+  }).listen(join(dir, 'bmo.sock'));
+  const c = new Client({ name: 'test', version: '0' });
+  await c.connect(new StdioClientTransport({ command: process.execPath, args: [join(here, 'server.ts')], env: { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir } as any }));
+  try {
+    assert.match(textOf(await c.callTool({ name: 'volume', arguments: { action: 'set', value: 30 } })), /kept it at 47/);
+    // another control: the tool's own answer
+    assert.equal(textOf(await c.callTool({ name: 'volume', arguments: { action: 'mute' } })), 'dms ipc call audio mute');
+    assert.equal(textOf(await c.callTool({ name: 'show_widget', arguments: { name: 'audio' } })), 'ok');
+    assert.ok(got.some((l) => JSON.parse(l).type === 'widget'));
+  } finally { await c.close(); srv.close(); }
 });

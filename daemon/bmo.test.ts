@@ -107,3 +107,38 @@ test('say, stream, history, reset, client command', async () => {
     c.end(); c2.end();
   } finally { d.kill(); }
 });
+
+test('widgets: show_widget is kept on the exchange, override and changes relay', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'bmo-d-'));
+  await writeFile(join(dir, 'claude'), FAKE);
+  await chmod(join(dir, 'claude'), 0o755);
+  const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir };
+  const d = spawn(process.execPath, [join(import.meta.dirname, 'bmo.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+  await new Promise((r) => d.stderr!.once('data', r));
+  try {
+    const open = () => {
+      const c = createConnection(join(dir, 'bmo.sock')).on('error', () => {});
+      const evs: any[] = [];
+      createInterface({ input: c }).on('line', (l) => evs.push(JSON.parse(l)));
+      const next = (type: string) => new Promise<any>((r) => { const t = setInterval(() => { const i = evs.findIndex((e) => e.type === type); if (i >= 0) { clearInterval(t); r(evs.splice(i, 1)[0]); } }, 10); });
+      return { c, next, say: (o: object) => c.write(JSON.stringify(o) + '\n') };
+    };
+    const a = open(), b = open();
+    a.say({ type: 'say', text: 'son' });
+    const at = (await a.next('user')).at;
+    await a.next('done');
+    // the tool (b) asks for a card: every client sees it, and the exchange keeps it
+    b.say({ type: 'widget', name: 'audio' });
+    b.say({ type: 'widget', name: 'nope' });
+    assert.equal((await a.next('widget')).name, 'audio');
+    // the Island says the user kept their value: the tool hears it
+    a.say({ type: 'override', key: 'volume', value: 47 });
+    assert.deepEqual(await b.next('override'), { type: 'override', key: 'volume', value: '47' });
+    a.say({ type: 'changes', at, changes: ['Volume 47% → 30%'] });
+    await new Promise((r) => setTimeout(r, 100));
+    const c = open();
+    const u = (await c.next('history')).messages[0];
+    assert.deepEqual([u.widgets, u.changes], [['audio'], ['Volume 47% → 30%']]);
+    for (const x of [a, b, c]) x.c.end();
+  } finally { d.kill(); }
+});
