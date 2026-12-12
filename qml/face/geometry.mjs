@@ -78,7 +78,7 @@ function rrect(cx, cy, w, h, r) {
             [cx - w / 2 + r, cy - h / 2 + r, 2],
             [cx + w / 2 - r, cy - h / 2 + r, 3],
         ];
-    for (var c = 0; c < 4; c++)
+    for (let c = 0; c < 4; c++)
         for (k = 0; k <= 5; k++) {
             a = ((corners[c][2] + k / 5) * Math.PI) / 2;
             pts.push([corners[c][0] + r * Math.cos(a), corners[c][1] + r * Math.sin(a)]);
@@ -87,7 +87,7 @@ function rrect(cx, cy, w, h, r) {
 }
 function circle(cx, cy, rx, ry) {
     var pts = [];
-    for (var k = 0; k < 24; k++)
+    for (let k = 0; k < 24; k++)
         pts.push([cx + rx * Math.cos((k / 24) * 2 * Math.PI), cy + (ry || rx) * Math.sin((k / 24) * 2 * Math.PI)]);
     return pts;
 }
@@ -95,8 +95,8 @@ function circle(cx, cy, rx, ry) {
 function ellipse(c, e, ra, rb) {
     var n = [-e[1], e[0]],
         pts = [];
-    for (var k = 0; k < 20; k++) {
-        var t = (k / 20) * 2 * Math.PI;
+    for (let k = 0; k < 20; k++) {
+        const t = (k / 20) * 2 * Math.PI;
         pts.push(add(c, add(mul(e, ra * Math.cos(t)), mul(n, rb * Math.sin(t)))));
     }
     return pts;
@@ -125,24 +125,24 @@ function hull(pts) {
 }
 
 export {
-    hash3,
-    shade,
-    sub,
+    a3,
     add,
+    circle,
+    clamp,
+    dist3,
+    ellipse,
+    hash3,
+    hull,
+    lerp,
+    m3,
+    mix3,
     mul,
+    n3,
     norm,
     rot,
-    a3,
-    s3,
-    m3,
-    n3,
-    clamp,
-    sstep,
-    lerp,
-    mix3,
-    dist3,
     rrect,
-    circle,
-    ellipse,
-    hull,
+    s3,
+    shade,
+    sstep,
+    sub,
 };

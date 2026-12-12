@@ -1,9 +1,9 @@
 // The battery swap in Spider-Verse: when it goes out of focus, glitches, which moments freeze as comic
 // pages (their close-ups, words and bubbles), the narration boxes and the panels the page is cut into.
 import { D, H, LEG } from "./dimensions.mjs";
+import { hash3 } from "./geometry.mjs";
 import { bodyXf } from "./projection.mjs";
 import { COM, handPt, IMPACT, SWAP_LENGTH, T_DIE, T_ON } from "./swap.mjs";
-import { hash3 } from "./geometry.mjs";
 
 // the leap is drawn on ones (24 drawings a second) between these times
 var ONES = [8.56, 9.36];
@@ -118,4 +118,4 @@ function glitchAt(t, u) {
     return null;
 }
 
-export { ONES, FOCUS, CAPS, PAGE, CUT_A, CUT_B, MOMENTS, COMIC_LENGTH, comicTime, glitchAt };
+export { CAPS, COMIC_LENGTH, CUT_A, CUT_B, comicTime, FOCUS, glitchAt, MOMENTS, ONES, PAGE };

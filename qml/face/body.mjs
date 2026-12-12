@@ -27,7 +27,7 @@ import {
     sub,
 } from "./geometry.mjs";
 import { HEY, HEY_INK, HEY_W } from "./hey-face.mjs";
-import { C, CA_C, CA_R, MONO, dots, limbTone, line, poly, ribbon, setMono, stroke } from "./ink.mjs";
+import { C, CA_C, CA_R, dots, limbTone, line, MONO, poly, ribbon, setMono, stroke } from "./ink.mjs";
 import { legK } from "./motion.mjs";
 import { bodyXf, view } from "./projection.mjs";
 
@@ -573,7 +573,7 @@ function draw(ctx, o) {
     vis.forEach(function (f) {
         if (flat) {
             // a plate: the silhouette is enough, and the hatch when it hangs out of it
-            if (f.id === "back" && hatch > 0.02) back(f);
+            if (f.id === "back" && hatch > 0.02) back();
             return;
         }
         if (comic && f.id !== "front" && f.id !== "top") {
@@ -587,7 +587,7 @@ function draw(ctx, o) {
             poly(ctx, f.pts, null, true, ink * 1.15);
         }
         if (f.id === "front") front(f);
-        else if (f.id === "back") back(f);
+        else if (f.id === "back") back();
         else if (f.id === "right" || f.id === "left") side(f.id === "right" ? 1 : -1);
     });
 
@@ -856,7 +856,7 @@ function draw(ctx, o) {
 
     // The back: five vents, a slot, and the battery compartment behind its hatch (hinged
     // at its bottom edge, 4 screws). The batteries sit inside: the opening clips them.
-    function back(f) {
+    function back() {
         var Bk = function (pts, dz) {
             return pts.map(function (q) {
                 return L([q[0], q[1], z0 - (dz || 0)]);
@@ -935,4 +935,4 @@ export function setTouch(touch) {
     TOUCH = touch;
 }
 
-export { draw, battery };
+export { battery, draw };

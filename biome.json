@@ -52,6 +52,27 @@
           }
         }
       }
+    },
+    {
+      "includes": ["qml/face/*.mjs"],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "useArrowFunction": "off",
+            "useOptionalChain": "off",
+            "useMathMinMax": "off"
+          },
+          "correctness": {
+            "noInnerDeclarations": "off"
+          },
+          "style": {
+            "useExponentiationOperator": "off"
+          },
+          "suspicious": {
+            "noApproximativeNumericConstant": "off"
+          }
+        }
+      }
     }
   ],
   "assist": {

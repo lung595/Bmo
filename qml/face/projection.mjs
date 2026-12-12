@@ -113,4 +113,4 @@ function frame(o, w, h, sheetW, sheetH) {
     o.oy = h / 2 + (c[6] + 108) * k - r[1];
 }
 
-export { view, bodyXf, frame };
+export { bodyXf, frame, view };

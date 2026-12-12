@@ -4,15 +4,16 @@
 // spider-sense, the lettering, the bubbles and the narration boxes. At its comic moments
 // the action is held as a freeze frame while the page builds up, so the comic scene is
 // longer than the smooth one.
-import { D, H, LEG } from "./dimensions.mjs";
+
 import { draw } from "./body.mjs";
-import { clamp, dist3, ellipse, circle, hash3, sstep } from "./geometry.mjs";
+import { D, H, LEG } from "./dimensions.mjs";
+import { circle, clamp, dist3, ellipse, hash3, sstep } from "./geometry.mjs";
 import { ALT, C, C0, CA_C, CA_R, dots, poly, setMono, setPalette, stroke } from "./ink.mjs";
 import { lettering } from "./lettering.mjs";
 import { track } from "./motion.mjs";
 import { bodyXf, frame, view } from "./projection.mjs";
 import { COM, IMPACT, K, PI, T_DIE } from "./swap.mjs";
-import { CAPS, CUT_A, CUT_B, FOCUS, MOMENTS, PAGE, glitchAt } from "./swap-comic.mjs";
+import { CAPS, CUT_A, CUT_B, FOCUS, glitchAt, MOMENTS, PAGE } from "./swap-comic.mjs";
 
 // Spider-sense: wavy lines that quiver over his head; u runs 0 to 1, n is the drawing
 function sense(ctx, o, u, n, ab) {
@@ -308,7 +309,7 @@ function comicFrame(ctx, w, h, sw, sh, st) {
         ].forEach(function (b) {
             var pts = b[0].map(SP);
             poly(ctx, pts, b[1], false);
-            dots(ctx, pts, pts[0], 7 * k, 3.1 * k, b[2], function (x, y) {
+            dots(ctx, pts, pts[0], 7 * k, 3.1 * k, b[2], function (_x, y) {
                 return clamp(((y - Y0) / (sh * k)) * 1.4 - 0.2, 0, 1);
             });
         });
@@ -422,7 +423,7 @@ function comicFrame(ctx, w, h, sw, sh, st) {
             stroke(ctx, path, 9 * k, "#000000");
             ctx.restore();
             poly(ctx, ip, ins.bg[0], false);
-            dots(ctx, ip, ip[0], 6 * k, 2.8 * k, ins.bg[1], function (x, y) {
+            dots(ctx, ip, ip[0], 6 * k, 2.8 * k, ins.bg[1], function (_x, y) {
                 return clamp((y - ip[0][1]) / (ip[2][1] - ip[0][1]), 0, 1);
             });
             ctx.save();

@@ -1,8 +1,8 @@
 // Keyframe tracks: keys through clamped cubic splines (slow in and out at each extreme, no overshoot between
 // keys) or eased, a step for what switches, and what a pose needs to stand on the ground.
 import { ARM_Y, D, H, LEG, W } from "./dimensions.mjs";
-import { bodyXf } from "./projection.mjs";
 import { mix3 } from "./geometry.mjs";
+import { bodyXf } from "./projection.mjs";
 
 var EASE = {
     lin: function (u) {
@@ -123,4 +123,4 @@ function backOut(u) {
     return 1 + 2.70158 * v * v * v + 1.70158 * v * v;
 }
 
-export { EASE, track, step, legK, lowest, idleArm, smooth, backOut };
+export { backOut, EASE, idleArm, legK, lowest, smooth, step, track };

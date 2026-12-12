@@ -16,4 +16,4 @@ var SLOTS = [
     [0, LEG + 0.38, -D / 2 + 0.04],
 ];
 
-export { W, H, D, LEG, ARM_Y, RND, KEY_RAISE, SLOTS };
+export { ARM_Y, D, H, KEY_RAISE, LEG, RND, SLOTS, W };

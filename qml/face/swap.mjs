@@ -195,7 +195,7 @@ var PLANTS = (function () {
     };
 })();
 function footAt(sx, t, b, xf) {
-    var u, k, pl, th;
+    var u, k, pl;
     if (t < WALK0) return plant(sx, HOME, 0, 0, 0);
     if (t < HOP0) {
         pl = PLANTS[sx];
@@ -420,7 +420,6 @@ function propsAt(t, o, xf) {
 var DUST = (function () {
     var d = [],
         ex = LIE.dir([1, 0, 0]),
-        ex0 = [1, 0, 0],
         g = function (q) {
             var w = LIE.pt(q);
             return [w[0], 0.03, w[2]];
@@ -494,4 +493,4 @@ function sceneAt(t, from) {
     return o;
 }
 
-export { PI, SWAP_LENGTH, HOME, K, COM, T_DIE, IMPACT, T_ON, handPt, sceneAt };
+export { COM, HOME, handPt, IMPACT, K, PI, SWAP_LENGTH, sceneAt, T_DIE, T_ON };

@@ -99,4 +99,4 @@ var HEY = (function () {
     ];
 })();
 
-export { HEY_W, HEY_INK, HEY };
+export { HEY, HEY_INK, HEY_W };

@@ -220,4 +220,4 @@ export function setPalette(palette) {
     C = palette;
 }
 
-export { C, C0, ALT, MONO, CA_R, CA_C, poly, stroke, line, dots, limbTone, ribbon };
+export { ALT, C, C0, CA_C, CA_R, dots, limbTone, line, MONO, poly, ribbon, stroke };

@@ -58,7 +58,7 @@ function lettering(ctx, text, x, y, size, rot, fill, n, pop) {
         ctx.strokeStyle = ps[0];
         ctx.lineWidth = ps[1];
         for (i = 0; i < text.length; i++) {
-            var gl = GLYPH[text[i]] || GLYPH[" "],
+            const gl = GLYPH[text[i]] || GLYPH[" "],
                 h = hash3(i, n, 7.7, 1.3),
                 g = 0.92 + (0.16 * i) / text.length;
             ctx.save();
@@ -69,7 +69,7 @@ function lettering(ctx, text, x, y, size, rot, fill, n, pop) {
             gl.slice(1).forEach(function (st) {
                 // slanted by hand: Qt's transform() would slant against the canvas origin
                 ctx.moveTo(st[0][0] - gl[0] / 2 - 0.2 * (st[0][1] - 3), st[0][1] - 3);
-                for (var j = 1; j < st.length; j++)
+                for (let j = 1; j < st.length; j++)
                     ctx.lineTo(st[j][0] - gl[0] / 2 - 0.2 * (st[j][1] - 3), st[j][1] - 3);
             });
             ctx.stroke();
