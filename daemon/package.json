@@ -5,6 +5,6 @@
   "description": "Bmo's brain: keeps a claude session and talks to the Island over a Unix socket",
   "scripts": {
     "start": "node src/bmo.ts --serve",
-    "test": "node --test"
+    "test": "node --test 'test/*.test.ts'"
   }
 }

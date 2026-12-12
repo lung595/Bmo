@@ -1,0 +1,28 @@
+{
+  "name": "heybmo",
+  "private": true,
+  "type": "module",
+  "description": "BMO from Adventure Time in the Island of Dux Modular Shell: the plugin, its daemon and its MCP server",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "workspaces": [
+    "daemon",
+    "mcp"
+  ],
+  "scripts": {
+    "test": "npm test --workspaces && node --test 'test/qml/*.test.ts'",
+    "test:render": "node test/render/run.ts",
+    "check": "npm run check:types && npm run check:lint && npm run check:qml",
+    "check:types": "tsc -p .",
+    "check:lint": "biome check .",
+    "check:qml": "node scripts/qml-check.ts",
+    "fmt": "biome check --write . && node scripts/qml-check.ts --fix"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@types/node": "^22.20.8",
+    "typescript": "^7.0.2"
+  }
+}

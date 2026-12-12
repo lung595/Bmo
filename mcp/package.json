@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/server.ts",
     "http": "node src/server.ts --http 7879",
-    "test": "node --test"
+    "test": "node --test 'test/*.test.ts'"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
