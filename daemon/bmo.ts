@@ -7,7 +7,7 @@
 //        epoch), then user | delta | tool | done{text,stats} | error; stats: {in,out,cost,conv,tps,ctx,window}
 //        (tokens in and out, this reply's and the conversation's cost in $, tokens a second, context used of window);
 //        listen{on} | level{rms,peak} every 40 ms | warn{warn: "low"|"clip"|null} | heard{text}, sent to every client.
-//   in {"type":"act","move","mood"} (the bmo_act tool) goes out to every client as is, so Bmo moves in the Island;
+//   in {"type":"act","move","mood","keys"?} (the bmo_act tool) goes out to every client, checked (cleanKeys), so Bmo moves in the Island;
 //   asking the human (the bmo-pc tools): in {"type":"ask","id","title","detail"} from the tool, relayed to every other
 //        client (and to those that connect later) while it waits, and the Island is opened; in {"type":"answer","id","yes"}
 //        from the Island goes back to the tool, and every client gets {"type":"answered","id"}.
@@ -59,8 +59,26 @@ export const MODELS = [
   { id: 'claude-haiku-5-5', name: 'Haiku 5.5', about: 'fast, light' },
   { id: 'claude-fable-5-2', name: 'Fable 5.2', about: '' },
 ];
-export const ACTS = ['spin', 'jump', 'dance', 'wave', 'nod', 'shake'];
+export const ACTS = ['spin', 'jump', 'dance', 'wave', 'nod', 'shake', 'backflip', 'frontflip', 'cartwheel', 'bow', 'shrug', 'sleep', 'look_around', 'celebrate'];
 export const MOODS = ['happy', 'surprised', 'tired', 'content', 'wink'];
+// A move's keyframes (bmo_act's keys) and each number's range: angles in radians, lift in body heights
+const KEY_RANGES: Record<string, [number, number]> = { turn: [-12.6, 12.6], flip: [-12.6, 12.6], roll: [-12.6, 12.6], lift: [0, 1.5], lean: [-1.2, 1.2], armL: [-0.5, 3.1], armR: [-0.5, 3.1] };
+
+// At most 24 keys, t finite, increasing, from 0 to 8 s; numbers clamped, the rest dropped; undefined when no key is left
+export function cleanKeys(keys: unknown) {
+  if (!Array.isArray(keys)) return undefined;
+  const out: Record<string, number | string>[] = [];
+  let last = -1;
+  for (const k of keys.slice(0, 24)) {
+    if (!k || typeof k.t !== 'number' || !(k.t >= 0 && k.t > last && k.t <= 8)) continue;
+    const c: Record<string, number | string> = { t: k.t };
+    for (const [f, [lo, hi]] of Object.entries(KEY_RANGES)) if (Number.isFinite(k[f])) c[f] = Math.min(hi, Math.max(lo, k[f]));
+    if (MOODS.includes(k.mood)) c.mood = k.mood;
+    out.push(c);
+    last = k.t;
+  }
+  return out.length ? out : undefined;
+}
 const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
 const IMAGE_MAX = 5 << 20; // the API's limit for one image
 
@@ -232,7 +250,7 @@ async function serve() {
       try { m = JSON.parse(line); } catch { return; }
       if (m.type === 'say' && typeof m.text === 'string') say(m.text, m.images);
       else if (m.type === 'set') set(m);
-      else if (m.type === 'act') send({ type: 'act', move: ACTS.includes(m.move) ? m.move : '', mood: MOODS.includes(m.mood) ? m.mood : '' });
+      else if (m.type === 'act') send({ type: 'act', move: ACTS.includes(m.move) ? m.move : '', mood: MOODS.includes(m.mood) ? m.mood : '', keys: cleanKeys(m.keys) });
       else if (m.type === 'reset') reset();
       else if (m.type === 'listen') listen(m);
       else if (m.type === 'ask' && typeof m.id === 'string') {

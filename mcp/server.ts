@@ -167,13 +167,33 @@ export function buildServer(): McpServer {
     inputSchema: { id: z.number().int() },
   }, async ({ id }) => ok(await run('niri', ['msg', 'action', 'focus-window', '--id', String(id)])));
 
+  const MOODS = ['happy', 'surprised', 'tired', 'content', 'wink'] as const;
+  const num = (d: string) => z.number().optional().describe(d);
   s.registerTool('bmo_act', {
-    description: "Move Bmo's own body in the Island: spin around, jump, dance, wave, nod or shake his head, with a face (mood). Harmless, no approval needed.",
-    inputSchema: { move: z.enum(['spin', 'jump', 'dance', 'wave', 'nod', 'shake']).optional(), mood: z.enum(['happy', 'surprised', 'tired', 'content', 'wink']).optional() },
-  }, async ({ move, mood }) => new Promise((done) => {
+    description: "Move Bmo's own body in the Island, with a face (mood): a ready move, or any other move you invent as keyframes (keys). Harmless, no approval needed.",
+    inputSchema: {
+      move: z.enum(['spin', 'jump', 'dance', 'wave', 'nod', 'shake', 'backflip', 'frontflip', 'cartwheel', 'bow', 'shrug', 'sleep', 'look_around', 'celebrate']).optional(),
+      mood: z.enum(MOODS).optional(),
+      keys: z.array(z.object({
+        t: z.number().describe('Seconds from the start; increasing; the last at most 8'),
+        turn: num('Turn about his upright axis, radians (+ to his left); about -12.6..12.6'),
+        flip: num('Somersault about his left-right axis through his middle, radians: + forward (frontflip 6.28), - backward (backflip -6.28)'),
+        roll: num('Cartwheel about his front-back axis through his middle, radians (+ his top goes to his left); a full one is 6.28'),
+        lift: num('Gap between his lowest point and the floor, in body heights, 0..1.5 (0.15-0.25 is a good jump; more leaves the picture)'),
+        lean: num('Lean from the hips, radians, -1.2..1.2 (+ forward, a bow is about 0.6)'),
+        armL: num('Left arm raise angle, radians: 0.45 rest at his side, 1.5 straight out, 2.8 up'),
+        armR: num('Right arm raise angle, radians, like armL'),
+        mood: z.enum(MOODS).optional().describe('His face from this key on'),
+      })).max(24).optional().describe('A move of your own, keyframe by keyframe (at most 24); it replaces move. Each field is optional per key; '
+        + 'the face blends smoothly between the keys that have it and comes back to rest (the nearest full turn) half a second after the last key; he never goes through the floor. '
+        + 'Use anticipation (a small crouch before), then the action, a little follow-through. Example backflip: '
+        + '[{"t":0.3,"lift":0,"flip":0.12,"armL":0.1,"armR":0.1},{"t":0.45,"lift":0.15,"flip":-0.3,"armL":2.8,"armR":2.8},'
+        + '{"t":0.75,"lift":0.25,"flip":-3.1},{"t":1.05,"lift":0.15,"flip":-5.6},{"t":1.25,"lift":0,"flip":-6.28,"armL":1.3,"armR":1.3}]'),
+    },
+  }, async ({ move, mood, keys }) => new Promise((done) => {
     const c = createConnection(SOCK);
     c.once('error', () => done(text("Bmo's Island is not running.", true)));
-    c.once('connect', () => c.end(JSON.stringify({ type: 'act', move, mood }) + '\n', () => done(text('ok'))));
+    c.once('connect', () => c.end(JSON.stringify({ type: 'act', move, mood, keys }) + '\n', () => done(text('ok'))));
   }));
 
   s.registerTool('run_shell', {

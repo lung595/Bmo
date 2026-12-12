@@ -119,30 +119,34 @@ Item {
         }
 
         // The body: squash and stretch (sq along the height, sz along the depth, against the
-        // back), roll about the ground under him, lean about a line along x through pv (height,
+        // back), roll and then flip (forward > 0) about lines through the height fc above the
+        // ground under him (0 by default), lean about a line along x through pv (height,
         // depth), a shift (height, depth), turn about y, then pos. inv and invDir go back from
         // the world to the box's own frame.
         function bodyXf(o) {
             var sq = o.sq || 1, sz = o.sz || 1, k = 1 / Math.sqrt(sq), kz = 1 / Math.sqrt(sz);
             var kx = k * kz, ky = sq * kz, zb = -D / 2 * k;
-            var lean = o.lean || 0, turn = o.turn || 0, roll = o.roll || 0, P = o.pos || [0, 0, 0];
+            var lean = o.lean || 0, turn = o.turn || 0, roll = o.roll || 0, P = o.pos || [0, 0, 0], fc = o.fc || 0;
+            var cf = Math.cos(o.flip || 0), sf = Math.sin(o.flip || 0);
             var pv = o.pv || [0, o.pivot === undefined ? -D / 2 : o.pivot], sh = o.shift || [0, 0];
             var cl = Math.cos(lean), sl = Math.sin(lean), ct = Math.cos(turn), st = Math.sin(turn), cr = Math.cos(roll), sr = Math.sin(roll);
-            var r = function (v, py, pz, dy, dz) {
-                var x = v[0] * cr - v[1] * sr, y = v[0] * sr + v[1] * cr;
-                var y1 = (y - py) * cl - (v[2] - pz) * sl + py + dy, z1 = (y - py) * sl + (v[2] - pz) * cl + pz + dz;
+            var r = function (v, py, pz, dy, dz, c) {
+                var x = v[0] * cr - (v[1] - c) * sr, y0 = v[0] * sr + (v[1] - c) * cr;
+                var y = y0 * cf - v[2] * sf + c, z = y0 * sf + v[2] * cf;
+                var y1 = (y - py) * cl - (z - pz) * sl + py + dy, z1 = (y - py) * sl + (z - pz) * cl + pz + dz;
                 return [x * ct + z1 * st, y1, -x * st + z1 * ct];
             };
-            var ri = function (w, py, pz, dy, dz) {
+            var ri = function (w, py, pz, dy, dz, c) {
                 var x = w[0] * ct - w[2] * st, z1 = w[0] * st + w[2] * ct - dz - pz, y1 = w[1] - dy - py;
-                var y = y1 * cl + z1 * sl + py, z = -y1 * sl + z1 * cl + pz;
-                return [x * cr + y * sr, -x * sr + y * cr, z];
+                var y = y1 * cl + z1 * sl + py - c, z = -y1 * sl + z1 * cl + pz;
+                var y0 = y * cf + z * sf;
+                return [x * cr + y0 * sr, -x * sr + y0 * cr + c, -y * sf + z * cf];
             };
             return {
-                pt: function (q) { var w = r([q[0] * kx, q[1] * ky, zb + (q[2] * k - zb) * sz], pv[0], pv[1], sh[0], sh[1]); return [P[0] + w[0], P[1] + w[1], P[2] + w[2]]; },
-                dir: function (n) { return r(n, 0, 0, 0, 0); },
-                inv: function (w) { var q = ri([w[0] - P[0], w[1] - P[1], w[2] - P[2]], pv[0], pv[1], sh[0], sh[1]); return [q[0] / kx, q[1] / ky, (zb + (q[2] - zb) / sz) / k]; },
-                invDir: function (d) { var q = ri(d, 0, 0, 0, 0); return [q[0] / kx, q[1] / ky, q[2] / (k * sz)]; }
+                pt: function (q) { var w = r([q[0] * kx, q[1] * ky, zb + (q[2] * k - zb) * sz], pv[0], pv[1], sh[0], sh[1], fc); return [P[0] + w[0], P[1] + w[1], P[2] + w[2]]; },
+                dir: function (n) { return r(n, 0, 0, 0, 0, 0); },
+                inv: function (w) { var q = ri([w[0] - P[0], w[1] - P[1], w[2] - P[2]], pv[0], pv[1], sh[0], sh[1], fc); return [q[0] / kx, q[1] / ky, (zb + (q[2] - zb) / sz) / k]; },
+                invDir: function (d) { var q = ri(d, 0, 0, 0, 0, 0); return [q[0] / kx, q[1] / ky, q[2] / (k * sz)]; }
             };
         }
 
@@ -814,6 +818,17 @@ Item {
             var im = Math.max(i - 1, 0), i2 = Math.min(i + 2, n - 1);
             if (keys[i][2]) return mixv(g(i), g(i + 1), EASE[keys[i][2]]((t - keys[i][0]) / (keys[i + 1][0] - keys[i][0])));
             return herm(g(im), g(i), g(i + 1), g(i2), keys[im][0], keys[i][0], keys[i + 1][0], keys[i2][0], t);
+        }
+        // How far his lowest point (box corners, soles, wrists) is above the ground, for a pose with pos at height 0
+        function lowest(o) {
+            var xf = bodyXf(o), B = LEG + (o.bob || 0), lo = 1e9, at = function (q) { lo = Math.min(lo, xf.pt(q)[1]); };
+            [-1, 1].forEach(function (sx) {
+                [B, B + H].forEach(function (y) { at([sx * W / 2, y, -D / 2]); at([sx * W / 2, y, D / 2]); });
+                at([sx * W / 4, 0, 0]); at([sx * W / 4, 0, 0.09]);
+                var q = (sx > 0 ? o.armR : o.armL) || {};
+                if (q.a !== undefined) at(idleArm(sx, q.a, q.bend).p);
+            });
+            return lo;
         }
         // the last key at or before t, for what switches and does not blend
         function step(keys, t) {
@@ -1608,7 +1623,8 @@ Item {
             ctx.restore();
         }
 
-        return { "draw": draw, "frame": frame, "sceneAt": sceneAt, "home": HOME, "swapLength": SWAP_LENGTH, "comicLength": COMIC_LENGTH, "comicTime": comicTime, "comicPaint": comicPaint, "ones": ONES, "touch": TOUCH };
+        return { "draw": draw, "frame": frame, "sceneAt": sceneAt, "home": HOME, "swapLength": SWAP_LENGTH, "comicLength": COMIC_LENGTH, "comicTime": comicTime, "comicPaint": comicPaint, "ones": ONES, "touch": TOUCH,
+                 "track": track, "step": step, "lowest": lowest, "centre": LEG + H / 2 };
     })()
 
     function redraw() {
@@ -1673,9 +1689,11 @@ Item {
                 o.turn += 0.3 * Math.sin(3 * k) * (1 - u);
             if (actMood)
                 Object.assign(o.screen, moods[actMood] || {});
+            if (actKeys)
+                keyPose(o, clock - actFrom);
         }
         o.turn += restTurn + yawOff;
-        o.camTilt = pitchOff;
+        o.camTilt = (o.camTilt || 0) + pitchOff;
         if (pressed && (grab.pressed || clock < pressUntil))
             o.press = pressed;
         if (reaction && clock < reactUntil)
@@ -1696,11 +1714,116 @@ Item {
         "content": { "eyes": "closed", "mouth": "smile" },
         "wink": { "wink": true, "mouth": "smile" }
     })
-    function doAct(move, mood) {
-        act = move || "";
+    function doAct(move, mood, keys) {
+        // keys of his own win over a named move
+        const own = tracksOf(keys);
+        act = own ? "keys" : move || "";
         actMood = mood || "";
         actFrom = clock;
-        actLen = actLengths[act] ?? 1.5;
+        actKeys = own || tracksOf(keyMoves[act]);
+        actLen = actKeys ? actKeys.len : actLengths[act] ?? 1.5;
+    }
+
+    // A move made of keyframes (bmo_act's keys, or one below): t in seconds from the start,
+    // turn, flip (forward > 0), roll (his top to his left > 0) and lean in radians, lift (the
+    // gap under his lowest point, in body heights), armL/armR (raise angles), mood; each
+    // optional. Spinning, flipping and rolling go through his middle; the drawing blends the keys
+    // and he comes back to rest (the nearest full turn) half a second after the last one
+    property var actKeys: null
+    readonly property var keyRanges: ({ "turn": [-12.6, 12.6], "flip": [-12.6, 12.6], "roll": [-12.6, 12.6], "lift": [0, 1.5],
+                                        "lean": [-1.2, 1.2], "armL": [-0.5, 3.1], "armR": [-0.5, 3.1], "sq": [0.7, 1.3] })
+    readonly property var keyMoves: ({
+        "backflip": [{ "t": 0.3, "sq": 0.8, "lift": 0, "flip": 0.12, "armL": 0.1, "armR": 0.1 },
+                     { "t": 0.45, "sq": 1.12, "lift": 0.15, "flip": -0.3, "armL": 2.8, "armR": 2.8, "mood": "happy" },
+                     { "t": 0.75, "sq": 1, "lift": 0.25, "flip": -3.1, "armL": 2.2, "armR": 2.2 },
+                     { "t": 1.05, "lift": 0.15, "flip": -5.6 },
+                     { "t": 1.25, "lift": 0, "flip": -6.28, "sq": 1 },
+                     { "t": 1.35, "sq": 0.82, "armL": 1.3, "armR": 1.3 },
+                     { "t": 1.6, "sq": 1.04 }],
+        "frontflip": [{ "t": 0.3, "sq": 0.8, "lift": 0, "flip": -0.12, "armL": 2.4, "armR": 2.4 },
+                      { "t": 0.45, "sq": 1.12, "lift": 0.15, "flip": 0.3, "armL": 0.3, "armR": 0.3, "mood": "surprised" },
+                      { "t": 0.75, "sq": 1, "lift": 0.25, "flip": 3.1 },
+                      { "t": 1.05, "lift": 0.15, "flip": 5.6, "mood": "happy" },
+                      { "t": 1.25, "lift": 0, "flip": 6.28, "sq": 1, "armL": 1.6, "armR": 1.6 },
+                      { "t": 1.35, "sq": 0.82 },
+                      { "t": 1.6, "sq": 1.04 }],
+        "cartwheel": [{ "t": 0.25, "roll": -0.15, "sq": 0.9, "armL": 1.2, "armR": 1.2 },
+                      { "t": 0.45, "roll": 0.6, "sq": 1, "armL": 2.7, "armR": 2.7, "lift": 0.04, "mood": "happy" },
+                      { "t": 0.8, "roll": 3.14, "lift": 0.1 },
+                      { "t": 1.15, "roll": 5.6, "lift": 0.04 },
+                      { "t": 1.35, "roll": 6.28, "lift": 0, "sq": 0.86 },
+                      { "t": 1.55, "sq": 1.03, "armL": 2.3, "armR": 2.3 }],
+        "bow": [{ "t": 0.25, "lean": -0.06 },
+                { "t": 0.7, "lean": 0.65, "armL": 0.15, "armR": 0.15, "mood": "content" },
+                { "t": 1.5, "lean": 0.68 },
+                { "t": 1.9, "lean": -0.05, "mood": "happy" },
+                { "t": 2.1, "lean": 0 }],
+        "shrug": [{ "t": 0.2, "sq": 0.95 },
+                  { "t": 0.4, "sq": 1.06, "armL": 1.4, "armR": 1.4, "roll": 0.08, "mood": "tired" },
+                  { "t": 1.1, "sq": 1.06, "armL": 1.45, "armR": 1.45, "roll": 0.1 },
+                  { "t": 1.4, "sq": 0.97 }],
+        "sleep": [{ "t": 0.4, "lean": 0.05, "mood": "tired" },
+                  { "t": 1.0, "lean": 0.22, "armL": 0.15, "armR": 0.15, "sq": 0.97, "mood": "content" },
+                  { "t": 1.8, "lean": 0.18, "sq": 1.02 }, { "t": 2.6, "lean": 0.25, "sq": 0.96 },
+                  { "t": 3.4, "lean": 0.18, "sq": 1.02 }, { "t": 4.2, "lean": 0.26, "sq": 0.96 },
+                  { "t": 4.6, "lean": 0.27 },
+                  { "t": 4.85, "lean": -0.08, "sq": 1.06, "armL": 0.9, "armR": 0.9, "mood": "surprised" },
+                  { "t": 5.2, "lean": 0, "sq": 1, "mood": "happy" }],
+        "look_around": [{ "t": 0.4, "turn": -0.8, "lean": -0.06 }, { "t": 1.0, "turn": -0.85 },
+                        { "t": 1.6, "turn": 0.8, "lean": 0.06 }, { "t": 2.2, "turn": 0.85, "mood": "surprised" },
+                        { "t": 2.7, "turn": 0, "lean": 0, "mood": "happy" }],
+        "celebrate": [{ "t": 0.2, "sq": 0.82, "lift": 0, "armL": 0.3, "armR": 0.3, "mood": "happy" },
+                      { "t": 0.4, "sq": 1.12, "lift": 0.15, "armL": 2.9, "armR": 2.9 },
+                      { "t": 0.6, "sq": 1, "lift": 0.2, "turn": 3.14 },
+                      { "t": 0.8, "lift": 0.05, "turn": 6.28 },
+                      { "t": 0.9, "lift": 0, "sq": 0.82 },
+                      { "t": 1.05, "sq": 1.08, "lift": 0.12, "armL": 2.5, "armR": 3.0 },
+                      { "t": 1.25, "lift": 0, "sq": 0.9 },
+                      { "t": 1.5, "sq": 1, "armL": 2.8, "armR": 2.6 },
+                      { "t": 2.0, "armL": 2.5, "armR": 2.9 }]
+    })
+    // Keys to tracks for bmo.track, checked again here: a bad message never breaks the drawing.
+    // At most 24 keys, t finite, increasing and at most 8 s, values clamped; null when none is left
+    function tracksOf(keys) {
+        if (!Array.isArray(keys))
+            return null;
+        const ks = [];
+        let last = -1;
+        for (const k of keys.slice(0, 24))
+            if (k && typeof k.t === "number" && k.t >= 0 && k.t > last && k.t <= 8)
+                ks.push(k), last = k.t;
+        if (!ks.length)
+            return null;
+        const len = last + 0.5, tr = { "len": len, "mood": [[0, ""]].concat(ks.filter(k => moods[k.mood]).map(k => [k.t, k.mood])) };
+        for (const c in keyRanges) {
+            const r = keyRanges[c], rest = c === "sq" ? 1 : c[0] === "a" ? 0.45 : 0;
+            const pts = ks.filter(k => Number.isFinite(k[c])).map(k => [k.t, Math.max(r[0], Math.min(r[1], k[c]))]);
+            if (!pts.length)
+                continue;
+            const end = r[1] > 12 ? 2 * Math.PI * Math.round(pts[pts.length - 1][1] / (2 * Math.PI)) : rest;
+            tr[c] = (pts[0][0] > 0 ? [[0, rest]] : []).concat(pts, [[len, end]]);
+        }
+        return tr;
+    }
+    // The keyed move at x seconds on the idle pose o; the lift puts his lowest point that far off the ground
+    function keyPose(o, x) {
+        const K = actKeys, at = (c, d) => K[c] ? bmo.track(K[c], x) : d;
+        o.turn += at("turn", 0);
+        o.flip = at("flip", 0);
+        o.roll = at("roll", 0);
+        o.lean = at("lean", 0);
+        o.sq = at("sq", 1);
+        o.fc = bmo.centre;
+        o.pv = [bmo.centre - 0.5, 0];
+        if (K.armL)
+            o.armL = { "a": at("armL"), "bend": 0.15 };
+        if (K.armR)
+            o.armR = { "a": at("armR"), "bend": 0.15 };
+        Object.assign(o.screen, moods[bmo.step(K.mood, x)] || {});
+        o.pos = [o.pos[0], 0, o.pos[2]];
+        o.pos[1] = at("lift", 0) - bmo.lowest(o);
+        // his shadow comes in and goes with the move
+        o.shadow = smooth(Math.min(1, x / 0.25, (K.len - x) / 0.25));
     }
 
     // At rest he faces the chat on his right. A drag turns him off it (yawOff about his upright
