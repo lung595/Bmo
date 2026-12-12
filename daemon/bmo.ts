@@ -1,0 +1,118 @@
+// Bmo's brain. `node bmo.ts --serve` runs the daemon; `node bmo.ts "texte"` asks it something and prints the reply.
+// The daemon keeps one `claude -p` session (stream-json) and talks JSON lines to clients over a Unix socket:
+//   in:  {"type":"say","text":"…"} | {"type":"reset"}
+//   out: {"type":"history","messages":[{role,text}]} on connect, then user | delta | tool | done | error, sent to every client.
+import { spawn, type ChildProcess } from 'node:child_process';
+import { createServer, createConnection, type Socket } from 'node:net';
+import { createInterface } from 'node:readline';
+import { mkdir, rm } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+export const SOCK = join(process.env.XDG_RUNTIME_DIR || '/tmp', 'bmo.sock');
+const IDLE_MS = 10 * 60 * 1000; // a new conversation after 10 minutes without a message
+const CWD = join(homedir(), '.local/share/bmo/brain'); // empty dir: no project CLAUDE.md gets loaded
+
+const PROMPT = `Tu es Bmo, la petite console vivante d'Adventure Time, qui habite l'Island du bureau de l'utilisateur (Linux, niri, Dux Modular Shell).
+Tu parles français, avec la voix joyeuse et un peu naïve de Bmo, mais tu restes utile et précis.
+Tes réponses s'affichent dans une petite bulle : une à trois phrases, pas de markdown lourd, pas de tableau.
+Tu contrôles le PC avec les outils bmo-pc. Les outils shell et fichiers demandent l'accord de l'utilisateur ; si c'est refusé, ne réessaie pas.`;
+
+type Msg = { role: 'user' | 'bmo'; text: string };
+
+export function claudeArgs(model: string, mcpServer: string): string[] {
+  return ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
+    '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence', '--tools', '',
+    '--mcp-config', JSON.stringify({ mcpServers: { 'bmo-pc': { command: process.execPath, args: [mcpServer] } } }),
+    '--strict-mcp-config', '--allowedTools', 'mcp__bmo-pc', '--system-prompt', PROMPT, '--model', model];
+}
+
+async function serve() {
+  const clients = new Set<Socket>();
+  let history: Msg[] = [];
+  let claude: ChildProcess | null = null;
+  let reply = '';
+  let idle: ReturnType<typeof setTimeout> | undefined;
+
+  const send = (ev: object) => { const line = JSON.stringify(ev) + '\n'; for (const c of clients) c.write(line); };
+  const stop = () => { claude?.kill(); claude = null; };
+  const reset = () => { stop(); history = []; reply = ''; send({ type: 'history', messages: [] }); };
+  const touch = () => { clearTimeout(idle); idle = setTimeout(reset, IDLE_MS); };
+
+  function start(): ChildProcess {
+    const model = process.env.BMO_MODEL || 'claude-opus-5-5';
+    const p = spawn('claude', claudeArgs(model, join(import.meta.dirname, '../mcp/server.ts')), { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'] });
+    let err = '';
+    p.stderr!.on('data', (d) => { err = (err + d).slice(-2000); });
+    createInterface({ input: p.stdout! }).on('line', (line) => {
+      let ev: any;
+      try { ev = JSON.parse(line); } catch { return; }
+      if (ev.type === 'stream_event' && ev.event?.delta?.type === 'text_delta') { reply += ev.event.delta.text; send({ type: 'delta', text: ev.event.delta.text }); }
+      else if (ev.type === 'assistant') for (const b of ev.message?.content ?? []) { if (b.type === 'tool_use') send({ type: 'tool', name: String(b.name).replace(/^mcp__bmo-pc__/, '') }); }
+      else if (ev.type === 'result') {
+        if (ev.is_error) send({ type: 'error', message: String(ev.result || ev.subtype) });
+        const text = reply.trim() || String(ev.result ?? '');
+        if (text) history.push({ role: 'bmo', text });
+        reply = '';
+        send({ type: 'done', text });
+        touch();
+      }
+    });
+    p.on('exit', (code) => {
+      if (claude !== p) return; // stopped on purpose
+      claude = null;
+      send({ type: 'error', message: 'claude a quitté (' + code + ') ' + err.trim().split('\n').pop() });
+    });
+    return p;
+  }
+
+  function say(text: string) {
+    text = text.trim();
+    if (!text) return;
+    history.push({ role: 'user', text });
+    send({ type: 'user', text });
+    claude ??= start();
+    claude.stdin!.write(JSON.stringify({ type: 'user', message: { role: 'user', content: text } }) + '\n');
+    touch();
+  }
+
+  await mkdir(CWD, { recursive: true });
+  await rm(SOCK, { force: true });
+  const server = createServer((c) => {
+    clients.add(c);
+    c.write(JSON.stringify({ type: 'history', messages: history }) + '\n');
+    c.on('close', () => clients.delete(c)).on('error', () => clients.delete(c));
+    createInterface({ input: c }).on('line', (line) => {
+      let m: any;
+      try { m = JSON.parse(line); } catch { return; }
+      if (m.type === 'say' && typeof m.text === 'string') say(m.text);
+      else if (m.type === 'reset') reset();
+    });
+  });
+  server.listen(SOCK, () => console.error('bmo listening on ' + SOCK));
+  const quit = () => { stop(); server.close(); process.exit(0); };
+  process.on('SIGTERM', quit).on('SIGINT', quit);
+}
+
+function ask(text: string) {
+  const c = createConnection(SOCK);
+  c.on('error', () => { console.error('bmo: le démon ne tourne pas (' + SOCK + ')'); process.exit(1); });
+  c.on('connect', () => c.write(JSON.stringify({ type: 'say', text }) + '\n'));
+  let mine = false; // ignore the end of a turn that was already running
+  createInterface({ input: c }).on('line', (line) => {
+    const ev = JSON.parse(line);
+    if (ev.type === 'user' && ev.text === text.trim()) mine = true;
+    else if (!mine) return;
+    else if (ev.type === 'delta') process.stdout.write(ev.text);
+    else if (ev.type === 'tool') process.stderr.write('[' + ev.name + '] ');
+    else if (ev.type === 'error') console.error('\nbmo: ' + ev.message);
+    else if (ev.type === 'done') { process.stdout.write('\n'); c.end(); }
+  });
+}
+
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  if (args[0] === '--serve') await serve();
+  else if (args.length) ask(args.join(' '));
+  else { console.error('usage: bmo --serve | bmo "texte"'); process.exit(2); }
+}
