@@ -83,6 +83,9 @@ async function daemon() {
     XDG_RUNTIME_DIR: dir,
     BMO_HISTORY: join(dir, 'history.json'),
     BMO_PIPER: join(dir, 'piper'),
+    XDG_CONFIG_HOME: join(dir, 'config'),
+    XDG_CACHE_HOME: join(dir, 'cache'),
+    XDG_DATA_HOME: join(dir, 'data'),
     BMO_WHISPER: '/bin/false',
     LOG_DIR: dir,
   };

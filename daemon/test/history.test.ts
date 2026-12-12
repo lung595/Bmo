@@ -221,6 +221,9 @@ test('a daemon killed mid-reply: what streamed comes back, marked interrupted; d
     BMO_HISTORY: file,
     ARGS_LOG: join(dir, 'args'),
     HANG: '1',
+    XDG_CONFIG_HOME: join(dir, 'config'),
+    XDG_CACHE_HOME: join(dir, 'cache'),
+    XDG_DATA_HOME: join(dir, 'data'),
   };
   const daemon = async () => {
     const d = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], {
