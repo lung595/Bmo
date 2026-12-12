@@ -1,9 +1,11 @@
 // Bmo's brain. `node bmo.ts --serve` runs the daemon; `node bmo.ts "texte"` asks it something and prints the reply;
 // `node bmo.ts --start` only makes sure the daemon runs.
 // The daemon keeps one `claude -p` session (stream-json) and talks JSON lines to clients over a Unix socket:
-//   in:  {"type":"say","text":"…"} | {"type":"reset"}
+//   in:  {"type":"say","text":"…","images":["/abs/path.png"]?} | {"type":"reset"} | {"type":"set","model"?,"fast"?}
 //        {"type":"listen","on":true,"lang":"fr|en|auto"} | {"type":"listen","on":false} (then transcribe) | {"type":"listen","cancel":true}
-//   out: {"type":"history","messages":[{role,text,at}]} on connect (at: ms since epoch), then user | delta | tool | done | error,
+//   out: {"type":"history","messages":[{role,text,at,stats?}]} and config{model,fast,models} on connect (at: ms since
+//        epoch), then user | delta | tool | done{text,stats} | error; stats: {in,out,cost,conv,tps,ctx,window}
+//        (tokens in and out, this reply's and the conversation's cost in $, tokens a second, context used of window);
 //        listen{on} | level{rms,peak} every 40 ms | warn{warn: "low"|"clip"|null} | heard{text}, sent to every client.
 //   asking the human (the bmo-pc tools): in {"type":"ask","id","title","detail"} from the tool, relayed to every other
 //        client (and to those that connect later) while it waits, and the Island is opened; in {"type":"answer","id","yes"}
@@ -11,7 +13,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer, createConnection, type Socket } from 'node:net';
 import { createInterface } from 'node:readline';
-import { mkdir, rm, open } from 'node:fs/promises';
+import { mkdir, rm, open, readFile, stat } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { Mic, transcribe, type Warn } from './voice.ts';
@@ -27,11 +30,24 @@ Tu parles français, avec la voix joyeuse et un peu naïve de Bmo, mais tu reste
 Tes réponses s'affichent dans une petite bulle : une à trois phrases, pas de markdown lourd, pas de tableau.
 Tu contrôles le PC avec les outils bmo-pc. Les outils shell et fichiers demandent l'accord de l'utilisateur ; si c'est refusé, ne réessaie pas.`;
 
-type Msg = { role: 'user' | 'bmo'; text: string; at: number };
+type Stats = { in: number; out: number; cost: number; conv: number; tps: number; ctx: number; window: number };
+type Msg = { role: 'user' | 'bmo'; text: string; at: number; stats?: Stats };
 
-export function claudeArgs(model: string, mcpServer: string): string[] {
+export const MODELS = [
+  { id: 'claude-opus-5-5', name: 'Opus 5.5', about: 'le plus fort' },
+  { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5', about: 'équilibré' },
+  { id: 'claude-haiku-5-5', name: 'Haiku 5.5', about: 'rapide, économe' },
+  { id: 'claude-fable-5-2', name: 'Fable 5.2', about: '' },
+];
+const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+const IMAGE_MAX = 5 << 20; // the API's limit for one image
+
+// session: the conversation's id; resume picks it up again (after a model or speed change) instead of starting it
+export function claudeArgs(model: string, mcpServer: string, o: { session?: string; resume?: boolean; fast?: boolean } = {}): string[] {
   return ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-    '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence', '--tools', '',
+    '--setting-sources', '', '--disable-slash-commands', '--tools', '',
+    ...(o.session ? [o.resume ? '--resume' : '--session-id', o.session] : ['--no-session-persistence']),
+    ...(o.fast ? ['--effort', 'low'] : []),
     '--mcp-config', JSON.stringify({ mcpServers: { 'bmo-pc': { command: process.execPath, args: [mcpServer] } } }),
     '--strict-mcp-config', '--allowedTools', 'mcp__bmo-pc', '--system-prompt', PROMPT, '--model', model];
 }
@@ -45,47 +61,83 @@ async function serve() {
   const mic = new Mic();
   let lang = 'fr';
   let warned: Warn = null;
+  let model = process.env.BMO_MODEL || MODELS[0].id, fast = false;
+  let session = randomUUID(), turns = 0, conv = 0, lastTotal = 0, busy = false;
+  let firstDelta = 0, sentAt = 0;
+  const config = () => ({ type: 'config', model, fast, models: MODELS });
 
   const send = (ev: object) => { const line = JSON.stringify(ev) + '\n'; for (const c of clients) c.write(line); };
   const stop = () => { claude?.kill(); claude = null; };
-  const reset = () => { stop(); history = []; reply = ''; send({ type: 'history', messages: [] }); };
+  const reset = () => { stop(); history = []; reply = ''; busy = false; session = randomUUID(); turns = 0; conv = 0; send({ type: 'history', messages: [] }); };
+  // another model or speed: the next message resumes the same conversation with it
+  function set(m: any) {
+    if (busy) { send({ type: 'error', message: 'Attends la fin de la réponse pour changer.' }); return; }
+    if (typeof m.model === 'string' && MODELS.some((x) => x.id === m.model)) model = m.model;
+    if (typeof m.fast === 'boolean') fast = m.fast;
+    stop();
+    send(config());
+  }
   const touch = () => { clearTimeout(idle); idle = setTimeout(quit, IDLE_MS); };
 
   function start(): ChildProcess {
-    const model = process.env.BMO_MODEL || 'claude-opus-5-5';
-    const p = spawn('claude', claudeArgs(model, join(import.meta.dirname, '../mcp/server.ts')), { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'] });
+    const p = spawn('claude', claudeArgs(model, join(import.meta.dirname, '../mcp/server.ts'), { session, resume: turns > 0, fast }), { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'] });
+    lastTotal = 0; // the cost the CLI reports adds up from its own start
     let err = '';
     p.stderr!.on('data', (d) => { err = (err + d).slice(-2000); });
     createInterface({ input: p.stdout! }).on('line', (line) => {
       let ev: any;
       try { ev = JSON.parse(line); } catch { return; }
-      if (ev.type === 'stream_event' && ev.event?.delta?.type === 'text_delta') { reply += ev.event.delta.text; send({ type: 'delta', text: ev.event.delta.text }); }
+      if (ev.type === 'stream_event' && ev.event?.delta?.type === 'text_delta') { firstDelta ||= Date.now(); reply += ev.event.delta.text; send({ type: 'delta', text: ev.event.delta.text }); }
       else if (ev.type === 'assistant') for (const b of ev.message?.content ?? []) { if (b.type === 'tool_use') send({ type: 'tool', name: String(b.name).replace(/^mcp__bmo-pc__/, '') }); }
       else if (ev.type === 'result') {
         if (ev.is_error) send({ type: 'error', message: String(ev.result || ev.subtype) });
         const text = reply.trim() || String(ev.result ?? '');
-        if (text) history.push({ role: 'bmo', text, at: Date.now() });
+        const u = ev.usage ?? {}, total = Number(ev.total_cost_usd) || 0, cost = Math.max(0, total - lastTotal);
+        lastTotal = total;
+        conv += cost;
+        turns++;
+        const inTok = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0), out = u.output_tokens || 0;
+        const secs = (Date.now() - (firstDelta || sentAt)) / 1000;
+        const stats: Stats = { in: inTok, out, cost, conv, tps: secs > 0.05 ? Math.round(out / secs) : 0, ctx: inTok + out,
+          window: (Object.values(ev.modelUsage ?? {})[0] as any)?.contextWindow || 0 };
+        if (text) history.push({ role: 'bmo', text, at: Date.now(), stats });
         reply = '';
-        send({ type: 'done', text });
+        busy = false;
+        send({ type: 'done', text, stats });
         touch();
       }
     });
     p.on('exit', (code) => {
       if (claude !== p) return; // stopped on purpose
       claude = null;
+      busy = false;
       send({ type: 'error', message: 'claude a quitté (' + code + ') ' + err.trim().split('\n').pop() });
     });
     return p;
   }
 
-  function say(text: string) {
+  // images: absolute paths of pictures the model should see (pasted or dropped in the Island)
+  async function say(text: string, images: unknown = []) {
     text = text.trim();
-    if (!text) return;
+    const pics: object[] = [];
+    for (const p of Array.isArray(images) ? images : []) {
+      const type = typeof p === 'string' ? IMAGE_TYPES[p.split('.').pop()!.toLowerCase()] : undefined;
+      if (!type || !p.startsWith('/') || ((await stat(p).catch(() => null))?.size ?? IMAGE_MAX + 1) > IMAGE_MAX) {
+        send({ type: 'error', message: 'Image ignorée : ' + String(p) });
+        continue;
+      }
+      pics.push({ type: 'image', source: { type: 'base64', media_type: type, data: (await readFile(p)).toString('base64') } });
+    }
+    if (!text && !pics.length) return;
     const at = Date.now();
-    history.push({ role: 'user', text, at });
-    send({ type: 'user', text, at });
+    const shown = text + (pics.length ? (text ? ' ' : '') + '[' + pics.length + ' image' + (pics.length > 1 ? 's' : '') + ']' : '');
+    history.push({ role: 'user', text: shown, at });
+    send({ type: 'user', text: shown, at });
+    busy = true;
+    sentAt = Date.now();
+    firstDelta = 0;
     claude ??= start();
-    claude.stdin!.write(JSON.stringify({ type: 'user', message: { role: 'user', content: text } }) + '\n');
+    claude.stdin!.write(JSON.stringify({ type: 'user', message: { role: 'user', content: pics.length ? [...pics, { type: 'text', text: text || 'Regarde.' }] : text } }) + '\n');
     touch();
   }
 
@@ -132,6 +184,7 @@ async function serve() {
   const server = createServer((c) => {
     clients.add(c);
     c.write(JSON.stringify({ type: 'history', messages: history }) + '\n');
+    c.write(JSON.stringify(config()) + '\n');
     for (const a of asks.values()) c.write(JSON.stringify(a.ev) + '\n');
     const gone = () => { clients.delete(c); for (const [id, a] of asks) if (a.from === c) { asks.delete(id); send({ type: 'answered', id }); } };
     c.on('close', gone).on('error', gone);
@@ -139,7 +192,8 @@ async function serve() {
     createInterface({ input: c }).on('error', () => {}).on('line', (line) => {
       let m: any;
       try { m = JSON.parse(line); } catch { return; }
-      if (m.type === 'say' && typeof m.text === 'string') say(m.text);
+      if (m.type === 'say' && typeof m.text === 'string') say(m.text, m.images);
+      else if (m.type === 'set') set(m);
       else if (m.type === 'reset') reset();
       else if (m.type === 'listen') listen(m);
       else if (m.type === 'ask' && typeof m.id === 'string') {

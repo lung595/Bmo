@@ -9,12 +9,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const FAKE = `#!/usr/bin/env node
+let n;
 require('readline').createInterface({ input: process.stdin }).on('line', (l) => {
   const t = JSON.parse(l).message.content;
   const out = (o) => console.log(JSON.stringify(o));
   out({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'mcp__bmo-pc__volume' }] } });
   for (const w of ['écho ', t]) out({ type: 'stream_event', event: { delta: { type: 'text_delta', text: w } } });
-  out({ type: 'result', result: 'écho ' + t });
+  n = (n || 0) + 1;
+  out({ type: 'result', result: 'écho ' + t, total_cost_usd: 0.01 * n, usage: { input_tokens: 100, output_tokens: 20 }, modelUsage: { m: { contextWindow: 1000 } } });
 });
 `;
 
@@ -44,12 +46,35 @@ test('say, stream, history, reset, client command', async () => {
     const c = createConnection(join(dir, 'bmo.sock')).on('error', () => {}); // the daemon is killed at the end
     const evs: any[] = [];
     const lines = createInterface({ input: c });
-    const next = (type: string) => new Promise<any>((r) => { const f = (l: string) => { const e = JSON.parse(l); evs.push(e); if (e.type === type) { lines.off('line', f); r(e); } }; lines.on('line', f); });
+    // every event is kept, so one that lands before we wait for it is not lost
+    let seen = 0;
+    const waiters: (() => void)[] = [];
+    lines.on('line', (l) => { evs.push(JSON.parse(l)); waiters.splice(0).forEach((w) => w()); });
+    const next = (type: string): Promise<any> => new Promise((r) => {
+      const look = () => { while (seen < evs.length) { const e = evs[seen++]; if (e.type === type) return r(e); } waiters.push(look); };
+      look();
+    });
     assert.deepEqual((await next('history')).messages, []);
     c.write(JSON.stringify({ type: 'say', text: 'salut' }) + '\n');
     assert.equal((await next('done')).text, 'écho salut');
-    assert.deepEqual(evs.map((e) => e.type), ['history', 'user', 'tool', 'delta', 'delta', 'done']);
-    assert.equal(evs[2].name, 'volume');
+    assert.deepEqual(evs.map((e) => e.type), ['history', 'config', 'user', 'tool', 'delta', 'delta', 'done']);
+    assert.equal(evs[1].model, 'claude-opus-5-5');
+    assert.equal(evs[3].name, 'volume');
+    // the cost the CLI reports adds up; each reply gets its own share
+    assert.deepEqual(evs[6].stats, { ...evs[6].stats, in: 100, out: 20, cost: 0.01, conv: 0.01, ctx: 120, window: 1000 });
+    c.write(JSON.stringify({ type: 'say', text: 'encore' }) + '\n');
+    const st2 = (await next('done')).stats;
+    assert.equal(+st2.cost.toFixed(4), 0.01);
+    assert.equal(+st2.conv.toFixed(4), 0.02);
+    // another model: config goes out, the conversation goes on
+    c.write(JSON.stringify({ type: 'set', model: 'claude-haiku-5-5', fast: true }) + '\n');
+    const cf = await next('config');
+    assert.equal(cf.model, 'claude-haiku-5-5');
+    assert.equal(cf.fast, true);
+    // a picture that is not one is refused, the text still goes
+    c.write(JSON.stringify({ type: 'say', text: 'vu', images: ['/etc/passwd'] }) + '\n');
+    assert.match((await next('error')).message, /Image ignorée/);
+    assert.equal((await next('done')).text, 'écho vu');
 
     const cli = spawn(process.execPath, [join(import.meta.dirname, 'bmo.ts'), 'deux'], { env });
     let out = '';
@@ -59,7 +84,7 @@ test('say, stream, history, reset, client command', async () => {
 
     const c2 = createConnection(join(dir, 'bmo.sock')).on('error', () => {});
     const h = await new Promise<any>((r) => createInterface({ input: c2 }).once('line', (l) => r(JSON.parse(l))));
-    assert.deepEqual(h.messages.map((m: any) => m.text), ['salut', 'écho salut', 'deux', 'écho deux']);
+    assert.deepEqual(h.messages.map((m: any) => m.text), ['salut', 'écho salut', 'encore', 'écho encore', 'vu', 'écho vu', 'deux', 'écho deux']);
     assert.ok(h.messages.every((m: any) => m.at > 0));
     // a second daemon leaves the running one alone
     const d2 = spawn(process.execPath, [join(import.meta.dirname, 'bmo.ts'), '--serve'], { env });
