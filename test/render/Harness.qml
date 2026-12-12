@@ -331,6 +331,34 @@ Window {
             }
         },
         {
+            "name": "sv-dance-panel-pop",
+            "setup": f => {
+                f.comic = true;
+                f.poseRate = 12;
+                harness.dance(f, 42.5, {});
+                f.clock = 100.1;
+                f.grooveHold = {
+                    "from": 100,
+                    "t": f.t,
+                    "mo": Dance.holdBetween(1, 0.5, 42, 43, 110 / 60) // qmllint disable missing-property
+                };
+            }
+        },
+        {
+            "name": "sv-dance-panel-pulse",
+            "setup": f => {
+                f.comic = true;
+                f.poseRate = 12;
+                harness.dance(f, 42.5, {});
+                f.clock = 100.5;
+                f.grooveHold = {
+                    "from": 100,
+                    "t": f.t,
+                    "mo": Dance.holdBetween(1, 0.5, 42, 43, 110 / 60) // qmllint disable missing-property
+                };
+            }
+        },
+        {
             "name": "tv-sit",
             "setup": f => {
                 f.t = 5;
