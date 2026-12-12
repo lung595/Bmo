@@ -106,6 +106,8 @@ export class AiSdkBrain implements Brain {
       ...(tools ? { tools, stopWhen: isStepCount(MAX_STEPS) } : {}),
       abortSignal: turn.signal,
       maxRetries: 1,
+      // read from the stream below; the SDK's own logging would put the request (the chat) in the daemon's log
+      onError: () => {},
       ...(turn.fast && this.def.kind === 'api' ? { reasoning: 'low' as const } : {}),
     });
     try {

@@ -1,6 +1,7 @@
 // The API and local brains end to end: a daemon in a sandbox, a client on its socket, and fake model servers
 // that stream like OpenAI's and speak tools. The real bmo-pc MCP server runs; only harmless tools are called.
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
@@ -225,5 +226,25 @@ test('a restarted daemon goes on with the same messages, from the history file',
     );
   } finally {
     await d2.stop();
+  }
+});
+
+test('heybmo "…": a failed turn prints the error and exits 1; the daemon log keeps no request', async () => {
+  ai.script([{ status: 500, error: 'boom' }]);
+  const { d } = await onOpenAI();
+  try {
+    const cli = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), 'secret question'], {
+      env: d.env,
+    });
+    let err = '';
+    cli.stderr.on('data', (b) => {
+      err += b;
+    });
+    const code = await new Promise((r) => cli.on('exit', r));
+    assert.equal(code, 1);
+    assert.match(err, /OpenAI had a problem on its side \(500\)/);
+    assert.doesNotMatch(d.log(), /secret question|SECRET/);
+  } finally {
+    await d.stop();
   }
 });
