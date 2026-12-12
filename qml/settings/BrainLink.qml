@@ -2,8 +2,8 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// The settings page's own line to the daemon (shared/protocol.ts): the brains' settings as the daemon has them,
-// and what the page changes there. A key typed here goes straight to the daemon, which keeps it in the keyring;
+// The settings page's own line to the daemon (shared/protocol.ts): the brains' settings and the approvals as
+// the daemon has them, and what the page changes there. A key typed here goes straight to the daemon, which keeps it in the keyring;
 // it never comes back, only its mask. Starts the daemon when nothing answers, like the chat.
 Item {
     id: link
@@ -26,6 +26,10 @@ Item {
     property var tests: ({})
     // what is being fetched or tested now, by id
     property var waiting: ({})
+    // Settings › Approvals (shared/trust.ts): the trust level, the System (read) category, the always-allowed kinds
+    property string trustLevel: "readonly"
+    property string systemRead: "allowed"
+    property var allowed: []
 
     function send(message) {
         if (!socket.connected)
@@ -103,6 +107,11 @@ Item {
             "model": model
         });
     }
+    function setTrust(o) {
+        send(Object.assign({
+            "type": "trust"
+        }, o));
+    }
     function toolsOf(provider, model) {
         return overrides[provider + "/" + model] ?? "auto";
     }
@@ -138,6 +147,10 @@ Item {
             };
             lists = l;
             mark("models:" + ev.provider, false);
+        } else if (ev.type === "trust") {
+            trustLevel = ev.level ?? "readonly";
+            systemRead = ev.systemRead ?? "allowed";
+            allowed = ev.allow ?? [];
         } else if (ev.type === "tested") {
             const t = Object.assign({}, tests);
             t[ev.provider] = {

@@ -122,9 +122,20 @@ PluginSettings {
         defaultValue: Defaults.DEFAULTS.chatLang
     }
 
+    // the page's line to the daemon: the brains and the approvals live there
+    BrainLink {
+        id: daemonLink
+    }
+
     // Settings › Brain: provider, key, models, failover (through the daemon); the choice is saved as provider and model
     BrainSettings {
+        daemon: daemonLink
         save: (key, value) => page.saveValue(key, value)
+    }
+
+    // Settings › Approvals: the trust level, system info, the always-allowed commands (through the daemon)
+    ApprovalSettings {
+        link: daemonLink
     }
 
     SelectionSetting {

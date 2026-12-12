@@ -13,24 +13,22 @@ Column {
 
     // saves a plugin setting (PluginSettings.saveValue)
     required property var save
+    // the page's line to the daemon
+    required property BrainLink daemon
 
     // the provider whose setup shows: the one in use until another tile is clicked
     property string shown: ""
-    readonly property string shownId: shown || daemon.provider
-    readonly property var shownInfo: daemon.providers.find(p => p.id === shownId) ?? null
+    readonly property string shownId: shown || brain.daemon.provider
+    readonly property var shownInfo: brain.daemon.providers.find(p => p.id === shownId) ?? null
 
     function use(provider, model) {
         save("provider", provider);
         save("model", model);
-        daemon.select(provider, model);
+        brain.daemon.select(provider, model);
     }
 
     width: parent?.width ?? 0
     spacing: Theme.spacingL
-
-    BrainLink {
-        id: daemon
-    }
 
     Column {
         width: parent.width
@@ -44,7 +42,7 @@ Column {
         StyledText {
             width: parent.width
             wrapMode: Text.WordWrap
-            text: daemon.connected ? "What BMO thinks with. Pick a provider to set it up, then a model; the chat's model menu shows the pinned ones." : "Waking BMO's daemon up…"
+            text: brain.daemon.connected ? "What BMO thinks with. Pick a provider to set it up, then a model; the chat's model menu shows the pinned ones." : "Waking BMO's daemon up…"
             font.pixelSize: Theme.fontSizeSmall
             color: Theme.surfaceVariantText
         }
@@ -55,11 +53,11 @@ Column {
         width: parent.width
         spacing: Theme.spacingS
         Repeater {
-            model: daemon.providers
+            model: brain.daemon.providers
             Rectangle {
                 id: tile
                 required property var modelData
-                readonly property bool inUse: modelData.id === daemon.provider
+                readonly property bool inUse: modelData.id === brain.daemon.provider
                 readonly property bool picked: modelData.id === brain.shownId
                 width: (brain.width - 3 * Theme.spacingS) / 4
                 height: 72
@@ -148,7 +146,7 @@ Column {
             }
             ProviderPanel {
                 width: parent.width
-                link: daemon
+                link: brain.daemon
                 info: brain.shownInfo
             }
             Rectangle {
@@ -164,7 +162,7 @@ Column {
             }
             ModelBrowser {
                 width: parent.width
-                link: daemon
+                link: brain.daemon
                 pid: brain.shownId
                 onUsed: (provider, model) => brain.use(provider, model)
             }
@@ -173,6 +171,6 @@ Column {
 
     FailoverList {
         width: parent.width
-        link: daemon
+        link: brain.daemon
     }
 }
