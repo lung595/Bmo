@@ -554,7 +554,8 @@ Item {
         if (!target && grooveW <= 0)
             grooveLast = null;
         calmW = toward(calmW, talking || mouthTracks.length ? 1 : 0, 2, dt);
-        tvW = toward(tvW, tv ? 1 : 0, 1.8, dt);
+        // a move or a scene stands him up; after it he hops back into his seat, never snapped down
+        tvW = toward(tvW, tv && !scene && !(act !== "" && actX() < actLen) ? 1 : 0, 1.8, dt);
         artK = toward(artK, art && artReady && (tv || clock < artUntil) ? 1 : 0, 4, dt);
         // Spider-Verse: now and then a freeze frame on the dance, on the beat its set holds it
         if (grooveHold && clock - grooveHold.from >= SwapComic.holdTime(grooveHold.mo))
@@ -572,31 +573,35 @@ Item {
         lastBeat = b;
     }
 
+    // dt seconds of the clocks; the tests call it to run him frozen (playing false) at a fixed rate
+    function step(dt) {
+        clock += dt;
+        sincePaint += dt;
+        if (scene) {
+            sceneT += dt;
+            if (sceneT >= sceneLength) {
+                scene = "";
+                startPose = null;
+                t = 0;
+                // the scene ends facing front: he turns back to the chat on the spring
+                yawOff = -restTurn;
+                yawVel = 0;
+                sceneFinished();
+            }
+        } else {
+            t += dt;
+            settle(dt);
+        }
+        ease(dt);
+        // the lines boil when the drawing changes
+        pose = Math.floor((scene ? sceneT : t) * boilRate);
+    }
+
     // The clocks run on the time that really passed, at the screen's rate
     FrameAnimation {
         running: face.visible && face.playing
         onTriggered: {
-            const dt = Math.min(0.1, frameTime);
-            face.clock += dt;
-            face.sincePaint += dt;
-            if (face.scene) {
-                face.sceneT += dt;
-                if (face.sceneT >= face.sceneLength) {
-                    face.scene = "";
-                    face.startPose = null;
-                    face.t = 0;
-                    // the scene ends facing front: he turns back to the chat on the spring
-                    face.yawOff = -face.restTurn;
-                    face.yawVel = 0;
-                    face.sceneFinished();
-                }
-            } else {
-                face.t += dt;
-                face.settle(dt);
-            }
-            face.ease(dt);
-            // the lines boil when the drawing changes
-            face.pose = Math.floor((face.scene ? face.sceneT : face.t) * face.boilRate);
+            face.step(Math.min(0.1, frameTime));
             // a little slack so a frame that lands just early still paints
             if (face.sincePaint >= 0.95 / face.paintFps()) {
                 face.sincePaint = 0;
@@ -673,6 +678,8 @@ Item {
         id: grab
         property bool dragging: false
         property bool over: false
+        // the pointer moved over him since it came in: only then does its leaving hide the media controls
+        property bool moved: false
         property point from
         // the pointer's last place and time, for its speed
         property point last
@@ -705,6 +712,7 @@ Item {
         }
         onPositionChanged: mouse => {
             over = !!face.hit(mouse.x, mouse.y);
+            moved = true;
             face.screenHover = face.tv && !!face.screenAt(mouse.x, mouse.y);
             if (!pressed)
                 return;
@@ -737,7 +745,11 @@ Item {
                 face.poke(face.hit(mouse.x, mouse.y) || "body");
             dragging = false;
         }
-        onExited: face.screenHover = false
+        onExited: {
+            if (moved)
+                face.screenHover = false;
+            moved = false;
+        }
         onCanceled: {
             dragging = false;
             face.pressed = "";

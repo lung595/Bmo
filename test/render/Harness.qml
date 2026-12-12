@@ -445,6 +445,29 @@ Window {
                 };
                 f.artK = 1;
             }
+        },
+        // in front of a video, a move stands him up; after it he hops back into his seat facing us
+        {
+            "name": "tv-after-manual-hop",
+            "setup": f => harness.afterAct(f, () => f.doAct("skate", "", null, {
+                        "words": "manual:clean"
+                    }), 0.3)
+        },
+        {
+            "name": "tv-after-manual",
+            "setup": f => harness.afterAct(f, () => f.doAct("skate", "", null, {
+                        "words": "manual:clean"
+                    }), 1.5)
+        },
+        {
+            "name": "tv-after-180",
+            "setup": f => harness.afterAct(f, () => f.doAct("skate", "", null, {
+                        "words": "frontside_180:clean"
+                    }), 1.5)
+        },
+        {
+            "name": "tv-after-fall",
+            "setup": f => harness.afterAct(f, () => f.fall(1, 0, "sit"), 1.5)
         }
     ])
     property int index: -1
@@ -454,6 +477,26 @@ Window {
         x.open("GET", Qt.resolvedUrl("poster.datauri"), false);
         x.send();
         return x.responseText.trim();
+    }
+
+    // runs the face's clocks s seconds at 60 frames a second
+    function run(f, s) {
+        for (let i = 0; i < Math.round(s * 60); i++)
+            f.step(1 / 60);
+    }
+    // seated in front of a video with its picture, he does what act() starts; drawn after seconds past its end
+    function afterAct(f, act, after) {
+        f.t = 5;
+        f.tv = true;
+        f.art = {
+            "url": Qt.resolvedUrl("thumb.png"),
+            "w": 320,
+            "h": 180
+        };
+        run(f, 2);
+        act();
+        run(f, f.actLen + f.holdLen() + after);
+        f.artK = 1;
     }
 
     // a face dancing at beat b of a song at 110 BPM (seed 1); g: more of the groove (move, energy)
