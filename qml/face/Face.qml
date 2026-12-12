@@ -168,9 +168,9 @@ Item {
         const x = clock - actFrom, h = actHold;
         return !h || x < h.at ? x : Math.max(h.at, x - holdLen());
     }
-    // How long the moment holds on screen (its len, played at the comic pace)
+    // How long the moment holds on screen
     function holdLen() {
-        return actHold ? actHold.len / SwapComic.COMIC_PACE : 0;
+        return actHold ? SwapComic.holdTime(actHold) : 0;
     }
     // Seconds into the held moment at the comic pace, or -1
     function holdU() {

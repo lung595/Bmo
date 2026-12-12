@@ -90,21 +90,44 @@ var MOMENTS = [
                { at: 7, poly: [[248, 176], [315, 172], [316, 262], [250, 266]], look: CELLS, zoom: 1.05, bg: YEL, face: [0, 0, -1], turn: 0.3, tilt: 0.2 }],
       say: [8, "FULL!", 50, 132, [42, 164]] }
 ];
-// How fast a held moment plays: its drawings and close-ups come this much sooner, and it ends sooner
+// How fast a held moment plays: its drawings, close-ups and bubbles come this much sooner
 var COMIC_PACE = 1.25;
+// A moment stays on screen until a short beat after its last close-up or bubble pops in; one with only
+// a word (a move's, a fall's) holds at most a short beat too. Its len is the longest it may hold
+var COMIC_TAIL = 0.35,
+    COMIC_BARE = 0.5;
+function holdTime(mo) {
+    var last = (mo.insets || []).reduce(
+        function (m, i) {
+            return Math.max(m, i.at);
+        },
+        mo.say ? mo.say[0] : 0,
+    );
+    var most = mo.len / COMIC_PACE;
+    return Math.min(most, last ? last / 12 / COMIC_PACE + COMIC_TAIL : COMIC_BARE);
+}
 var COMIC_LENGTH = MOMENTS.reduce(function (sum, mo) {
-    return sum + mo.len / COMIC_PACE;
+    return sum + holdTime(mo);
 }, SWAP_LENGTH);
 // The comic scene's clock to the action's: a is the action's time, fz the moment held
-// (-1: none), u the seconds into it
+// (-1: none), u the seconds into it, at the comic pace
 function comicTime(x) {
     for (var i = 0; i < MOMENTS.length; i++) {
         var mo = MOMENTS[i];
         if (x < mo.t) break;
-        if (x < mo.t + mo.len / COMIC_PACE) return { a: mo.t, fz: i, u: (x - mo.t) * COMIC_PACE };
-        x -= mo.len / COMIC_PACE;
+        if (x < mo.t + holdTime(mo)) return { a: mo.t, fz: i, u: (x - mo.t) * COMIC_PACE };
+        x -= holdTime(mo);
     }
     return { a: x, fz: -1, u: 0 };
+}
+// The other way: the scene's clock for the action at a, u seconds (at the comic pace) into its
+// moment when one is held there (for tests and tools)
+function sceneTime(a, u) {
+    var x = a + (u || 0) / COMIC_PACE;
+    MOMENTS.forEach(function (mo) {
+        if (mo.t < a) x += holdTime(mo);
+    });
+    return x;
 }
 
 // u: the seconds a moment has been held, so the glitch goes on while the action waits
@@ -120,4 +143,18 @@ function glitchAt(t, u) {
     return null;
 }
 
-export { CAPS, COMIC_LENGTH, COMIC_PACE, CUT_A, CUT_B, comicTime, FOCUS, glitchAt, MOMENTS, ONES, PAGE };
+export {
+    CAPS,
+    COMIC_LENGTH,
+    COMIC_PACE,
+    CUT_A,
+    CUT_B,
+    comicTime,
+    FOCUS,
+    glitchAt,
+    holdTime,
+    MOMENTS,
+    ONES,
+    PAGE,
+    sceneTime,
+};

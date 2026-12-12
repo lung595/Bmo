@@ -51,7 +51,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
-- The comic freeze frames play 20 % faster: their drawings, close-ups and bubbles come sooner and the hold ends sooner.
+- The comic freeze frames are shorter: their drawings, close-ups and bubbles come 20 % sooner, and a freeze frame ends 0.35 s after its last close-up or bubble (half a second at most for one with only a word); the battery swap's panels last about 0.9 s instead of 1.5 s.
 - The plugin is heyBMO: id `heybmo`, `dms ipc call heybmo …`, the `heybmo` command, data in `~/.local/share/heybmo`, repository lung595/heyBMO.
 - The repository is laid out by layer and split by role, with no change of behaviour: the plugin in `qml/` (`Plugin.qml`, `IslandSlot.qml`, `chat/` with its state in `Client.qml` and one file per view, `face/` with the drawing in ES modules by domain, `widgets/`, `settings/` with a store and shared defaults), the daemon in `daemon/src` (one module per role, `main.ts` wires them) and `daemon/test`, the MCP server in `mcp/src` (tools grouped under `tools/`) and `mcp/test`, the socket protocol typed in `shared/protocol.ts`, design material in `docs/`. The daemon runs as `node daemon/src/main.ts`; `scripts/heybmo` is the terminal command; `npm install` now runs at the root (npm workspaces).
 - Tooling: `npm test`, `npm run test:render` (headless screenshots of the face against references), `npm run check` (tsc strict, Biome, qmllint with no warning, qmlformat) and `npm run fmt`; GitHub Actions runs them. ARCHITECTURE.md and CONTRIBUTING.md describe the layers, the protocol and how to add a move, a widget, a tool or a setting.

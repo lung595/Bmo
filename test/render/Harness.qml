@@ -1,4 +1,5 @@
 import QtQuick
+import "../../qml/face/swap-comic.mjs" as SwapComic
 
 // Draws the face at fixed clock times and saves each frame, for the render tests (run.ts).
 // Arguments, after `--`: the face's URL and the folder the PNGs go to. Only the face's public
@@ -190,7 +191,7 @@ Window {
                 f.poseRate = 12;
                 f.t = 0.5;
                 f.fall(1, -1, "back");
-                f.clock = 0.9;
+                f.clock = 0.8;
             }
         },
         {
@@ -200,7 +201,7 @@ Window {
                 f.poseRate = 12;
                 f.t = 0.5;
                 f.play("swap");
-                f.sceneT = 2.32;
+                f.sceneT = SwapComic.sceneTime(SwapComic.MOMENTS[0].t, 0.92); // qmllint disable missing-property
             }
         },
         {
@@ -210,7 +211,7 @@ Window {
                 f.poseRate = 12;
                 f.t = 0.5;
                 f.play("swap");
-                f.sceneT = 9.48;
+                f.sceneT = SwapComic.sceneTime(6.6); // qmllint disable missing-property
             }
         },
         {
@@ -220,7 +221,7 @@ Window {
                 f.poseRate = 12;
                 f.t = 0.5;
                 f.play("swap");
-                f.sceneT = 12.88;
+                f.sceneT = SwapComic.sceneTime(SwapComic.MOMENTS[4].t, 0.01); // qmllint disable missing-property
             }
         },
         {
@@ -230,7 +231,7 @@ Window {
                 f.poseRate = 12;
                 f.t = 0.5;
                 f.play("swap");
-                f.sceneT = 7.82;
+                f.sceneT = SwapComic.sceneTime(SwapComic.MOMENTS[1].t, 0.88); // qmllint disable missing-property
             }
         }
     ]
