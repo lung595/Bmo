@@ -162,4 +162,10 @@ test('the prompt: hands asleep without tools, the skills index with them', () =>
   const on = systemPrompt('fr', { skills });
   assert.match(on, /- songs: Make up songs$/);
   assert.match(on, /French unless they clearly use another/);
+  // every brain, hands or not: no action claimed without its tool, and the record trusted
+  for (const p of [on, off]) {
+    assert.match(p, /Never say an action is done unless you called its tool in this very turn and it succeeded/);
+    assert.match(p, /\[BMO did: \.\.\.\]/);
+    assert.match(p, /<say>/);
+  }
 });
