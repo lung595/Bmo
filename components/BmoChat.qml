@@ -33,6 +33,8 @@ FocusScope {
     property bool busy: false
     // the voice: recording now, the live levels (0..1, newest last), the mic warning, the phrase to review
     property bool listening: false
+    // a start was sent and its answer is not back yet
+    property bool listenAsked: false
     property var levels: []
     property string warn: ""
     property string draft: ""
@@ -153,6 +155,7 @@ FocusScope {
             busy = false;
         } else if (ev.type === "listen") {
             listening = ev.on;
+            listenAsked = false;
             if (ev.on) {
                 levels = [];
                 listenStart = Date.now();
@@ -226,15 +229,31 @@ FocusScope {
         controller?.setDestinationContentHeight("powermenu", sheetHeight);
         controller?.markVisualsReady("powermenu");
     }
-    // The Island calls this (through the plugin's loader) when it gives the sheet the keyboard
+    // The Island calls this (through the plugin's loader) when it gives the sheet the keyboard;
+    // the sheet also takes it itself once open, since the Island may focus only its own wrapper
     function focusFace() {
         chat.forceActiveFocus();
+    }
+    Connections {
+        target: chat.controller
+        function onExpandedChanged() {
+            if (chat.controller.expanded)
+                Qt.callLater(chat.focusFace);
+        }
+    }
+    Component.onCompleted: Qt.callLater(focusFace)
+    // a click anywhere gives the keys back to the sheet
+    TapHandler {
+        onTapped: chat.focusFace()
     }
 
     // Space held talks; the rest of the keys while the sheet has the keyboard
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Space) {
-            if (!event.isAutoRepeat && !listening) {
+            // the first press can arrive already marked as a repeat, so any press starts; the daemon
+            // ignores a start while it records
+            if (!listening && !listenAsked) {
+                listenAsked = true;
                 draft = "";
                 listen(true);
             }
@@ -265,8 +284,9 @@ FocusScope {
     }
     Keys.onReleased: event => {
         if (event.key === Qt.Key_Space && !event.isAutoRepeat) {
-            if (listening)
+            if (listening || listenAsked)
                 listen(false);
+            listenAsked = false;
             event.accepted = true;
         }
     }
@@ -297,15 +317,6 @@ FocusScope {
                     damping: 0.3
                 }
             }
-        }
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 18
-            visible: chat.listening
-            text: "j'écoute…"
-            color: Theme.primary
-            font.pixelSize: Theme.fontSizeSmall
-            font.weight: Font.Bold
         }
     }
 
@@ -475,7 +486,6 @@ FocusScope {
                     anchors.verticalCenter: parent.verticalCenter
                     listening: chat.listening
                     muted: chat.muted
-                    levels: chat.levels
                     shake: chat.mutedNudge
                     onToggleMute: AudioService.toggleMicMute()
                 }

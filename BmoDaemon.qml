@@ -148,6 +148,7 @@ Item {
             function focusFace() {
                 item?.focusFace?.();
             }
+            focus: true
             source: root.faceUrl
             onLoaded: {
                 item.controller = Qt.binding(() => root.lent?.controller ?? null);

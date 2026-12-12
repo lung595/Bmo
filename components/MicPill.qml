@@ -2,13 +2,12 @@ import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
 
-// The mic at the end of the timeline: "hold Space" at rest, the mic's mute state from DMS, and
-// live bars while you talk. A click mutes or unmutes.
+// The mic at the end of the timeline: "hold Space" at rest, the mic's mute state from DMS, lit
+// while you talk (the bars are in the panel below). A click mutes or unmutes.
 Rectangle {
     id: pill
     property bool listening: false
     property bool muted: false
-    property var levels: []
     // bumped when Space was pressed while muted: the pill shakes
     property int shake: 0
     signal toggleMute()
@@ -51,21 +50,12 @@ Rectangle {
             filled: pill.listening
             color: pill.listening ? Theme.onPrimary : pill.muted ? Theme.error : Theme.surfaceVariantText
         }
-        LevelBars {
-            anchors.verticalCenter: parent.verticalCenter
-            visible: pill.listening
-            levels: pill.levels
-            count: 9
-            maxHeight: 20
-            color: Theme.onPrimary
-        }
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            visible: !pill.listening
-            text: pill.muted ? "micro coupé" : "maintiens"
-            color: pill.muted ? Theme.error : Theme.surfaceVariantText
+            text: pill.listening ? "j'écoute" : pill.muted ? "micro coupé" : "maintiens"
+            color: pill.listening ? Theme.onPrimary : pill.muted ? Theme.error : Theme.surfaceVariantText
             font.pixelSize: Theme.fontSizeSmall
-            font.weight: pill.muted ? Font.Bold : Font.Normal
+            font.weight: pill.muted || pill.listening ? Font.Bold : Font.Normal
         }
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
