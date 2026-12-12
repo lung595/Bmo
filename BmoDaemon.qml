@@ -28,6 +28,17 @@ Item {
     // The face once loaded, and a scene waiting for it
     property var faceItem: null
     property string pendingScene: ""
+    // Settings › Motion: "smooth" (60 fps) or "spiderverse" (12 drawings a second)
+    property string motion: pluginService ? pluginService.loadPluginData(pluginId, "motion", "smooth") : "smooth"
+    readonly property real poseRate: motion === "spiderverse" ? 12 : 0
+
+    Connections {
+        target: root.pluginService
+        function onPluginDataChanged(id) {
+            if (id === root.pluginId)
+                root.motion = root.pluginService.loadPluginData(root.pluginId, "motion", "smooth");
+        }
+    }
 
     readonly property bool showing: !!lent && lent.controller.expanded === true && lent.controller.activeActivity === "powermenu"
 
@@ -136,6 +147,10 @@ Item {
             onLoaded: {
                 item.controller = Qt.binding(() => root.lent?.controller ?? null);
                 root.faceItem = item;
+                if (item.poseRate !== undefined)
+                    item.poseRate = Qt.binding(() => root.poseRate);
+                if (item.comic !== undefined)
+                    item.comic = Qt.binding(() => root.motion === "spiderverse");
                 if (root.pendingScene && typeof item.play === "function") {
                     item.play(root.pendingScene);
                     root.pendingScene = "";

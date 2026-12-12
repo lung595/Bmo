@@ -11,6 +11,14 @@ Item {
     property real boilRate: 12
     // Line wobble in pixels at each boil
     property real boil: 0.5
+    // Drawings per second: 0 moves Bmo at the screen's rate (smooth); 12 holds each drawing
+    // for 1/12 s like Spider-Verse, while the camera keeps the screen's rate. The daemon sets it
+    // from the "motion" setting
+    property real poseRate: 0
+    // The Spider-Verse look, set by the daemon together with poseRate 12: halftone, colour
+    // plates out of register, smears, the glitch, spider-sense, panels, the leap on ones.
+    // false draws exactly the plain face
+    property bool comic: false
     // Seconds of the idle loop
     property real t: 0
     // The boil's drawing number (video frames set it themselves)
@@ -132,17 +140,19 @@ Item {
             };
         }
 
+        // comic: a colour while a plate is drawn, and then every fill and line is flat in it
+        var MONO = null, CA_R = "#ff3355", CA_C = "#1fdcee";
         function poly(ctx, pts, fill, ink, lw) {
             ctx.beginPath();
             ctx.moveTo(pts[0][0], pts[0][1]);
             for (var i = 1; i < pts.length; i++)
                 ctx.lineTo(pts[i][0], pts[i][1]);
             ctx.closePath();
-            if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-            if (ink) { ctx.strokeStyle = C.ink; ctx.lineWidth = lw; ctx.lineJoin = "round"; ctx.stroke(); }
+            if (fill) { ctx.fillStyle = MONO || fill; ctx.fill(); }
+            if (ink) { ctx.strokeStyle = MONO || C.ink; ctx.lineWidth = lw; ctx.lineJoin = "round"; ctx.stroke(); }
         }
         function stroke(ctx, path, width, color, cap) {
-            ctx.lineCap = cap || "round"; ctx.lineJoin = "round"; ctx.lineWidth = width; ctx.strokeStyle = color;
+            ctx.lineCap = cap || "round"; ctx.lineJoin = "round"; ctx.lineWidth = width; ctx.strokeStyle = MONO || color;
             ctx.beginPath();
             path(ctx);
             ctx.stroke();
@@ -245,6 +255,72 @@ Item {
             lobes.forEach(function (l) { poly(ctx, circle(c[0] + l[0] * R, c[1] + l[1] * R, l[2] * R), C.dust, false); });
         }
 
+        // comic: Ben-Day dots inside the outline pts, on a 45 degree grid that starts at org;
+        // size(x, y) gives each dot's share of rmax
+        function dots(ctx, pts, org, pitch, rmax, color, size) {
+            var lo = [1e9, 1e9], hi = [-1e9, -1e9], hh = pitch * 0.7071, a, b, x, y, r;
+            pts.forEach(function (p) { lo[0] = Math.min(lo[0], p[0]); lo[1] = Math.min(lo[1], p[1]); hi[0] = Math.max(hi[0], p[0]); hi[1] = Math.max(hi[1], p[1]); });
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(pts[0][0], pts[0][1]);
+            pts.forEach(function (p) { ctx.lineTo(p[0], p[1]); });
+            ctx.closePath();
+            ctx.clip();
+            ctx.beginPath();
+            var a0 = Math.floor((lo[0] - org[0]) / hh), a1 = Math.ceil((hi[0] - org[0]) / hh), b0 = Math.floor((lo[1] - org[1]) / hh), b1 = Math.ceil((hi[1] - org[1]) / hh);
+            for (a = a0; a <= a1; a++)
+                for (b = b0; b <= b1; b++) {
+                    if ((a + b) & 1) continue;
+                    x = org[0] + a * hh; y = org[1] + b * hh; r = rmax * size(x, y);
+                    if (r >= 0.35) ctx.ellipse(x - r, y - r, 2 * r, 2 * r);
+                }
+            ctx.fillStyle = MONO || color;
+            ctx.fill();
+            ctx.restore();
+        }
+        // comic: a row of dots along a limb's shadow side (the light comes from the upper left)
+        function limbTone(ctx, pts, aw) {
+            var step = aw * 0.62, r = Math.max(0.6, aw * 0.15), at = step / 2, i;
+            ctx.beginPath();
+            for (i = 1; i < pts.length; i++) {
+                var d = sub(pts[i], pts[i - 1]), len = Math.hypot(d[0], d[1]);
+                if (len < 1e-6) continue;
+                var e = [d[0] / len, d[1] / len], sg = (-e[1] * 0.45 + e[0] * 0.9 > 0 ? 1 : -1) * aw * 0.2;
+                for (; at < len; at += step)
+                    ctx.ellipse(pts[i - 1][0] + e[0] * at - e[1] * sg - r, pts[i - 1][1] + e[1] * at + e[0] * sg - r, 2 * r, 2 * r);
+                at -= len;
+            }
+            ctx.fillStyle = shade(C.limb, 0.7);
+            ctx.fill();
+        }
+        // comic: a smear, the hand stretched back along the way it came (tr: old to new), thin at the old end
+        function ribbon(ctx, tr, aw, ink) {
+            var pts = [], n = tr.length, i, j;
+            for (i = 0; i < n - 1; i++) {
+                var p0 = tr[Math.max(i - 1, 0)], p1 = tr[i], p2 = tr[i + 1], p3 = tr[Math.min(i + 2, n - 1)];
+                for (j = 0; j < 4; j++) {
+                    var u = j / 4, u2 = u * u, u3 = u2 * u;
+                    pts.push([0, 1].map(function (c) { return 0.5 * (2 * p1[c] + (p2[c] - p0[c]) * u + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * u2 + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * u3); }));
+                }
+            }
+            pts.push(tr[n - 1]);
+            var m = pts.length - 1, left = [], right = [];
+            for (i = 0; i <= m; i++) {
+                var d = norm(sub(pts[Math.min(i + 1, m)], pts[Math.max(i - 1, 0)])), hw = aw / 2 * (0.5 + 0.5 * Math.pow(i / m, 0.7));
+                left.unshift([pts[i][0] - d[1] * hw, pts[i][1] + d[0] * hw]);
+                // a round tail
+                if (!i) for (j = 1; j < 6; j++) {
+                    var ca = Math.cos(Math.PI * j / 6), sa = Math.sin(Math.PI * j / 6);
+                    right.push([pts[0][0] + hw * (-d[1] * ca - d[0] * sa), pts[0][1] + hw * (d[0] * ca - d[1] * sa)]);
+                }
+                right.push([pts[i][0] + d[1] * hw, pts[i][1] - d[0] * hw]);
+            }
+            // open at the hand's end, which the hand covers
+            var out = left.concat(right);
+            stroke(ctx, function (g) { g.moveTo(out[0][0], out[0][1]); out.forEach(function (p) { g.lineTo(p[0], p[1]); }); }, 2 * ink, C.ink);
+            poly(ctx, out, C.limb, false);
+        }
+
         function draw(ctx, o) {
             var v = view(o), xf = bodyXf(o), s = o.s, ink = Math.max(1.6, s * 0.006), aw = s * 0.036;
             var B = LEG + (o.bob || 0), x0 = -W / 2, x1 = W / 2, z0 = -D / 2, z1 = D / 2, yc = B + H / 2;
@@ -252,6 +328,8 @@ Item {
             var up = function (n) { return v.facing(xf.dir(n)); };
             var bodyDepth = v.depth(xf.pt([0, yc, 0]));
             var sc = o.screen || {}, hatch = o.hatch || 0, slots = o.slots || [], arms = {};
+            // comic: flat while a colour plate is drawn (the outline and the limbs alone), else the halftone
+            var flat = !!MONO, comic = !!o.comic && !flat;
             // the way to the viewer and away from him, in the box's own frame
             var dq = xf.invDir(v.toward), nq = m3(dq, -1);
             // true when the box lies on the ray from q along d
@@ -355,9 +433,21 @@ Item {
                         runs.push({ lab: lab[i0], i0: i0, i1: Math.min(j, 2 * N), root: i0 === 0, end: j > 2 * N });
                         i0 = j;
                     }
-                return { pts: pts, runs: runs, tip: Q2[7], dir: norm(sub(Q2[7], Q2[6])) };
+                return { pts: pts, runs: runs, tip: Q2[7], dir: norm(sub(Q2[7], Q2[6])), tipW: xf.pt(T) };
             }
-            function drawProp(pr) { battery(ctx, v, s, ink, pr.p, pr.ax); }
+            function drawProp(pr) {
+                // comic: its colour plates, further apart the further it is out of focus
+                if (comic && o.ab) [[CA_C, 1], [CA_R, -1]].forEach(function (c) {
+                    var far = (pr.far || 0) * s;
+                    MONO = c[0];
+                    ctx.save();
+                    ctx.translate(c[1] * (o.ab[0] + far), c[1] * (o.ab[1] + far * 0.35));
+                    battery(ctx, v, s, ink, pr.p, pr.ax);
+                    ctx.restore();
+                    MONO = null;
+                });
+                battery(ctx, v, s, ink, pr.p, pr.ax);
+            }
             // The stretches of an arm that belong to a pass (1 before the box, 2 after it)
             function drawArm(sx, pass) {
                 var g = arms[sx], root = g.pts[0];
@@ -368,7 +458,8 @@ Item {
                         for (var k = r.i0 + 1; k <= r.i1; k++) c.lineTo(g.pts[k][0], g.pts[k][1]);
                     };
                     // what the hand holds goes under the hand
-                    if (r.end) (o.props || []).forEach(function (pr) { if (pr.hand === sx && pr.p) drawProp(pr); });
+                    if (r.end && !flat && !o.armOnly) (o.props || []).forEach(function (pr) { if (pr.hand === sx && pr.p) drawProp(pr); });
+                    if (r.end && comic && o.smear && o.smear[sx]) ribbon(ctx, o.smear[sx].map(v.p).concat([g.tip]), aw, ink);
                     // both outlines before both fills, so the hand and the arm read as one shape;
                     // a flat end on the arm, a round root in the O
                     if (r.root) poly(ctx, circle(root[0], root[1], aw / 2 + ink), C.ink, false);
@@ -377,6 +468,7 @@ Item {
                     if (r.root) poly(ctx, circle(root[0], root[1], aw / 2), C.limb, false);
                     stroke(ctx, f, aw, C.limb, "butt");
                     if (r.end) hand(ctx, "fill", g.tip, g.dir, aw, ink);
+                    if (comic) limbTone(ctx, g.pts.slice(r.i0, r.i1 + 1), aw);
                 });
             }
             // A leg like the show's: a hose from the hip that bends into an L-shaped foot of its
@@ -396,10 +488,16 @@ Item {
                 var f = function (g) { g.moveTo(a[0], a[1]); g.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], b[0], b[1]); g.lineTo(t[0], t[1]); };
                 stroke(ctx, f, lw + 2 * ink, C.ink);
                 stroke(ctx, f, lw, C.limb);
+                if (comic) limbTone(ctx, [0, 1, 2, 3, 4, 5, 6].map(function (j) { return bez([a, c1, c2, b], 0, j / 6); }).concat([t]), lw);
             }
 
+            // comic: only where the hands are, for the smears
+            if (o.probe) return { "1": armGeo(1).tipW, "-1": armGeo(-1).tipW };
+            // comic: one arm alone, a ghost copy behind a fast hand
+            if (o.armOnly) { arms[o.armOnly] = armGeo(o.armOnly); drawArm(o.armOnly, 1); drawArm(o.armOnly, 2); return; }
+
             // His shadow on the ground, smaller as he leaves it
-            if (o.shadow) {
+            if (o.shadow && !flat) {
                 var ex = xf.dir([1, 0, 0]), eh = n3([ex[0], 0, ex[2]]), eg = [-eh[2], 0, eh[0]];
                 var lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
                 [x0, x1].forEach(function (cx) { [B, B + H].forEach(function (cy) { [z0, z1].forEach(function (cz) {
@@ -412,17 +510,25 @@ Item {
                     var st = si / 28 * 2 * Math.PI, pa = ca + ra * Math.cos(st), pb = cb + rb * Math.sin(st);
                     sh.push(v.p([pa * eh[0] + pb * eg[0], 0, pa * eh[2] + pb * eg[2]]));
                 }
-                ctx.globalAlpha = 0.22 * o.shadow * kk;
-                poly(ctx, sh, "#000000", false);
+                if (comic) {
+                    // the shadow in dots, bigger toward its middle
+                    var shC = v.p([ca * eh[0] + cb * eg[0], 0, ca * eh[2] + cb * eg[2]]), shX = 1, shY = 1, shP = Math.max(4, s * 0.028);
+                    sh.forEach(function (p) { shX = Math.max(shX, Math.abs(p[0] - shC[0])); shY = Math.max(shY, Math.abs(p[1] - shC[1])); });
+                    ctx.globalAlpha = Math.min(1, 0.5 * o.shadow * kk);
+                    dots(ctx, sh, shC, shP, shP * 0.47, "#000000", function (x, y) { var dx = (x - shC[0]) / shX, dy = (y - shC[1]) / shY; return clamp(1.2 - 0.8 * (dx * dx + dy * dy), 0, 1); });
+                } else {
+                    ctx.globalAlpha = 0.22 * o.shadow * kk;
+                    poly(ctx, sh, "#000000", false);
+                }
                 ctx.globalAlpha = 1;
             }
 
             // Loose things: the box hides them, or they lie in front of it
-            var loose = (o.props || []).filter(function (pr) { return pr.p && !pr.hand; });
+            var loose = flat ? [] : (o.props || []).filter(function (pr) { return pr.p && !pr.hand; });
             loose.forEach(function (pr) { var l = layer(xf.inv(pr.p)); pr.over = l ? l === 2 : v.depth(pr.p) >= bodyDepth; });
             loose.forEach(function (pr) { if (!pr.over) drawProp(pr); });
             // dust behind the box goes under it
-            var fx = o.fx || [];
+            var fx = flat ? [] : o.fx || [];
             fx.forEach(function (f) { f.under = layer(xf.inv(f.p)) === 1; if (f.under) fxDraw(ctx, v, s, ink, f); });
 
             // Far limbs first; the box hides the root of an arm whose O faces away
@@ -456,8 +562,41 @@ Item {
             });
             // the silhouette first, so the gaps the rounded corners leave are filled and inked
             poly(ctx, hull(all), C.side, true, ink * 2.3);
+            // comic: dots in a face in the shade, bigger toward its bottom
+            var tone = function (f) {
+                var top = L(onFace(f, 0, f.hv)), ax = sub(L(onFace(f, 0, -f.hv)), top), l2 = ax[0] * ax[0] + ax[1] * ax[1] || 1;
+                var k0 = f.id === "back" ? 0.45 : f.id === "bottom" ? -1 : 0.1, pitch = Math.max(4, s * 0.028);
+                dots(ctx, f.pts, L(f.c), pitch, pitch * 0.41, shade(f.col, 0.76), function (x, y) {
+                    return clamp((((x - top[0]) * ax[0] + (y - top[1]) * ax[1]) / l2 - k0) / (1 - k0), 0, 1);
+                });
+            };
+            // comic: an outline's two plates, out of register under the ink
+            var fringe = function (fn) {
+                if (!comic || !o.ab) return;
+                [[CA_C, 1], [CA_R, -1]].forEach(function (c) {
+                    MONO = c[0];
+                    ctx.save();
+                    ctx.translate(c[1] * o.ab[0], c[1] * o.ab[1]);
+                    fn();
+                    ctx.restore();
+                    MONO = null;
+                });
+            };
             vis.forEach(function (f) {
-                poly(ctx, f.pts, f.col, true, ink * 1.15);
+                if (flat) {
+                    // a plate: the silhouette is enough, and the hatch when it hangs out of it
+                    if (f.id === "back" && hatch > 0.02) back(f);
+                    return;
+                }
+                if (comic && f.id !== "front" && f.id !== "top") {
+                    poly(ctx, f.pts, f.col, false);
+                    tone(f);
+                } else
+                    poly(ctx, f.pts, f.col, !comic, ink * 1.15);
+                if (comic) {
+                    fringe(function () { poly(ctx, f.pts, null, true, ink * 1.15); });
+                    poly(ctx, f.pts, null, true, ink * 1.15);
+                }
                 if (f.id === "front") front(f);
                 else if (f.id === "back") back(f);
                 else if (f.id === "right" || f.id === "left") side(f.id === "right" ? 1 : -1);
@@ -472,14 +611,17 @@ Item {
                     for (k = 0; k < n; k++) poly(ctx, F(pts, KEY_RAISE * k / n), shade(col, 0.6), false);
                     poly(ctx, F(pts, KEY_RAISE), col, true, ink * 0.8);
                 };
+                fringe(function () { poly(ctx, F(rrect(-0.02, 0.24, 0.46, 0.38, 0.05)), null, true, ink); });
                 poly(ctx, F(rrect(-0.02, 0.24, 0.46, 0.38, 0.05)), sc.flash ? C.noise : sc.off ? C.screenOff : C.screen, true, ink);
                 if (sc.static) {
                     for (var i = 0; i < 9; i++) {
                         var h = hash3(i, o.seed || 0, 3.1, 7.7), y = 0.07 + 0.34 * h[0], xa = -0.23 + 0.3 * h[1];
                         stroke(ctx, function (g) { var q = F([[xa, y], [Math.min(0.19, xa + 0.06 + 0.2 * h[0] * h[1]), y]]); g.moveTo(q[0][0], q[0][1]); g.lineTo(q[1][0], q[1][1]); }, ink * 1.2, C.noise);
                     }
-                } else if (!sc.off && !sc.flash)
+                } else if (!sc.off && !sc.flash) {
+                    fringe(function () { screenFace(F); });
                     screenFace(F);
+                }
                 poly(ctx, F(rrect(-0.12, -0.04, 0.3, 0.025, 0.004)), C.slot, true, ink * 0.8);
                 raised(circle(0.22, -0.04, 0.018), C.blue);
                 var cx0 = -0.17, cy0 = -0.16, a1 = 0.065, b1 = 0.022;
@@ -947,7 +1089,7 @@ Item {
                 if (dt > FALL) return;
                 if (dt > 0) {
                     var c = handAt(sx, tc);
-                    out.push({ p: [c[0], c[1] + 1.9 * dt + 3.6 * dt * dt, c[2]], ax: spin(sx * 5 * dt) });
+                    out.push({ p: [c[0], c[1] + 1.9 * dt + 3.6 * dt * dt, c[2]], ax: spin(sx * 5 * dt), far: 0.05 * dt });
                 } else if (t < T_LAY[sx] + 0.05)
                     out.push({ p: hp(sx), ax: xf.dir(n3(track(K.axNew, t))), hand: sx });
                 else if (t < IMPACT)
@@ -964,7 +1106,7 @@ Item {
                 else if (dt < 1) {
                     // thrown off to his side, up and a little toward us, spinning
                     var r = handAt(sx, T_REL[sx]), vel = a3(m3(SPOT_AX, sx * 2.3), a3([0, 2.1, 0], m3(FW, 0.35)));
-                    out.push({ p: [r[0] + vel[0] * dt, r[1] + vel[1] * dt - 3.75 * dt * dt, r[2] + vel[2] * dt], ax: n3(a3(m3(SPOT_AX, Math.cos(1.2 + sx * 15 * dt)), [0, Math.sin(1.2 + sx * 15 * dt), 0])) });
+                    out.push({ p: [r[0] + vel[0] * dt, r[1] + vel[1] * dt - 3.75 * dt * dt, r[2] + vel[2] * dt], ax: n3(a3(m3(SPOT_AX, Math.cos(1.2 + sx * 15 * dt)), [0, Math.sin(1.2 + sx * 15 * dt), 0])), far: Math.min(0.05, 0.07 * dt) });
                 }
             });
             return out;
@@ -1024,7 +1166,234 @@ Item {
             return o;
         }
 
-        return { "draw": draw, "frame": frame, "sceneAt": sceneAt, "home": HOME, "swapLength": SWAP_LENGTH };
+        // ---- Spider-Verse mode (comic). One frame is: panel backdrops; two colour plates (the
+        // figure flat in red and in cyan, a little late and out of register, so they show as
+        // fringes at rest and as ghost limbs in a fast move); the drawing with its halftone and
+        // smears; then the gutters, the inset, spider-sense and the narration boxes.
+        var C0 = C;
+        // the leap is drawn on ones (24 drawings a second) between these times
+        var ONES = [8.56, 9.36];
+        // how far out of focus he is, 0 to 1: tired at the start, sharp when he notices, lost with the power
+        var FOCUS = [[0, 0, "lin"], [0.2, 0, "lin"], [0.5, 0.7, "lin"], [0.8, 0.7, "lin"], [0.88, 0, "lin"], [T_DIE - 0.02, 0, "lin"], [T_DIE + 0.03, 1, "lin"],
+                     [IMPACT + 0.1, 0.55, "lin"], [T_ON, 0.55, "lin"], [8.2, 1, "lin"], [8.33, 0, "lin"], [10, 0]];
+        // glitch bursts: [from, to, strength, share of the 1/24 s frames left clean]
+        var GLITCH = [[T_DIE, T_DIE + 0.21, 1, 0.12], [6.6, 6.69, 0.8, 0], [7.3, 7.43, 0.6, 0.25], [7.74, 7.83, 0.6, 0], [8.04, 8.13, 0.5, 0]];
+        // the palette of another dimension, for a glitch
+        var ALT = (function () {
+            var a = {}, k, d = { ink: "#1a0633", top: "#ff9bd2", front: "#ff5fae", side: "#c9308a", back: "#dd4497", screen: "#fff27a", screenOff: "#35104d",
+                                 limb: "#ffd23f", dpad: "#22e0ee", tri: "#ffffff", green: "#7a5cff", red: "#20dff0", blue: "#fff27a", letter: "#3a0b52",
+                                 slot: "#5b1466", vent: "#5b1466", hole: "#35104d", batt: "#fff27a", copper: "#20dff0", silver: "#ffffff" };
+            for (k in C) a[k] = d[k] || C[k];
+            return a;
+        })();
+        // narration boxes: [from, to, text, x, y on the sheet, turn, 1: x is the right edge]
+        var CAPS = [[0.1, 0.74, "BATTERIE : 20 %", 9, 10, -0.03, 0], [T_DIE, 7.2, "BATTERIE : 0 %", 9, 10, 0.025, 0], [9.38, 9.86, "BATTERIE : 100 %", 311, 324, -0.03, 1]];
+        // panels, in sheet pixels, clockwise: the whole page, the page cut in two when the power
+        // dies, and the inset of the catch
+        var PAGE = [[4, 4], [316, 4], [316, 356], [4, 356]];
+        var CUT_A = [[4, 4], [316, 4], [316, 222], [4, 142]], CUT_B = [[4, 151], [316, 231], [316, 356], [4, 356]];
+        var INSET = [[7, 229], [93, 224], [97, 349], [10, 352]], T_INSET = [17 / 12, 23 / 12];
+
+        function glitchAt(t) {
+            for (var i = 0; i < GLITCH.length; i++) {
+                var b = GLITCH[i];
+                if (t >= b[0] && t < b[1]) {
+                    var n = Math.floor(t * 24 + 1e-6), h = hash3(n, 5.5, 1.1, 0.3);
+                    return h[0] < b[3] ? null : { n: n, amp: b[2], h: h[1] };
+                }
+            }
+            return null;
+        }
+        // Spider-sense: wavy lines that quiver over his head; u runs 0 to 1, n is the drawing
+        function sense(ctx, o, u, n, ab) {
+            var v = view(o), xf = bodyXf(o), s = o.s, c = v.p(xf.pt([0, LEG + (o.bob || 0) + H * 0.84, 0]));
+            var grow = Math.min(1, 0.4 + 2.4 * u) * (u > 0.85 ? 0.55 : 1), lw = Math.max(1.6, s * 0.014);
+            [[CA_C, ab[0], ab[1]], [CA_R, -ab[0], -ab[1]], [C.ink, 0, 0], ["#fffbe6", 0, 0]].forEach(function (pl, pi) {
+                for (var i = 0; i < 6; i++) {
+                    var h = hash3(i, n, 4.4, 2.2), a = -PI / 2 + (i - 2.5) * 0.47 + (h[0] - 0.5) * 0.14, e = [Math.cos(a), Math.sin(a)];
+                    var r0 = s * (0.5 + 0.04 * h[1]), len = s * 0.16 * grow * (0.7 + 0.6 * h[0]), pts = [];
+                    for (var j = 0; j <= 10; j++) {
+                        var q = j / 10, d = r0 + len * q, w = Math.sin(q * PI * 3.4 + h[1] * 6.3) * s * 0.017 * (0.45 + 0.55 * q);
+                        pts.push([c[0] + pl[1] + e[0] * d - e[1] * w, c[1] + pl[2] + (e[1] * d + e[0] * w) * 0.86]);
+                    }
+                    stroke(ctx, function (g) { g.moveTo(pts[0][0], pts[0][1]); pts.forEach(function (p) { g.lineTo(p[0], p[1]); }); }, pi === 2 ? lw * 2.3 : pi === 3 ? lw : lw * 2.3, pl[0]);
+                }
+            });
+        }
+        // A narration box: yellow, inked, with a hard shadow; x, y in sheet pixels
+        function caption(ctx, text, x, y, rot, sc, right) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(rot);
+            ctx.scale(sc, sc);
+            ctx.font = "italic bold 11px sans-serif";
+            ctx.textAlign = "left";
+            ctx.textBaseline = "alphabetic";
+            var bw = ctx.measureText(text).width + 14, bh = 19, bx = right ? -bw : 0;
+            ctx.fillStyle = C.ink;
+            ctx.fillRect(bx + 2.5, 2.5, bw, bh);
+            ctx.fillStyle = "#ffdf3d";
+            ctx.fillRect(bx, 0, bw, bh);
+            ctx.strokeStyle = C.ink;
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(bx, 0, bw, bh);
+            ctx.fillStyle = C.ink;
+            ctx.fillText(text, bx + 7, 13.5);
+            ctx.restore();
+        }
+
+        var seen = { key: null };
+        // st: pose (a function of the time), th (the held time of the drawing on screen), dt (how
+        // long a drawing is held), t (the real time), scene (true in the swap), key (names the
+        // drawing), boil, seed
+        function comicPaint(ctx, w, h, sw, sh, st) {
+            try { comicFrame(ctx, w, h, sw, sh, st); } finally { MONO = null; C = C0; }
+        }
+        function comicFrame(ctx, w, h, sw, sh, st) {
+            var k = Math.min(w / sw, h / sh), t = st.t, scene = st.scene, cam = scene ? track(K.cam, t) : null;
+            // the drawing, the same a third and two thirds of a drawing earlier (the plates), and the one before
+            if (seen.key !== st.key)
+                seen = { key: st.key, main: st.pose(st.th), late: [st.pose(st.th - st.dt / 3), st.pose(st.th - st.dt * 2 / 3)], old: st.pose(st.th - st.dt), smear: null, speed: 0 };
+            var m = seen, main = m.main;
+            [main, m.late[0], m.late[1], m.old].forEach(function (o) {
+                if (cam) o.cam = cam;
+                frame(o, w, h, sw, sh);
+                o.boil = st.boil;
+                o.seed = st.seed;
+            });
+            if (!m.smear) {
+                // a hand that went far since the last drawing leaves a smear along its way
+                var tips = [m.old, m.late[1], m.late[0], main].map(function (o) { o.probe = true; var r = draw(ctx, o); o.probe = false; return r; });
+                m.smear = {};
+                [1, -1].forEach(function (sx) {
+                    var p = tips.map(function (q) { return q[sx]; });
+                    if (dist3(p[0], p[1]) + dist3(p[1], p[2]) + dist3(p[2], p[3]) > 0.2) m.smear[sx] = p.slice(1, 3);
+                });
+                // how far the body went since the last drawing
+                var x0 = bodyXf(m.old), x1 = bodyXf(main), top = [0, LEG + H, D / 2];
+                m.speed = Math.max(dist3(x0.pt(COM), x1.pt(COM)), dist3(x0.pt(top), x1.pt(top)));
+            }
+            // the plates' offset: a little always, more out of focus and in a fast move
+            var a = (0.7 + 2.6 * (scene ? track(FOCUS, t) : 0) + Math.min(2.2, 9 * m.speed)) * k, ab = [a, a * 0.35];
+            main.comic = true;
+            main.ab = ab;
+            main.smear = m.smear;
+            var X0 = (w - sw * k) / 2, Y0 = (h - sh * k) / 2;
+            var SP = function (p) { return [X0 + p[0] * k, Y0 + p[1] * k]; };
+            // o drawn dx, dy away, flat in col if one is given
+            var moved = function (o, dx, dy, col) {
+                var x = o.ox, y = o.oy;
+                o.ox += dx; o.oy += dy; MONO = col || null;
+                draw(ctx, o);
+                o.ox = x; o.oy = y; MONO = null;
+            };
+            var stack = function () {
+                moved(m.late[1], ab[0], ab[1], CA_C);
+                moved(m.late[0], -ab[0], -ab[1], CA_R);
+                // a fast hand: the arm once more in his own colours, a third of a drawing back
+                [1, -1].forEach(function (sx) { if (m.smear[sx]) { m.late[0].armOnly = sx; draw(ctx, m.late[0]); m.late[0].armOnly = 0; } });
+                moved(main, 0, 0);
+            };
+            // panels and boxes come and go with the drawings, on twos
+            var tq = Math.floor(t * 12 + 1e-6) / 12;
+            var cut = scene && tq >= T_DIE && tq < IMPACT, caught = scene && tq >= T_INSET[0] - 1e-6 && tq < T_INSET[1] - 1e-6;
+            var g = scene ? glitchAt(t) : null;
+
+            if (cut)
+                [[CUT_A, tq < T_DIE + 0.2 ? "#ff3355" : "#3b1a6b", tq < T_DIE + 0.2 ? "#ff7a45" : "#5a2a9c"], [CUT_B, "#191330", "#2c2152"]].forEach(function (b) {
+                    var pts = b[0].map(SP);
+                    poly(ctx, pts, b[1], false);
+                    dots(ctx, pts, pts[0], 7 * k, 3.1 * k, b[2], function (x, y) { return clamp((y - Y0) / (sh * k) * 1.4 - 0.2, 0, 1); });
+                });
+
+            if (!g)
+                stack();
+            else if (g.amp >= 1 && g.h > 0.8) {
+                // one frame as a flat shape between its plates, far apart
+                moved(main, 7 * k, 2 * k, CA_C);
+                moved(main, -7 * k, -2 * k, CA_R);
+                moved(main, 0, 0, C.screen);
+            } else {
+                // horizontal bands: some stay, some slide one way in the other palette, some the other way as bare plates
+                var rows = [[], [], []], y = 0, i = 0, hs = hash3(g.n, 8.8, 4.1, 6.6);
+                while (y < h) {
+                    var hb = hash3(g.n, i++, 2.2, 9.1), bh = (0.03 + 0.13 * hb[0]) * h;
+                    rows[hb[1] < 0.5 ? 0 : hb[1] < 0.78 ? 1 : 2].push([y, bh]);
+                    y += bh;
+                }
+                var d1 = (5 + 13 * hs[0]) * k * g.amp, d2 = -(4 + 10 * hs[1]) * k * g.amp;
+                var band = function (rw, fn) {
+                    if (!rw.length) return;
+                    ctx.save();
+                    ctx.beginPath();
+                    rw.forEach(function (r) { ctx.rect(0, r[0], w, r[1]); });
+                    ctx.clip();
+                    fn();
+                    ctx.restore();
+                };
+                band(rows[0], function () { moved(main, 0, 0); });
+                band(rows[1], function () { if (g.h > 0.3) C = ALT; moved(main, d1, 0); C = C0; });
+                band(rows[2], function () {
+                    moved(main, d2 + 6 * k, 2 * k, CA_C);
+                    moved(main, d2 - 6 * k, -2 * k, CA_R);
+                    moved(main, d2, 0, C.screen);
+                });
+            }
+
+            if (cut || caught) {
+                // all but the panels is cleared: the gutters show what is behind the sheet
+                ctx.save();
+                ctx.globalCompositeOperation = "destination-out";
+                ctx.beginPath();
+                ctx.moveTo(-10, -10); ctx.lineTo(w + 10, -10); ctx.lineTo(w + 10, h + 10); ctx.lineTo(-10, h + 10); ctx.closePath();
+                (cut ? [CUT_A, CUT_B] : [PAGE]).forEach(function (p) {
+                    // the other way round, so each panel is a hole in the path
+                    var q = p.map(SP).reverse();
+                    ctx.moveTo(q[0][0], q[0][1]);
+                    q.forEach(function (r) { ctx.lineTo(r[0], r[1]); });
+                    ctx.closePath();
+                });
+                ctx.fillStyle = "#000000";
+                ctx.fill();
+                ctx.restore();
+                (cut ? [CUT_A, CUT_B] : [PAGE]).forEach(function (p) { poly(ctx, p.map(SP), null, true, 2.4 * k); });
+            }
+            if (caught) {
+                // the inset: the hand that caught the first battery, close up; a little small on its first drawing
+                var pop = tq < T_INSET[0] + 0.04 ? 0.86 : 1;
+                var ip = INSET.map(function (p) { return SP([52 + (p[0] - 52) * pop, 288 + (p[1] - 288) * pop]); }), path = function (c) { c.moveTo(ip[0][0], ip[0][1]); ip.forEach(function (p) { c.lineTo(p[0], p[1]); }); c.closePath(); };
+                ctx.save();
+                ctx.globalCompositeOperation = "destination-out";
+                stroke(ctx, path, 9 * k, "#000000");
+                ctx.restore();
+                poly(ctx, ip, "#ffd23f", false);
+                dots(ctx, ip, ip[0], 6 * k, 2.8 * k, "#ff8a1f", function (x, y) { return clamp((y - ip[0][1]) / (ip[2][1] - ip[0][1]), 0, 1); });
+                ctx.save();
+                ctx.beginPath();
+                path(ctx);
+                ctx.clip();
+                var hp = handPt(main.armR), zo = Object.assign({}, main);
+                zo.cam = [hp[0], hp[1] + 0.02, hp[2], 1.55, cam[4], 52 - 143, 288 - 288];
+                frame(zo, w, h, sw, sh);
+                draw(ctx, zo);
+                ctx.restore();
+                poly(ctx, ip, null, true, 2.6 * k);
+            }
+            if (scene && t >= 0.75 && t < 1.125) sense(ctx, main, (t - 0.75) / 0.375, Math.floor(t * 24 + 1e-6), ab);
+            if (scene)
+                CAPS.forEach(function (c) {
+                    if (tq < c[0] || tq >= c[1]) return;
+                    // it pops in over three drawings
+                    var n = Math.floor((t - c[0]) * 12 + 1e-6);
+                    ctx.save();
+                    ctx.translate(X0, Y0);
+                    ctx.scale(k, k);
+                    caption(ctx, c[2], c[3], c[4], c[5], n < 1 ? 0.75 : n < 2 ? 1.1 : 1, c[6]);
+                    ctx.restore();
+                });
+        }
+
+        return { "draw": draw, "frame": frame, "sceneAt": sceneAt, "home": HOME, "swapLength": SWAP_LENGTH, "comicPaint": comicPaint, "ones": ONES };
     })()
 
     function redraw() {
@@ -1032,7 +1401,7 @@ Item {
     }
 
     function play(name) {
-        startPose = scene ? null : poseAt(t);
+        startPose = scene ? null : poseAt(comic ? held(t) : t);
         scene = name;
         sceneT = 0;
     }
@@ -1097,8 +1466,23 @@ Item {
         return o;
     }
 
+    // Drawings a second at x: poseRate, and in comic mode the swap's leap on ones (24)
+    function rateAt(x) {
+        return comic && poseRate > 0 && scene === "swap" && x >= bmo.ones[0] && x < bmo.ones[1] ? 24 : poseRate;
+    }
+    // A time held on its last drawing
+    function held(x) {
+        const r = rateAt(x);
+        return r > 0 ? Math.floor(x * r) / r : x;
+    }
+
     function poseNow() {
-        return scene === "swap" ? bmo.sceneAt(sceneT, startPose) : poseAt(t);
+        if (scene !== "swap")
+            return poseAt(held(t));
+        // Bmo on held time, the camera on the real time
+        const o = bmo.sceneAt(held(sceneT), startPose);
+        o.cam = bmo.sceneAt(sceneT, startPose).cam;
+        return o;
     }
 
     // The clocks run on the time that really passed, at the screen's rate
@@ -1118,7 +1502,8 @@ Item {
             } else {
                 face.t += dt;
             }
-            face.pose = Math.floor(face.clock * face.boilRate);
+            // the lines boil when the drawing changes
+            face.pose = Math.floor((face.scene ? face.sceneT : face.t) * face.boilRate);
             canvas.requestPaint();
         }
     }
@@ -1131,11 +1516,25 @@ Item {
             const t0 = Date.now();
             const ctx = getContext("2d");
             ctx.reset();
-            const o = face.poseNow();
-            face.bmo.frame(o, width, height, face.sheetWidth, face.sheetHeight);
-            o.boil = face.boil;
-            o.seed = face.pose % 5;
-            face.bmo.draw(ctx, o);
+            if (face.comic) {
+                const inScene = face.scene === "swap";
+                const x = inScene ? face.sceneT : face.t;
+                const th = face.held(x);
+                const from = face.startPose;
+                face.bmo.comicPaint(ctx, width, height, face.sheetWidth, face.sheetHeight, {
+                    "pose": inScene ? (time => face.bmo.sceneAt(time, from)) : face.poseAt,
+                    "t": x, "th": th, "dt": 1 / (face.rateAt(x) || 12), "scene": inScene,
+                    "key": (inScene ? "s" : "i") + th + (from ? ":" + from.turn : ""),
+                    // the lines boil when the drawing changes
+                    "boil": face.boil, "seed": face.poseRate > 0 ? Math.round(th * 24) % 5 : face.pose % 5
+                });
+            } else {
+                const o = face.poseNow();
+                face.bmo.frame(o, width, height, face.sheetWidth, face.sheetHeight);
+                o.boil = face.boil;
+                o.seed = face.pose % 5;
+                face.bmo.draw(ctx, o);
+            }
             face.paintMs = Date.now() - t0;
         }
     }
