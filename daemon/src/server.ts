@@ -53,8 +53,12 @@ export async function serve(): Promise<void> {
       case 'set':
         conversation.set(m);
         break;
+      case 'clear':
       case 'reset':
-        conversation.reset();
+        conversation.clear();
+        break;
+      case 'delete':
+        if (typeof m.at === 'number') conversation.delete(m.at);
         break;
       case 'act':
         broadcast(actEvent(m));

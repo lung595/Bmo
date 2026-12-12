@@ -69,18 +69,23 @@ export type Cmd = {
   out: string;
 };
 
-// One message of the timeline, as saved and as sent in `history`. at: ms since the epoch
+// One message of the timeline, as saved and as sent in `history`. at: ms since the epoch; a user message's at
+// names its exchange (the question and BMO's reply)
 export type Message = {
   role: 'user' | 'bmo';
   text: string;
   at: number;
   stats?: Stats;
   cmds?: Cmd[];
-  // on a user message: the cards shown, what changed during the exchange, the tools used, the pictures by path
+  // on a user message: the cards shown, what changed during the exchange, the tools used, the pictures by path,
+  // the claude session it was asked in (a new one: a new conversation in the timeline)
   widgets?: string[];
   changes?: string[];
   tools?: string[];
   images?: string[];
+  session?: string;
+  // on a bmo message: the reply was cut short (the daemon or claude died mid-reply); text is what came
+  interrupted?: boolean;
 };
 
 export type Model = { id: string; name: string; about: string };
@@ -90,7 +95,10 @@ export type Model = { id: string; name: string; about: string };
 export type ClientMessage =
   // the chat or `heybmo "…"`: a message; images are absolute paths; look is the chat's Motion
   | { type: 'say'; text: string; images?: string[]; look?: Look }
+  // erase the whole timeline (reset: the same, its old name), or one exchange by its question's at
+  | { type: 'clear' }
   | { type: 'reset' }
+  | { type: 'delete'; at: number }
   // another model, speed or reply language: the next message resumes the conversation with it
   | { type: 'set'; model?: string; fast?: boolean; chatLang?: Lang }
   // Space held in the chat: start (lang: the Dictation language), stop and transcribe, or cancel
@@ -118,11 +126,13 @@ export type ServerEvent =
   | { type: 'history'; messages: Message[]; busy?: boolean; reply?: string; cmds?: Cmd[] }
   | { type: 'config'; model: string; fast: boolean; chatLang: Lang; models: Model[] }
   // a turn: the message as shown, the words as they come, each tool used, then the end
-  | { type: 'user'; text: string; at: number }
+  | { type: 'user'; text: string; at: number; session: string }
   | { type: 'delta'; text: string }
   | { type: 'tool'; name: string }
   | { type: 'done'; text: string; stats?: Stats; cmds: Cmd[] }
   | { type: 'error'; message: string }
+  // an exchange was erased (after `clear`, `history` comes with none); busy: a reply still runs
+  | { type: 'deleted'; at: number; busy: boolean }
   // a bare greeting in Spider-Verse, now and then: BMO's hey face
   | { type: 'hey' }
   | { type: 'act'; move: Move | ''; mood: Mood | ''; keys?: Key[]; look?: Look }
