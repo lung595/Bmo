@@ -63,6 +63,35 @@ Item {
                   green: "#2fe244", red: "#eb2160", blue: "#2a33b8", slot: "#103d2e", letter: "#14231d",
                   mouth: "#1f7a52", vent: "#0f3a2c", hole: "#113328", batt: "#262a4d", copper: "#d38c4c",
                   silver: "#c5cbce", noise: "#eef7f0", dust: "#cfd6d2" };
+        // The hey face, pixel art on the screen: 40 by 33 cells in the screen's greens, three drawings (0 neutral;
+        // 1 brows up, a side glance, a sheepish half smile; 2 saying hey). "." is the screen itself
+        var HEY_W = 40, HEY_INK = { k: "#1c1c1c", l: "#14231d", w: "#ffffff", a: "#eef7f0", g: "#a9e3b4", m: "#5fb784",
+                                    d: "#1f7a52", v: "#0f3a2c", r: "#e8829c", p: "#f2a6b6" };
+        var HEY = (function () {
+            var EYE = [".kk.", "kwkk", "kkkk", "kkkk", ".kk."], SIDE = [".kk.", "kkwk", "kkkk", "kkkk", ".kk."];
+            var BROW = ["lllllllll", ".lllllll."], UP = ["..lllll..", ".lllllll.", "ll.....ll"];
+            var SMILE = ["k........k", "kk......kk", ".kkkkkkkk."];
+            var HALF = [".........m", "........kk", "kkkkkkkkkk", "kkkkkkkk.."];
+            var OPEN = ["kkkkkkkkkk", "kaaaaaaaak", "kvvvvvvvvk", "kddrrrrddk", ".kdrrrrdk.", "..kkkkkk.."];
+            var BLUSH = ["p.p.p", ".p.p."];
+            function frame(n) {
+                var g = [], x, y;
+                for (y = 0; y < 33; y++) g.push(new Array(HEY_W + 1).join(".").split(""));
+                var put = function (spr, x0, y0) { spr.forEach(function (row, j) { row.split("").forEach(function (c, i) { if (c !== ".") g[y0 + j][x0 + i] = c; }); }); };
+                var look = n === 1 ? 2 : 0;
+                put(n === 1 ? SIDE : EYE, 11 + look, 12);
+                put(n === 1 ? SIDE : EYE, 25 + look, 12);
+                put(n ? UP : BROW, 8, n ? 5 : 8);
+                put(n ? UP : BROW, 23, n ? 5 : 8);
+                if (n) { put(BLUSH, 7, 18); put(BLUSH, 28, 18); }
+                put(n === 0 ? SMILE : n === 1 ? HALF : OPEN, 15, 20);
+                // a one-cell drop shadow, like an LCD
+                for (y = 31; y >= 0; y--) for (x = HEY_W - 2; x >= 0; x--)
+                    if ((g[y][x] === "k" || g[y][x] === "l") && g[y + 1][x + 1] === ".") g[y + 1][x + 1] = "g";
+                return g.map(function (r) { return r.join(""); });
+            }
+            return [frame(0), frame(1), frame(2)];
+        })();
         // The compartment's two places for a battery, in the body's frame (x, height from the ground, depth)
         var SLOTS = [[0, LEG + 0.54, -D / 2 + 0.04], [0, LEG + 0.38, -D / 2 + 0.04]];
         // Where the last full drawing put him on the canvas, for the mouse: the box's outline and
@@ -257,12 +286,21 @@ Item {
             if (toward > 0) { cap(b, C.copper); nub(); } else cap(a, C.silver);
         }
 
-        // A puff of dust: three round lobes under one outline
+        // A puff of dust (or of col): three round lobes under one outline, a (opacity) fades it
         function fxDraw(ctx, v, s, ink, f) {
             var c = v.p(f.p), R = s * f.size;
             var lobes = [[0, 0, 1], [-0.85, 0.3, 0.7], [0.8, 0.35, 0.62]];
-            lobes.forEach(function (l) { poly(ctx, circle(c[0] + l[0] * R, c[1] + l[1] * R, l[2] * R + ink * 0.8), C.ink, false); });
-            lobes.forEach(function (l) { poly(ctx, circle(c[0] + l[0] * R, c[1] + l[1] * R, l[2] * R), C.dust, false); });
+            // each pass one path, so a fading puff is one even tint; it loses its outline as it fades
+            var blob = function (grow, col) {
+                ctx.beginPath();
+                lobes.forEach(function (l) { circle(c[0] + l[0] * R, c[1] + l[1] * R, l[2] * R + grow).forEach(function (p, i) { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }); ctx.closePath(); });
+                ctx.fillStyle = MONO || col;
+                ctx.fill();
+            };
+            ctx.globalAlpha = f.a === undefined ? 1 : f.a;
+            if (ctx.globalAlpha === 1) blob(ink * 0.8, C.ink);
+            blob(0, f.col || C.dust);
+            ctx.globalAlpha = 1;
         }
 
         // comic: Ben-Day dots inside the outline pts, on a 45 degree grid that starts at org;
@@ -651,6 +689,7 @@ Item {
             // The screen's face: eyes open, wide, half (tired), closed (content); mouth smile,
             // open, o (surprised), flat
             function screenFace(F) {
+                if (sc.hey !== undefined) return heyFace(F, HEY[sc.hey]);
                 var eyes = sc.eyes || "open", mouth = sc.mouth || "smile", k, t, sm = [];
                 // look: the eyes and the mouth slide a little on the screen
                 var lk = sc.look || [0, 0], F0 = F;
@@ -687,6 +726,19 @@ Item {
                     for (k = 0; k <= 10; k++) { t = Math.PI * (1.15 + 0.7 * k / 10); sm.push([0.07 * Math.cos(t), 0.2 + 0.045 * Math.sin(t)]); }
                     stroke(ctx, path(sm), ink, C.ink);
                 }
+            }
+
+            // The hey face: its cells over the screen (0.46 by 0.38), a run of one colour drawn as one quad
+            function heyFace(F, rows) {
+                var cw = 0.46 / HEY_W, ch = 0.38 / rows.length, e = 0.0004;
+                rows.forEach(function (row, y) {
+                    for (var x = 0, x1; x < row.length; x = x1) {
+                        for (x1 = x + 1; row[x1] === row[x]; x1++);
+                        if (row[x] === ".") continue;
+                        var l = -0.23 + x * cw - e, r = -0.23 + x1 * cw + e, tp = 0.43 - y * ch + e, bt = 0.43 - (y + 1) * ch - e;
+                        poly(ctx, F([[l, tp], [r, tp], [r, bt], [l, bt]]), HEY_INK[row[x]], false);
+                    }
+                });
             }
 
             // Side details: speaker holes and BMO; the arm leaves the O
@@ -1335,6 +1387,7 @@ Item {
             N: [4, [[0, 6], [0, 0], [4, 6], [4, 0]]],
             O: [4, [[1, 0], [3, 0], [4, 1], [4, 5], [3, 6], [1, 6], [0, 5], [0, 1], [1, 0], [3, 0]]],
             P: [4, [[0, 6], [0, 0], [3, 0], [4, 1], [4, 2], [3, 3], [0, 3]]],
+            R: [4, [[0, 6], [0, 0], [3, 0], [4, 1], [4, 2], [3, 3], [0, 3]], [[2, 3], [4, 6]]],
             S: [4, [[4, 1], [3, 0], [1, 0], [0, 1], [0, 2], [1, 3], [3, 3], [4, 4], [4, 5], [3, 6], [1, 6], [0, 5]]],
             T: [4, [[0, 0], [4, 0]], [[2, 0], [2, 6]]],
             U: [4, [[0, 0], [0, 5], [1, 6], [3, 6], [4, 5], [4, 0]]],
@@ -1631,7 +1684,9 @@ Item {
         }
 
         return { "draw": draw, "frame": frame, "sceneAt": sceneAt, "home": HOME, "swapLength": SWAP_LENGTH, "comicLength": COMIC_LENGTH, "comicTime": comicTime, "comicPaint": comicPaint, "ones": ONES, "touch": TOUCH,
-                 "track": track, "step": step, "lowest": lowest, "centre": LEG + H / 2 };
+                 "track": track, "step": step, "lowest": lowest, "centre": LEG + H / 2,
+                 // just off his back's bottom while he shows it (fart), in the world
+                 "rear": [HOME[0], LEG + 0.16, HOME[2] + D / 2 + 0.12] };
     })()
 
     function redraw() {
@@ -1699,6 +1754,10 @@ Item {
                 Object.assign(o.screen, moods[actMood] || {});
             if (actKeys)
                 keyPose(o, ax);
+            if (act === "hey")
+                o.screen = { "hey": ax < 0.55 ? 0 : ax < 1.3 ? 1 : 2 };
+            else if (act === "fart")
+                o.fx = fartCloud(ax);
         }
         o.turn += restTurn + yawOff;
         o.camTilt = (o.camTilt || 0) + pitchOff;
@@ -1720,7 +1779,9 @@ Item {
         "surprised": { "eyes": "wide", "mouth": "o" },
         "tired": { "eyes": "half", "mouth": "flat" },
         "content": { "eyes": "closed", "mouth": "smile" },
-        "wink": { "wink": true, "mouth": "smile" }
+        "wink": { "wink": true, "mouth": "smile" },
+        "embarrassed": { "eyes": "half", "mouth": "flat", "look": [0.035, -0.015] },
+        "proud": { "eyes": "closed", "mouth": "open" }
     })
     function doAct(move, mood, keys) {
         // keys of his own win over a named move
@@ -1741,8 +1802,18 @@ Item {
         "cartwheel": { "at": 0.8, "len": 0.8, "bg": ["#ffd23f", "#ffab1f", "#ff7a2a", "#fff7cf"], "word": ["WHOOSH !", 160, 318, 36, -0.06, "#22e0ee"] },
         "celebrate": { "at": 1.05, "len": 0.8, "bg": ["#ff5fae", "#f0328c", "#c9207a", "#ffe9f4"], "word": ["YAY !", 160, 318, 52, -0.08, "#ffe23d"] },
         "jump": { "at": 0.15, "len": 0.6, "bg": ["#2a33b8", "#3d55e0", "#22d4e8", "#fffbe6"], "word": ["BOING !", 160, 318, 46, -0.07, "#ffe23d"] },
+        "fart": { "at": 1.3, "len": 0.8, "bg": ["#b8f03a", "#8ad62e", "#4fae3a", "#f6ffdc"], "word": ["PFFRT !", 160, 318, 42, -0.07, "#fff27a"] },
         "surprised": { "at": 0.15, "len": 0.6, "bg": ["#3b1a6b", "#5a2a9c", "#7d47d6", "#ffd23f"], "word": ["WHOA !", 160, 318, 48, 0.06, "#fffbe6"] }
     })
+    // The green cloud out of his back end: it puffs out, swells, drifts up and fades
+    function fartCloud(x) {
+        const u = (x - 1.1) / 1.1, r = bmo.rear;
+        if (u <= 0 || u >= 1)
+            return [];
+        const g = smooth(Math.min(1, u * 3)), a = u < 0.5 ? 1 : 1 - (u - 0.5) / 0.5;
+        return [{ "p": [r[0] + 0.1 * u, r[1] + 0.12 * u, r[2]], "size": 0.05 + 0.09 * g, "col": "#a6dd5a", "a": a },
+                { "p": [r[0] - 0.08 - 0.06 * u, r[1] + 0.05 + 0.2 * u, r[2]], "size": 0.035 * g, "col": "#c4ea7c", "a": a }];
+    }
     // Seconds into the act, stopped while its moment is held
     function actX() {
         const x = clock - actFrom, h = actHold;
@@ -1802,6 +1873,15 @@ Item {
         "look_around": [{ "t": 0.4, "turn": -0.8, "lean": -0.06 }, { "t": 1.0, "turn": -0.85 },
                         { "t": 1.6, "turn": 0.8, "lean": 0.06 }, { "t": 2.2, "turn": 0.85, "mood": "surprised" },
                         { "t": 2.7, "turn": 0, "lean": 0, "mood": "happy" }],
+        // turns his back, wiggles, lets one go (the cloud: fartCloud), turns back embarrassed, then proud
+        "fart": [{ "t": 0.45, "turn": 2.24, "armL": 0.3, "armR": 0.3 },
+                 { "t": 0.6, "roll": 0.1 }, { "t": 0.72, "roll": -0.1 }, { "t": 0.84, "roll": 0.1 }, { "t": 0.96, "roll": -0.08 },
+                 { "t": 1.05, "roll": 0, "sq": 0.92 }, { "t": 1.15, "sq": 1.07, "lean": -0.12 }, { "t": 1.35, "sq": 1, "lean": 0 },
+                 { "t": 1.9, "turn": 2.24 }, { "t": 2.3, "turn": 0, "mood": "embarrassed", "armL": 0.3, "armR": 0.3 },
+                 { "t": 2.9, "lean": 0, "sq": 1, "armL": 0.3, "armR": 0.3 },
+                 { "t": 3.1, "lean": -0.12, "sq": 1.05, "armL": 0.9, "armR": 0.9, "mood": "proud" }, { "t": 3.7, "lean": -0.1 }],
+        // the hey face: he turns to the viewer, his head tilts a little (the face: poseAt)
+        "hey": [{ "t": 0.3, "turn": -0.9 }, { "t": 0.6, "roll": 0 }, { "t": 0.9, "roll": 0.09 }, { "t": 1.9, "turn": -0.9, "roll": 0.07 }],
         "celebrate": [{ "t": 0.2, "sq": 0.82, "lift": 0, "armL": 0.3, "armR": 0.3, "mood": "happy" },
                       { "t": 0.4, "sq": 1.12, "lift": 0.15, "armL": 2.9, "armR": 2.9 },
                       { "t": 0.6, "sq": 1, "lift": 0.2, "turn": 3.14 },

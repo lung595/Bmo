@@ -35,6 +35,8 @@ Item {
     readonly property real poseRate: motion === "spiderverse" ? 12 : 0
     // Settings › Shortcut: "last" brings back the window while it is open, "island" always opens the Island
     property string shortcut: pluginService ? pluginService.loadPluginData(pluginId, "shortcut", "last") : "last"
+    // Settings › Fart sound
+    property bool fartSound: pluginService ? pluginService.loadPluginData(pluginId, "fartSound", false) : false
     // Bmo in his own window (never at the same time as the Island)
     property bool windowOpen: false
 
@@ -45,6 +47,7 @@ Item {
 {
                 root.motion = root.pluginService.loadPluginData(root.pluginId, "motion", "smooth");
                 root.shortcut = root.pluginService.loadPluginData(root.pluginId, "shortcut", "last");
+                root.fartSound = root.pluginService.loadPluginData(root.pluginId, "fartSound", false);
             }
         }
     }
@@ -231,6 +234,18 @@ Item {
         }
     }
 
+    // Now and then, while the open chat sits idle, BMO lets one go on his own: at most once an hour
+    property real lastFart: Date.now()
+    Timer {
+        interval: 60000
+        repeat: true
+        running: !!root.faceItem
+        onTriggered: if (Date.now() - root.lastFart > 3600000 && Math.random() < 0.05 && root.faceItem?.idle?.()) {
+            root.lastFart = Date.now();
+            root.faceItem.play("fart");
+        }
+    }
+
     Component {
         id: face
         Loader {
@@ -249,6 +264,8 @@ Item {
                     item.poseRate = Qt.binding(() => root.poseRate);
                 if (item.comic !== undefined)
                     item.comic = Qt.binding(() => root.motion === "spiderverse");
+                if (item.fartSound !== undefined)
+                    item.fartSound = Qt.binding(() => root.fartSound);
                 if (root.pendingScene && typeof item.play === "function") {
                     item.play(root.pendingScene);
                     root.pendingScene = "";
@@ -281,6 +298,7 @@ Item {
                         item.poseRate = Qt.binding(() => root.poseRate);
                     if (item.comic !== undefined)
                         item.comic = Qt.binding(() => root.motion === "spiderverse");
+                    item.fartSound = Qt.binding(() => root.fartSound);
                     item.focusFace?.();
                 }
             }
@@ -332,6 +350,14 @@ Item {
         // dms ipc call heybmo swap: the battery swap scene, to test it on a PC with no battery
         function swap(): string {
             return root.play("swap");
+        }
+        // dms ipc call heybmo fart
+        function fart(): string {
+            return root.play("fart");
+        }
+        // dms ipc call heybmo hey: the hey face (it comes by itself after a greeting, in Spider-Verse)
+        function hey(): string {
+            return root.play("hey");
         }
         // dms ipc call heybmo snap /path.png: saves the open sheet as an image (a screenshot would
         // put its own notice in the Island and push Bmo out)

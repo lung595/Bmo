@@ -29,6 +29,8 @@ FocusScope {
     // Passed on to the face by the plugin (Settings › Motion)
     property alias poseRate: face.poseRate
     property alias comic: face.comic
+    // Settings › Fart sound
+    property bool fartSound: false
 
     readonly property int sheetWidth: 720
     readonly property int sheetHeight: 440
@@ -184,8 +186,27 @@ FocusScope {
     property bool startTried: false
     readonly property string daemon: Qt.resolvedUrl("../daemon/bmo.ts").toString().replace(/^file:\/\//, "").replace(/\?.*$/, "")
 
+    // a scene, or a gag: fart, hey
     function play(name) {
-        face.play(name);
+        if (name === "fart" || name === "hey")
+            doAct(name, "");
+        else
+            face.play(name);
+    }
+    function doAct(move, mood, keys) {
+        face.doAct(move, mood, keys);
+        if (face.act === "fart" && fartSound)
+            fartNoise.restart();
+    }
+    // nothing going on: no reply, no scene or move, nobody typing or talking
+    function idle() {
+        return !busy && !listening && !listenAsked && !input.text && !face.scene && face.actX() >= face.actLen;
+    }
+    // the sound comes with the cloud
+    Timer {
+        id: fartNoise
+        interval: 1000
+        onTriggered: Quickshell.execDetached(["node", chat.daemon.replace(/bmo\.ts$/, "fart.ts")])
     }
 
     function listen(on) {
@@ -213,7 +234,7 @@ FocusScope {
         text = text.trim();
         if ((!text && !(pics?.length)) || !socket.connected)
             return false;
-        socket.write(JSON.stringify({ "type": "say", "text": text, "images": pics ?? [] }) + "\n");
+        socket.write(JSON.stringify({ "type": "say", "text": text, "images": pics ?? [], "look": comic ? "spiderverse" : "smooth" }) + "\n");
         socket.flush();
         return true;
     }
@@ -395,7 +416,9 @@ FocusScope {
             if (ev.move === "recharge")
                 play("swap");
             else
-                face.doAct(ev.move, ev.mood, ev.keys);
+                doAct(ev.move, ev.mood, ev.keys);
+        } else if (ev.type === "hey") {
+            face.doAct("hey", "");
         } else if (ev.type === "config") {
             model = ev.model;
             fast = ev.fast;

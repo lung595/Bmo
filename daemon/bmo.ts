@@ -7,6 +7,7 @@
 //        epoch), then user | delta | tool | done{text,stats} | error; stats: {in,out,cost,conv,tps,ctx,window}
 //        (tokens in and out, this reply's and the conversation's cost in $, tokens a second, context used of window);
 //        listen{on} | level{rms,peak} every 40 ms | warn{warn: "low"|"clip"|null} | heard{text}, sent to every client.
+//   say may carry "look" (the chat's Motion, smooth|spiderverse): in spiderverse a greeting now and then gets hey (heyFace)
 //   in {"type":"act","move","mood","keys"?,"look"?} (the bmo_act tool) goes out to every client, checked (cleanKeys), so Bmo moves in the Island;
 //   asking the human (the bmo-pc tools): in {"type":"ask","id","title","detail"} from the tool, relayed to every other
 //        client (and to those that connect later) while it waits, and the Island is opened; in {"type":"answer","id","yes"}
@@ -61,7 +62,7 @@ export const MODELS = [
   { id: 'claude-haiku-5-5', name: 'Haiku 5.5', about: 'fast, light' },
   { id: 'claude-fable-5-2', name: 'Fable 5.2', about: '' },
 ];
-export const ACTS = ['spin', 'jump', 'dance', 'wave', 'nod', 'shake', 'backflip', 'frontflip', 'cartwheel', 'bow', 'shrug', 'sleep', 'look_around', 'celebrate', 'recharge'];
+export const ACTS = ['spin', 'jump', 'dance', 'wave', 'nod', 'shake', 'backflip', 'frontflip', 'cartwheel', 'bow', 'shrug', 'sleep', 'look_around', 'celebrate', 'recharge', 'fart'];
 export const MOODS = ['happy', 'surprised', 'tired', 'content', 'wink'];
 // A move's keyframes (bmo_act's keys) and each number's range: angles in radians, lift in body heights
 const KEY_RANGES: Record<string, [number, number]> = { turn: [-12.6, 12.6], flip: [-12.6, 12.6], roll: [-12.6, 12.6], lift: [0, 1.5], lean: [-1.2, 1.2], armL: [-0.5, 3.1], armR: [-0.5, 3.1] };
@@ -80,6 +81,16 @@ export function cleanKeys(keys: unknown) {
     last = k.t;
   }
   return out.length ? out : undefined;
+}
+// A greeting (salut, hey, bonjour, hello, coucou, yo, hi, maybe then bmo), in the Spider-Verse look only: one time in
+// five, never twice in a row (last: the previous greeting got it), BMO answers with his hey face. null: not a greeting
+// (or not that look); face: play it; only: the message is nothing but the greeting, so the daemon answers 'hey' itself
+const GREET = /^(?:salut|hey|bonjour|hello|coucou|yo|hi)(?![\p{L}\p{N}])[\s\p{P}\p{S}]*(?:bmo(?![\p{L}\p{N}])[\s\p{P}\p{S}]*)?/iu;
+export function heyFace(text: string, look: unknown, last: boolean, rand = Math.random) {
+  const m = look === 'spiderverse' ? text.trim().match(GREET) : null;
+  if (!m) return null;
+  const face = !last && rand() < 0.2;
+  return { face, only: face && m[0].length === text.trim().length };
 }
 const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
 const IMAGE_MAX = 5 << 20; // the API's limit for one image
@@ -105,7 +116,7 @@ async function serve() {
   let warned: Warn = null;
   let model = process.env.BMO_MODEL || MODELS[0].id, fast = false;
   let session = randomUUID(), turns = 0, conv = 0, lastTotal = 0, busy = false;
-  let firstDelta = 0, sentAt = 0;
+  let firstDelta = 0, sentAt = 0, heyed = false;
   let cmds: Cmd[] = []; // what the tools asked and ran this turn
   const sendCmd = (c: Cmd) => { const { out, ...rest } = c; send({ type: 'cmd', cmd: rest }); };
   const config = () => ({ type: 'config', model, fast, models: MODELS });
@@ -164,7 +175,7 @@ async function serve() {
   }
 
   // images: absolute paths of pictures the model should see (pasted or dropped in the Island)
-  async function say(text: string, images: unknown = []) {
+  async function say(text: string, images: unknown = [], look?: unknown) {
     text = text.trim();
     const pics: object[] = [];
     for (const p of Array.isArray(images) ? images : []) {
@@ -180,6 +191,16 @@ async function serve() {
     const shown = text + (pics.length ? (text ? ' ' : '') + '[' + pics.length + ' image' + (pics.length > 1 ? 's' : '') + ']' : '');
     history.push({ role: 'user', text: shown, at });
     send({ type: 'user', text: shown, at });
+    const hey = heyFace(text, look, heyed);
+    if (hey) heyed = hey.face;
+    if (hey?.face) send({ type: 'hey' });
+    // nothing but a greeting: BMO's hey is the whole answer, the model is not asked
+    if (hey?.only && !pics.length && !busy) {
+      history.push({ role: 'bmo', text: 'hey', at: Date.now() });
+      send({ type: 'done', text: 'hey', cmds: [] });
+      touch();
+      return;
+    }
     busy = true;
     cmds = [];
     sentAt = Date.now();
@@ -268,7 +289,7 @@ async function serve() {
       let m: any;
       try { m = JSON.parse(line); } catch { return; }
       if (widgetEvent(m)) return;
-      if (m.type === 'say' && typeof m.text === 'string') say(m.text, m.images);
+      if (m.type === 'say' && typeof m.text === 'string') say(m.text, m.images, m.look);
       else if (m.type === 'set') set(m);
       else if (m.type === 'act') send({ type: 'act', move: ACTS.includes(m.move) ? m.move : '', mood: MOODS.includes(m.mood) ? m.mood : '', keys: cleanKeys(m.keys), look: ['smooth', 'spiderverse'].includes(m.look) ? m.look : undefined });
       else if (m.type === 'reset') reset();

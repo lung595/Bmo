@@ -196,8 +196,8 @@ export function buildServer(): McpServer {
   s.registerTool('bmo_act', {
     description: "Move Bmo's own body in the Island, with a face (mood): a ready move, or any other move you invent as keyframes (keys). Harmless, no approval needed.",
     inputSchema: {
-      move: z.enum(['spin', 'jump', 'dance', 'wave', 'nod', 'shake', 'backflip', 'frontflip', 'cartwheel', 'bow', 'shrug', 'sleep', 'look_around', 'celebrate', 'recharge']).optional()
-        .describe('recharge: his battery swap scene (when the user asks him to recharge)'),
+      move: z.enum(['spin', 'jump', 'dance', 'wave', 'nod', 'shake', 'backflip', 'frontflip', 'cartwheel', 'bow', 'shrug', 'sleep', 'look_around', 'celebrate', 'recharge', 'fart']).optional()
+        .describe('recharge: his battery swap scene (when the user asks him to recharge); fart: he turns around and lets one go (when asked)'),
       mood: z.enum(MOODS).optional(),
       look: z.enum(['smooth', 'spiderverse']).optional().describe("His drawing style, kept as the user's setting: smooth (the normal look) or spiderverse (comic)"),
       keys: z.array(z.object({

@@ -15,6 +15,13 @@ PluginSettings {
         defaultValue: "smooth"
     }
 
+    ToggleSetting {
+        settingKey: "fartSound"
+        label: "Fart sound"
+        description: "A short made-up fart sound (pw-play) when BMO farts. Each one is new."
+        defaultValue: false
+    }
+
     SelectionSetting {
         settingKey: "shortcut"
         label: "Shortcut"
