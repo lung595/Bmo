@@ -4,8 +4,8 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) first: it says what lives where and how 
 
 ## Install
 
-You need DMS 2.1 or later on niri, Node 22.18 or later (it runs the TypeScript directly), the `claude` CLI
-signed in, for dictation whisper.cpp (`scripts/install-whisper.sh`), and for BMO's voice Piper (`scripts/install-voice.sh`; `BMO_PIPER` points to another venv's python). For the checks, Qt 6's `qmllint` and
+You need DMS 2.1 or later on niri, Node 22.18 or later (it runs the TypeScript directly), a brain (the
+`claude` CLI signed in, an API key with `secret-tool`, or a local model server), for dictation whisper.cpp (`scripts/install-whisper.sh`), and for BMO's voice Piper (`scripts/install-voice.sh`; `BMO_PIPER` points to another venv's python). For the checks, Qt 6's `qmllint` and
 `qmlformat` (on Fedora: `qt6-qtdeclarative-devel`; set `QMLLINT`, `QMLFORMAT` or `QT_ROOT_DIR` if they are
 elsewhere).
 
@@ -24,8 +24,11 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
 - `dms ipc call heybmo swap | fart | hey | fall <kind>` plays a scene or a gag; `skate kickflip|random|combo|bail`
   (or a list, `kickflip,manual:bail`) rides the skateboard; `snap /path.png` saves the open
   sheet as an image.
+- `dms ipc call heybmo timeline` prints the open chat's timeline as JSON; `select <i>` shows exchange i,
+  `stepmenu <i>` opens its step's menu (Delete exchange); `island` brings the window back to the Island.
 - `BMO_VOICE_VOLUME=0` (or `BMO_VOICE_TARGET=<sink>`) in the daemon's environment keeps his voice silent while you test.
-- `heybmo "texte"` talks to the daemon from a terminal; `heybmo --serve` runs it in the foreground.
+- `heybmo "texte"` talks to the daemon from a terminal; `heybmo --serve` runs it in the foreground;
+  `heybmo --clear` erases the whole history.
 - The daemon logs to `~/.local/state/heybmo/daemon.log`; the shell's log is under
   `$XDG_RUNTIME_DIR/quickshell/by-pid/<pid>/log.log` (or `qs log`).
 
@@ -48,7 +51,10 @@ Spider-Verse) with Qt's offscreen platform and compare each frame with its refer
 on purpose, look at `test/render/out/`, then `node test/render/run.ts --update` and commit the new references
 with the change. They depend on the machine's fonts, so CI does not run them.
 
-The MCP tests run a fake `niri`, `dms` and `claude`; nothing touches the running shell or your history.
+The MCP tests run a fake `niri`, `dms` and `claude`; nothing touches the running shell or your history. The
+daemon's tests run it in a temp folder with fake model servers (`daemon/test/fakes.ts`), a fake `claude`, a fake
+Piper and `pw-play` that only log; `test/qml/facebox.test.ts` loads the chat's FaceBox headless with Qt's `qml`
+and is skipped without it.
 
 ## Conventions
 
@@ -115,3 +121,6 @@ for the timeline in `TOPICS` (`qml/chat/exchanges.mjs`), and extend `mcp/test/se
    `daemon/test/brains.test.ts`. The tests never call a paid API and never use a real key.
 
 The settings page and the chat's menu read the providers from the daemon's `config`: nothing to add in QML.
+A backend of a new kind implements `Brain` (`providers/types.ts`): `run` a turn, `reset`, `forget` one exchange
+(or say it cannot, and the conversation starts anew), `snapshot` and `close`. The `<say>` block, the history and
+the 10-minute rule are the conversation's business: every word goes through the turn's `delta`.

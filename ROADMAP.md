@@ -18,8 +18,8 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] Two looks for everything: Smooth, or Spider-Verse (12 drawings a second, halftone, smears) where the big moves get a comic freeze frame with English lettering. Switch in Settings › Motion or by asking BMO.
 - [x] Gags: a fart (asked, or rarely on his own; an optional generated sound, never the same twice) and a "hey" face for a bare greeting in Spider-Verse (1 in 5).
   - [x] The "hey" face redrawn from the user's own mockup, with a "HEY!" comic panel in Spider-Verse.
-- [x] Knocked over by a hard grab while he moves: seven falls, he gets up by himself with a line.
-- [ ] Skateboarding: the board rolls in, BMO jumps on and does a trick on the spot when asked (ollie, kickflip, heelflip, shove-it, 360 flip, 180, manual, pivot), and bails now and then (1 in 6).
+- [x] Knocked over by a hard grab while he moves: seven falls, he gets up by himself with a line he says aloud.
+- [x] Skateboarding: the board rolls in, BMO jumps on and does a trick on the spot when asked (ollie, kickflip, heelflip, shove-it, 360 flip, 180, manual, pivot) or a combo, and bails now and then (1 in 6), with made-up wheel, pop and landing sounds.
 - [ ] Idle life: blinks, sleep, a dance when music plays, a reaction to notifications. Tired when the battery runs low, more so under the critical threshold.
 - [ ] Battery swap: when you plug in the charger under the DMS low-battery threshold, Bmo changes its batteries. New ones drop from the top, it opens the hatch on its back, throws the old ones away, powers off, reboots and smiles.
   - [x] The scene, version 2, rated 8/10: 10 s at 60 fps on the show's staging, ending with Bmo falling on his back onto the new batteries. Play it with `dms ipc call heybmo swap`.
@@ -35,7 +35,7 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 
 - [x] A local daemon in TypeScript (Node 22) that drives the `claude` CLI in stream-json mode: the user's Claude subscription by default, or an API key set in the settings. The model is picked in the settings or the chat's menu, and stays (default `claude-opus-5-5`). Dictation and reply languages are settings too (French by default).
 - [x] PC control as a separate MCP server in TypeScript that any AI can use: stdio and HTTP on localhost. Cloud AIs come later, behind a tunnel with authentication.
-- [x] A new conversation after 10 minutes idle.
+- [x] A new conversation after 10 minutes idle, across restarts too, for every brain; the history erased whole or one exchange at a time.
 - [ ] Long chats are compacted.
 - [ ] Memory in local files, shown and erased from the settings.
 
@@ -58,7 +58,7 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 
 ## Voice
 
-- [ ] Spoken replies with a local voice model. Voice models are downloaded, never stored in this repository.
+- [x] Spoken replies in BMO's own English voice (a fan-made Piper model in `assets/voice`, run locally), whichever brain answers, with lip sync; Settings › Voice: Off, Dictation or Always.
 - [ ] A French voice: still open.
 
 ## Waiting on Dux Modular Shell

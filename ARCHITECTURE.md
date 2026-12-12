@@ -6,7 +6,7 @@ heyBMO has three parts that run as separate processes and talk over one Unix soc
   the chat in the Island (or in his own window) and holds no conversation state of its own.
 - **The daemon** (`daemon/`): a Node program that keeps the conversation with the brain in use (the
   `claude -p` CLI in stream-json mode, or an API or local model through the Vercel AI SDK), the timeline on
-  disk, the microphone and the approvals. It listens on `$XDG_RUNTIME_DIR/heybmo.sock`, quits
+  disk, the microphone, his voice and the approvals. It listens on `$XDG_RUNTIME_DIR/heybmo.sock`, quits
   after 10 minutes with nothing to do, and is started again by the chat (or `heybmo`) when needed.
 - **The MCP server** (`mcp/`), _bmo-pc_: the tools that act on the PC. `claude` runs it over stdio (for the
   other brains the daemon runs it, over stdio too); it can
@@ -20,7 +20,7 @@ flowchart LR
     Face["qml/face<br/>Face.qml + .mjs drawing"]
     Plugin --> Chat --> Face
   end
-  Daemon["daemon/src<br/>server · conversation · providers<br/>approvals · dictation · history"]
+  Daemon["daemon/src<br/>server · conversation · providers<br/>approvals · dictation · speech · history"]
   Claude["claude -p<br/>(stream-json)"]
   APIs["Anthropic · OpenAI · OpenRouter<br/>Ollama · LM Studio · any /v1"]
   MCP["mcp/src<br/>bmo-pc tools"]
@@ -70,8 +70,8 @@ cannot forget) is a new conversation, which the timeline marks with a gap. The s
 too: `setKey`, `clearKey`, `setUrl`, `testProvider` (answered with `tested`), `models` (answered with the
 list), `pin`, `toolsOverride` and `failover`; every change comes back as `config`. `listen` drives the dictation
 (`listen`, `level`, `warn`, `heard`). His voice sends `speaking` and one `mouth` per sentence; `speak` (a gag's
-line) and `hush` go the other way. A tool's
-`ask` is relayed to the chats until one sends `answer`; its command's output streams as `out` and `cmd`.
+line) and `hush` go the other way. A tool's `ask` is relayed to the chats until one sends `answer`; its
+command's output streams as `out` and `cmd`.
 `act` (bmo_act), `widget` (show_widget), `override` (the user kept a value) and `changes` (what changed during
 an exchange) are relayed and kept on the exchange.
 
@@ -93,14 +93,30 @@ listens a moment for the user's `override`, so the model learns the user kept th
 3. The brain in use runs the turn (`providers/`): the claude CLI brain starts `claude -p` if it does not run
    (resuming the saved session) and writes the message on its stdin; an AI SDK brain streams the request
    with the conversation's messages and bmo-pc's tools. Either way the words go out as `delta`, each tool as
-   `tool`, all through `Conversation.onDelta`, the one place the reply's text passes. A brain that fails
-   before any word goes to the next one of the failover chain when it is on.
+   `tool`, all through `Conversation.onDelta`, the one place the reply's text passes: it takes the `<say>`
+   block out for his voice and saves the rest as it streams. A brain that fails before any word goes to the
+   next one of the failover chain when it is on.
 4. A tool runs in the MCP server. A risky one opens the Island with an `ask`; the chat shows `AskCard`, your
    Allow goes back as `answer`, and the command's output streams to the screen as `out`.
 5. The end of the turn: the daemon computes the stats (the CLI's cost, or the tokens priced with models.dev or
    the provider's list), saves the reply with its commands, and
    sends `done`. Meanwhile the chat showed the words as they came, BMO danced (`Client.busy`) and talked
    (`spoke`), and the cards for the tools used appeared under the screen.
+
+## The conversation and the history
+
+`Conversation` keeps one conversation at a time, whichever brain answers: its id is on each of its questions
+(`session`), and the timeline draws a gap where a new one starts. A message 10 minutes or more after the last
+activity starts a new one (every brain forgets, `Brains.reset()`); the time is saved, so the rule holds across
+restarts. Each brain keeps its own memory of the conversation and saves it in the history file: the claude CLI
+its session id (it resumes with `--resume`), the AI SDK brains their messages, grouped by exchange. A switch to
+another brain mid-conversation starts it from the conversation's text (`carry`).
+
+`delete` asks the brain holding the conversation to forget the exchange (`Brain.forget`): the AI SDK brains
+drop it from their messages; the CLI cannot drop one from its session, so the next message starts a new
+conversation. `history.json` (format 2, `history.ts`) holds the timeline (200 exchanges), the conversation's
+state, each brain's memory and a reply still streaming, which comes back as interrupted after a crash. A file of
+format 1 is copied aside (`history.json.v1-…`) and converted at the first load.
 
 ## His voice
 
@@ -117,7 +133,8 @@ and sends the face each sentence's mouth shapes (`visemes.ts`) with the time its
 
 - **When he speaks** (Settings › Voice): Off, Dictation (the reply to a dictated message, the default) or
   Always. The lines of gags and falls (in English, in a bubble) speak unless Off; they never cut a reply.
-- **He goes quiet at once** when you hold Space, type, send a message, reset the chat or turn the voice off:
+- **He goes quiet at once** when you hold Space, type, send a message, press Stop, clear the history, delete
+  the exchange he is answering or turn the voice off:
   `pw-play` is killed and the rest of that reply is not said. Closing the Island does not stop him.
 - **No block**: if the model forgets it, he says the reply's first sentence when the reply is English and that
   sentence is short, else nothing. A reply that is only a block shows the spoken text on the screen.
