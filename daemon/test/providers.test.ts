@@ -96,16 +96,16 @@ test('tools: a call goes through bmo-pc, the result goes back to the model', asy
 
 test('approvals: run_shell asks the chat; yes runs it, no refuses it', async () => {
   ai.script([
-    { calls: [{ name: 'run_shell', args: { command: 'echo bmo-ran', why: 'to test' } }] },
+    { calls: [{ name: 'run_shell', args: { command: 'env echo bmo-ran', why: 'to test' } }] },
     { text: ['It printed.'] },
-    { calls: [{ name: 'run_shell', args: { command: 'echo nope', why: 'to test' } }] },
+    { calls: [{ name: 'run_shell', args: { command: 'env echo nope', why: 'to test' } }] },
     { text: ['Okay, I will not.'] },
   ]);
   const { d, c } = await onOpenAI();
   try {
     c.send({ type: 'say', text: 'run it' });
     const ask = await c.next('ask', 20000);
-    assert.equal(ask.detail, 'echo bmo-ran');
+    assert.equal(ask.detail, 'env echo bmo-ran');
     c.send({ type: 'answer', id: ask.id, yes: true });
     const done = await c.next('done', 20000);
     assert.equal(done.text, 'It printed.');

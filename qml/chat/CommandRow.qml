@@ -1,7 +1,7 @@
 import QtQuick
 
-// A command Bmo ran for the exchange: the command, why, its state and what it printed (live while it runs;
-// a click on the line shows it again afterwards). Stop ends a running shell command.
+// A command Bmo ran for the exchange: the command, why, its state (auto: it ran without a card) and what it
+// printed (live while it runs; a click on the line shows it again afterwards). Stop ends a running shell command.
 Column {
     id: cmdItem
 
@@ -30,7 +30,7 @@ Column {
         Text {
             id: stateText
             readonly property var st: cmdItem.modelData
-            text: st.state === "running" ? "running…" : st.state === "denied" ? "denied" : st.state === "ask" ? "waiting" : st.code === undefined || st.code === 0 ? "✓" : "✗ " + st.code
+            text: (st.auto ? "auto  " : "") + (st.state === "running" ? "running…" : st.state === "denied" ? "denied" : st.state === "ask" ? "waiting" : st.code === undefined || st.code === 0 ? "✓" : "✗ " + st.code)
             color: st.state === "done" && st.code ? "#ff8a80" : "#9fe3bb"
             font.pixelSize: 12
             font.weight: Font.DemiBold

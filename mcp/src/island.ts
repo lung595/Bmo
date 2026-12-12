@@ -11,17 +11,20 @@ import { ok, type Run, run, text } from './run.ts';
 
 const SOCK = socketPath();
 
-// One talk with the Island for a tool call: ask (the card shows the command, why, admin or not), then
-// stream what it prints; the Island's Stop comes back here. null: no daemon runs.
+// One talk with the Island for a tool call: ask (the card shows the command, why, admin or not, and the kind it
+// may always allow), or say it runs without a card; then stream what it prints; the Island's Stop comes back here.
+// null: no daemon runs.
 export type Island = {
   ask(): Promise<boolean>;
+  // runs without a card (allowed by the trust level or the always-allowed list): the chat still shows its row
+  run(): void;
   out(t: string): void;
   done(code: number): void;
   onStop(f: () => void): void;
   close(): void;
 };
 export function openIsland(
-  card: { title: string; detail: string; why?: string; admin?: boolean; kind?: string },
+  card: { title: string; detail: string; why?: string; admin?: boolean; kind?: string; rule?: string },
   ms = 120000,
 ): Promise<Island | null> {
   return new Promise((res) => {
@@ -72,7 +75,16 @@ export function openIsland(
               why: card.why ?? '',
               admin: !!card.admin,
               kind: card.kind ?? '',
+              rule: card.rule ?? '',
             });
+          }),
+        run: () =>
+          say({
+            type: 'run',
+            title: card.title,
+            detail: card.detail.slice(0, 4000),
+            why: card.why ?? '',
+            kind: card.kind ?? '',
           }),
         out: (t) => say({ type: 'out', text: t }),
         done: (code) => {

@@ -1,22 +1,44 @@
-// The terminal and files: each call waits for the user's yes, and a command's output streams to the Island.
+// The terminal and files. What runs at once and what waits for the user's yes is the gate's call (safety/gate.ts:
+// the trust level of Settings › Approvals, read-only programs, the always-allowed kinds, private places); either
+// way the command shows in the chat as a row with its output, and what goes back to the model is masked.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { loadTrust } from '../../../shared/trust.ts';
 import { confirm, type Island, openIsland } from '../island.ts';
 import { ok, refused, stream, text } from '../run.ts';
+import { decideRead, decideShell, decideWrite } from '../safety/gate.ts';
 
 const HOME = homedir();
 const expand = (p: string) => resolve(p.replace(/^~(?=\/|$)/, HOME));
+
+// A card and the user's answer (true: go on, with the Island to stream to if any), or no card: the row only
+async function gate(
+  card: { title: string; detail: string; why?: string; admin?: boolean; kind: string; rule?: string },
+  auto: boolean,
+): Promise<{ yes: boolean; io: Island | null }> {
+  if (auto) {
+    const io = await openIsland(card);
+    io?.run();
+    return { yes: true, io };
+  }
+  if (process.env.BMO_CONFIRM) return { yes: await confirm(card.title, card.detail, card.kind), io: null };
+  const io = await openIsland(card);
+  if (!io) return { yes: await confirm(card.title, card.detail, card.kind), io: null };
+  if (await io.ask()) return { yes: true, io };
+  io.close();
+  return { yes: false, io: null };
+}
 
 export function registerShell(s: McpServer): void {
   s.registerTool(
     'run_shell',
     {
       description:
-        'Run a bash command on the PC. The user sees the exact command and why, approves it, and watches its output live (they can stop it). ' +
-        'For root, set admin: the system asks the password in its own dialog, you never see it; do not write sudo. 10 min limit.',
+        'Run a bash command on the PC. Simple read-only commands (date, ls, df, journalctl, git status, systemctl status…, alone or in plain pipes) run at once; anything that can change something waits for the user, who sees the exact command and why. Either way they see it and its output live. ' +
+        'Prefer system_info for the PC state. For root, set admin: the system asks the password in its own dialog, you never see it; do not write sudo. 10 min limit. Secrets in the output come back masked.',
       inputSchema: {
         command: z.string(),
         why: z.string().describe('One short sentence for the user: what this command does and why.'),
@@ -32,20 +54,15 @@ export function registerShell(s: McpServer): void {
         admin = true;
         command = su[2];
       }
-      const title = admin ? 'Bmo wants to run a command as admin' : 'Bmo wants to run a command';
       const dir = cwd ? expand(cwd) : HOME;
-      let io: Island | null = null;
-      if (process.env.BMO_CONFIRM) {
-        if (!(await confirm(title, command))) return refused;
-      } else {
-        io = await openIsland({ title, detail: command, why, admin, kind: 'shell' });
-        if (io) {
-          if (!(await io.ask())) {
-            io.close();
-            return refused;
-          }
-        } else if (!(await confirm(title, command))) return refused;
-      }
+      const d = decideShell(command, { admin, cwd: dir, home: HOME, trust: loadTrust() });
+      const title = admin
+        ? 'Bmo wants to run a command as admin'
+        : d.auto
+          ? 'Bmo ran a command'
+          : 'Bmo wants to run a command';
+      const { yes, io } = await gate({ title, detail: command, why, admin, kind: 'shell', rule: d.rule }, d.auto);
+      if (!yes) return refused;
       // pkexec runs bash as root in the same folder: the command goes as an argument, never pasted into a string
       const r = admin
         ? await stream('pkexec', ['bash', '-c', 'cd "$1" && eval "$2"', 'bmo', dir, command], HOME, io)
@@ -57,16 +74,28 @@ export function registerShell(s: McpServer): void {
   s.registerTool(
     'read_file',
     {
-      description: 'Read a text file. The user must approve it first.',
+      description:
+        'Read a text file. Ordinary files are read at once; private ones (keys, keyrings, browser profiles, .env…) wait for the user. Secrets come back masked.',
       inputSchema: { path: z.string() },
       annotations: { readOnlyHint: true },
     },
     async ({ path }) => {
       const p = expand(path);
-      if (!(await confirm('Bmo wants to read a file', p, 'read'))) return refused;
+      const d = decideRead(p, { home: HOME, trust: loadTrust() });
+      const { yes, io } = await gate(
+        { title: d.auto ? 'Bmo read a file' : 'Bmo wants to read a file', detail: p, kind: 'read' },
+        d.auto,
+      );
+      if (!yes) return refused;
       return readFile(p, 'utf8').then(
-        (t) => text(t),
-        (e) => text(String(e.message), true),
+        (t) => {
+          io?.done(0);
+          return text(t);
+        },
+        (e) => {
+          io?.done(1);
+          return text(String(e.message), true);
+        },
       );
     },
   );
@@ -80,13 +109,27 @@ export function registerShell(s: McpServer): void {
     },
     async ({ path, content }) => {
       const p = expand(path);
-      if (!(await confirm('Bmo wants to write a file', p + '\n' + content.length + ' characters', 'write')))
-        return refused;
+      const d = decideWrite(p, { home: HOME, trust: loadTrust() });
+      const { yes, io } = await gate(
+        {
+          title: d.auto ? 'Bmo wrote a file' : 'Bmo wants to write a file',
+          detail: p + '\n' + content.length + ' characters',
+          kind: 'write',
+        },
+        d.auto,
+      );
+      if (!yes) return refused;
       return mkdir(dirname(p), { recursive: true })
         .then(() => writeFile(p, content))
         .then(
-          () => text('written ' + p),
-          (e) => text(String(e.message), true),
+          () => {
+            io?.done(0);
+            return text('written ' + p);
+          },
+          (e) => {
+            io?.done(1);
+            return text(String(e.message), true);
+          },
         );
     },
   );

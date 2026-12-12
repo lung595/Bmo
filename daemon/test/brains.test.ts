@@ -495,13 +495,13 @@ test('failover keeps the record of what BMO did: carried as an action log, kept 
 
     // 2. its limit: Anthropic takes the turn from the text, and the text says the flip was done
     an.script([
-      { calls: [{ name: 'run_shell', args: { command: 'echo would-update', why: 'Update the PC.' } }] },
+      { calls: [{ name: 'run_shell', args: { command: 'env echo would-update', why: 'Update the PC.' } }] },
       { text: ['You said no, so nothing ran.'] },
     ]);
     const before = an.seen.length;
     c.send({ type: 'say', text: 'update the PC' });
     const ask = await c.next('ask', 20000);
-    assert.equal(ask.detail, 'echo would-update');
+    assert.equal(ask.detail, 'env echo would-update');
     c.send({ type: 'answer', id: ask.id, yes: false });
     const done2 = await c.next('done', 20000);
     assert.match(done2.by, /^Anthropic/);
@@ -514,7 +514,7 @@ test('failover keeps the record of what BMO did: carried as an action log, kept 
     assert.deepEqual(h[2].did, [
       {
         name: 'run_shell',
-        input: '{"command":"echo would-update","why":"Update the PC."}',
+        input: '{"command":"env echo would-update","why":"Update the PC."}',
         ok: false,
         result: 'Denied by the user.',
       },
@@ -542,7 +542,7 @@ test('failover keeps the record of what BMO did: carried as an action log, kept 
     assert.equal(lines.length, 3);
     assert.match(
       JSON.parse(lines[2]).message.content,
-      /BMO: You said no, so nothing ran\.\n\[BMO did: run_shell `echo would-update` → refused by the user, not run\]/,
+      /BMO: You said no, so nothing ran\.\n\[BMO did: run_shell `env echo would-update` → refused by the user, not run\]/,
     );
 
     // 4. another brain from the text: the refusal and the flip are in its messages
@@ -557,7 +557,7 @@ test('failover keeps the record of what BMO did: carried as an action log, kept 
     assert.ok(plain.includes('Flip!\n[BMO did: bmo_act {"move":"frontflip"} → ok]'), plain.join(' | '));
     assert.ok(
       plain.includes(
-        'You said no, so nothing ran.\n[BMO did: run_shell `echo would-update` → refused by the user, not run]',
+        'You said no, so nothing ran.\n[BMO did: run_shell `env echo would-update` → refused by the user, not run]',
       ),
       plain.join(' | '),
     );

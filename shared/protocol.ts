@@ -2,6 +2,7 @@
 // The single source of truth for what the daemon (daemon/src), its clients (the chat in qml/chat, the
 // `heybmo` command) and the MCP server's tools (mcp/src) say to each other. QML cannot import this file:
 // qml/chat/Client.qml follows it by hand, so a change here goes there too.
+import type { Access, TrustLevel } from './trust.ts';
 
 // ── Vocabulary ──
 
@@ -126,7 +127,8 @@ export type ModelRef = { provider: ProviderId; model: string };
 // Off by default: when on, a request that fails goes to the next brain of the chain
 export type Failover = { on: boolean; chain: ModelRef[] };
 
-// What a tool asked or ran during a turn; out is what it printed (kept in the history, not sent with cmd)
+// What a tool asked or ran during a turn; out is what it printed (kept in the history, not sent with cmd);
+// auto: it ran without a card (read-only, always allowed, or the trust level)
 export type CmdState = 'ask' | 'running' | 'done' | 'denied';
 export type Cmd = {
   id: string;
@@ -138,6 +140,7 @@ export type Cmd = {
   state: CmdState;
   code?: number;
   out: string;
+  auto?: boolean;
 };
 
 // A tool BMO called during a turn: its name, its input (short JSON), whether it worked (missing: no result came,
@@ -210,13 +213,26 @@ export type ClientMessage =
       tricks?: unknown;
       times?: number;
     }
-  // a tool asks the human (the card in the chat), then streams what its command prints
-  | { type: 'ask'; id: string; title: string; detail: string; why?: string; admin?: boolean; kind?: string }
+  // a tool asks the human (the card in the chat; rule: the kind Always allow would remember, '' for none), or says
+  // it runs without a card (run); then it streams what its command prints
+  | {
+      type: 'ask';
+      id: string;
+      title: string;
+      detail: string;
+      why?: string;
+      admin?: boolean;
+      kind?: string;
+      rule?: string;
+    }
+  | { type: 'run'; id: string; title: string; detail: string; why?: string; kind?: string }
   | { type: 'out'; id: string; text: string }
   | { type: 'ran'; id: string; code: number }
-  // the chat answers an ask, or stops a running command
-  | { type: 'answer'; id: string; yes: boolean }
+  // the chat answers an ask (always: yes, and remember its rule), or stops a running command
+  | { type: 'answer'; id: string; yes: boolean; always?: boolean }
   | { type: 'stop'; id: string }
+  // Settings › Approvals: the trust level, the System (read) category, an always-allowed kind removed
+  | { type: 'trust'; level?: TrustLevel; systemRead?: Access; forget?: string }
   // show_widget; the user kept their value against a change (from a card); what changed in the exchange at `at`
   | { type: 'widget'; name: Widget }
   | { type: 'override'; key: string; value: string | number | boolean }
@@ -278,8 +294,10 @@ export type ServerEvent =
   | { type: 'warn'; warn: 'low' | 'clip' | null }
   | { type: 'heard'; text: string }
   // an ask relayed to the chat (and to a chat that connects later) until it is answered
-  | { type: 'ask'; id: string; title: string; detail: string; why: string; admin: boolean; kind: string }
+  | { type: 'ask'; id: string; title: string; detail: string; why: string; admin: boolean; kind: string; rule: string }
   | { type: 'answered'; id: string }
+  // Settings › Approvals as saved (on connect and at each change): the level, the category, the always-allowed kinds
+  | { type: 'trust'; level: TrustLevel; systemRead: Access; allow: string[] }
   // each change to a command of this turn, and what it prints as it prints
   | { type: 'cmd'; cmd: Omit<Cmd, 'out'> }
   | { type: 'out'; id: string; text: string }

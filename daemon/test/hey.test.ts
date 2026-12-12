@@ -93,7 +93,7 @@ require('readline').createInterface({ input: process.stdin }).on('line', (l) => 
       got = await done();
     }
     assert.deepEqual(
-      got.filter((e) => e.type !== 'history' && e.type !== 'config').map((e) => e.type),
+      got.filter((e) => !['history', 'config', 'trust'].includes(e.type)).map((e) => e.type),
       ['user', 'hey', 'done'],
     );
     assert.equal(got.at(-1).text, 'hey');

@@ -1,9 +1,20 @@
 // Asking the human: a bmo-pc tool asks (run a command, read or write a file), the ask goes to every chat and
 // the Island opens; the chat's answer goes back to the tool. Then the command's output streams to the chats
-// and the chat's Stop reaches the tool. Every ask of a turn is kept as a command, with what it printed.
+// and the chat's Stop reaches the tool. A tool that runs without a card (read-only, always allowed) says so and
+// streams the same way. Every ask and run of a turn is kept as a command, with what it printed.
+// It also keeps Settings › Approvals (shared/trust.ts): a card's Always allow adds its kind to the list.
 import { spawn } from 'node:child_process';
 import type { Socket } from 'node:net';
 import type { Cmd, ServerEvent } from '../../shared/protocol.ts';
+import {
+  ACCESS,
+  type Access,
+  loadTrust,
+  ruleOk,
+  saveTrust,
+  TRUST_LEVELS,
+  type TrustLevel,
+} from '../../shared/trust.ts';
 import { writeLine } from './json-lines.ts';
 
 type AskEvent = Extract<ServerEvent, { type: 'ask' }>;
@@ -36,6 +47,7 @@ export class Approvals {
       why: String(m.why ?? ''),
       admin: m.admin === true,
       kind: String(m.kind ?? ''),
+      rule: ruleOk(m.rule) && m.admin !== true ? m.rule : '',
     };
     this.asks.set(id, { ev, from });
     const cmd: Cmd = {
@@ -55,10 +67,32 @@ export class Approvals {
     spawn('dms', ['ipc', 'call', 'heybmo', 'show'], { stdio: 'ignore' }).on('error', () => {});
   }
 
-  answer(id: string, yes: boolean): void {
+  // a tool runs without a card: its row shows at once, running
+  run(m: Record<string, unknown>, from: Socket): void {
+    const id = String(m.id);
+    if (this.find(id)) return;
+    const cmd: Cmd = {
+      id,
+      title: String(m.title),
+      command: String(m.detail),
+      why: String(m.why ?? ''),
+      admin: false,
+      kind: String(m.kind ?? ''),
+      state: 'running',
+      out: '',
+      auto: true,
+    };
+    this.cmds.push(cmd);
+    this.runs.set(id, from);
+    this.update(cmd);
+  }
+
+  // always: yes, and the card's kind is allowed from now on (saved before the tool hears yes)
+  answer(id: string, yes: boolean, always = false): void {
     const a = this.asks.get(id);
     if (!a) return;
     this.asks.delete(id);
+    if (yes && always && a.ev.rule) this.allow(a.ev.rule);
     writeLine(a.from, { type: 'answer', id, yes });
     this.broadcast({ type: 'answered', id });
     this.setState(id, yes ? 'running' : 'denied');
@@ -102,6 +136,36 @@ export class Approvals {
         this.runs.delete(id);
         if (this.find(id)?.state === 'running') this.setState(id, 'done');
       }
+  }
+
+  // Settings › Approvals as saved
+  trust(): Extract<ServerEvent, { type: 'trust' }> {
+    return { type: 'trust', ...loadTrust() };
+  }
+
+  // the settings page changes the level or the category, or removes an always-allowed kind
+  setTrust(m: Record<string, unknown>): void {
+    const t = loadTrust();
+    if (TRUST_LEVELS.includes(m.level as TrustLevel)) t.level = m.level as TrustLevel;
+    if (ACCESS.includes(m.systemRead as Access)) t.systemRead = m.systemRead as Access;
+    if (typeof m.forget === 'string') t.allow = t.allow.filter((r) => r !== m.forget);
+    this.save(t);
+  }
+
+  private allow(rule: string): void {
+    const t = loadTrust();
+    if (!ruleOk(rule) || t.allow.includes(rule)) return;
+    t.allow.push(rule);
+    this.save(t);
+  }
+
+  private save(t: ReturnType<typeof loadTrust>): void {
+    try {
+      saveTrust(t);
+    } catch (e) {
+      console.error(`bmo: approvals not saved: ${(e as Error).message}`);
+    }
+    this.broadcast(this.trust());
   }
 
   private find(id: string): Cmd | undefined {

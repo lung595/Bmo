@@ -26,7 +26,7 @@ import { SESSION_GAP_MS } from './config.ts';
 import { heyFace } from './hey.ts';
 import { HistoryWriter, lastExchanges, type Saved } from './history.ts';
 import { readImages } from './images.ts';
-import { isReplyLang, systemPrompt } from './prompt.ts';
+import { isReplyLang, nowLine, systemPrompt } from './prompt.ts';
 import { CLAUDE_MODELS } from './providers/catalog.ts';
 import type { Brains } from './providers/hub.ts';
 import { priceOf } from './providers/models-dev.ts';
@@ -37,6 +37,10 @@ import { type Speaker, voiceReady } from './speech.ts';
 
 // What the conversation needs of the voice (tests give a fake)
 export type Voice = Pick<Speaker, 'warm' | 'begin' | 'add' | 'end' | 'line' | 'stop' | 'close'>;
+
+// The message as the brain gets it: the time first (BMO_NOW_LINE=off: the tests that check the exact text)
+const withNow = (text: string, at: number) =>
+  process.env.BMO_NOW_LINE === 'off' ? text : text ? `${nowLine(new Date(at))}\n${text}` : nowLine(new Date(at));
 
 // Tokens guessed from text when a server does not count them: about four characters each
 const guessTokens = (chars: number) => Math.ceil(chars / 4);
@@ -442,7 +446,8 @@ export class Conversation {
           {
             at,
             model,
-            text,
+            // the time rides with the message, not in the prompt, which stays the same and cached
+            text: withNow(text, at),
             pictures: sees ? pictures : [],
             instructions: systemPrompt(this.chatLang, { tools, skills }),
             tools,

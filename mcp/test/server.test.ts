@@ -26,9 +26,23 @@ async function fakeBin() {
   return dir;
 }
 
-async function stdioClient(confirm: string) {
+// its own config (Settings › Approvals) and socket folder: a command that runs without a card never reaches the
+// user's daemon, and the user's approvals never change a test
+async function stdioClient(confirm: string, config?: object) {
   const c = new Client({ name: 'test', version: '0' });
-  const env = { ...process.env, BMO_CONFIRM: confirm, PATH: (await fakeBin()) + ':' + process.env.PATH };
+  const dir = await mkdtemp(join(tmpdir(), 'bmo-cfg-'));
+  if (config) {
+    await mkdir(join(dir, 'heybmo'), { recursive: true });
+    await writeFile(join(dir, 'heybmo', 'approvals.json'), JSON.stringify(config));
+  }
+  const env = {
+    ...process.env,
+    BMO_CONFIRM: confirm,
+    XDG_CONFIG_HOME: dir,
+    XDG_RUNTIME_DIR: dir,
+    XDG_CACHE_HOME: dir,
+    PATH: (await fakeBin()) + ':' + process.env.PATH,
+  };
   await c.connect(
     new StdioClientTransport({ command: process.execPath, args: [join(here, '../src/main.ts')], env: env as any }),
   );
@@ -54,15 +68,31 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
       'run_shell',
       'screen',
       'show_widget',
+      'system_info',
       'volume',
       'wifi',
       'write_file',
     ]);
     assert.match(textOf(await c.callTool({ name: 'list_apps', arguments: { query: 'firefox' } })) + 'x', /x/);
     assert.equal(textOf(await c.callTool({ name: 'list_windows', arguments: {} })), '1\ta\tt\tws 1\tfocused');
-    const shell = await c.callTool({ name: 'run_shell', arguments: { command: 'echo hi', why: 'test' } });
+    const shell = await c.callTool({ name: 'run_shell', arguments: { command: 'touch nothing', why: 'test' } });
     assert.equal(shell.isError, true);
     assert.match(textOf(shell), /Denied/);
+    // read-only: no card, and what comes back is masked
+    const read = await c.callTool({
+      name: 'run_shell',
+      arguments: { command: "echo 'token = ghp_abcdefghijklmnopqrstuvwxyz0123456789'", why: 'test' },
+    });
+    assert.equal(textOf(read), 'token = [masked: GitHub token]');
+    const f = join(await mkdtemp(join(tmpdir(), 'bmo-')), 'notes.txt');
+    await writeFile(f, 'salut');
+    assert.equal(textOf(await c.callTool({ name: 'read_file', arguments: { path: f } })), 'salut');
+    await writeFile(join(f, '..', '.env'), 'A=1');
+    assert.match(textOf(await c.callTool({ name: 'read_file', arguments: { path: join(f, '..', '.env') } })), /Denied/);
+    assert.match(
+      textOf(await c.callTool({ name: 'system_info', arguments: { parts: ['os', 'memory'] } })),
+      /^os: .*\nmemory: RAM/,
+    );
     assert.match(
       textOf(await c.callTool({ name: 'open_app', arguments: { id: 'nope-not-an-app' } })),
       /unknown app id/,
@@ -81,6 +111,28 @@ test('stdio: approved shell and file round trip', async () => {
     assert.equal(textOf(await c.callTool({ name: 'read_file', arguments: { path: f } })), 'salut');
   } finally {
     await c.close();
+  }
+});
+
+test('Settings › Approvals: always ask asks even date; system info off says so', async () => {
+  const c = await stdioClient('no', { level: 'ask', systemRead: 'off', allow: [] });
+  try {
+    assert.match(textOf(await c.callTool({ name: 'run_shell', arguments: { command: 'date', why: 't' } })), /Denied/);
+    const si = await c.callTool({ name: 'system_info', arguments: {} });
+    assert.equal(si.isError, true);
+    assert.match(textOf(si), /turned system info off/);
+  } finally {
+    await c.close();
+  }
+  const d = await stdioClient('no', { level: 'readonly', systemRead: 'ask', allow: ['touch'] });
+  try {
+    assert.match(textOf(await d.callTool({ name: 'system_info', arguments: {} })), /Denied/);
+    // an always-allowed kind runs without a card
+    const dir = await mkdtemp(join(tmpdir(), 'bmo-t-'));
+    const r = await d.callTool({ name: 'run_shell', arguments: { command: 'touch made', why: 't', cwd: dir } });
+    assert.equal(r.isError, false);
+  } finally {
+    await d.close();
   }
 });
 
@@ -109,7 +161,7 @@ test('http: token and host checks, then a call', async () => {
     await c.connect(
       new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { authorization: 'Bearer ' + tok } } }),
     );
-    assert.equal((await c.listTools()).tools.length, 17);
+    assert.equal((await c.listTools()).tools.length, 18);
     await c.close();
   } finally {
     srv.kill();

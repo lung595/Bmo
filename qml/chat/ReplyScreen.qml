@@ -119,7 +119,7 @@ Rectangle {
                 width: parent.width
                 visible: !!screen.ask
                 ask: screen.ask
-                onAnswered: yes => screen.client.answer(yes)
+                onAnswered: (yes, always) => screen.client.answer(yes, always)
             }
             // the reply, or the hint before the first message
             Text {

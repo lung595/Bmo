@@ -142,8 +142,14 @@ export async function serve(): Promise<void> {
       case 'ask':
         if (id) approvals.ask(m, from);
         break;
+      case 'run':
+        if (id) approvals.run(m, from);
+        break;
       case 'answer':
-        if (id) approvals.answer(id, m.yes === true);
+        if (id) approvals.answer(id, m.yes === true, m.always === true);
+        break;
+      case 'trust':
+        approvals.setTrust(m);
         break;
       case 'out':
         approvals.out(String(m.id), String(m.text), from);
@@ -180,6 +186,7 @@ export async function serve(): Promise<void> {
     clients.add(c);
     for (const ev of conversation.welcome()) writeLine(c, ev);
     for (const ev of approvals.pending()) writeLine(c, ev);
+    writeLine(c, approvals.trust());
     const gone = () => {
       clients.delete(c);
       approvals.drop(c);

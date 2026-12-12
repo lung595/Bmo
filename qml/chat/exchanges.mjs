@@ -11,6 +11,7 @@ export const TOPICS = {
     list_apps: ["apps", "apps"],
     open_app: ["apps", "apps"],
     run_shell: ["terminal", "command"],
+    system_info: ["monitor_heart", "system"],
     read_file: ["description", "file"],
     write_file: ["edit_document", "file"],
     audio_output: ["speaker", "output"],

@@ -2,12 +2,13 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// Bmo asks before he runs a command or touches a file: why (and admin), the exact thing, then Deny or Allow
+// Bmo asks before he runs a command or touches a file: why (and admin), the exact thing, then Deny, Allow, or
+// Always allow when the daemon can remember the command's kind (its rule: "journalctl", "git status")
 Column {
     id: card
 
     property var ask: null
-    signal answered(bool yes)
+    signal answered(bool yes, bool always)
 
     spacing: 12
     Text {
@@ -36,44 +37,60 @@ Column {
             wrapMode: Text.WrapAnywhere
         }
     }
-    Row {
+    Flow {
+        width: parent.width
         spacing: 8
         Repeater {
             model: [
                 {
                     "yes": false,
-                    "label": "Deny",
-                    "key": "Esc"
+                    "always": false,
+                    "label": "Deny  ·  Esc"
                 },
                 {
                     "yes": true,
-                    "label": "Allow",
-                    "key": "Enter"
+                    "always": false,
+                    "label": "Allow  ·  Enter"
                 }
-            ]
+            ].concat(card.ask?.rule ? [
+                {
+                    "yes": true,
+                    "always": true,
+                    "label": "Always allow " + card.ask.rule
+                }
+            ] : [])
             Rectangle {
                 id: button
                 required property var modelData
+                readonly property bool filled: modelData.yes && !modelData.always
                 width: askBtn.implicitWidth + 28
                 height: 34
                 radius: 8
-                color: modelData.yes ? "#6fc596" : "transparent"
+                color: filled ? "#6fc596" : modelData.always ? Qt.alpha("#6fc596", 0.16) : "transparent"
                 border.width: modelData.yes ? 0 : 1
                 border.color: Qt.alpha("#6fc596", 0.5)
                 Text {
                     id: askBtn
                     anchors.centerIn: parent
-                    text: button.modelData.label + "  ·  " + button.modelData.key
-                    color: button.modelData.yes ? "#10241a" : "#b9f5cf"
+                    text: button.modelData.label
+                    color: button.filled ? "#10241a" : "#b9f5cf"
                     font.pixelSize: 13
                     font.weight: Font.DemiBold
                 }
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: card.answered(button.modelData.yes)
+                    onClicked: card.answered(button.modelData.yes, button.modelData.always)
                 }
             }
         }
+    }
+    Text {
+        width: parent.width
+        visible: !!card.ask?.rule
+        text: "Always allow runs every “" + (card.ask?.rule ?? "") + "” command without asking. Settings › Approvals lists them."
+        color: Qt.alpha("#9fe3bb", 0.7)
+        font.pixelSize: 11
+        wrapMode: Text.Wrap
     }
 }

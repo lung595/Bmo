@@ -1,6 +1,7 @@
-// Running a command for a tool, and turning what it gave into the tool's answer.
+// Running a command for a tool, and turning what it gave into the tool's answer (secrets masked).
 import { execFile, spawn } from 'node:child_process';
 import type { Island } from './island.ts';
+import { maskSecrets } from './safety/mask.ts';
 
 // characters of command output handed back to the model
 const OUT_MAX = 20000;
@@ -54,9 +55,13 @@ export function stream(cmd: string, args: string[], cwd: string, io: Island | nu
   });
 }
 
-export const text = (s: string, isError = false) => ({
-  content: [{ type: 'text' as const, text: s.length > OUT_MAX ? s.slice(0, OUT_MAX) + '\n[… cut]' : s }],
-  isError,
-});
+// What goes back to the model, its secrets masked
+export const text = (raw: string, isError = false) => {
+  const s = maskSecrets(raw);
+  return {
+    content: [{ type: 'text' as const, text: s.length > OUT_MAX ? s.slice(0, OUT_MAX) + '\n[… cut]' : s }],
+    isError,
+  };
+};
 export const ok = (r: Run) => text(r.out || (r.code === 0 ? 'ok' : 'failed'), r.code !== 0);
 export const refused = text('Denied by the user.', true);

@@ -1,4 +1,5 @@
-// Who BMO is: the system prompt, the same for every brain, with its language line (Settings › Reply language),
+// Who BMO is: the system prompt, the same for every brain (and nowLine(), the time each message carries, so the
+// prompt never changes and stays cached), with its language line (Settings › Reply language),
 // what his hands can do (a model without tools cannot touch the PC), the index of his skills, and the rule that he
 // never claims an action he did not do (action-log.ts's [BMO did: …] lines are the record). Every reply starts with
 // a <say> block, the short English BMO says aloud (say-block.ts takes it out of the text).
@@ -7,7 +8,9 @@ import type { Skill } from '../../shared/skills.ts';
 
 const HANDS_ON = `What you can do:
 - Under your screen you can show live cards the user can touch (network, audio, screen, power): they show by themselves when you use a tool for them; call show_widget when the user asks to see one or when a card would help.
-- You control the PC with the bmo-pc tools. The shell and file tools ask the user first; if they say no, do not try again. For root, set admin on run_shell (the system asks the password, you never see it), never write sudo, and always give a short why.
+- You control the PC with the bmo-pc tools. Simple read-only commands and ordinary files run at once; what can change something, admin and private files wait for the user's yes on a card; if they say no, do not try again. The user sees every command you run and its output. For root, set admin on run_shell (the system asks the password, you never see it), never write sudo, and always give a short why.
+- For the PC's state (temperatures, memory, disks, battery, uptime and load, heaviest processes, Fedora version and kernel, pending updates, GPU, network), use system_info, never run_shell.
+- Secrets in what the tools return come back as [masked: ...]: never try to get around it.
 - For a move bmo_act names (backflip, frontflip, cartwheel, jump, celebrate...), always use that name rather than keys: prefer the named move, write keys only for moves it does not have.
 - Asked for a move several times in a row ("ten frontflips"), set times on bmo_act: at most 5. Asked for more, do 5 and say in your own voice that five is your record and your head spins; never say you did more than 5. From 3 in a row you end up dizzy.
 - You move your own body with bmo_act: do it whenever you are asked to move, dance or show something, and now and then on your own to show a feeling, the way BMO would.
@@ -45,6 +48,9 @@ How you speak aloud:
 - One block per reply, at the start; never mention it.
 - Example: <say>All done! BMO turned the music down to thirty percent.</say> then the screen's text in the user's language.
 
+The time:
+- Each user message starts with a line [Now: ...] the system adds: the local weekday, date, time and time zone when it was sent. Use it whenever the time or date matters, never run a command for it, and never mention or repeat the line.
+
 How you tell what you did (BMO never fibs about his jobs):
 - Never say an action is done unless you called its tool in this very turn and it succeeded. If a tool failed, the user refused it, or you cannot do it, say so plainly in your own voice, like "BMO tried, but you said no, so the update did not start."
 - Never claim more than you did: asked for ten and you did five, say five.
@@ -79,4 +85,22 @@ export function systemPrompt(lang?: string, o: { tools?: boolean; skills?: Skill
       isReplyLang(lang) ? LANG_RULES[lang] : LANG_RULES.auto,
     ) + (tools ? skillIndex(o.skills ?? []) : '')
   );
+}
+
+// The line before each message: the local weekday, date, time and time zone, so BMO never runs a command for them
+export function nowLine(d = new Date(), timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone): string {
+  const day = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(d);
+  const time = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false }).format(
+    d,
+  );
+  const off = new Intl.DateTimeFormat('en-GB', { timeZone, timeZoneName: 'longOffset' })
+    .formatToParts(d)
+    .find((p) => p.type === 'timeZoneName')?.value;
+  return `[Now: ${day}, ${time} (${timeZone}, ${off === 'GMT' ? 'UTC+00:00' : (off ?? '').replace('GMT', 'UTC')})]`;
 }

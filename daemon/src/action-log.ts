@@ -4,7 +4,7 @@
 // said it (or the reverse); the prompt tells every brain to trust these lines.
 import type { Cmd, Message, ToolUse } from '../../shared/protocol.ts';
 
-// The tools whose run is a command the user allowed or refused: told by their Cmd, which has the state
+// The tools whose run is a command (asked or run without a card): told by their Cmd, which has the state
 const ASKED = ['run_shell', 'read_file', 'write_file'];
 const MAX_IN = 120;
 const MAX_OUT = 80;
@@ -72,10 +72,12 @@ function cmdLine(c: Cmd): string {
       return `${what} → never answered, not run`;
     case 'running':
       return `${what} → started, cut before it ended`;
-    default:
+    default: {
+      const ran = c.auto ? 'ran without a card' : 'ran';
       return c.code === undefined
-        ? `${what} → done`
-        : `${what} → ${c.code === 0 ? 'ran, exit 0' : `ran, FAILED with exit ${c.code}`}`;
+        ? `${what} → done${c.auto ? ' without a card' : ''}`
+        : `${what} → ${c.code === 0 ? `${ran}, exit 0` : `${ran}, FAILED with exit ${c.code}`}`;
+    }
   }
 }
 

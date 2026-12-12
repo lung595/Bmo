@@ -163,13 +163,15 @@ Scope {
             "cancel": true
         });
     }
-    function answer(yes) {
+    // always: yes, and the daemon remembers the card's kind (its rule) so it runs without a card next time
+    function answer(yes, always) {
         if (!asks.length || !socket.connected)
             return;
         write({
             "type": "answer",
             "id": asks[0].id,
-            "yes": yes
+            "yes": yes,
+            "always": !!always && yes && !!asks[0].rule
         });
         asks = asks.slice(1);
     }
