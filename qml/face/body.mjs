@@ -3,6 +3,7 @@
 // (camera); pos, turn, lean, roll, pv, shift, sq, sz, bob (body); armL/armR, footL/footR;
 // screen; hatch; slots; props; fx; shadow; boil and seed. The box is a real rounded box
 // seen in orthographic projection, so it turns in volume, never like a card.
+import { drawBoard } from "./board.mjs";
 import { ARM_Y, D, H, KEY_RAISE, LEG, RND, SLOTS, W } from "./dimensions.mjs";
 import { fxDraw } from "./effects.mjs";
 import {
@@ -475,6 +476,15 @@ function draw(ctx, o) {
             poly(ctx, sh, "#000000", false);
         }
         ctx.globalAlpha = 1;
+    }
+
+    // The skateboard: under him (before his legs, which stand on it), or over him when it lies in front
+    var board = flat ? null : o.board,
+        boardOver = false;
+    if (board) {
+        var bl = layer(xf.inv(board.p));
+        boardOver = bl ? bl === 2 : v.depth(board.p) >= bodyDepth;
+        if (!boardOver) drawBoard(ctx, v, s, ink, board);
     }
 
     // Loose things: the box hides them, or they lie in front of it
@@ -958,6 +968,7 @@ function draw(ctx, o) {
     loose.forEach(function (pr) {
         if (pr.over) drawProp(pr);
     });
+    if (board && boardOver) drawBoard(ctx, v, s, ink, board);
     fx.forEach(function (f) {
         if (!f.under) fxDraw(ctx, v, s, ink, f);
     });

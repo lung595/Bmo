@@ -214,6 +214,14 @@ test('widgets: show_widget is kept on the exchange, override and changes relay',
     b.say({ type: 'widget', name: 'audio' });
     b.say({ type: 'widget', name: 'nope' });
     assert.equal((await a.next('widget')).name, 'audio');
+    // bmo_act's skate: relayed to every client with its tricks checked
+    b.say({ type: 'act', move: 'skate', trick: 'kickflip', tricks: ['manual', 'moonwalk'] });
+    assert.deepEqual(await a.next('act'), {
+      type: 'act',
+      move: 'skate',
+      mood: '',
+      tricks: ['kickflip', 'manual'],
+    });
     // the Island says the user kept their value: the tool hears it
     a.say({ type: 'override', key: 'volume', value: 47 });
     assert.deepEqual(await b.next('override'), { type: 'override', key: 'volume', value: '47' });

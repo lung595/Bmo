@@ -16,7 +16,12 @@ Item {
     // a line shows in the bubble: the chat has him say it aloud
     signal said(string text)
 
-    // knocked over: how he takes it
+    // knocked over: how he takes it (off his skateboard: skateLines)
+    readonly property var skateLines: ({
+            "vexed": ["The board cheated!", "It moved by itself, BMO swears."],
+            "dazed": ["Ooh... is the board still spinning?", "BMO saw his whole life go by."],
+            "laugh": ["Hehe! A pro fall!", "That was a new trick. Really."]
+        })
     readonly property var fallLines: ({
             "vexed": ["Hey! BMO was dancing!", "Not nice! BMO was busy.", "Ow! No pushing BMO!"],
             "dazed": ["Ooh... BMO sees stars.", "Where am I? Oh, home."],
@@ -42,7 +47,7 @@ Item {
         anchors.fill: parent
         anchors.topMargin: 44
         // once he is up, a line in a bubble over him
-        onFell: (reaction, upAt) => box.sayLater(box.pick(box.fallLines[reaction]), upAt * 1000)
+        onFell: (reaction, upAt, what) => box.sayLater(box.pick((what === "skate" ? box.skateLines : box.fallLines)[reaction]), upAt * 1000)
         Timer {
             id: fallSay
             property bool bubble: true

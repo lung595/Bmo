@@ -32,7 +32,7 @@ FocusScope {
     // Settings › Motion, passed on to the face
     property alias poseRate: box.poseRate
     property alias comic: box.comic
-    // Settings › Fart sound
+    // Settings › Sounds: the fart and the skateboard
     property bool fartSound: false
     // Settings › Voice; the strip's speaker asks the plugin to turn it off or back on
     property alias voice: daemon.voice
@@ -56,19 +56,27 @@ FocusScope {
     onIslandHeightChanged: controller?.setDestinationContentHeight("powermenu", islandHeight)
     readonly property bool muted: AudioService.source?.audio?.muted ?? false
 
-    // a scene, or a gag: fart, hey
+    // a scene, or a gag: fart, hey, skate:<tricks> (as `dms ipc call heybmo skate` takes them)
     function play(name) {
         if (name === "fart" || name === "hey")
             doAct(name, "");
+        else if (name.startsWith("skate"))
+            doAct("skate", "", null, {
+                "words": name.slice(6)
+            });
         else if (name.startsWith("fall"))
             box.face.fall(1, 0, name.split(":")[1]);
         else
             box.face.play(name);
     }
-    function doAct(move, mood, keys) {
-        box.face.doAct(move, mood, keys);
+    // skate: the tricks asked for (Face.doAct)
+    function doAct(move, mood, keys, skate) {
+        box.face.doAct(move, mood, keys, skate);
         if (box.face.act === "fart" && fartSound)
             fartNoise.restart();
+        // the wheels, the pops and the landings, one sound for the whole ride, held moments included
+        if (box.face.act === "skate" && fartSound)
+            Quickshell.execDetached(["node", daemon.daemonDir + "/skate-sound.ts", JSON.stringify(box.face.skatePlan.sounds.map(e => [box.face.realAt(e[0])].concat(e.slice(1))))]);
         // the gags speak: hey as the hey face opens its mouth, a word after the fart
         if (box.face.act === "hey")
             box.sayLater("Hey!", 1150, false);
@@ -150,7 +158,9 @@ FocusScope {
         id: daemon
         comic: chat.comic
         onHeard: text => composer.addHeard(text)
-        onActed: (move, mood, keys) => chat.doAct(move, mood, keys)
+        onActed: (move, mood, keys, tricks) => chat.doAct(move, mood, keys, {
+                "tricks": tricks
+            })
         onRechargeRequested: chat.play("swap")
         onHeyRequested: chat.doAct("hey", "")
         onLookRequested: look => chat.lookRequested(look)

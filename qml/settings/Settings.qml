@@ -33,8 +33,8 @@ PluginSettings {
 
     ToggleSetting {
         settingKey: "fartSound"
-        label: "Fart sound"
-        description: "A short made-up fart sound (pw-play) when BMO farts. Each one is new."
+        label: "Sounds"
+        description: "Short made-up sounds (pw-play): BMO's farts, and his skateboard's wheels, pops and landings. Each one is new."
         defaultValue: Defaults.DEFAULTS.fartSound
     }
 

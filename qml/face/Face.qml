@@ -6,6 +6,7 @@ import "lipsync.mjs" as Lipsync
 import "moves.mjs" as Moves
 import "poses.mjs" as Poses
 import "projection.mjs" as Projection
+import "skate.mjs" as Skate
 import "swap.mjs" as Swap
 import "swap-comic.mjs" as SwapComic
 
@@ -59,7 +60,8 @@ Item {
     // after each paint, for video frames
     signal painted
     // knocked over: how he takes it (vexed, dazed, laugh) and the seconds until he is up again
-    signal fell(string reaction, real upAt)
+    // (what: "skate" when he fell off his skateboard)
+    signal fell(string reaction, real upAt, string what)
 
     // Where the last full drawing put him, for the mouse: the box's outline and the buttons
     property var touch: ({
@@ -113,22 +115,30 @@ Item {
         if (talking && !voiced)
             Poses.talk(o, t);
         const ax = actX();
-        if (ax < actLen) {
+        if (ax < actLen && act === "skate")
+            Skate.pose(o, skatePlan, ax);
+        else if (ax < actLen) {
             Acts.formulaMove(o, act, ax / actLen);
             if (actMood)
                 Object.assign(o.screen, Poses.MOODS[actMood] || {});
             if (actKeys)
                 Poses.keyPose(o, actKeys, ax);
             Acts.gag(o, act, fallKind, ax);
+            if (act === "fall")
+                Skate.feetFrom(o, feetFrom, ax, actLen);
         }
         if (voiced)
             o.screen.mouth = voiced;
+        // the board on its own, knocked away with him
+        if (looseBoard)
+            Skate.loose(o, looseBoard, clock - looseBoard.at);
         o.turn += restTurn + yawOff;
         o.camTilt = (o.camTilt || 0) + pitchOff;
         if (pressed && (grab.pressed || clock < pressUntil))
             o.press = pressed;
         if (reaction && clock < reactUntil)
             Object.assign(o.screen, reaction);
+        Skate.finish(o);
         return o;
     }
 
@@ -139,9 +149,35 @@ Item {
     property real actLen: 0
     // The move's keyframes as tracks, when it is made of keys
     property var actKeys: null
-    // Spider-Verse: the moment the move is held as a freeze frame, or null
-    property var actHold: null
-    function doAct(move, mood, keys) {
+    // Spider-Verse: the moments the move is held as freeze frames, by time
+    property var actHolds: []
+    // The skate act laid out (skate.mjs), the board knocked away on its own, and where his feet were then
+    property var skatePlan: null
+    property var looseBoard: null
+    property var feetFrom: null
+    // skate: tricks (one, a combo, none for one at random) and bail (the one that fails; none given, one in six),
+    // or words as the IPC takes them (skate.mjs)
+    function doAct(move, mood, keys, skate) {
+        looseBoard = null;
+        feetFrom = null;
+        if (move === "skate") {
+            const sk = skate?.words !== undefined ? Skate.parseWords(skate.words) : {
+                "names": skate?.tricks,
+                "bail": skate?.bail
+            };
+            skatePlan = Skate.plan(sk.names, sk.bail);
+            act = "skate";
+            actMood = "";
+            actFrom = clock;
+            actKeys = null;
+            actLen = skatePlan.len;
+            actHolds = comic ? skatePlan.moments : [];
+            if (skatePlan.bail) {
+                fallKind = skatePlan.bail.kind;
+                fell(skatePlan.bail.reaction, realAt(skatePlan.bail.upAt), "skate");
+            }
+            return;
+        }
         // keys of his own win over a named move
         const own = Poses.tracksOf(keys);
         act = own ? "keys" : move || "";
@@ -149,12 +185,13 @@ Item {
         actFrom = clock;
         actKeys = own || Poses.tracksOf(Moves.KEY_MOVES[act]);
         actLen = actKeys ? actKeys.len : Moves.ACT_LENGTHS[act] ?? 1.5;
-        actHold = comic ? Moves.ACT_MOMENTS[act] ?? (own ? Moves.keyMoment(keys) : null) ?? (actMood === "surprised" ? Moves.ACT_MOMENTS.surprised : null) : null;
+        const hold = comic ? Moves.ACT_MOMENTS[act] ?? (own ? Moves.keyMoment(keys) : null) ?? (actMood === "surprised" ? Moves.ACT_MOMENTS.surprised : null) : null;
+        actHolds = hold ? [hold] : [];
     }
     // Knocked over by a hard pull while he moves (a move, a dance), never at rest or in a scene
     property string fallKind: ""
     function canFall() {
-        if (scene || act === "fall")
+        if (scene || act === "fall" || (act === "skate" && skatePlan.bail && actX() >= skatePlan.bail.at))
             return false;
         return dancing || (act !== "" && actX() < actLen);
     }
@@ -173,28 +210,73 @@ Item {
                 "sq": cur.sq || 1
             }
         ].concat(Acts.fallKeys(fallKind, dx >= 0 ? 1 : -1));
+        // off the skateboard: from his height and his turn on it; the board flies off toward the pull
+        const board = act === "skate" ? cur.board : null;
+        if (act === "skate") {
+            keys[0].lift = cur.skLift;
+            keys[0].turn = cur.turn - restTurn - yawOff - Poses.idleAt(t).turn;
+        }
         // how he gets up: the face on the last key, and what he says in the chat
         const reaction = ["vexed", "dazed", "laugh"][Math.floor(Math.random() * 3)];
         keys[keys.length - 1].mood = Acts.FALL_MOODS[reaction];
+        const feet = board ? cur.skFeet : null;
         doAct("", "", keys);
         act = "fall";
-        actHold = comic ? Acts.fallMoment(fallKind, dx) : null;
+        actHolds = comic ? [Acts.fallMoment(fallKind, dx)] : [];
+        if (board) {
+            feetFrom = feet;
+            looseBoard = {
+                "at": clock,
+                "b": board,
+                "dir": [dx >= 0 ? 0.9 : -0.9, 0, dx >= 0 ? -0.435 : 0.435]
+            };
+        }
         // in Spider-Verse he is up later by the freeze frame's hold
-        fell(reaction, keys[keys.length - 1].t + holdLen());
+        fell(reaction, keys[keys.length - 1].t + holdLen(), board ? "skate" : "");
     }
-    // Seconds into the act, stopped while its moment is held
+    // Seconds into the act, stopped while one of its moments is held
     function actX() {
-        const x = clock - actFrom, h = actHold;
-        return !h || x < h.at ? x : Math.max(h.at, x - holdLen());
+        let x = clock - actFrom;
+        for (const h of actHolds) {
+            if (x < h.at)
+                return x;
+            if (x < h.at + holdLen(h))
+                return h.at;
+            x -= holdLen(h);
+        }
+        return x;
     }
-    // How long the moment holds on screen
-    function holdLen() {
-        return actHold ? SwapComic.holdTime(actHold) : 0;
+    // How long a moment holds on screen (SwapComic.holdTime); with none, all of them
+    function holdLen(h) {
+        return h ? SwapComic.holdTime(h) : actHolds.reduce((a, m) => a + holdLen(m), 0);
+    }
+    // The moment held now, or null
+    function holdNow() {
+        let x = clock - actFrom;
+        for (const h of actHolds) {
+            if (x < h.at)
+                return null;
+            if (x < h.at + holdLen(h))
+                return h;
+            x -= holdLen(h);
+        }
+        return null;
     }
     // Seconds into the held moment at the comic pace, or -1
     function holdU() {
-        const x = actHold ? clock - actFrom - actHold.at : -1;
-        return x >= 0 && x < holdLen() ? x * SwapComic.COMIC_PACE : -1;
+        let x = clock - actFrom;
+        for (const h of actHolds) {
+            if (x < h.at)
+                return -1;
+            if (x < h.at + holdLen(h))
+                return (x - h.at) * SwapComic.COMIC_PACE;
+            x -= holdLen(h);
+        }
+        return -1;
+    }
+    // Seconds on the clock from the act's start to a moment a of the act, the held moments before it included
+    function realAt(a) {
+        return a + actHolds.filter(h => h.at < a).reduce((s, h) => s + holdLen(h), 0);
     }
 
     // At rest he faces the chat on his right. A drag turns him off it (yawOff about his upright
@@ -346,7 +428,7 @@ Item {
                     "scene": inScene,
                     "fz": ct.fz,
                     "u": ct.u,
-                    "mo": hu >= 0 ? face.actHold : null,
+                    "mo": hu >= 0 ? face.holdNow() : null,
                     "key": (inScene ? "s" : "i") + th + (from ? ":" + from.turn : ""),
                     // the lines boil when the drawing changes
                     "boil": face.boil,

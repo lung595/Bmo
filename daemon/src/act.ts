@@ -1,13 +1,17 @@
-// bmo_act's message, checked before it goes out to the chats: a named move, a mood, keys of his own, a look.
+// bmo_act's message, checked before it goes out to the chats: a named move, a mood, keys of his own, a look,
+// the skateboard's tricks.
 import {
   type Key,
   LOOKS,
   type Look,
+  MAX_TRICKS,
   MOODS,
   MOVES,
   type Mood,
   type Move,
   type ServerEvent,
+  TRICKS,
+  type Trick,
 } from '../../shared/protocol.ts';
 
 // A key's numbers and their ranges: angles in radians, lift in body heights
@@ -40,12 +44,28 @@ export function cleanKeys(keys: unknown): Key[] | undefined {
   return out.length ? out : undefined;
 }
 
-export function actEvent(m: { move?: unknown; mood?: unknown; keys?: unknown; look?: unknown }): ServerEvent {
-  return {
+// The tricks for move skate: trick, then the list's, known ones only, at most MAX_TRICKS; undefined for none
+export function cleanTricks(trick: unknown, tricks: unknown): Trick[] | undefined {
+  const all = [trick, ...(Array.isArray(tricks) ? tricks : [])].filter((t): t is Trick => oneOf(TRICKS, t));
+  return all.length ? all.slice(0, MAX_TRICKS) : undefined;
+}
+
+export function actEvent(m: {
+  move?: unknown;
+  mood?: unknown;
+  keys?: unknown;
+  look?: unknown;
+  trick?: unknown;
+  tricks?: unknown;
+}): ServerEvent {
+  const move = oneOf<Move>(MOVES, m.move) ? m.move : '';
+  const ev: ServerEvent = {
     type: 'act',
-    move: oneOf<Move>(MOVES, m.move) ? m.move : '',
+    move,
     mood: oneOf<Mood>(MOODS, m.mood) ? m.mood : '',
     keys: cleanKeys(m.keys),
     look: oneOf<Look>(LOOKS, m.look) ? m.look : undefined,
   };
+  const tricks = move === 'skate' ? cleanTricks(m.trick, m.tricks) : undefined;
+  return tricks ? { ...ev, tricks } : ev;
 }

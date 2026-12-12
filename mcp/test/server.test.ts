@@ -149,6 +149,16 @@ test('user wins: a change the user overrode tells Bmo so; show_widget reaches th
     for (let i = 0; i < 50 && !got.some((l) => l.includes('"widget"')); i++)
       await new Promise((r) => setTimeout(r, 20));
     assert.ok(got.some((l) => JSON.parse(l).type === 'widget'));
+    // bmo_act skate: the trick and the combo go to the daemon as asked
+    const act = { move: 'skate', trick: 'kickflip', tricks: ['manual', 'pivot'] };
+    assert.equal(textOf(await c.callTool({ name: 'bmo_act', arguments: act })), 'ok');
+    for (let i = 0; i < 50 && !got.some((l) => l.includes('"skate"')); i++) await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(JSON.parse(got.find((l) => l.includes('"skate"'))!), { type: 'act', ...act });
+    // a trick it does not know is refused by the schema
+    assert.equal(
+      (await c.callTool({ name: 'bmo_act', arguments: { move: 'skate', trick: 'moonwalk' } })).isError,
+      true,
+    );
   } finally {
     await c.close();
     srv.close();
