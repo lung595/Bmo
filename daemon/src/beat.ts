@@ -39,6 +39,8 @@ export function record(seconds: number, rate: number): Recording {
       }),
       '-n',
       String(n),
+      // the default sink's monitor; BMO_BEAT_TARGET another sink's (a silent one, to test)
+      ...(process.env.BMO_BEAT_TARGET ? ['--target', process.env.BMO_BEAT_TARGET] : []),
       '-',
     ],
     { stdio: ['ignore', 'pipe', 'ignore'] },
