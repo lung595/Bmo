@@ -75,6 +75,8 @@ test('say, stream, history, reset, client command', async () => {
       look();
     });
     assert.deepEqual((await next('history')).messages, []);
+    // a line that is JSON but no object is ignored, the daemon goes on
+    c.write('null\n42\n');
     c.write(JSON.stringify({ type: 'say', text: 'salut' }) + '\n');
     assert.equal((await next('done')).text, 'écho salut');
     assert.deepEqual(evs.map((e) => e.type), ['history', 'config', 'user', 'tool', 'delta', 'delta', 'done']);

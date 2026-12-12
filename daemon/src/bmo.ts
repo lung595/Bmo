@@ -357,6 +357,7 @@ async function serve() {
     createInterface({ input: c }).on('error', () => {}).on('line', (line) => {
       let m: any;
       try { m = JSON.parse(line); } catch { return; }
+      if (!m || typeof m !== 'object') return; // null or a bare value: nothing to read
       if (widgetEvent(m)) return;
       if (m.type === 'say' && typeof m.text === 'string') say(m.text, m.images, m.look);
       else if (m.type === 'set') set(m);
