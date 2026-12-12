@@ -5,6 +5,7 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
+import qs.Widgets
 
 // The chat in the open Island: Bmo on the left in a box of his own, where he dances while he
 // works and listens while you talk; on the right a timeline of the exchanges (a rail that zooms on
@@ -1047,8 +1048,8 @@ FocusScope {
                                 } else if (event.key === Qt.Key_Escape) {
                                     if (chat.listening)
                                         chat.cancelListen();
-                                    else if (modelMenu.visible || sourceMenu.visible)
-                                        modelMenu.visible = sourceMenu.visible = false;
+                                    else if (modelMenu.visible || sourceMenu.open)
+                                        modelMenu.visible = sourceMenu.open = false;
                                     else if (input.text || chat.images.length) {
                                         input.text = "";
                                         chat.images = [];
@@ -1371,10 +1372,10 @@ FocusScope {
                         cursorShape: Qt.PointingHandCursor
                     }
                     TapHandler {
-                        onTapped: sourceMenu.visible = !sourceMenu.visible
+                        onTapped: sourceMenu.open = !sourceMenu.open
                     }
                     Rectangle {
-                        visible: micHover.hovered && !sourceMenu.visible
+                        visible: micHover.hovered && !sourceMenu.open
                         z: 10
                         anchors.right: parent.right
                         y: -height - 12
@@ -1421,8 +1422,8 @@ FocusScope {
     MouseArea {
         anchors.fill: parent
         z: 99
-        visible: modelMenu.visible || sourceMenu.visible
-        onClicked: modelMenu.visible = sourceMenu.visible = false
+        visible: modelMenu.visible || sourceMenu.open
+        onClicked: modelMenu.visible = sourceMenu.open = false
     }
     // the models: Claude's, then what else was found on the PC (not wired yet)
     Rectangle {
@@ -1487,24 +1488,120 @@ FocusScope {
         }
     }
 
-    // the microphones, as DMS lists them in its input panel; a click makes one the default
+    // The microphone menu: mute and volume on top, then the sources DMS shows in its input panel
+    // (hidden ones left out); a click makes one the default. Opens with a short fade and lift.
     Rectangle {
         id: sourceMenu
-        visible: false
+        property bool open: false
+        visible: opacity > 0
+        opacity: open ? 1 : 0
+        scale: open ? 1 : 0.96
+        transformOrigin: Item.BottomRight
+        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         z: 100
         x: bottomBar.x + bottomBar.width - width
-        y: bottomBar.y + bottomBar.height - 40 - height
-        width: 300
-        height: srcCol.implicitHeight + 12
-        radius: 12
-        color: Theme.surfaceContainerHighest
+        y: bottomBar.y + bottomBar.height - 44 - height
+        width: 320
+        height: srcCol.implicitHeight + 16
+        radius: 16
+        color: Theme.surfaceContainer
         border.width: 1
-        border.color: Qt.alpha(Theme.outline, 0.25)
+        border.color: Qt.alpha(Theme.outline, 0.18)
+        ElevationShadow {
+            anchors.fill: parent
+            z: -1
+            level: Theme.elevationLevel2
+            targetRadius: parent.radius
+            targetColor: "transparent"
+            shadowEnabled: Theme.elevationEnabled
+        }
         Column {
             id: srcCol
-            x: 6
-            y: 6
-            width: parent.width - 12
+            x: 8
+            y: 8
+            width: parent.width - 16
+            spacing: 2
+            // title and mute
+            Item {
+                width: parent.width
+                height: 36
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Microphone"
+                    color: Theme.surfaceText
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
+                }
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: muteRow.implicitWidth + 20
+                    height: 28
+                    radius: 14
+                    color: chat.muted ? Qt.alpha(Theme.error, 0.16) : muteMouse.containsMouse ? Theme.surfaceContainerHigh : "transparent"
+                    border.width: 1
+                    border.color: chat.muted ? Qt.alpha(Theme.error, 0.4) : Qt.alpha(Theme.outline, 0.25)
+                    Row {
+                        id: muteRow
+                        anchors.centerIn: parent
+                        spacing: 6
+                        DIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: chat.muted ? "mic_off" : "mic"
+                            size: 14
+                            color: chat.muted ? Theme.error : Theme.surfaceVariantText
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: chat.muted ? "Muted" : "Mute"
+                            color: chat.muted ? Theme.error : Theme.surfaceVariantText
+                            font.pixelSize: 12
+                        }
+                    }
+                    MouseArea {
+                        id: muteMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: AudioService.toggleMicMute()
+                    }
+                }
+            }
+            DSlider {
+                width: parent.width
+                height: 40
+                minimum: 0
+                maximum: 100
+                value: AudioService.sourceVolumePercent
+                startIcon: "mic"
+                unit: "%"
+                enabled: !chat.muted
+                onSliderValueChanged: v => AudioService.setMicVolume(v)
+            }
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: Qt.alpha(Theme.outline, 0.15)
+            }
+            Item {
+                width: parent.width
+                height: 28
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 10
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 6
+                    text: "INPUT"
+                    color: Theme.surfaceVariantText
+                    font.pixelSize: 10
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: 1
+                }
+            }
             Repeater {
                 model: {
                     const hidden = SessionData.hiddenInputDeviceNames ?? [];
@@ -1514,29 +1611,56 @@ FocusScope {
                     required property var modelData
                     readonly property bool here: modelData === AudioService.source
                     width: srcCol.width
-                    height: 36
-                    radius: 8
-                    color: here ? Qt.alpha(Theme.primary, 0.14) : srcMouse.containsMouse ? Theme.surfaceContainerHigh : "transparent"
-                    DIcon {
-                        id: srcIcon
+                    height: 48
+                    radius: 10
+                    color: srcMouse.containsMouse ? Theme.surfaceContainerHigh : "transparent"
+                    Rectangle {
+                        id: srcBadge
                         anchors.left: parent.left
-                        anchors.leftMargin: 10
+                        anchors.leftMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
-                        name: here ? "mic" : "mic_none"
-                        size: 16
-                        color: here ? Theme.primary : Theme.surfaceVariantText
+                        width: 32
+                        height: 32
+                        radius: 16
+                        color: here ? Theme.primary : Theme.surfaceContainerHighest
+                        DIcon {
+                            anchors.centerIn: parent
+                            name: /usb|scarlett|focusrite|interface/i.test(modelData.name + modelData.description) ? "settings_input_component" : /blue|headset|bluez/i.test(modelData.name) ? "headset_mic" : /webcam|camera|video/i.test(modelData.name + modelData.description) ? "videocam" : "mic"
+                            size: 16
+                            color: here ? Theme.onPrimary : Theme.surfaceVariantText
+                        }
                     }
-                    Text {
-                        anchors.left: srcIcon.right
-                        anchors.leftMargin: 10
-                        anchors.right: parent.right
-                        anchors.rightMargin: 10
+                    Column {
+                        anchors.left: srcBadge.right
+                        anchors.leftMargin: 12
+                        anchors.right: srcCheck.left
+                        anchors.rightMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
-                        text: AudioService.displayName(modelData)
-                        elide: Text.ElideRight
-                        color: here ? Theme.primary : Theme.surfaceText
-                        font.pixelSize: 13
-                        font.weight: here ? Font.DemiBold : Font.Normal
+                        spacing: 1
+                        Text {
+                            width: parent.width
+                            text: AudioService.displayName(modelData)
+                            elide: Text.ElideRight
+                            color: Theme.surfaceText
+                            font.pixelSize: 13
+                            font.weight: here ? Font.DemiBold : Font.Medium
+                        }
+                        Text {
+                            width: parent.width
+                            text: here ? "In use" : "Available"
+                            color: here ? Theme.primary : Theme.surfaceVariantText
+                            font.pixelSize: 11
+                        }
+                    }
+                    DIcon {
+                        id: srcCheck
+                        anchors.right: parent.right
+                        anchors.rightMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: "check"
+                        size: 18
+                        color: Theme.primary
+                        opacity: here ? 1 : 0
                     }
                     MouseArea {
                         id: srcMouse
@@ -1546,7 +1670,7 @@ FocusScope {
                         onClicked: {
                             if (modelData?.name)
                                 AudioService.setDefaultSourceByName(modelData.name);
-                            sourceMenu.visible = false;
+                            sourceMenu.open = false;
                             input.forceActiveFocus();
                         }
                     }
