@@ -5,8 +5,8 @@ import qs.Common
 import qs.DCommon.Widgets
 
 // The chat in the open Island: Bmo on the left in a box of his own, where he dances while he
-// works; on the right a timeline of the exchanges (one time per question, a carousel once it
-// overflows), the reply chosen in it, and the field. Talks to the daemon (daemon/bmo.ts) over
+// works; on the right a timeline of the exchanges (a rail that zooms on the chosen one), the
+// reply chosen in it, and the field. Talks to the daemon (daemon/bmo.ts) over
 // its Unix socket, in JSON lines, and starts it when nothing answers.
 Item {
     id: chat
@@ -27,6 +27,28 @@ Item {
     property int selected: -1
     readonly property var shown: selected >= 0 && selected < exchanges.length ? exchanges[selected] : null
     property bool busy: false
+    // exchanges from this index on pop into the timeline (older ones came with the history)
+    property int popFrom: 0
+    readonly property var topics: ({
+            "media_control": ["music_note", "musique"],
+            "volume": ["volume_up", "volume"],
+            "list_windows": ["select_window", "fenêtres"],
+            "focus_window": ["select_window", "fenêtres"],
+            "list_apps": ["apps", "applis"],
+            "open_app": ["apps", "applis"],
+            "run_shell": ["terminal", "commande"],
+            "read_file": ["description", "fichier"],
+            "write_file": ["edit_document", "fichier"]
+        })
+
+    // The icon and the word for an exchange: from the first tool it used, else its first words
+    function topic(e) {
+        const t = topics[e?.tools?.[0]];
+        if (t)
+            return { "icon": t[0], "label": t[1] };
+        const words = (e?.ask ?? "").split(/\s+/).slice(0, 3).join(" ");
+        return { "icon": "chat_bubble", "label": words };
+    }
     property bool startTried: false
     readonly property string daemon: Qt.resolvedUrl("../daemon/bmo.ts").toString().replace(/^file:\/\//, "").replace(/\?.*$/, "")
 
@@ -68,6 +90,7 @@ Item {
                 else if (list.length)
                     list[list.length - 1].reply = m.text;
             }
+            popFrom = list.length;
             exchanges = list;
             selected = list.length - 1;
             busy = false;
@@ -175,96 +198,145 @@ Item {
         height: parent.height - 36
         spacing: 12
 
-        // The timeline: one time per question, joined by short lines; a carousel once it overflows
+        // The timeline: a rail with one step per question. The chosen one is big (icon, time, what
+        // it was about), its neighbours shrink step by step to an icon, then to dots. It stays in the
+        // middle; the wheel (or a click) moves along the rail and the reply follows.
         Item {
+            id: bar
             width: parent.width
-            height: 40
+            height: 48
             visible: chat.exchanges.length > 0
+            clip: true
 
-            DIconButton {
-                id: older
-                anchors.left: parent.left
-                anchors.verticalCenter: parent.verticalCenter
-                visible: times.contentX > 1
-                iconName: "chevron_left"
-                onClicked: times.contentX = Math.max(0, times.contentX - times.width * 0.7)
+            // width of a step by its distance to the chosen one (the layout below uses the same)
+            function stepWidth(d) {
+                return [168, 92, 78, 24, 10][d] ?? 6;
             }
-            ListView {
-                id: times
-                anchors.left: older.visible ? older.right : parent.left
-                anchors.leftMargin: older.visible ? 6 : 0
-                anchors.right: today.visible ? today.left : parent.right
-                anchors.rightMargin: today.visible ? 6 : 0
+            readonly property var centers: {
+                const out = [];
+                let x = 0;
+                for (let i = 0; i < chat.exchanges.length; i++) {
+                    const w = stepWidth(Math.min(Math.abs(i - chat.selected), 5));
+                    out.push(x + w / 2);
+                    x += w + rail.spacing;
+                }
+                return out;
+            }
+
+            Rectangle {
+                x: rail.x + (bar.centers[0] ?? 0)
+                width: (bar.centers[bar.centers.length - 1] ?? 0) - (bar.centers[0] ?? 0)
+                anchors.verticalCenter: parent.verticalCenter
+                height: 2
+                radius: 1
+                color: Theme.outline
+                opacity: 0.45
+            }
+            Row {
+                id: rail
                 height: parent.height
-                orientation: ListView.Horizontal
-                clip: true
-                model: chat.exchanges.length
-                boundsBehavior: Flickable.StopAtBounds
-                onCountChanged: positionViewAtEnd()
-                delegate: Row {
-                    required property int index
-                    spacing: 0
-                    height: times.height
+                spacing: 8
+                x: bar.width / 2 - (bar.centers[chat.selected] ?? 0)
+                Behavior on x {
+                    SpringAnimation {
+                        spring: 3.5
+                        damping: 0.32
+                    }
+                }
+                Repeater {
+                    model: chat.exchanges.length
                     Rectangle {
-                        visible: index > 0
-                        width: 14
-                        height: 3
-                        radius: 1.5
+                        id: step
+                        required property int index
+                        readonly property int d: Math.min(Math.abs(index - chat.selected), 5)
+                        readonly property var topic: chat.topic(chat.exchanges[index])
                         anchors.verticalCenter: parent.verticalCenter
-                        color: Theme.outline
-                        opacity: 0.6
-                    }
-                    Item {
-                        width: index > 0 ? 6 : 0
-                        height: 1
-                        visible: index > 0
-                    }
-                    Rectangle {
-                        readonly property bool on: index === chat.selected
-                        width: label.implicitWidth + (on ? 32 : 26)
-                        height: 40
-                        radius: 20
-                        color: on ? Theme.primary : Theme.surfaceContainerHigh
+                        width: bar.stepWidth(d)
+                        height: [42, 34, 28, 24, 10][d] ?? 6
+                        radius: height / 2
+                        color: d === 0 ? Theme.primary : d === 1 ? Theme.surfaceContainerHighest : d < 4 ? Theme.surfaceContainerHigh : Theme.outline
+                        opacity: d === 5 ? 0.5 : 1
+                        clip: true
                         Behavior on width {
-                            NumberAnimation {
-                                duration: 180
-                                easing.type: Easing.OutBack
+                            SpringAnimation {
+                                spring: 3.5
+                                damping: 0.32
                             }
                         }
-                        Text {
-                            id: label
+                        Behavior on height {
+                            SpringAnimation {
+                                spring: 3.5
+                                damping: 0.32
+                            }
+                        }
+                        Behavior on color {
+                            ColorAnimation {
+                                duration: 180
+                            }
+                        }
+                        // a new exchange pops in
+                        Component.onCompleted: {
+                            if (index >= chat.popFrom)
+                                pop.start();
+                        }
+                        NumberAnimation on scale {
+                            id: pop
+                            running: false
+                            from: 0
+                            to: 1
+                            duration: 450
+                            easing.type: Easing.OutBack
+                            easing.overshoot: 2.2
+                        }
+                        Row {
                             anchors.centerIn: parent
-                            text: Qt.formatTime(new Date(chat.exchanges[index]?.at ?? 0), "HH:mm")
-                            color: parent.on ? Theme.onPrimary : Theme.surfaceText
-                            font.pixelSize: Theme.fontSizeMedium
-                            font.weight: parent.on ? Font.Bold : Font.Medium
+                            spacing: 6
+                            visible: step.d < 4
+                            DIcon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                name: step.topic.icon
+                                size: step.d === 0 ? 18 : step.d === 3 ? 12 : 15
+                                filled: step.d === 0
+                                color: step.d === 0 ? Theme.onPrimary : step.d === 1 ? Theme.surfaceText : Theme.surfaceVariantText
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: step.d < 3
+                                text: Qt.formatTime(new Date(chat.exchanges[step.index]?.at ?? 0), "HH:mm") + (step.d === 0 ? "  ·  " + step.topic.label : "")
+                                width: Math.min(implicitWidth, step.width - 50)
+                                elide: Text.ElideRight
+                                color: step.d === 0 ? Theme.onPrimary : step.d === 1 ? Theme.surfaceText : Theme.surfaceVariantText
+                                font.pixelSize: step.d === 0 ? 14 : step.d === 1 ? 12 : 11
+                                font.weight: step.d === 0 ? Font.Bold : Font.Medium
+                            }
                         }
                         MouseArea {
                             anchors.fill: parent
+                            anchors.margins: -4
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: chat.selected = index
-                        }
-                        Item {
-                            width: 6
-                            height: 1
+                            onClicked: chat.selected = step.index
                         }
                     }
-                    Item {
-                        width: 6
-                        height: 1
+                }
+            }
+            // the wheel walks the rail, one step per notch (a touchpad adds up its small moves)
+            WheelHandler {
+                property real acc: 0
+                onWheel: e => {
+                    acc += Math.abs(e.angleDelta.x) > Math.abs(e.angleDelta.y) ? e.angleDelta.x : -e.angleDelta.y;
+                    while (Math.abs(acc) >= 120) {
+                        const dir = acc > 0 ? 1 : -1;
+                        acc -= dir * 120;
+                        chat.selected = Math.max(0, Math.min(chat.exchanges.length - 1, chat.selected + dir));
                     }
                 }
             }
             DButton {
-                id: today
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                visible: times.contentWidth > times.width + 1 && chat.selected !== chat.exchanges.length - 1
+                visible: chat.selected < chat.exchanges.length - 2
                 text: "Maintenant"
-                onClicked: {
-                    chat.selected = chat.exchanges.length - 1;
-                    times.positionViewAtEnd();
-                }
+                onClicked: chat.selected = chat.exchanges.length - 1
             }
         }
 
