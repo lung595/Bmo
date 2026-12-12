@@ -12,7 +12,7 @@ Rectangle {
     property int shake: 0
     signal toggleMute()
 
-    width: row.implicitWidth + 24
+    width: row.implicitWidth + 20
     height: 36
     radius: 18
     color: listening ? Theme.primary : muted ? Qt.alpha(Theme.error, 0.16) : "transparent"
@@ -33,14 +33,14 @@ Rectangle {
     onShakeChanged: nudge.restart()
     SequentialAnimation {
         id: nudge
-        NumberAnimation { target: row; property: "x"; from: 12; to: 6; duration: 50 }
-        NumberAnimation { target: row; property: "x"; to: 18; duration: 70 }
-        NumberAnimation { target: row; property: "x"; to: 12; duration: 60 }
+        NumberAnimation { target: row; property: "x"; from: 10; to: 4; duration: 50 }
+        NumberAnimation { target: row; property: "x"; to: 16; duration: 70 }
+        NumberAnimation { target: row; property: "x"; to: 10; duration: 60 }
     }
 
     Row {
         id: row
-        x: 12
+        x: 10
         anchors.verticalCenter: parent.verticalCenter
         spacing: 8
         DIcon {
@@ -52,23 +52,24 @@ Rectangle {
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            text: pill.listening ? "j'écoute" : pill.muted ? "micro coupé" : "maintiens"
-            color: pill.listening ? Theme.onPrimary : pill.muted ? Theme.error : Theme.surfaceVariantText
+            visible: pill.muted
+            text: "micro coupé"
+            color: Theme.error
             font.pixelSize: Theme.fontSizeSmall
-            font.weight: pill.muted || pill.listening ? Font.Bold : Font.Normal
+            font.weight: Font.Bold
         }
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
-            visible: !pill.listening && !pill.muted
+            visible: !pill.muted
             width: key.implicitWidth + 14
             height: 22
             radius: 7
-            color: Theme.surfaceContainerHighest
+            color: pill.listening ? Theme.onPrimary : Theme.surfaceContainerHighest
             Text {
                 id: key
                 anchors.centerIn: parent
                 text: "Espace"
-                color: Theme.surfaceText
+                color: pill.listening ? Theme.primary : Theme.surfaceText
                 font.pixelSize: 11
                 font.weight: Font.Bold
             }

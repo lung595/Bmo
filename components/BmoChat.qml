@@ -330,13 +330,14 @@ FocusScope {
 
         // The timeline: a rail with one step per question. The chosen one is big (icon, time, what
         // it was about), its neighbours shrink step by step to an icon, then to dots. It stays in the
-        // middle; the wheel (or a click) moves along the rail and the reply follows.
+        // middle, except near the end, where the rail ends right against the mic; the wheel (or a
+        // click) moves along the rail and the reply follows.
         Item {
             width: parent.width
             height: 48
             Item {
                 id: bar
-                width: parent.width - slot.width - 10
+                width: parent.width - slot.width - 8
                 height: 48
                 clip: true
                 Behavior on width {
@@ -360,6 +361,7 @@ FocusScope {
                     }
                     return out;
                 }
+                readonly property real railWidth: chat.exchanges.length ? (centers[centers.length - 1] + stepWidth(Math.min(Math.abs(chat.exchanges.length - 1 - chat.selected), 5)) / 2) : 0
 
                 Rectangle {
                     x: rail.x + (bar.centers[0] ?? 0)
@@ -374,7 +376,8 @@ FocusScope {
                     id: rail
                     height: parent.height
                     spacing: 8
-                    x: bar.width / 2 - (bar.centers[chat.selected] ?? 0)
+                    // the chosen one in the middle, but the rail's end never leaves a gap before the mic
+                    x: Math.max(bar.width / 2 - (bar.centers[chat.selected] ?? 0), bar.width - bar.railWidth)
                     Behavior on x {
                         SpringAnimation {
                             spring: 3.5
@@ -509,7 +512,7 @@ FocusScope {
             border.width: 2
             border.color: "#0e2218"
             readonly property bool live: chat.listening || chat.draft !== "" || chat.draftTyped
-            readonly property string label: chat.listening ? "> J'ÉCOUTE…" : screen.live ? "> TU AS DIT · ENTRÉE POUR ENVOYER" : chat.shown ? "> " + chat.shown.ask.toUpperCase() : "> BIP !"
+            readonly property string label: chat.listening ? "> J'ÉCOUTE…" : screen.live ? (chat.draftTyped ? "> TU ÉCRIS · ENTRÉE POUR ENVOYER" : "> TU AS DIT · ENTRÉE POUR ENVOYER") : chat.shown ? "> " + chat.shown.ask.toUpperCase() : "> BIP !"
             Flickable {
                 id: replyView
                 anchors.fill: parent
