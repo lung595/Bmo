@@ -23,10 +23,10 @@ Item {
     // Line wobble in pixels at each boil
     property real boil: 0.5
     // Drawings per second: 0 moves Bmo at the screen's rate (smooth); 12 holds each drawing
-    // for 1/12 s like Spider-Verse, while the camera keeps the screen's rate. The daemon sets it
+    // for 1/12 s like Spider-Verse, while the camera keeps the screen's rate. The plugin sets it
     // from the "motion" setting
     property real poseRate: 0
-    // The Spider-Verse look, set by the daemon together with poseRate 12: halftone, colour
+    // The Spider-Verse look, set by the plugin together with poseRate 12: halftone, colour
     // plates out of register, smears, the glitch, spider-sense, panels, the leap on ones.
     // false draws exactly the plain face
     property bool comic: false

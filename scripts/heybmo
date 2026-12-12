@@ -1,0 +1,5 @@
+#!/bin/sh
+# heyBMO from a terminal: heybmo "text" asks BMO and prints the reply; heybmo --serve runs the daemon.
+# Link it onto your PATH: ln -s "$PWD/scripts/heybmo" ~/.local/bin/heybmo
+here=$(dirname "$(readlink -f "$0")")
+exec node "$here/../daemon/src/main.ts" "$@"

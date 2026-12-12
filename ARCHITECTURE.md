@@ -1,0 +1,95 @@
+# Architecture
+
+heyBMO has three parts that run as separate processes and talk over one Unix socket:
+
+- **The plugin** (`qml/`): a DMS daemon plugin in QML, run by Quickshell inside the shell. It draws BMO and
+  the chat in the Island (or in his own window) and holds no conversation state of its own.
+- **The daemon** (`daemon/`): a Node program that keeps one `claude -p` session in stream-json mode, the
+  timeline on disk, the microphone and the approvals. It listens on `$XDG_RUNTIME_DIR/heybmo.sock`, quits
+  after 10 minutes with nothing to do, and is started again by the chat (or `heybmo`) when needed.
+- **The MCP server** (`mcp/`), _bmo-pc_: the tools that act on the PC. `claude` runs it over stdio; it can
+  also serve any other AI over localhost HTTP. Its risky tools reach the daemon's socket to ask the user.
+
+```mermaid
+flowchart LR
+  subgraph Shell["DMS (Quickshell)"]
+    Plugin["qml/Plugin.qml<br/>IslandSlot · Store · charger"]
+    Chat["qml/chat<br/>Client + views"]
+    Face["qml/face<br/>Face.qml + .mjs drawing"]
+    Plugin --> Chat --> Face
+  end
+  Daemon["daemon/src<br/>server · conversation · session<br/>approvals · dictation · history"]
+  Claude["claude -p<br/>(stream-json)"]
+  MCP["mcp/src<br/>bmo-pc tools"]
+  PC["niri · DMS IPC · PipeWire<br/>NetworkManager · files · shell"]
+  Chat <-- "JSON lines<br/>heybmo.sock" --> Daemon
+  Daemon <-- "stdin/stdout" --> Claude
+  Claude <-- "MCP stdio" --> MCP
+  MCP -- "asks, output, cards<br/>heybmo.sock" --> Daemon
+  MCP --> PC
+  CLI["heybmo &quot;…&quot;"] <-- heybmo.sock --> Daemon
+```
+
+## The layers
+
+| Folder          | What lives there                                                                                                                                                                                                                                                                                                                                                                        |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `plugin.json`   | The DMS manifest: `qml/Plugin.qml` is the component, `qml/settings/Settings.qml` the settings page.                                                                                                                                                                                                                                                                                     |
+| `qml/`          | `Plugin.qml` wires the plugin: the Island slot it borrows (`IslandSlot.qml`), the window, the settings (`settings/Store.qml`), the charger rule (`common/recharge.mjs`), the IPC (`dms ipc call heybmo …`).                                                                                                                                                                             |
+| `qml/chat/`     | `Client.qml` is the chat's state with no view (the socket, the exchanges, the asks, the dictation, the model). The views read it: `Header`/`Timeline`, `ReplyScreen` (`CommandRow`, `AskCard`), `WidgetStrip`, `Composer` (`ComposerTool`, `InfoStrip`), `ModelMenu`/`MicMenu` on `GlassMenu`, `FaceBox`. `Chat.qml` wires them; `exchanges.mjs` holds the pure parts.                  |
+| `qml/face/`     | `Face.qml` runs the clocks, picks the pose and paints a canvas. The drawing is in ES modules: `body` (BMO himself), `projection`, `dimensions`, `geometry`, `ink` (palette, strokes, halftone), `hey-face`, `effects`, `motion` (keyframe tracks), `poses`, `moves`, `acts` (gags and falls), `swap` and `swap-comic` (the battery swap), `comic` and `lettering` (Spider-Verse pages). |
+| `qml/widgets/`  | The live cards: `WidgetCard` and `Hold` (the user always wins a control), and one card per subject.                                                                                                                                                                                                                                                                                     |
+| `qml/settings/` | The settings page, the store the plugin reads, and their shared defaults (`defaults.mjs`).                                                                                                                                                                                                                                                                                              |
+| `daemon/src/`   | `main.ts` wires the roles: `server` (socket, routing), `conversation` (timeline, turns, settings), `session` (the claude process), `history`, `prompt`, `approvals`, `dictation` (on `voice`), `act`, `hey`, `fart`, `images`, `client` (connect, the `heybmo` command), `config`.                                                                                                      |
+| `mcp/src/`      | `main.ts` (stdio or `--http`), `server.ts` (registers `tools/*`), `island.ts` (the line to the daemon), `run.ts` (commands and answers), `http.ts`.                                                                                                                                                                                                                                     |
+| `shared/`       | `protocol.ts`, the socket protocol, and `socket.ts`, its path.                                                                                                                                                                                                                                                                                                                          |
+| `test/`         | `qml/` (node tests of the QML side's pure modules) and `render/` (screenshots of the face).                                                                                                                                                                                                                                                                                             |
+| `scripts/`      | `heybmo` (the command), `install-whisper.sh`, `qml-check.ts` (qmllint and qmlformat).                                                                                                                                                                                                                                                                                                   |
+| `docs/`         | Design material (the hey face's mockups).                                                                                                                                                                                                                                                                                                                                               |
+
+## The protocol
+
+Every message between the daemon and its clients is one JSON object per line on the socket. The types are in
+[`shared/protocol.ts`](shared/protocol.ts), the single source of truth: `ClientMessage` (what the chat, the
+`heybmo` command and the tools send), `ServerEvent` (what the daemon sends to every client) and `ToolEvent`
+(what it sends to one tool). QML cannot import TypeScript, so `qml/chat/Client.qml` follows that file by hand:
+change both together.
+
+In short: a client that connects gets `history` (with a reply still streaming, if any) and `config`. `say`
+starts a turn, which streams `user`, `delta`, `tool`, then `done` (or `error`). `set` changes the model, the
+speed or the reply language. `listen` drives the dictation (`listen`, `level`, `warn`, `heard`). A tool's
+`ask` is relayed to the chats until one sends `answer`; its command's output streams as `out` and `cmd`.
+`act` (bmo_act), `widget` (show_widget), `override` (the user kept a value) and `changes` (what changed during
+an exchange) are relayed and kept on the exchange.
+
+## The MCP tools
+
+`media_control`, `volume`, `audio_output` (sound); `list_apps`, `open_app`, `list_windows`, `focus_window`
+(apps and niri windows); `bmo_act`, `show_widget` (BMO himself, harmless); `run_shell`, `read_file`,
+`write_file` (always asked first: a card in the Island, else a desktop notification); `wifi`, `bluetooth`
+(network; what can cut BMO off is asked); `screen`, `power_profile`. A change to a control a card shows
+listens a moment for the user's `override`, so the model learns the user kept their value.
+
+## The life of one reply
+
+1. You type in the composer (`qml/chat/Composer.qml`) and press Enter: `Client.send()` writes
+   `{"type":"say","text":…,"look":…}` on the socket.
+2. The daemon's `server.ts` routes it to `Conversation.say()`: the message joins the timeline (saved half a
+   second later), every client gets `user`, and the hey gag may answer at once in Spider-Verse.
+3. `ClaudeSession` starts `claude -p` if it does not run (resuming the saved session) and writes the message
+   on its stdin. As stream-json events come back, the words go out as `delta`, each tool as `tool`.
+4. A tool runs in the MCP server. A risky one opens the Island with an `ask`; the chat shows `AskCard`, your
+   Allow goes back as `answer`, and the command's output streams to the screen as `out`.
+5. Claude's `result` ends the turn: the daemon computes the stats, saves the reply with its commands, and
+   sends `done`. Meanwhile the chat showed the words as they came, BMO danced (`Client.busy`) and talked
+   (`spoke`), and the cards for the tools used appeared under the screen.
+
+## How settings flow
+
+The settings page (`qml/settings/Settings.qml`) writes DMS's plugin data. `Store.qml` reads it, and reads it
+again on `pluginDataChanged`; `Plugin.qml` binds the store's values into the chat (`connectChat()`): Motion
+into the face (`poseRate`, `comic`), the dictation language into `Client.lang`, the reply language and the
+model into `Client`, which tells the daemon with `set`. When the chat changes one of them (the language
+button, the model menu, BMO switching looks with bmo_act), it emits a request; the store saves it, and the
+change comes back the same way, so the settings page and the chat never disagree. Defaults live in
+`qml/settings/defaults.mjs`.

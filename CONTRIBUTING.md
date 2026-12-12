@@ -1,0 +1,104 @@
+# Contributing
+
+Read [ARCHITECTURE.md](ARCHITECTURE.md) first: it says what lives where and how the parts talk.
+
+## Install
+
+You need DMS 2.1 or later on niri, Node 22.18 or later (it runs the TypeScript directly), the `claude` CLI
+signed in, and for voice whisper.cpp (`scripts/install-whisper.sh`). For the checks, Qt 6's `qmllint` and
+`qmlformat` (on Fedora: `qt6-qtdeclarative-devel`; set `QMLLINT`, `QMLFORMAT` or `QT_ROOT_DIR` if they are
+elsewhere).
+
+```sh
+git clone https://github.com/lung595/heyBMO ~/.config/dms/plugins/heyBMO
+cd ~/.config/dms/plugins/heyBMO
+npm install                                  # the MCP server's dependencies and the dev tools
+ln -s "$PWD/scripts/heybmo" ~/.local/bin/heybmo
+```
+
+Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` to a key.
+
+## Run
+
+- `dms ipc call heybmo toggle` opens BMO in the Island; `window`, `show`, `hide` too.
+- `dms ipc call heybmo swap | fart | hey | fall <kind>` plays a scene or a gag; `snap /path.png` saves the open
+  sheet as an image.
+- `heybmo "texte"` talks to the daemon from a terminal; `heybmo --serve` runs it in the foreground.
+- The daemon logs to `~/.local/state/heybmo/daemon.log`; the shell's log is under
+  `$XDG_RUNTIME_DIR/quickshell/by-pid/<pid>/log.log` (or `qs log`).
+
+Reloading: `qml/chat/Chat.qml` is loaded with a fresh query at each opening, so a change to it shows at the next
+`toggle`. Every other QML file and every `.mjs` module is cached by the engine: run `dms restart`. A new file
+in a QML folder also needs `dms restart`. The daemon reloads when it restarts (it quits after 10 idle minutes;
+`pkill -f 'daemon/src/main.ts --serve'` restarts it at the next message).
+
+## Test and check
+
+```sh
+npm test               # node:test: the daemon, the MCP server, the QML side's pure modules
+npm run test:render    # draws the face headless and compares with test/render/ref/
+npm run check          # tsc (strict, no emit), Biome, qmllint (no warning) and qmlformat
+npm run fmt            # Biome and qmlformat write their fixes
+```
+
+The render tests draw the face at fixed clock times (poses, moves, gags, falls, swap frames, Smooth and
+Spider-Verse) with Qt's offscreen platform and compare each frame with its reference. When a drawing changes
+on purpose, look at `test/render/out/`, then `node test/render/run.ts --update` and commit the new references
+with the change. They depend on the machine's fonts, so CI does not run them.
+
+The MCP tests run a fake `niri`, `dms` and `claude`; nothing touches the running shell or your history.
+
+## Conventions
+
+- **Layout**: by layer (see ARCHITECTURE.md). One responsibility per module; an entry point only wires.
+- **Names**: QML components in PascalCase, without a `Bmo` prefix inside BMO's own folders
+  (`qml/face/Face.qml`); TypeScript and JavaScript modules in kebab-case.
+- **TypeScript**: strict, only erasable syntax (Node strips the types: no enums, no namespaces, no parameter
+  properties), imports with their `.ts` extension. The socket's messages are typed in `shared/protocol.ts`.
+- **QML**: qmlformat's style (`.qmlformat.ini`), `pragma ComponentBehavior: Bound` where delegates are used,
+  required properties in delegates, ids for every outer access. State goes in non-visual objects (`Client`,
+  `Store`); views read it and call it. Pure logic goes in `.mjs` modules, so node can test it.
+- **The face's drawing code** keeps its ES5 style (function-scoped `var`, function expressions, exact
+  constants): Biome's rules against it are off for `qml/face`, and the render tests guard its pixels.
+- **Comments**: a short header per file on its role; short English sentences that say why, not what.
+- **Commits**: [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `refactor:`,
+  `test:`, `docs:`, `style:`, `build:`, `ci:`, `chore:`), small and green: `npm test` and `npm run check` pass
+  at every commit. A bug fix is its own `fix:` commit with a test when it can have one. Formatting goes in its
+  own commit, apart from moves and logic. Note user-visible changes in CHANGELOG.md.
+
+## How to…
+
+### Add a move or an act
+
+- A **keyframed move**: add its keys to `KEY_MOVES` in `qml/face/moves.mjs` (t, then turn, flip, roll, lift,
+  lean, legs, armL, armR, sq, mood); in Spider-Verse, give it a freeze frame in `ACT_MOMENTS`.
+- A **move drawn by a formula**: add a branch to `formulaMove()` in `qml/face/acts.mjs` and its length to
+  `ACT_LENGTHS`.
+- A **gag** with its own picture: draw it in `gag()` (`acts.mjs`), with an effect in `effects.mjs` if needed.
+- To let the model ask for it by name, add it to `MOVES` in `shared/protocol.ts` (the daemon and the
+  `bmo_act` tool both read it), and say when to use it in the tool's description (`mcp/src/tools/bmo.ts`).
+- Add a render case to `test/render/Harness.qml`, run `npm run test:render`, check the new frame, `--update`.
+
+### Add a widget
+
+1. A card in `qml/widgets/` built on `WidgetCard` (its line and its rows), with a `Hold` per control so the
+   user wins, and a `kept(key, value)` signal.
+2. Its name in `WIDGETS` (`shared/protocol.ts`) and in `WidgetStrip.qml` (`names`, `compFor`, a `Component`).
+3. The tools that should show it in `WIDGET_FOR` (`qml/chat/exchanges.mjs`), and what it reads in words in
+   `Readings.qml`, so an exchange remembers what changed.
+4. The `show_widget` tool takes its name from `WIDGETS`; mention the card in its description.
+
+### Add an MCP tool
+
+Register it in the right group under `mcp/src/tools/` (or a new group, registered in `mcp/src/server.ts`), with
+a zod schema and a description written for the model. Anything risky asks first: `confirm()` or `openIsland()`
+from `island.ts`. A change to something a card shows goes through `change(key, …)`. Give it an icon and a word
+for the timeline in `TOPICS` (`qml/chat/exchanges.mjs`), and extend `mcp/test/server.test.ts`.
+
+### Add a setting
+
+1. Its default in `qml/settings/defaults.mjs`.
+2. Its control on the settings page (`qml/settings/Settings.qml`, `defaultValue: Defaults.DEFAULTS.<key>`).
+3. A property in `qml/settings/Store.qml` (read with `load("<key>")`; a setter if the chat changes it).
+4. Bind it where it is used, in `connectChat()` (`qml/Plugin.qml`); if the daemon needs it, add it to the `set`
+   message in `shared/protocol.ts` and handle it in `Conversation.set()` and `Client.qml`.

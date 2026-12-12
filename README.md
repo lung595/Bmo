@@ -7,7 +7,7 @@
 Call it with a key or `heybmo "..."`. It listens, thinks, answers and acts on your PC.
 Anything risky waits for your yes.
 
-[Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [License](LICENSE)
+[Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE)
 
 </div>
 
@@ -25,7 +25,13 @@ Anything risky waits for your yes.
 
 ## Requirements
 
-DMS 2.1 or later on niri, Node 22, the `claude` CLI signed in, and for voice whisper.cpp built with `scripts/install-whisper.sh` (Vulkan). Data lives in `~/.local/share/heybmo`.
+DMS 2.1 or later on niri, Node 22.18 or later, the `claude` CLI signed in, and for voice whisper.cpp built with `scripts/install-whisper.sh` (Vulkan). Data lives in `~/.local/share/heybmo`.
+
+Clone the repository into `~/.config/dms/plugins/heyBMO`, run `npm install` there (the MCP server's dependencies), enable heyBMO in DMS's plugin settings and bind `dms ipc call heybmo toggle` to a key. `scripts/heybmo` is the terminal command: link it onto your `PATH`. More in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## How it is built
+
+The plugin (`qml/`) draws BMO and the chat; a local daemon (`daemon/`) keeps the `claude` session and talks to the chat over a Unix socket; an MCP server (`mcp/`) gives the model its tools. [ARCHITECTURE.md](ARCHITECTURE.md) explains the layers, the protocol and the life of a reply.
 
 Details, order and open questions: [ROADMAP.md](ROADMAP.md).
 

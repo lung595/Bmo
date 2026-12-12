@@ -43,10 +43,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - The chat's gear opened the settings of the old plugin id (`plugin:bmo`, "Plugin not found").
 - BMO read a wired connection as offline, could not read the brightness, and saw a battery on a desktop.
+- A tool asking for approval opens the Island again: the daemon still called the IPC target of the old plugin id.
+- A reply language other than fr, en or auto (such as `toString`) is refused instead of breaking the system prompt.
+- A line on the daemon's socket that is JSON but no object (`null`) no longer ends the daemon.
+- A picture the daemon cannot read is skipped instead of ending the daemon.
 
 ### Changed
 
 - The plugin is heyBMO: id `heybmo`, `dms ipc call heybmo …`, the `heybmo` command, data in `~/.local/share/heybmo`, repository lung595/heyBMO.
+- The repository is laid out by layer and split by role, with no change of behaviour: the plugin in `qml/` (`Plugin.qml`, `IslandSlot.qml`, `chat/` with its state in `Client.qml` and one file per view, `face/` with the drawing in ES modules by domain, `widgets/`, `settings/` with a store and shared defaults), the daemon in `daemon/src` (one module per role, `main.ts` wires them) and `daemon/test`, the MCP server in `mcp/src` (tools grouped under `tools/`) and `mcp/test`, the socket protocol typed in `shared/protocol.ts`, design material in `docs/`. The daemon runs as `node daemon/src/main.ts`; `scripts/heybmo` is the terminal command; `npm install` now runs at the root (npm workspaces).
+- Tooling: `npm test`, `npm run test:render` (headless screenshots of the face against references), `npm run check` (tsc strict, Biome, qmllint with no warning, qmlformat) and `npm run fmt`; GitHub Actions runs them. ARCHITECTURE.md and CONTRIBUTING.md describe the layers, the protocol and how to add a move, a widget, a tool or a setting.
 
 ### Removed
 
