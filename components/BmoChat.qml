@@ -1661,18 +1661,34 @@ FocusScope {
                 }
             }
         }
-        DSlider {
-            x: 8
-            width: parent.width - 16
+        // the volume, its value written beside it (the slider's own bubble would cover the title row)
+        Item {
+            width: parent.width
             height: 40
-            minimum: 0
-            maximum: 100
-            value: AudioService.sourceVolumePercent
-            startIcon: "mic"
-            unit: "%"
-            alwaysShowValue: true
-            enabled: !chat.muted
-            onSliderValueChanged: v => AudioService.setMicVolume(v)
+            DSlider {
+                x: 8
+                width: parent.width - 16 - 48
+                height: 40
+                minimum: 0
+                maximum: 100
+                value: AudioService.sourceVolumePercent
+                startIcon: "mic"
+                showValue: false
+                enabled: !chat.muted
+                onSliderValueChanged: v => AudioService.setMicVolume(v)
+            }
+            Text {
+                anchors.right: parent.right
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                width: 40
+                horizontalAlignment: Text.AlignRight
+                text: AudioService.sourceVolumePercent + "%"
+                color: chat.muted ? Theme.surfaceVariantText : Theme.surfaceText
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+                font.features: { "tnum": 1 }
+            }
         }
         MenuRule {}
     Repeater {
