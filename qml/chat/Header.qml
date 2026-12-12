@@ -12,11 +12,16 @@ Item {
     property var controller: null
     signal detachRequested
     signal attachRequested
+    // a right click on a step of the timeline
+    signal exchangeMenuAsked(real at, Item anchor)
 
     height: 48
 
+    property alias timeline: timeline
     Timeline {
+        id: timeline
         client: header.client
+        onMenuAsked: (at, anchor) => header.exchangeMenuAsked(at, anchor)
         width: parent.width - slot.width - 8
     }
     Row {

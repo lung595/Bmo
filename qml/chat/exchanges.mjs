@@ -1,5 +1,5 @@
-// The chat's timeline as data: one exchange per question ({ at, ask, reply, tools, widgets, changes, stats,
-// cmds, before }), built from the daemon's events. Plain functions that return new objects, so the QML
+// The chat's timeline as data: one exchange per question ({ at, ask, reply, session, tools, widgets, changes,
+// stats, cmds, before }), built from the daemon's events. Plain functions that return new objects, so the QML
 // bindings see each change, and node can test them (test/qml/exchanges.test.ts).
 
 // The icon and the word a tool gives an exchange on the rail
@@ -43,6 +43,9 @@ export function topicOf(e) {
     return { icon: "chat_bubble", label: words };
 }
 
+// What a reply cut short (the daemon or claude died mid-reply) shows after its words
+export const INTERRUPTED = "⚠ Interrupted";
+
 // The daemon's history (user and bmo messages) as exchanges; a reply still streaming fills the last one
 export function fromHistory(ev) {
     const list = [];
@@ -52,18 +55,36 @@ export function fromHistory(ev) {
                 at: m.at,
                 ask: m.text,
                 reply: "",
+                session: m.session ?? "",
                 tools: m.tools ?? [],
                 widgets: m.widgets ?? [],
                 changes: m.changes ?? [],
             });
         else if (list.length) {
-            list[list.length - 1].reply = m.text;
+            list[list.length - 1].reply = m.interrupted ? (m.text ? m.text + "\n" : "") + INTERRUPTED : m.text;
             list[list.length - 1].stats = m.stats;
             list[list.length - 1].cmds = m.cmds ?? [];
         }
     }
     if (ev.busy && list.length) Object.assign(list[list.length - 1], { reply: ev.reply ?? "", cmds: ev.cmds ?? [] });
     return list;
+}
+
+// The exchange at i begins a new conversation (another claude session than the one before): the timeline
+// leaves a gap there
+export function startsConversation(exchanges, i) {
+    const a = exchanges[i - 1]?.session,
+        b = exchanges[i]?.session;
+    return !!a && !!b && a !== b;
+}
+
+// The timeline without the exchange asked at `at`, and the one on screen after: the same exchange, or when it
+// was the one deleted, the nearest (the next one, else the one before)
+export function withoutExchange(exchanges, selected, at) {
+    const i = exchanges.findIndex((e) => e.at === at);
+    if (i < 0) return { exchanges, selected };
+    const list = exchanges.slice(0, i).concat(exchanges.slice(i + 1));
+    return { exchanges: list, selected: Math.min(selected > i ? selected - 1 : selected, list.length - 1) };
 }
 
 // A command of the turn changed (asked, running, done): kept on the exchange, with what it printed so far

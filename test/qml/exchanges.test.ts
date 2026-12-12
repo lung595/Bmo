@@ -6,10 +6,12 @@ import {
   changesOf,
   fromHistory,
   richText,
+  startsConversation,
   statSegments,
   topicOf,
   withCmd,
   withOutput,
+  withoutExchange,
   withWidget,
 } from '../../qml/chat/exchanges.mjs';
 
@@ -30,6 +32,42 @@ test('history: one exchange per question, a reply still streaming on the last', 
   );
   assert.deepEqual(list[0].tools, ['volume']);
   assert.deepEqual(list[1].cmds, [{ id: 'x' }]);
+});
+
+test('history: a reply cut short says so; each exchange keeps its session', () => {
+  const list: any[] = fromHistory({
+    messages: [
+      { role: 'user', text: 'a', at: 1, session: 's1' },
+      { role: 'bmo', text: 'il était', at: 2, interrupted: true },
+      { role: 'user', text: 'b', at: 3, session: 's1' },
+      { role: 'bmo', text: '', at: 4, interrupted: true },
+      { role: 'user', text: 'c', at: 5, session: 's2' },
+    ],
+  });
+  assert.deepEqual(
+    list.map((e) => e.reply),
+    ['il était\n⚠ Interrupted', '⚠ Interrupted', ''],
+  );
+  assert.deepEqual(
+    list.map((_, i) => startsConversation(list, i)),
+    [false, false, true],
+  );
+  // an exchange from before the sessions were kept starts nothing
+  assert.equal(startsConversation([{ session: '' }, { session: 's' }], 1), false);
+});
+
+test('delete: the exchange on screen stays; deleted, the nearest one comes', () => {
+  const ex = [{ at: 1 }, { at: 2 }, { at: 3 }, { at: 4 }];
+  const ats = (r: { exchanges: { at: number }[]; selected: number }) => [r.exchanges.map((e) => e.at), r.selected];
+  // another one goes: the same exchange stays on screen
+  assert.deepEqual(ats(withoutExchange(ex, 2, 1)), [[2, 3, 4], 1]);
+  assert.deepEqual(ats(withoutExchange(ex, 1, 4)), [[1, 2, 3], 1]);
+  // the one on screen goes: the next one, or the one before at the end
+  assert.deepEqual(ats(withoutExchange(ex, 1, 2)), [[1, 3, 4], 1]);
+  assert.deepEqual(ats(withoutExchange(ex, 3, 4)), [[1, 2, 3], 2]);
+  assert.deepEqual(ats(withoutExchange([{ at: 1 }], 0, 1)), [[], -1]);
+  // not there: nothing changes
+  assert.deepEqual(ats(withoutExchange(ex, 2, 9)), [[1, 2, 3, 4], 2]);
 });
 
 test('topic: the first tool, else the first three words', () => {

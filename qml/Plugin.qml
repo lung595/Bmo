@@ -28,8 +28,12 @@ Item {
     readonly property real poseRate: settings.motion === "spiderverse" ? 12 : 0
     // Bmo in his own window (never at the same time as the Island)
     property bool windowOpen: false
-    // the exchange on screen (its time), carried from the Island to the window and back; the daemon keeps the rest
+    // the exchange on screen (its time, 0: the last one), carried from the Island to the window and back, and kept
+    // in the plugin's state so a DMS restart or a reboot opens on it too; the daemon keeps the rest
     property real selectedAt: 0
+    onPluginServiceChanged: if (pluginService)
+        selectedAt = Number(pluginService.loadPluginState(pluginId, "selectedAt", 0)) || 0
+    onSelectedAtChanged: pluginService?.savePluginState(pluginId, "selectedAt", selectedAt)
     readonly property bool showing: island.showing
 
     Store {
@@ -266,6 +270,11 @@ Item {
         // dms ipc call heybmo fall back|belly|side|roll|head|dizzy|sit: knocks him over, to test the falls
         function fall(kind: string): string {
             return root.play("fall:" + kind);
+        }
+        // dms ipc call heybmo timeline: the open chat's timeline as JSON (for tests: steps, the one on screen,
+        // where to right-click a step and where Delete exchange is once its menu is open)
+        function timeline(): string {
+            return root.chat ? JSON.stringify(root.chat.timelineState()) : "not open";
         }
         // dms ipc call heybmo snap /path.png: saves the open sheet as an image (a screenshot would
         // put its own notice in the Island and push Bmo out)
