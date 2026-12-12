@@ -287,6 +287,10 @@ test('local models: a tools probe once, kept; models.dev prices from its cache w
     const probes = oa.seen.filter((s) => s.body && !s.body.stream && s.body.model === 'tiny');
     assert.equal(probes.length, 1);
     assert.equal(streamed(oa).at(-1)!.body.tools, undefined);
+    // the menu learnt it at the first message
+    const probedConfig = c.evs.filter((e) => e.type === 'config').at(-1);
+    assert.equal(probedConfig.tools, false);
+    assert.equal(probedConfig.models.find((m: any) => m.id === 'tiny').tools, false);
     const cf = d.client();
     assert.equal((await (await cf).next('config')).tools, false);
     assert.deepEqual(JSON.parse(await readFile(join(d.dir, 'cache/heybmo/probes.json'), 'utf8')), {

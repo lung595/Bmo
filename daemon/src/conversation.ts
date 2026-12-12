@@ -261,7 +261,10 @@ export class Conversation {
         continue;
       }
       try {
+        const shown = this.brains.info(p, model).tools;
         const tools = await this.brains.tools(p, model);
+        // a local model just asked whether it takes tools: the menu's badge follows
+        if (shown === null && ref === first) this.broadcast(this.config());
         const skills = tools ? await loadSkills() : [];
         const sees = this.brains.vision(p, model) !== false;
         const carry = this.lastBrain && this.lastBrain !== p ? before : null;
