@@ -162,6 +162,13 @@ Scope {
         });
         return true;
     }
+    // the exchange asked at `at` on screen (0: the last one), now if the history is here, else once it comes
+    function showAt(at) {
+        selectedAt = at;
+        const i = exchanges.findIndex(e => e.at === at);
+        if (i >= 0)
+            selected = i;
+    }
     function select(i) {
         selected = Math.max(0, Math.min(exchanges.length - 1, i));
     }

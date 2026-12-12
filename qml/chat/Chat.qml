@@ -91,6 +91,10 @@ FocusScope {
         modelMenu.open = micMenu.open = false;
         exchangeMenu.open = true;
     }
+    // the plugin's remembered exchange (after a move between the Island and the window, or a DMS restart)
+    function showAt(at) {
+        daemon.showAt(at);
+    }
     // for the IPC's tests: show exchange i, or open its step's menu as a right click does
     function selectExchange(i) {
         daemon.select(i);

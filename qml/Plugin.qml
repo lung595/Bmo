@@ -55,7 +55,7 @@ Item {
     // What the Island's chat and the window's share: the settings, and the requests that change them
     function connectChat(item) {
         root.chat = item;
-        item.selectedAt = selectedAt;
+        item.showAt(selectedAt);
         item.selectedAtChanged.connect(() => root.selectedAt = item.selectedAt);
         item.lookRequested.connect(settings.setMotion);
         item.langRequested.connect(settings.setVoiceLang);

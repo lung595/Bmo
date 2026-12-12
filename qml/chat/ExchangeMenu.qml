@@ -12,6 +12,9 @@ GlassMenu {
     property real at: 0
     readonly property var exchange: client.exchanges.find(e => e.at === at) ?? null
     signal deleted
+    // its exchange went (deleted elsewhere, history cleared): nothing left to offer
+    onExchangeChanged: if (!exchange)
+        open = false
 
     width: 240
     transformOrigin: Item.Top
