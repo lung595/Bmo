@@ -5,12 +5,14 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer, createConnection, type Socket } from 'node:net';
 import { createInterface } from 'node:readline';
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, rm, open } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 export const SOCK = join(process.env.XDG_RUNTIME_DIR || '/tmp', 'bmo.sock');
-const IDLE_MS = 10 * 60 * 1000; // a new conversation after 10 minutes without a message
+// After 10 minutes without a message the daemon quits, so nothing runs at rest; the next message starts it again
+const IDLE_MS = Number(process.env.BMO_IDLE_MS) || 10 * 60 * 1000;
+const LOG = join(homedir(), '.local/state/bmo/daemon.log');
 const CWD = join(homedir(), '.local/share/bmo/brain'); // empty dir: no project CLAUDE.md gets loaded
 
 const PROMPT = `Tu es Bmo, la petite console vivante d'Adventure Time, qui habite l'Island du bureau de l'utilisateur (Linux, niri, Dux Modular Shell).
@@ -37,7 +39,7 @@ async function serve() {
   const send = (ev: object) => { const line = JSON.stringify(ev) + '\n'; for (const c of clients) c.write(line); };
   const stop = () => { claude?.kill(); claude = null; };
   const reset = () => { stop(); history = []; reply = ''; send({ type: 'history', messages: [] }); };
-  const touch = () => { clearTimeout(idle); idle = setTimeout(reset, IDLE_MS); };
+  const touch = () => { clearTimeout(idle); idle = setTimeout(quit, IDLE_MS); };
 
   function start(): ChildProcess {
     const model = process.env.BMO_MODEL || 'claude-opus-5-5';
@@ -90,14 +92,32 @@ async function serve() {
     });
   });
   server.listen(SOCK, () => console.error('bmo listening on ' + SOCK));
-  const quit = () => { stop(); server.close(); process.exit(0); };
+  function quit() { stop(); server.close(); rm(SOCK, { force: true }).finally(() => process.exit(0)); }
   process.on('SIGTERM', quit).on('SIGINT', quit);
+  touch();
 }
 
-function ask(text: string) {
-  const c = createConnection(SOCK);
-  c.on('error', () => { console.error('bmo: le démon ne tourne pas (' + SOCK + ')'); process.exit(1); });
-  c.on('connect', () => c.write(JSON.stringify({ type: 'say', text }) + '\n'));
+// Connects to the daemon, starting it (detached, so it outlives this command and DMS) when nothing answers
+export async function connect(): Promise<Socket> {
+  const tryOnce = () => new Promise<Socket | null>((done) => {
+    const c = createConnection(SOCK);
+    c.once('connect', () => done(c)).once('error', () => done(null));
+  });
+  let c = await tryOnce();
+  if (c) return c;
+  await mkdir(join(LOG, '..'), { recursive: true });
+  const log = await open(LOG, 'a');
+  spawn(process.execPath, [import.meta.filename, '--serve'], { detached: true, stdio: ['ignore', log.fd, log.fd] }).unref();
+  await log.close();
+  for (let i = 0; i < 30 && !c; i++) { await new Promise((r) => setTimeout(r, 100)); c = await tryOnce(); }
+  if (!c) throw new Error('bmo: le démon ne démarre pas, voir ' + LOG);
+  return c;
+}
+
+async function ask(text: string) {
+  const c = await connect();
+  c.on('error', (e) => { console.error('bmo: ' + e.message); process.exit(1); });
+  c.write(JSON.stringify({ type: 'say', text }) + '\n');
   let mine = false; // ignore the end of a turn that was already running
   createInterface({ input: c }).on('line', (line) => {
     const ev = JSON.parse(line);

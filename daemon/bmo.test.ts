@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createConnection } from 'node:net';
 import { createInterface } from 'node:readline';
-import { mkdtemp, writeFile, chmod } from 'node:fs/promises';
+import { mkdtemp, writeFile, chmod, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -17,6 +17,21 @@ require('readline').createInterface({ input: process.stdin }).on('line', (l) => 
   out({ type: 'result', result: 'écho ' + t });
 });
 `;
+
+test('the client starts the daemon, which quits when idle', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'bmo-d-'));
+  await writeFile(join(dir, 'claude'), FAKE);
+  await chmod(join(dir, 'claude'), 0o755);
+  const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir, HOME: dir, BMO_IDLE_MS: '1500' };
+  const cli = spawn(process.execPath, [join(import.meta.dirname, 'bmo.ts'), 'trois'], { env });
+  let out = '';
+  cli.stdout.on('data', (b) => { out += b; });
+  await new Promise((r) => cli.on('exit', r));
+  assert.equal(out, 'écho trois\n');
+  assert.equal(await access(join(dir, 'bmo.sock')).then(() => true, () => false), true);
+  await new Promise((r) => setTimeout(r, 2500));
+  assert.equal(await access(join(dir, 'bmo.sock')).then(() => true, () => false), false);
+});
 
 test('say, stream, history, reset, client command', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-d-'));
