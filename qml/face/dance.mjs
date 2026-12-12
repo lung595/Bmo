@@ -637,8 +637,32 @@ function armAngles(o) {
     });
 }
 
-// Spider-Verse: the freeze frame due between beats b0 (excluded) and b1, as a moment for the comic page, or null
-function holdBetween(seed, E, b0, b1) {
+// Spider-Verse: how long the dance's freeze frame holds, in seconds, when it starts at beat b and bps beats
+// go by each second: it cuts on the beat nearest HOLD_AIM, a strong one (even) when one falls between HOLD_LO
+// and HOLD_HI, so the dance comes back on the music
+var HOLD_AIM = 1.5,
+    HOLD_LO = 1.3,
+    HOLD_HI = 1.7;
+function holdEnd(b, bps) {
+    if (!(bps > 0)) return HOLD_AIM;
+    var lo = Math.ceil(b + HOLD_LO * bps - 1e-9),
+        hi = Math.floor(b + HOLD_HI * bps + 1e-9),
+        aim = b + HOLD_AIM * bps,
+        best = null,
+        n;
+    for (n = lo; n <= hi; n++) if (n % 2 === 0 && (best === null || Math.abs(n - aim) < Math.abs(best - aim))) best = n;
+    if (best === null) {
+        // no strong beat in the window: the nearest beat, of either kind
+        best = Math.round(aim);
+        if (best <= b) best += 1;
+    }
+    return (best - b) / bps;
+}
+
+// Spider-Verse: the freeze frame due between beats b0 (excluded) and b1, as a moment for the comic page, or null.
+// Given the beats a second (bps), it holds until the beat holdEnd picks and pulses on the beat: beat is the
+// beat it started on
+function holdBetween(seed, E, b0, b1, bps) {
     if (!(b1 > b0)) return null;
     var found = setAt(seed, E, b1),
         at = found.set;
@@ -646,12 +670,17 @@ function holdBetween(seed, E, b0, b1) {
     var hb = at.from + at.hold.at;
     if (!(hb > b0 && hb <= b1)) return null;
     var wd = at.hold.word;
-    return {
+    var mo = {
         at: hb,
         len: 0.75,
         bg: wd.bg,
         word: [wd.word, 160, 318, wd.size, (seedOf(at.id + hb) & 1 ? 1 : -1) * 0.07, wd.ink],
     };
+    if (bps > 0) {
+        mo.hold = holdEnd(b1, bps);
+        mo.beat = { b: b1, bps: bps };
+    }
+    return mo;
 }
 
 export {
@@ -661,6 +690,7 @@ export {
     FRONT,
     finish,
     holdBetween,
+    holdEnd,
     idleP,
     MOVE_NAMES,
     MOVES,

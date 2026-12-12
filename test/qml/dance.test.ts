@@ -7,6 +7,7 @@ import {
   danceP,
   finish,
   holdBetween,
+  holdEnd,
   MOVE_NAMES,
   MOVES,
   mix,
@@ -17,6 +18,7 @@ import {
   seedOf,
 } from '../../qml/face/dance.mjs';
 import { idleAt } from '../../qml/face/poses.mjs';
+import { holdTime } from '../../qml/face/swap-comic.mjs';
 
 const NUM = ['view', 'tw', 'x', 'z', 'bob', 'hop', 'roll', 'lean'];
 
@@ -145,4 +147,33 @@ test('the freeze frames come on their set, once, never on the first set', () => 
       assert.equal(holdBetween(11, 0.5, at + 0.05, at + 0.2), null);
     }
   }
+});
+
+test('the dance freeze frame holds about 1.5 s and cuts on a strong beat', () => {
+  for (const bpm of [70, 90, 110, 120, 128, 135]) {
+    const bps = bpm / 60;
+    for (const b of [3.5, 10.5, 17.02, 42.5, 8.97]) {
+      const len = holdEnd(b, bps),
+        end = b + len * bps;
+      assert.ok(Math.abs(end - Math.round(end)) < 1e-9, `${bpm} BPM from ${b}: ends on a beat`);
+      assert.ok(len >= 1.2 && len <= 1.8, `${bpm} BPM from ${b}: ${len} s`);
+      // a strong (even) beat whenever one falls between 1.3 and 1.7 s
+      const strong = [];
+      for (let n = Math.ceil(b + 1.3 * bps); n <= b + 1.7 * bps; n++) if (n % 2 === 0) strong.push(n);
+      if (strong.length) assert.equal(Math.round(end) % 2, 0, `${bpm} BPM from ${b}: strong beat`);
+    }
+  }
+  // 120 BPM from beat 10.5: beats every 0.5 s, beat 13 at 1.25 s and 14 at 1.75 s; 13.5 is the aim, 14 the strong one
+  assert.equal(holdEnd(10.5, 2), 1.75);
+  // 90 BPM from beat 4: beat 6 at 1.33 s is strong, in the window
+  assert.ok(Math.abs(holdEnd(4, 1.5) - 4 / 3) < 1e-9);
+  // the moment carries it, and the comic clock honours it; without a tempo the old rule stays
+  const sets = plan(11, 0.5, 400);
+  const s = sets.filter((x: any) => x.hold)[1];
+  const at = s.from + s.hold.at;
+  const mo: any = holdBetween(11, 0.5, at - 0.1, at + 0.05, 2);
+  assert.equal(mo.hold, holdEnd(at + 0.05, 2));
+  assert.deepEqual(mo.beat, { b: at + 0.05, bps: 2 });
+  assert.equal(holdTime(mo), mo.hold);
+  assert.equal(holdTime(holdBetween(11, 0.5, at - 0.1, at + 0.05) as any), 0.5);
 });

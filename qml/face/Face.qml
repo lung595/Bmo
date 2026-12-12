@@ -514,7 +514,8 @@ Item {
             grooveHold = null;
         if (!g)
             return;
-        const b = beatAt(t, g), mo = grooveW > 0.99 && comic && poseRate > 0 && !grooveHold && actX() >= actLen ? Dance.holdBetween(g.seed, g.energy, lastBeat, b) : null;
+        const b = beatAt(t, g), bps = (g.bpm > 135 ? g.bpm / 2 : g.bpm) / 60;
+        const mo = grooveW > 0.99 && comic && poseRate > 0 && !grooveHold && actX() >= actLen ? Dance.holdBetween(g.seed, g.energy, lastBeat, b, bps) : null;
         if (mo)
             grooveHold = {
                 "from": clock,

@@ -13,7 +13,7 @@ import { lettering } from "./lettering.mjs";
 import { track } from "./motion.mjs";
 import { bodyXf, frame, view } from "./projection.mjs";
 import { COM, IMPACT, K, PI, T_DIE } from "./swap.mjs";
-import { CAPS, CUT_A, CUT_B, FOCUS, glitchAt, MOMENTS, PAGE } from "./swap-comic.mjs";
+import { CAPS, COMIC_PACE, CUT_A, CUT_B, FOCUS, glitchAt, MOMENTS, PAGE } from "./swap-comic.mjs";
 
 // Spider-sense: wavy lines that quiver over his head; u runs 0 to 1, n is the drawing
 function sense(ctx, o, u, n, ab) {
@@ -302,6 +302,14 @@ function comicFrame(ctx, w, h, sw, sh, st) {
     var tq = Math.floor(t * 12 + 1e-6) / 12;
     var cut = scene && tq >= T_DIE && tq < IMPACT,
         page = !!(mo && mo.bg);
+    // the dance's page lives on the music once its word has popped in: at each beat the rays and the word's
+    // lines boil, the blast swells and the word squashes then springs back, a drawing each (twelfths)
+    var beat = null;
+    if (mo && mo.beat && un >= 2) {
+        var bb = mo.beat.b + (un / 12 / COMIC_PACE) * mo.beat.bps,
+            nb = Math.floor(bb + 1e-6);
+        beat = { n: nb, d: Math.floor(((bb - nb) / mo.beat.bps) * 12 + 1e-6) };
+    }
     var g = scene ? glitchAt(t, held) : null;
 
     if (cut)
@@ -324,8 +332,8 @@ function comicFrame(ctx, w, h, sw, sh, st) {
             0.62 * main.s,
             k,
             mo.bg,
-            Math.floor(un / 3),
-            un < 1 ? 0.6 : un < 2 ? 1.15 : 1,
+            beat ? beat.n : Math.floor(un / 3),
+            un < 1 ? 0.6 : un < 2 ? 1.15 : beat && beat.d < 1 ? 1.07 : 1,
         );
 
     if (!g) stack();
@@ -478,6 +486,14 @@ function comicFrame(ctx, w, h, sw, sh, st) {
         );
     if (scene && t >= MOMENTS[2].t && tq < 6.58)
         bubble(ctx, "OOPS…", 268, 25, [246, 58], true, st.fz === 2 && un < 1 ? 0.8 : 1);
+    if (mo && mo.word && beat && beat.d < 2) {
+        // the word's squash on the beat, then its spring back
+        var sq = beat.d < 1 ? [1.1, 0.9] : [0.96, 1.05];
+        ctx.save();
+        ctx.translate(mo.word[1], mo.word[2]);
+        ctx.scale(sq[0], sq[1]);
+        ctx.translate(-mo.word[1], -mo.word[2]);
+    }
     if (mo && mo.word)
         lettering(
             ctx,
@@ -487,9 +503,10 @@ function comicFrame(ctx, w, h, sw, sh, st) {
             mo.word[3],
             mo.word[4],
             mo.word[5],
-            Math.floor(un / 3),
+            beat ? beat.n : Math.floor(un / 3),
             un < 1 ? 0.7 : un < 2 ? 1.14 : 1,
         );
+    if (mo && mo.word && beat && beat.d < 2) ctx.restore();
     if (mo && mo.say && pop(mo.say[0])) bubble(ctx, mo.say[1], mo.say[2], mo.say[3], mo.say[4], false, pop(mo.say[0]));
     ctx.restore();
 }

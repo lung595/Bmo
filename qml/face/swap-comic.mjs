@@ -93,10 +93,12 @@ var MOMENTS = [
 // How fast a held moment plays: its drawings, close-ups and bubbles come this much sooner
 var COMIC_PACE = 1.25;
 // A moment stays on screen until a short beat after its last close-up or bubble pops in; one with only
-// a word (a move's, a fall's) holds at most a short beat too. Its len is the longest it may hold
+// a word (a move's, a fall's) holds at most a short beat too. Its len is the longest it may hold; a moment
+// that knows its own length on screen (the dance's, cut on the beat) gives it as hold, in seconds
 var COMIC_TAIL = 0.35,
     COMIC_BARE = 0.5;
 function holdTime(mo) {
+    if (mo.hold > 0) return mo.hold;
     var last = (mo.insets || []).reduce(
         function (m, i) {
             return Math.max(m, i.at);
