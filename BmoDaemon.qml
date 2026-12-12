@@ -4,6 +4,7 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import qs.Widgets
+import "components/recharge.mjs" as Recharge
 
 // Bmo, instantiated once. `dms ipc call bmo toggle` (niri: Mod+Shift+B) shows
 // the 3D Bmo in the Island of the focused screen.
@@ -179,8 +180,12 @@ Item {
         original = null;
         faceItem = null;
     }
-    // Opens the Island if needed and plays a scene there (the 2D face only)
+    // Opens the Island if needed and plays a scene there (the 2D face only); in the window when it is open
     function play(name) {
+        if (windowOpen && faceItem) {
+            faceItem.play(name);
+            return "playing " + name;
+        }
         if (look !== "2d")
             return "scenes need the 2D look";
         pendingScene = name;
@@ -192,6 +197,38 @@ Item {
             pendingScene = "";
         }
         return "playing " + name;
+    }
+
+    // Bmo picks his look in the chat: it is the Motion setting, so the settings page follows
+    function setMotion(v) {
+        if (pluginService && (v === "smooth" || v === "spiderverse"))
+            pluginService.savePluginData(pluginId, "motion", v);
+    }
+
+    // The charger plugged in on a low battery: Bmo swaps his batteries (the rule is in recharge.mjs)
+    property var charge: null
+    Component.onCompleted: charge = { "armed": true, "plugged": BatteryService.isPluggedIn }
+    function chargerCheck() {
+        if (!BatteryService.batteryAvailable || !charge)
+            return;
+        charge = Recharge.next(charge, {
+            "plugged": BatteryService.isPluggedIn,
+            "level": BatteryService.batteryLevel,
+            "threshold": SettingsData.batteryLowThreshold,
+            "dnd": SessionData.doNotDisturb,
+            "fullscreen": typeof CompositorService.fullscreenToplevelOnScreen === "function" && CompositorService.fullscreenToplevelOnScreen(focusedName())
+        });
+        if (charge.play)
+            play("swap");
+    }
+    Connections {
+        target: BatteryService
+        function onIsPluggedInChanged() {
+            root.chargerCheck();
+        }
+        function onBatteryLevelChanged() {
+            root.chargerCheck();
+        }
     }
 
     Component {
@@ -206,6 +243,7 @@ Item {
             onLoaded: {
                 item.controller = Qt.binding(() => root.lent?.controller ?? null);
                 item.detachRequested?.connect(root.detach);
+                item.lookRequested?.connect(root.setMotion);
                 root.faceItem = item;
                 if (item.poseRate !== undefined)
                     item.poseRate = Qt.binding(() => root.poseRate);
@@ -237,6 +275,7 @@ Item {
                 onLoaded: {
                     item.windowed = true;
                     item.attachRequested.connect(root.attach);
+                    item.lookRequested.connect(root.setMotion);
                     root.faceItem = item;
                     if (item.poseRate !== undefined)
                         item.poseRate = Qt.binding(() => root.poseRate);

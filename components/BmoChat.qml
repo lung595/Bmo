@@ -24,6 +24,8 @@ FocusScope {
     property bool windowed: false
     signal detachRequested
     signal attachRequested
+    // Bmo asked to change his look (bmo_act's look): the plugin writes Settings › Motion
+    signal lookRequested(string look)
     // Passed on to the face by the plugin (Settings › Motion)
     property alias poseRate: face.poseRate
     property alias comic: face.comic
@@ -388,7 +390,12 @@ FocusScope {
                     l[l.length - 1] = Object.assign({}, l[l.length - 1], { "widgets": (l[l.length - 1].widgets ?? []).concat([ev.name]) });
             });
         } else if (ev.type === "act") {
-            face.doAct(ev.move, ev.mood, ev.keys);
+            if (ev.look)
+                lookRequested(ev.look);
+            if (ev.move === "recharge")
+                play("swap");
+            else
+                face.doAct(ev.move, ev.mood, ev.keys);
         } else if (ev.type === "config") {
             model = ev.model;
             fast = ev.fast;
@@ -818,7 +825,7 @@ FocusScope {
             border.color: Qt.alpha("#6fc596", 0.12)
             readonly property bool live: chat.listening
             readonly property var ask: chat.asks[0] ?? null
-            readonly property string label: ask ? "> " + ask.title.toUpperCase() : chat.listening ? "> LISTENING…" : chat.copied ? "> COPIED ✓  " + chat.copied : chat.shown ? "> " + chat.shown.ask.toUpperCase() : "> BEEP!"
+            readonly property string label: face.scene ? "> RECHARGING…" : ask ? "> " + ask.title.toUpperCase() : chat.listening ? "> LISTENING…" : chat.copied ? "> COPIED ✓  " + chat.copied : chat.shown ? "> " + chat.shown.ask.toUpperCase() : "> BEEP!"
             Flickable {
                 id: replyView
                 anchors.fill: parent

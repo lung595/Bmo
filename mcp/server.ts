@@ -196,8 +196,10 @@ export function buildServer(): McpServer {
   s.registerTool('bmo_act', {
     description: "Move Bmo's own body in the Island, with a face (mood): a ready move, or any other move you invent as keyframes (keys). Harmless, no approval needed.",
     inputSchema: {
-      move: z.enum(['spin', 'jump', 'dance', 'wave', 'nod', 'shake', 'backflip', 'frontflip', 'cartwheel', 'bow', 'shrug', 'sleep', 'look_around', 'celebrate']).optional(),
+      move: z.enum(['spin', 'jump', 'dance', 'wave', 'nod', 'shake', 'backflip', 'frontflip', 'cartwheel', 'bow', 'shrug', 'sleep', 'look_around', 'celebrate', 'recharge']).optional()
+        .describe('recharge: his battery swap scene (when the user asks him to recharge)'),
       mood: z.enum(MOODS).optional(),
+      look: z.enum(['smooth', 'spiderverse']).optional().describe("His drawing style, kept as the user's setting: smooth (the normal look) or spiderverse (comic)"),
       keys: z.array(z.object({
         t: z.number().describe('Seconds from the start; increasing; the last at most 8'),
         turn: num('Turn about his upright axis, radians (+ to his left); about -12.6..12.6'),
@@ -214,10 +216,10 @@ export function buildServer(): McpServer {
         + '[{"t":0.3,"lift":0,"flip":0.12,"armL":0.1,"armR":0.1},{"t":0.45,"lift":0.15,"flip":-0.3,"armL":2.8,"armR":2.8},'
         + '{"t":0.75,"lift":0.25,"flip":-3.1},{"t":1.05,"lift":0.15,"flip":-5.6},{"t":1.25,"lift":0,"flip":-6.28,"armL":1.3,"armR":1.3}]'),
     },
-  }, async ({ move, mood, keys }) => new Promise((done) => {
+  }, async ({ move, mood, keys, look }) => new Promise((done) => {
     const c = createConnection(SOCK);
     c.once('error', () => done(text("Bmo's Island is not running.", true)));
-    c.once('connect', () => c.end(JSON.stringify({ type: 'act', move, mood, keys }) + '\n', () => done(text('ok'))));
+    c.once('connect', () => c.end(JSON.stringify({ type: 'act', move, mood, keys, look }) + '\n', () => done(text('ok'))));
   }));
 
   s.registerTool('run_shell', {
