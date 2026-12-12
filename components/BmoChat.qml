@@ -31,6 +31,15 @@ FocusScope {
     property int selected: -1
     readonly property var shown: selected >= 0 && selected < exchanges.length ? exchanges[selected] : null
     property bool busy: false
+    // what a bmo-pc tool asks you (run a command, read or write a file): the first one is on the screen
+    property var asks: []
+    function answer(yes) {
+        if (!asks.length || !socket.connected)
+            return;
+        socket.write(JSON.stringify({ "type": "answer", "id": asks[0].id, "yes": yes }) + "\n");
+        socket.flush();
+        asks = asks.slice(1);
+    }
     // the voice: recording now, the live levels (0..1, newest last), the mic warning, the phrase to review
     property bool listening: false
     // a start was sent and its answer is not back yet
@@ -169,6 +178,11 @@ FocusScope {
                 input.text = (input.text ? input.text + " " : "") + ev.text;
             input.cursorPosition = input.text.length;
             input.forceActiveFocus();
+        } else if (ev.type === "ask") {
+            if (!asks.some(a => a.id === ev.id))
+                asks = asks.concat([ev]);
+        } else if (ev.type === "answered") {
+            asks = asks.filter(a => a.id !== ev.id);
         } else if (ev.type === "error") {
             update(l => {
                 if (l.length)
@@ -438,6 +452,31 @@ FocusScope {
                     text: "Maintenant"
                     onClicked: chat.selected = chat.exchanges.length - 1
                 }
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 36
+                    height: 36
+                    radius: 8
+                    color: gear.containsMouse ? Theme.surfaceContainerHigh : "transparent"
+                    border.width: 1
+                    border.color: Qt.alpha(Theme.outline, 0.4)
+                    DIcon {
+                        anchors.centerIn: parent
+                        name: "settings"
+                        size: 18
+                        color: Theme.surfaceVariantText
+                    }
+                    MouseArea {
+                        id: gear
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            chat.controller?.requestCollapse();
+                            Quickshell.execDetached(["dms", "ipc", "call", "settings", "openWith", "plugin:bmo"]);
+                        }
+                    }
+                }
                 MicPill {
                     anchors.verticalCenter: parent.verticalCenter
                     listening: chat.listening
@@ -466,7 +505,8 @@ FocusScope {
             border.width: 1
             border.color: Qt.alpha("#6fc596", 0.12)
             readonly property bool live: chat.listening
-            readonly property string label: chat.listening ? "> J'ÉCOUTE…" : chat.shown ? "> " + chat.shown.ask.toUpperCase() : "> BIP !"
+            readonly property var ask: chat.asks[0] ?? null
+            readonly property string label: ask ? "> " + ask.title.toUpperCase() : chat.listening ? "> J'ÉCOUTE…" : chat.shown ? "> " + chat.shown.ask.toUpperCase() : "> BIP !"
             Flickable {
                 id: replyView
                 anchors.fill: parent
@@ -500,9 +540,61 @@ FocusScope {
                         elide: Text.ElideRight
                     }
                     // the reply, or the phrase to review (editable once you type)
+                    // Bmo asks before he runs a command or touches a file: the exact thing, then yes or no
+                    Column {
+                        width: parent.width
+                        visible: !!screen.ask
+                        spacing: 12
+                        Rectangle {
+                            width: parent.width
+                            height: Math.min(askText.implicitHeight + 20, 150)
+                            radius: 6
+                            color: "#172620"
+                            clip: true
+                            Text {
+                                id: askText
+                                x: 10
+                                y: 10
+                                width: parent.width - 20
+                                text: screen.ask?.detail ?? ""
+                                color: "#e8fff0"
+                                font.family: "monospace"
+                                font.pixelSize: 13
+                                wrapMode: Text.WrapAnywhere
+                            }
+                        }
+                        Row {
+                            spacing: 8
+                            Repeater {
+                                model: [{ "yes": false, "label": "Refuser", "key": "Échap" }, { "yes": true, "label": "Autoriser", "key": "Entrée" }]
+                                Rectangle {
+                                    required property var modelData
+                                    width: askBtn.implicitWidth + 28
+                                    height: 34
+                                    radius: 8
+                                    color: modelData.yes ? "#6fc596" : "transparent"
+                                    border.width: modelData.yes ? 0 : 1
+                                    border.color: Qt.alpha("#6fc596", 0.5)
+                                    Text {
+                                        id: askBtn
+                                        anchors.centerIn: parent
+                                        text: modelData.label + "  ·  " + modelData.key
+                                        color: modelData.yes ? "#10241a" : "#b9f5cf"
+                                        font.pixelSize: 13
+                                        font.weight: Font.DemiBold
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: chat.answer(modelData.yes)
+                                    }
+                                }
+                            }
+                        }
+                    }
                     Text {
                         width: parent.width
-                        visible: !screen.live
+                        visible: !screen.live && !screen.ask
                         text: (chat.shown ? (chat.shown.reply || "") : "Écris-moi en bas, ou maintiens Espace et parle-moi.") + (chat.busy && chat.selected === chat.exchanges.length - 1 ? " █" : "")
                         color: "#b9f5cf"
                         font.family: vt323.name
@@ -528,7 +620,7 @@ FocusScope {
                         width: parent.width
                         spacing: 6
                         topPadding: 8
-                        visible: !screen.live
+                        visible: !screen.live && !screen.ask
                         Repeater {
                             model: chat.shown?.tools ?? []
                             Rectangle {
@@ -666,6 +758,12 @@ FocusScope {
                         } else if (event.key === Qt.Key_Space && input.text === "" && input.preeditText === "") {
                             // the first press can arrive marked as a repeat, so any press counts
                             hold.start();
+                            event.accepted = true;
+                        } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && chat.asks.length && input.text === "") {
+                            chat.answer(true);
+                            event.accepted = true;
+                        } else if (event.key === Qt.Key_Escape && chat.asks.length) {
+                            chat.answer(false);
                             event.accepted = true;
                         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                             chat.sendField();

@@ -6,6 +6,8 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { execFile } from 'node:child_process';
 import { readFile, writeFile, readdir, mkdir, chmod } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { createConnection } from 'node:net';
+import { createInterface } from 'node:readline';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
@@ -28,11 +30,29 @@ export function run(cmd: string, args: string[], opts: { timeout?: number; cwd?:
 const text = (s: string, isError = false) => ({ content: [{ type: 'text' as const, text: s.length > OUT_MAX ? s.slice(0, OUT_MAX) + '\n[… cut]' : s }], isError });
 const ok = (r: Run) => text(r.out || (r.code === 0 ? 'ok' : 'failed'), r.code !== 0);
 
-// Every risky tool asks the human first, whichever AI called it.
-// shortcut: a desktop notification with Oui/Non buttons; the Island card replaces it once the daemon exists.
+// Every risky tool asks the human first, whichever AI called it: a card in the Island through Bmo's daemon,
+// or a desktop notification with Oui/Non buttons when the daemon does not run. No answer in 2 minutes is a no.
+const SOCK = join(process.env.XDG_RUNTIME_DIR || '/tmp', 'bmo.sock');
+export function askIsland(title: string, detail: string, ms = 120000): Promise<boolean | null> {
+  return new Promise((done) => {
+    const id = randomBytes(6).toString('hex');
+    const c = createConnection(SOCK);
+    const t = setTimeout(() => { c.destroy(); done(false); }, ms);
+    c.once('error', () => { clearTimeout(t); done(null); }); // no daemon (null), or it went away (already false below)
+    c.once('close', () => { clearTimeout(t); done(false); });
+    c.once('connect', () => c.write(JSON.stringify({ type: 'ask', id, title, detail: detail.slice(0, 4000) }) + '\n'));
+    createInterface({ input: c }).on('error', () => {}).on('line', (l) => {
+      let m: any;
+      try { m = JSON.parse(l); } catch { return; }
+      if (m.type === 'answer' && m.id === id) { clearTimeout(t); done(m.yes === true); c.end(); }
+    });
+  });
+}
 export async function confirm(title: string, detail: string): Promise<boolean> {
   if (process.env.BMO_CONFIRM === 'yes') return true; // tests only
   if (process.env.BMO_CONFIRM === 'no') return false;
+  const island = await askIsland(title, detail);
+  if (island !== null) return island;
   const r = await run('notify-send', ['-a', 'Bmo', '-u', 'critical', '-t', '60000', '--wait',
     '--action=yes=Oui', '--action=no=Non', title, detail.slice(0, 600)], { timeout: 65000 });
   return r.out.split('\n').pop() === 'yes';

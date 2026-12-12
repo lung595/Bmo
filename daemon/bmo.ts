@@ -5,6 +5,9 @@
 //        {"type":"listen","on":true,"lang":"fr|en|auto"} | {"type":"listen","on":false} (then transcribe) | {"type":"listen","cancel":true}
 //   out: {"type":"history","messages":[{role,text,at}]} on connect (at: ms since epoch), then user | delta | tool | done | error,
 //        listen{on} | level{rms,peak} every 40 ms | warn{warn: "low"|"clip"|null} | heard{text}, sent to every client.
+//   asking the human (the bmo-pc tools): in {"type":"ask","id","title","detail"} from the tool, relayed to every other
+//        client (and to those that connect later) while it waits, and the Island is opened; in {"type":"answer","id","yes"}
+//        from the Island goes back to the tool, and every client gets {"type":"answered","id"}.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer, createConnection, type Socket } from 'node:net';
 import { createInterface } from 'node:readline';
@@ -118,10 +121,20 @@ async function serve() {
   }
   await mkdir(CWD, { recursive: true });
   await rm(SOCK, { force: true });
+  const asks = new Map<string, { ev: object; from: Socket }>();
+  const answer = (id: string, yes: boolean) => {
+    const a = asks.get(id);
+    if (!a) return;
+    asks.delete(id);
+    a.from.write(JSON.stringify({ type: 'answer', id, yes }) + '\n');
+    send({ type: 'answered', id });
+  };
   const server = createServer((c) => {
     clients.add(c);
     c.write(JSON.stringify({ type: 'history', messages: history }) + '\n');
-    c.on('close', () => clients.delete(c)).on('error', () => clients.delete(c));
+    for (const a of asks.values()) c.write(JSON.stringify(a.ev) + '\n');
+    const gone = () => { clients.delete(c); for (const [id, a] of asks) if (a.from === c) { asks.delete(id); send({ type: 'answered', id }); } };
+    c.on('close', gone).on('error', gone);
     // a client that drops (ECONNRESET) must not take the daemon down
     createInterface({ input: c }).on('error', () => {}).on('line', (line) => {
       let m: any;
@@ -129,6 +142,13 @@ async function serve() {
       if (m.type === 'say' && typeof m.text === 'string') say(m.text);
       else if (m.type === 'reset') reset();
       else if (m.type === 'listen') listen(m);
+      else if (m.type === 'ask' && typeof m.id === 'string') {
+        const ev = { type: 'ask', id: m.id, title: String(m.title), detail: String(m.detail) };
+        asks.set(m.id, { ev, from: c });
+        for (const o of clients) if (o !== c) o.write(JSON.stringify(ev) + '\n');
+        // the card is in the Island: open it
+        spawn('dms', ['ipc', 'call', 'bmo', 'show'], { stdio: 'ignore' }).on('error', () => {});
+      } else if (m.type === 'answer' && typeof m.id === 'string') answer(m.id, m.yes === true);
     });
   });
   server.listen(SOCK, () => console.error('bmo listening on ' + SOCK));

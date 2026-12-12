@@ -1,0 +1,40 @@
+// Self-check of the ask relay: a tool asks through the daemon, the Island answers.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createConnection } from 'node:net';
+import { createInterface } from 'node:readline';
+import { mkdtemp, writeFile, chmod } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+test('a tool asks, the Island sees it and answers', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'bmo-a-'));
+  // dms is called to open the Island: a fake that does nothing
+  await writeFile(join(dir, 'dms'), '#!/bin/sh\n');
+  await chmod(join(dir, 'dms'), 0o755);
+  const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir };
+  const d = spawn(process.execPath, [join(import.meta.dirname, 'bmo.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+  await new Promise((r) => d.stderr!.once('data', r));
+  try {
+    process.env.XDG_RUNTIME_DIR = dir;
+    const { askIsland } = await import('../mcp/server.ts');
+    const island = createConnection(join(dir, 'bmo.sock')).on('error', () => {});
+    const seen: any[] = [];
+    createInterface({ input: island }).on('line', (l) => {
+      const e = JSON.parse(l);
+      seen.push(e);
+      if (e.type === 'ask') island.write(JSON.stringify({ type: 'answer', id: e.id, yes: e.detail === 'ls' }) + '\n');
+    });
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(await askIsland('Bmo veut lancer une commande', 'ls'), true);
+    assert.equal(await askIsland('Bmo veut lancer une commande', 'rm -rf ~'), false);
+    await new Promise((r) => setTimeout(r, 100)); // the last "answered" is still on its way
+    assert.equal(seen.filter((e) => e.type === 'answered').length, 2);
+    // nobody answers: no after the wait
+    island.destroy();
+    assert.equal(await askIsland('x', 'y', 300), false);
+  } finally { d.kill(); }
+  // no daemon: null, so the caller falls back to a notification
+  assert.equal(await (await import('../mcp/server.ts')).askIsland('x', 'y', 300), null);
+});
