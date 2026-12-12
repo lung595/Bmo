@@ -301,7 +301,7 @@ FocusScope {
                 l[l.length - 1] = Object.assign({}, e, { "cmds": list });
             });
         } else if (ev.type === "act") {
-            face.doAct(ev.move, ev.mood);
+            face.doAct(ev.move, ev.mood, ev.keys);
         } else if (ev.type === "config") {
             model = ev.model;
             fast = ev.fast;
