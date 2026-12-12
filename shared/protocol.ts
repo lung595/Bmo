@@ -176,7 +176,7 @@ export type ServerEvent =
   // on connect: the timeline, and a reply still streaming (busy, its text and its commands so far)
   | { type: 'history'; messages: Message[]; busy?: boolean; reply?: string; cmds?: Cmd[] }
   // the brain and its settings; models: the chat's menu (the pinned models and the current one, grouped by
-  // provider in PROVIDERS order); tools: the current model can use the PC tools
+  // provider in PROVIDERS order); pins: the pinned ones; tools: the current model can use the PC tools
   | {
       type: 'config';
       provider: ProviderId;
@@ -185,6 +185,7 @@ export type ServerEvent =
       chatLang: Lang;
       tools: boolean;
       models: ModelInfo[];
+      pins: ModelRef[];
       providers: ProviderInfo[];
       overrides: Record<string, ToolsOverride>;
       failover: Failover;

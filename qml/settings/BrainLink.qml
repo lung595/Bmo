@@ -1,0 +1,190 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+// The settings page's own line to the daemon (shared/protocol.ts): the brains' settings as the daemon has them,
+// and what the page changes there. A key typed here goes straight to the daemon, which keeps it in the keyring;
+// it never comes back, only its mask. Starts the daemon when nothing answers, like the chat.
+Item {
+    id: link
+
+    readonly property bool connected: socket.connected
+    // from the daemon's config: the brain in use, every provider, the menu's and the pinned models, the tools
+    // forced on or off, the failover chain
+    property string provider: ""
+    property string model: ""
+    property var providers: []
+    property var models: []
+    property var pins: []
+    property var overrides: ({})
+    property var failover: ({
+            "on": false,
+            "chain": []
+        })
+    // each provider's full list ({models, error}) and the result of its last test ({ok, message}), by id
+    property var lists: ({})
+    property var tests: ({})
+    // what is being fetched or tested now, by id
+    property var waiting: ({})
+
+    function send(message) {
+        if (!socket.connected)
+            return false;
+        socket.write(JSON.stringify(message) + "\n");
+        socket.flush();
+        return true;
+    }
+    function mark(id, on) {
+        const w = Object.assign({}, waiting);
+        w[id] = on;
+        waiting = w;
+    }
+    function setKey(provider, key) {
+        mark(provider, true);
+        send({
+            "type": "setKey",
+            "provider": provider,
+            "key": key
+        });
+    }
+    function clearKey(provider) {
+        send({
+            "type": "clearKey",
+            "provider": provider
+        });
+    }
+    function setUrl(provider, url) {
+        send({
+            "type": "setUrl",
+            "provider": provider,
+            "url": url
+        });
+    }
+    function test(provider) {
+        if (send({
+            "type": "testProvider",
+            "provider": provider
+        }))
+            mark(provider, true);
+    }
+    function fetch(provider, refresh) {
+        if (send({
+            "type": "models",
+            "provider": provider,
+            "refresh": !!refresh
+        }))
+            mark("models:" + provider, true);
+    }
+    function pin(provider, model, on) {
+        send({
+            "type": "pin",
+            "provider": provider,
+            "model": model,
+            "on": on
+        });
+    }
+    function setTools(provider, model, value) {
+        send({
+            "type": "toolsOverride",
+            "provider": provider,
+            "model": model,
+            "value": value
+        });
+    }
+    function setFailover(o) {
+        send(Object.assign({
+            "type": "failover"
+        }, o));
+    }
+    function select(provider, model) {
+        send({
+            "type": "set",
+            "provider": provider,
+            "model": model
+        });
+    }
+    function toolsOf(provider, model) {
+        return overrides[provider + "/" + model] ?? "auto";
+    }
+
+    function handle(line) {
+        let ev;
+        try {
+            ev = JSON.parse(line);
+        } catch (e) {
+            return;
+        }
+        if (ev.type === "config") {
+            provider = ev.provider ?? "claude";
+            model = ev.model;
+            providers = ev.providers ?? [];
+            models = ev.models ?? [];
+            pins = ev.pins ?? [];
+            overrides = ev.overrides ?? {};
+            failover = ev.failover ?? {
+                "on": false,
+                "chain": []
+            };
+            const w = Object.assign({}, waiting);
+            for (const p of providers)
+                if (w[p.id] && p.key)
+                    w[p.id] = false;
+            waiting = w;
+        } else if (ev.type === "models") {
+            const l = Object.assign({}, lists);
+            l[ev.provider] = {
+                "models": ev.models ?? [],
+                "error": ev.error ?? ""
+            };
+            lists = l;
+            mark("models:" + ev.provider, false);
+        } else if (ev.type === "tested") {
+            const t = Object.assign({}, tests);
+            t[ev.provider] = {
+                "ok": ev.ok,
+                "message": ev.message
+            };
+            tests = t;
+            mark(ev.provider, false);
+        }
+    }
+
+    readonly property string daemonDir: Qt.resolvedUrl("../../daemon/src").toString().replace(/^file:\/\//, "").replace(/\?.*$/, "")
+    property bool startTried: false
+
+    Socket {
+        id: socket
+        path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/heybmo.sock"
+        connected: true
+        parser: SplitParser {
+            onRead: data => link.handle(data)
+        }
+        onConnectedChanged: {
+            if (connected) {
+                retry.stop();
+                retry.tries = 0;
+                link.startTried = false;
+            } else
+                retry.start();
+        }
+        onError: retry.start()
+    }
+    Timer {
+        id: retry
+        interval: 400
+        repeat: true
+        property int tries: 0
+        onTriggered: {
+            if (socket.connected || ++tries > 25) {
+                stop();
+                return;
+            }
+            if (!link.startTried) {
+                link.startTried = true;
+                Quickshell.execDetached(["node", link.daemonDir + "/main.ts", "--start"]);
+            }
+            socket.connected = false;
+            socket.connected = true;
+        }
+    }
+}

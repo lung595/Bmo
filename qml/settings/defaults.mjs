@@ -11,6 +11,8 @@ export const DEFAULTS = {
     // "fr", "en" or "auto"
     voiceLang: "fr",
     chatLang: "fr",
+    // the brain: a provider (claude: the subscription's CLI) and one of its models
+    provider: "claude",
     model: "claude-opus-5-5",
 };
 

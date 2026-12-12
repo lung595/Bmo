@@ -24,8 +24,9 @@ FocusScope {
     property alias lang: daemon.lang
     // Settings › Reply language, passed on to the daemon
     property alias chatLang: daemon.chatLang
-    // Settings › Model: the model a new daemon starts with; picking one in the menu writes it
-    signal modelRequested(string id)
+    // Settings › Model: the provider and model a new daemon starts with; picking one in the menu writes it
+    signal modelRequested(string provider, string id)
+    property alias defaultProvider: daemon.defaultProvider
     property alias defaultModel: daemon.defaultModel
     // Settings › Motion, passed on to the face
     property alias poseRate: box.poseRate
@@ -68,6 +69,12 @@ FocusScope {
     // nothing going on: no reply, no scene or move, nobody typing or talking
     function idle() {
         return !daemon.busy && !daemon.listening && !daemon.listenAsked && !composer.text && !box.face.scene && box.face.actX() >= box.face.actLen;
+    }
+    // heyBMO's page in DMS's settings; the Island folds first
+    function openSettings() {
+        if (!windowed)
+            controller?.requestCollapse();
+        Quickshell.execDetached(["dms", "ipc", "call", "settings", "openWith", "plugin:heybmo"]);
     }
     // The Island calls this (through the plugin's loader) when it gives the sheet the keyboard;
     // the sheet also takes it itself once open, since the Island may focus only its own wrapper
@@ -160,6 +167,7 @@ FocusScope {
                 recharging: !!box.face.scene
                 fontFamily: vt323.name
                 onAskShown: cards.close()
+                onSettingsRequested: chat.openSettings()
             }
             WidgetStrip {
                 id: cards
@@ -200,13 +208,18 @@ FocusScope {
         client: daemon
         x: composer.x + composer.card.width - 50 - width
         y: composer.y + composer.card.height - 46 - height
-        onPicked: id => {
+        onPicked: (provider, id) => {
             daemon.setConfig({
+                "provider": provider,
                 "model": id
             });
-            chat.modelRequested(id);
+            chat.modelRequested(provider, id);
             modelMenu.open = false;
             composer.focusInput();
+        }
+        onSettingsRequested: {
+            modelMenu.open = false;
+            chat.openSettings();
         }
     }
     // above the strip, its right edge on the field's

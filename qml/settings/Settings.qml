@@ -4,6 +4,7 @@ import "defaults.mjs" as Defaults
 
 // Settings › heyBMO, the page DMS shows for the plugin. Defaults live in defaults.mjs, shared with Store.qml.
 PluginSettings {
+    id: page
     pluginId: Defaults.PLUGIN_ID
 
     SelectionSetting {
@@ -72,29 +73,9 @@ PluginSettings {
         defaultValue: Defaults.DEFAULTS.chatLang
     }
 
-    SelectionSetting {
-        settingKey: "model"
-        label: "Model"
-        description: "The model BMO thinks with. Picking one in the chat's menu changes this too."
-        options: [
-            {
-                "label": "Opus 5.5 (strongest)",
-                "value": "claude-opus-5-5"
-            },
-            {
-                "label": "Sonnet 5.5 (balanced)",
-                "value": "claude-sonnet-5-5"
-            },
-            {
-                "label": "Haiku 5.5 (fast, light)",
-                "value": "claude-haiku-5-5"
-            },
-            {
-                "label": "Fable 5.2",
-                "value": "claude-fable-5-2"
-            }
-        ]
-        defaultValue: Defaults.DEFAULTS.model
+    // Settings › Brain: provider, key, models, failover (through the daemon); the choice is saved as provider and model
+    BrainSettings {
+        save: (key, value) => page.saveValue(key, value)
     }
 
     SelectionSetting {

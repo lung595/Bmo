@@ -61,6 +61,7 @@ Item {
         item.fartSound = Qt.binding(() => settings.fartSound);
         item.lang = Qt.binding(() => settings.voiceLang);
         item.chatLang = Qt.binding(() => settings.chatLang);
+        item.defaultProvider = Qt.binding(() => settings.provider);
         item.defaultModel = Qt.binding(() => settings.model);
     }
 

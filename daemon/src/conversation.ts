@@ -183,6 +183,7 @@ export class Conversation {
       chatLang: this.chatLang,
       tools: this.brains.info(cur.provider, cur.model).tools !== false,
       models: this.brains.menu(),
+      pins: this.brains.settings.pins,
       providers: this.brains.providers(),
       overrides: this.brains.overrides(),
       failover: this.brains.settings.failover,

@@ -4,14 +4,15 @@ import Quickshell.Io
 import "exchanges.mjs" as Exchanges
 
 // The chat's state, with no view: the daemon's socket (JSON lines, see shared/protocol.ts), the exchanges and
-// the one on screen, the reply as it streams, the asks, the dictation, the model and the speed. It starts the
+// the one on screen, the reply as it streams, the asks, the dictation, the brain and the speed. It starts the
 // daemon when nothing answers. The views read its properties and call its functions; what the face must do
 // comes out as signals.
 Scope {
     id: client
 
-    // Settings › Reply language and Model, passed on to the daemon
+    // Settings › Reply language and Model (a provider and one of its models), passed on to the daemon
     property string chatLang: "fr"
+    property string defaultProvider: ""
     property string defaultModel: ""
     // Settings › Dictation language, sent with each recording
     property string lang: "fr"
@@ -45,12 +46,16 @@ Scope {
     // levels kept: enough to fill the widest field (one bar every 6 px)
     readonly property int levelCount: 160
 
-    // the model and the speed, as the daemon has them
+    // the brain and the speed, as the daemon has them: the provider, its model (tools: it can touch the PC),
+    // the menu's models (pinned, grouped by provider) and every provider
+    property string provider: ""
     property string model: ""
+    property bool tools: true
     property bool fast: false
     property var models: []
-    // other AIs found on the PC: shown, not wired yet
-    property var others: []
+    property var providers: []
+    property var pins: []
+    readonly property var current: models.find(m => m.provider === provider && m.id === model) ?? null
 
     // what whisper understood, for the field
     signal heard(string text)
@@ -67,10 +72,20 @@ Scope {
     onChatLangChanged: setConfig({
         "chatLang": chatLang
     })
-    onDefaultModelChanged: if (models.some(m => m.id === defaultModel))
-        setConfig({
-            "model": defaultModel
-        })
+    onDefaultModelChanged: syncBrain()
+    onDefaultProviderChanged: syncBrain()
+
+    // Settings › Model wins over what the daemon had, once the daemon knows that provider (or the two would
+    // answer each other forever)
+    function syncBrain() {
+        if (!defaultModel || !providers.some(p => p.id === (defaultProvider || "claude")))
+            return;
+        if ((defaultProvider || "claude") !== provider || defaultModel !== model)
+            setConfig({
+                "provider": defaultProvider || "claude",
+                "model": defaultModel
+            });
+    }
 
     function write(message) {
         socket.write(JSON.stringify(message) + "\n");
@@ -117,6 +132,12 @@ Scope {
             "yes": yes
         });
         asks = asks.slice(1);
+    }
+    // the chat's Stop on the reply that streams
+    function abort() {
+        write({
+            "type": "abort"
+        });
     }
     // the chat's Stop on a running command
     function stopCmd(id) {
@@ -217,12 +238,11 @@ Scope {
                 }));
         } else if (ev.type === "done") {
             updateLast(e => Object.assign({}, e, ev.text ? {
-                    "reply": ev.text,
+                    "reply": ev.text
+                } : {}, {
                     "stats": ev.stats,
-                    "cmds": ev.cmds ?? []
-                } : {
-                    "stats": ev.stats,
-                    "cmds": ev.cmds ?? []
+                    "cmds": ev.cmds ?? [],
+                    "by": ev.by ?? ""
                 }));
             busy = false;
         } else if (ev.type === "listen") {
@@ -259,27 +279,30 @@ Scope {
         } else if (ev.type === "hey") {
             heyRequested();
         } else if (ev.type === "config") {
+            provider = ev.provider ?? "claude";
             model = ev.model;
+            tools = ev.tools !== false;
             fast = ev.fast;
             models = ev.models;
+            providers = ev.providers ?? [];
+            pins = ev.pins ?? [];
             if (ev.chatLang !== chatLang)
                 setConfig({
                     "chatLang": chatLang
                 });
-            // only a model the daemon knows, or the two would answer each other forever
-            if (ev.model !== defaultModel && ev.models.some(m => m.id === defaultModel))
-                setConfig({
-                    "model": defaultModel
-                });
+            syncBrain();
         } else if (ev.type === "ask") {
             if (!asks.some(a => a.id === ev.id))
                 asks = asks.concat([ev]);
         } else if (ev.type === "answered") {
             asks = asks.filter(a => a.id !== ev.id);
         } else if (ev.type === "error") {
+            // fix: the brain's settings would solve it, a button on the screen opens them
             updateLast(e => Object.assign({}, e, {
                     "reply": e.reply + "\n⚠ " + ev.message
-                }));
+                }, ev.fix ? {
+                    "fix": ev.fix
+                } : {}));
             busy = false;
             listening = false;
         }
@@ -327,23 +350,6 @@ Scope {
             }
             socket.connected = false;
             socket.connected = true;
-        }
-    }
-
-    // other AIs on the PC, for the model menu
-    Process {
-        running: true
-        command: ["sh", "-c", "for c in codex ollama gemini; do command -v $c >/dev/null && echo $c; done"]
-        stdout: StdioCollector {
-            onStreamFinished: client.others = text.split("\n").filter(s => s).map(c => ({
-                        "id": c,
-                        "name": ({
-                                "codex": "Codex CLI",
-                                "ollama": "Ollama (local)",
-                                "gemini": "Gemini CLI"
-                            })[c],
-                        "soon": true
-                    }))
         }
     }
 }

@@ -60,6 +60,7 @@ export function fromHistory(ev) {
             list[list.length - 1].reply = m.text;
             list[list.length - 1].stats = m.stats;
             list[list.length - 1].cmds = m.cmds ?? [];
+            list[list.length - 1].by = m.by ?? "";
         }
     }
     if (ev.busy && list.length) Object.assign(list[list.length - 1], { reply: ev.reply ?? "", cmds: ev.cmds ?? [] });
@@ -102,7 +103,8 @@ export function asked(exchanges) {
 }
 
 // The strip's segments for the exchange on screen: icon (or a ring for the context, 0..1), value, unit, and what
-// a hover tells more. The cost is the conversation's, the reply's in the hover.
+// a hover tells more. The cost is the conversation's, the reply's in the hover; a model with no known price shows
+// no cost, and tokens the server did not count are guesses (~).
 export function statSegments(shown, exchanges) {
     const s = shown?.stats,
         ls = [...exchanges].reverse().find((e) => e.stats)?.stats;
@@ -111,20 +113,24 @@ export function statSegments(shown, exchanges) {
     const out = [];
     if (s) {
         out.push({ icon: "speed", value: String(s.tps), unit: "tok/s", tip: "Speed of this reply" });
+        const about = s.estimated ? "~" : "";
         out.push({
             icon: "data_usage",
-            value: k(s.in) + " / " + k(s.out),
+            value: about + k(s.in) + " / " + about + k(s.out),
             unit: "tokens",
-            tip: "Tokens read / written for this reply",
+            tip: s.estimated
+                ? "Tokens read / written for this reply, guessed: the server did not count them"
+                : "Tokens read / written for this reply",
         });
     }
     if (ls) {
-        out.push({
-            icon: "payments",
-            value: usd(ls.conv),
-            unit: "",
-            tip: "This conversation" + (s ? " · this reply " + usd(s.cost) : ""),
-        });
+        if (!ls.unpriced)
+            out.push({
+                icon: "payments",
+                value: usd(ls.conv),
+                unit: "",
+                tip: "This conversation" + (s && !s.unpriced ? " · this reply " + usd(s.cost) : ""),
+            });
         if (ls.window)
             out.push({
                 ring: Math.min(1, ls.ctx / ls.window),

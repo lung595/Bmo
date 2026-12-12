@@ -346,18 +346,20 @@ Column {
                 ComposerTool {
                     id: modelTool
                     anchors.verticalCenter: parent.verticalCenter
-                    label: (composer.client.models.find(m => m.id === composer.client.model)?.name ?? composer.client.model) + "  ▾"
+                    label: (composer.client.current?.name ?? composer.client.model) + "  ▾"
                     framed: true
                     onClicked: composer.modelMenuToggled()
                 }
+                // send, or Stop while BMO answers and the field is empty
                 Rectangle {
                     id: sendTool
                     anchors.verticalCenter: parent.verticalCenter
                     readonly property bool ready: composer.client.connected && (input.text.trim().length > 0 || composer.images.length > 0)
+                    readonly property bool stops: composer.client.busy && !ready
                     width: 36
                     height: 32
                     radius: 8
-                    color: ready ? Theme.primary : "transparent"
+                    color: ready ? Theme.primary : stops ? Theme.surfaceContainerHighest : "transparent"
                     Behavior on color {
                         ColorAnimation {
                             duration: 160
@@ -365,16 +367,16 @@ Column {
                     }
                     DIcon {
                         anchors.centerIn: parent
-                        name: "send"
+                        name: sendTool.stops ? "stop" : "send"
                         size: 18
-                        filled: sendTool.ready
-                        color: sendTool.ready ? Theme.onPrimary : Theme.surfaceVariantText
+                        filled: sendTool.ready || sendTool.stops
+                        color: sendTool.ready ? Theme.onPrimary : sendTool.stops ? Theme.surfaceText : Theme.surfaceVariantText
                     }
                     MouseArea {
                         anchors.fill: parent
-                        enabled: sendTool.ready
+                        enabled: sendTool.ready || sendTool.stops
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: composer.sendField()
+                        onClicked: sendTool.stops ? composer.client.abort() : composer.sendField()
                     }
                 }
             }
