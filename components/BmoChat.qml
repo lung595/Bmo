@@ -95,17 +95,79 @@ FocusScope {
         socket.flush();
     }
     function sendField() {
-        if (send(input.text))
+        if (send(input.text, images)) {
             input.text = "";
+            images = [];
+        }
     }
 
-    function send(text) {
+    function send(text, pics) {
         text = text.trim();
-        if (!text || !socket.connected)
+        if ((!text && !(pics?.length)) || !socket.connected)
             return false;
-        socket.write(JSON.stringify({ "type": "say", "text": text }) + "\n");
+        socket.write(JSON.stringify({ "type": "say", "text": text, "images": pics ?? [] }) + "\n");
         socket.flush();
         return true;
+    }
+
+    // pictures for the next message: only image files, each once
+    property var images: []
+    function attach(paths) {
+        const ok = paths.filter(p => /\.(png|jpe?g|gif|webp)$/i.test(p) && !images.includes(p));
+        if (ok.length)
+            images = images.concat(ok);
+        return ok.length > 0;
+    }
+
+    // the model and the speed, as the daemon has them
+    property string model: ""
+    property bool fast: false
+    property var models: []
+    // other AIs found on the PC: shown, not wired yet
+    property var others: []
+    Process {
+        running: true
+        command: ["sh", "-c", "for c in codex ollama gemini; do command -v $c >/dev/null && echo $c; done"]
+        stdout: StdioCollector {
+            onStreamFinished: chat.others = text.split("\n").filter(s => s).map(c => ({ "id": c, "name": ({ "codex": "Codex CLI", "ollama": "Ollama (local)", "gemini": "Gemini CLI" })[c], "soon": true }))
+        }
+    }
+    function setConfig(o) {
+        if (!socket.connected)
+            return;
+        socket.write(JSON.stringify(Object.assign({ "type": "set" }, o)) + "\n");
+        socket.flush();
+    }
+
+    // the strip under the composer: the exchange shown, then the conversation
+    property real now: Date.now()
+    Timer {
+        interval: 30000
+        running: true
+        repeat: true
+        onTriggered: chat.now = Date.now()
+    }
+    readonly property var infoLine: {
+        const s = shown?.stats, last = exchanges.length ? exchanges[exchanges.length - 1] : null, out = [];
+        const k = n => n >= 1000 ? (n / 1000).toFixed(1).replace(".", ",") + " k" : String(n);
+        const usd = n => n.toFixed(n < 0.1 ? 3 : 2).replace(".", ",") + " $";
+        if (s) {
+            out.push("⚡ " + s.tps + " tok/s");
+            out.push(k(s.in) + " → " + k(s.out) + " tokens");
+            out.push(usd(s.cost));
+        }
+        const ls = [...exchanges].reverse().find(e => e.stats)?.stats;
+        if (ls) {
+            out.push("conversation " + usd(ls.conv));
+            if (ls.window)
+                out.push("contexte " + Math.max(1, Math.round(ls.ctx / ls.window * 100)) + " %");
+        }
+        if (last) {
+            const left = Math.ceil((10 * 60000 - (now - last.at)) / 60000);
+            if (left > 0)
+                out.push("oublie dans " + left + " min");
+        }
+        return out;
     }
 
     // exchanges is replaced, never changed in place, so the bindings see each change
@@ -130,8 +192,10 @@ FocusScope {
             for (const m of ev.messages) {
                 if (m.role === "user")
                     list.push({ "at": m.at, "ask": m.text, "reply": "", "tools": [] });
-                else if (list.length)
+                else if (list.length) {
                     list[list.length - 1].reply = m.text;
+                    list[list.length - 1].stats = m.stats;
+                }
             }
             popFrom = list.length;
             exchanges = list;
@@ -153,8 +217,8 @@ FocusScope {
             });
         } else if (ev.type === "done") {
             update(l => {
-                if (l.length && ev.text)
-                    l[l.length - 1] = Object.assign({}, l[l.length - 1], { "reply": ev.text });
+                if (l.length)
+                    l[l.length - 1] = Object.assign({}, l[l.length - 1], ev.text ? { "reply": ev.text, "stats": ev.stats } : { "stats": ev.stats });
             });
             busy = false;
         } else if (ev.type === "listen") {
@@ -178,6 +242,10 @@ FocusScope {
                 input.text = (input.text ? input.text + " " : "") + ev.text;
             input.cursorPosition = input.text.length;
             input.forceActiveFocus();
+        } else if (ev.type === "config") {
+            model = ev.model;
+            fast = ev.fast;
+            models = ev.models;
         } else if (ev.type === "ask") {
             if (!asks.some(a => a.id === ev.id))
                 asks = asks.concat([ev]);
@@ -477,13 +545,6 @@ FocusScope {
                         }
                     }
                 }
-                MicPill {
-                    anchors.verticalCenter: parent.verticalCenter
-                    listening: chat.listening
-                    muted: chat.muted
-                    shake: chat.mutedNudge
-                    onToggleMute: AudioService.toggleMicMute()
-                }
             }
         }
 
@@ -646,155 +707,513 @@ FocusScope {
 
     }
 
-    // the field, edge to edge at the foot of the sheet; while you talk it makes way for the mic pill
-    Item {
+    // The composer, at the foot of the sheet, in two parts: an opaque card where you write (it grows
+    // with the text), with its tools under the text, and a see-through strip under it with the numbers
+    // of the exchange shown and the mic. While you talk, the level replaces the text.
+    Column {
         id: bottomBar
         x: 22
         width: parent.width - 44
-        y: parent.height - 20 - micPanel.height
-        height: micPanel.height
-        MicPanel {
-            id: micPanel
+        y: parent.height - 14 - height
+        // the strip tucks under the card
+        spacing: -14
+
+        Rectangle {
+            id: card
+            z: 1
             width: parent.width
-            pillShown: chat.listening
-            listening: chat.listening
-            muted: chat.muted
-            levels: chat.levels
-            levelCount: chat.levelCount
-            warn: chat.warn
-            lang: chat.lang
-            since: chat.listenStart
-            volume: AudioService.sourceVolumePercent
-            source: AudioService.displayName(AudioService.source)
-            onToggleMute: AudioService.toggleMicMute()
-            onNextLang: chat.lang = ({ "fr": "en", "en": "auto", "auto": "fr" })[chat.lang]
-        }
-        // the field sits over the mic pill and makes way for it while you talk
-        Item {
-            width: micPanel.width
-            height: 56
-            opacity: chat.listening ? 0 : 1
-            visible: opacity > 0
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: 150
+            height: cardCol.implicitHeight + 20
+            radius: 14
+            color: Theme.surfaceContainer
+            border.width: 1
+            border.color: input.activeFocus ? Qt.alpha(Theme.primary, 0.35) : Qt.alpha(Theme.outline, 0.18)
+            Behavior on border.color {
+                ColorAnimation {
+                    duration: 160
                 }
             }
-            Rectangle {
-                id: sendBtn
-                anchors.right: parent.right
-                width: parent.height
-                height: parent.height
-                radius: 10
-                readonly property bool ready: socket.connected && input.text.trim().length > 0
-                color: ready ? Theme.primary : Theme.surfaceContainer
-                Behavior on color {
-                    ColorAnimation {
-                        duration: 160
+            // a picture dropped anywhere on the composer joins the message
+            DropArea {
+                anchors.fill: parent
+                onDropped: drop => chat.attach(drop.urls.map(u => decodeURIComponent(u.toString().replace(/^file:\/\//, ""))))
+            }
+            Column {
+                id: cardCol
+                x: 16
+                y: 10
+                width: parent.width - 32
+                spacing: 6
+
+                // the pictures that go with the message; × takes one away
+                Flow {
+                    width: parent.width
+                    spacing: 8
+                    visible: chat.images.length > 0
+                    topPadding: 4
+                    Repeater {
+                        model: chat.images
+                        Item {
+                            required property string modelData
+                            required property int index
+                            width: 64
+                            height: 48
+                            Image {
+                                anchors.fill: parent
+                                source: "file://" + modelData
+                                fillMode: Image.PreserveAspectCrop
+                                sourceSize.width: 128
+                                asynchronous: true
+                                layer.enabled: true
+                            }
+                            Rectangle {
+                                anchors.fill: parent
+                                color: "transparent"
+                                radius: 8
+                                border.width: 1
+                                border.color: Qt.alpha(Theme.outline, 0.4)
+                            }
+                            Rectangle {
+                                x: parent.width - 12
+                                y: -6
+                                width: 18
+                                height: 18
+                                radius: 9
+                                color: Theme.surfaceContainerHighest
+                                DIcon {
+                                    anchors.centerIn: parent
+                                    name: "close"
+                                    size: 12
+                                    color: Theme.surfaceText
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: chat.images = chat.images.filter((_, i) => i !== index)
+                                }
+                            }
+                        }
                     }
+                }
+
+                // the text (or the level while you talk), the mic on its right
+                Item {
+                    width: parent.width
+                    height: Math.max(36, Math.min(input.contentHeight, 120))
+                    Flickable {
+                        id: inputView
+                        anchors.left: parent.left
+                        anchors.right: micBtn.left
+                        anchors.rightMargin: 8
+                        height: parent.height
+                        contentHeight: input.contentHeight
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        visible: !chat.listening
+                        TextEdit {
+                            id: input
+                            width: inputView.width
+                            height: Math.max(36, contentHeight)
+                            verticalAlignment: TextEdit.AlignVCenter
+                            wrapMode: TextEdit.Wrap
+                            color: Theme.surfaceText
+                            selectionColor: Theme.primary
+                            selectedTextColor: Theme.onPrimary
+                            font.pixelSize: Theme.fontSizeMedium
+                            focus: true
+                            onCursorRectangleChanged: {
+                                if (cursorRectangle.y < inputView.contentY)
+                                    inputView.contentY = cursorRectangle.y;
+                                else if (cursorRectangle.y + cursorRectangle.height > inputView.contentY + inputView.height)
+                                    inputView.contentY = cursorRectangle.y + cursorRectangle.height - inputView.height;
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: !input.text && !input.preeditText
+                                text: !socket.connected ? "Bmo se réveille…" : chat.asks.length ? "Entrée pour autoriser, Échap pour refuser" : "Écrire à Bmo…"
+                                color: Theme.surfaceVariantText
+                                font: input.font
+                            }
+                            // Space held a moment on an empty field talks; a tap, or Space in text being
+                            // written (an input method may still hold it as preedit), is a space
+                            Timer {
+                                id: hold
+                                interval: 250
+                                onTriggered: {
+                                    chat.listenAsked = true;
+                                    chat.listen(true);
+                                }
+                            }
+                            Keys.priority: Keys.BeforeItem
+                            Keys.onPressed: event => {
+                                if (event.key === Qt.Key_Space && (chat.listening || chat.listenAsked || hold.running)) {
+                                    event.accepted = true;
+                                } else if (event.key === Qt.Key_Space && input.text === "" && input.preeditText === "") {
+                                    // the first press can arrive marked as a repeat, so any press counts
+                                    hold.start();
+                                    event.accepted = true;
+                                } else if (event.key === Qt.Key_V && (event.modifiers & Qt.ControlModifier)) {
+                                    // a copied picture (or picture files) joins the message; text pastes as usual
+                                    paste.running = true;
+                                    event.accepted = true;
+                                } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.ShiftModifier)) {
+                                    input.insert(input.cursorPosition, "\n");
+                                    event.accepted = true;
+                                } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && chat.asks.length && input.text === "") {
+                                    chat.answer(true);
+                                    event.accepted = true;
+                                } else if (event.key === Qt.Key_Escape && chat.asks.length) {
+                                    chat.answer(false);
+                                    event.accepted = true;
+                                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                    chat.sendField();
+                                    event.accepted = true;
+                                } else if (event.key === Qt.Key_Escape) {
+                                    if (chat.listening)
+                                        chat.cancelListen();
+                                    else if (modelMenu.visible)
+                                        modelMenu.visible = false;
+                                    else if (input.text || chat.images.length) {
+                                        input.text = "";
+                                        chat.images = [];
+                                    } else
+                                        chat.controller?.requestCollapse();
+                                    event.accepted = true;
+                                } else if ((event.key === Qt.Key_Left || event.key === Qt.Key_Right) && input.text === "") {
+                                    chat.selected = Math.max(0, Math.min(chat.exchanges.length - 1, chat.selected + (event.key === Qt.Key_Left ? -1 : 1)));
+                                    event.accepted = true;
+                                }
+                            }
+                            Keys.onReleased: event => {
+                                if (event.key !== Qt.Key_Space || event.isAutoRepeat)
+                                    return;
+                                if (hold.running) {
+                                    hold.stop();
+                                    event.accepted = true;
+                                } else if (chat.listening || chat.listenAsked) {
+                                    chat.listen(false);
+                                    chat.listenAsked = false;
+                                    event.accepted = true;
+                                }
+                            }
+                        }
+                    }
+                    // while you talk: your level and the time
+                    Row {
+                        anchors.left: parent.left
+                        anchors.right: micBtn.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 10
+                        visible: chat.listening
+                        LevelBars {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - clock.width - 10
+                            height: 28
+                            levels: chat.levels
+                            count: chat.levelCount
+                            color: Theme.primary
+                        }
+                        Text {
+                            id: clock
+                            anchors.verticalCenter: parent.verticalCenter
+                            property real now: Date.now()
+                            Timer {
+                                running: chat.listening
+                                interval: 250
+                                repeat: true
+                                onTriggered: clock.now = Date.now()
+                            }
+                            text: { const s = Math.max(0, Math.floor((clock.now - chat.listenStart) / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+                            color: Theme.primary
+                            font.pixelSize: 13
+                            font.weight: Font.Bold
+                        }
+                    }
+                    Rectangle {
+                        id: micBtn
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 34
+                        height: 34
+                        radius: 8
+                        color: chat.listening ? Theme.primary : micMouse.containsMouse ? Theme.surfaceContainerHigh : "transparent"
+                        DIcon {
+                            anchors.centerIn: parent
+                            name: chat.muted ? "mic_off" : "mic"
+                            size: 19
+                            color: chat.listening ? Theme.onPrimary : chat.muted ? Theme.error : Theme.surfaceVariantText
+                        }
+                        // a click talks until the next click
+                        MouseArea {
+                            id: micMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: chat.listen(!chat.listening)
+                        }
+                    }
+                }
+
+                // the tools: attach, then the speed, the model and send
+                Row {
+                    width: parent.width
+                    height: 34
+                    spacing: 4
+                    component Tool: Rectangle {
+                        id: tool
+                        property string icon
+                        property string label
+                        property bool on: false
+                        property bool framed: false
+                        signal clicked
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: toolRow.implicitWidth + 20
+                        height: 32
+                        radius: 8
+                        color: on ? Qt.alpha(Theme.primary, 0.14) : toolMouse.containsMouse ? Theme.surfaceContainerHigh : "transparent"
+                        border.width: framed ? 1 : 0
+                        border.color: Qt.alpha(Theme.outline, 0.35)
+                        Row {
+                            id: toolRow
+                            anchors.centerIn: parent
+                            spacing: 6
+                            DIcon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: tool.icon !== ""
+                                name: tool.icon
+                                size: 17
+                                color: tool.on ? Theme.primary : Theme.surfaceText
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: tool.label !== ""
+                                text: tool.label
+                                color: tool.on ? Theme.primary : Theme.surfaceText
+                                font.pixelSize: 13
+                                font.weight: Font.DemiBold
+                            }
+                        }
+                        MouseArea {
+                            id: toolMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: tool.clicked()
+                        }
+                    }
+                    Tool {
+                        icon: "attach_file"
+                        onClicked: pick.running = true
+                    }
+                    Item {
+                        width: parent.width - parent.children[0].width - fastTool.width - modelTool.width - sendTool.width - 4 * parent.spacing
+                        height: 1
+                    }
+                    Tool {
+                        id: fastTool
+                        icon: "bolt"
+                        label: "Rapide"
+                        on: chat.fast
+                        onClicked: chat.setConfig({ "fast": !chat.fast })
+                    }
+                    Tool {
+                        id: modelTool
+                        label: (chat.models.find(m => m.id === chat.model)?.name ?? chat.model) + "  ▾"
+                        framed: true
+                        onClicked: modelMenu.visible = !modelMenu.visible
+                    }
+                    Rectangle {
+                        id: sendTool
+                        anchors.verticalCenter: parent.verticalCenter
+                        readonly property bool ready: socket.connected && (input.text.trim().length > 0 || chat.images.length > 0)
+                        width: 36
+                        height: 32
+                        radius: 8
+                        color: ready ? Theme.primary : "transparent"
+                        Behavior on color {
+                            ColorAnimation {
+                                duration: 160
+                            }
+                        }
+                        DIcon {
+                            anchors.centerIn: parent
+                            name: "send"
+                            size: 18
+                            filled: sendTool.ready
+                            color: sendTool.ready ? Theme.onPrimary : Theme.surfaceVariantText
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: sendTool.ready
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: chat.sendField()
+                        }
+                    }
+                }
+            }
+
+            // the models: Claude's, then what else was found on the PC (not wired yet)
+            Rectangle {
+                id: modelMenu
+                visible: false
+                anchors.right: parent.right
+                anchors.rightMargin: 50
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 46
+                width: 250
+                height: menuCol.implicitHeight + 12
+                radius: 12
+                color: Theme.surfaceContainerHighest
+                border.width: 1
+                border.color: Qt.alpha(Theme.outline, 0.25)
+                Column {
+                    id: menuCol
+                    x: 6
+                    y: 6
+                    width: parent.width - 12
+                    Repeater {
+                        model: chat.models.concat(chat.others)
+                        Rectangle {
+                            required property var modelData
+                            readonly property bool here: modelData.id === chat.model
+                            readonly property bool soon: !!modelData.soon
+                            width: menuCol.width
+                            height: 36
+                            radius: 8
+                            color: here ? Qt.alpha(Theme.primary, 0.14) : rowMouse.containsMouse && !soon ? Theme.surfaceContainerHigh : "transparent"
+                            opacity: soon ? 0.45 : 1
+                            Text {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: modelData.name
+                                color: here ? Theme.primary : Theme.surfaceText
+                                font.pixelSize: 13
+                                font.weight: Font.DemiBold
+                            }
+                            Text {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: soon ? "bientôt" : modelData.about ?? ""
+                                color: Theme.surfaceVariantText
+                                font.pixelSize: 11
+                            }
+                            MouseArea {
+                                id: rowMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                enabled: !soon
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    chat.setConfig({ "model": modelData.id });
+                                    modelMenu.visible = false;
+                                    input.forceActiveFocus();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // the see-through strip: the numbers of the exchange shown, then the mic and the language
+        Rectangle {
+            width: parent.width
+            height: 34 + 14
+            radius: 14
+            color: Qt.alpha(Theme.surfaceText, 0.02)
+            border.width: 1
+            border.color: Qt.alpha(Theme.outline, 0.12)
+            Row {
+                anchors.left: parent.left
+                anchors.leftMargin: 16
+                anchors.right: micInfo.left
+                anchors.bottom: parent.bottom
+                height: 34
+                spacing: 14
+                clip: true
+                Repeater {
+                    model: chat.infoLine
+                    Text {
+                        required property string modelData
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: modelData
+                        color: Theme.surfaceVariantText
+                        font.pixelSize: 12
+                    }
+                }
+            }
+            Row {
+                id: micInfo
+                anchors.right: parent.right
+                anchors.rightMargin: 12
+                anchors.bottom: parent.bottom
+                height: 34
+                spacing: 8
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: chat.warn !== ""
+                    text: chat.warn === "clip" ? "ça sature : baisse le micro" : "micro trop faible : monte-le"
+                    color: Theme.error
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
                 }
                 DIcon {
-                    anchors.centerIn: parent
-                    name: "send"
-                    size: 22
-                    filled: sendBtn.ready
-                    color: sendBtn.ready ? Theme.onPrimary : Theme.surfaceVariantText
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "mic"
+                    size: 13
+                    color: Theme.surfaceVariantText
                 }
-                MouseArea {
-                    anchors.fill: parent
-                    enabled: sendBtn.ready
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: chat.sendField()
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: AudioService.displayName(AudioService.source)
+                    width: Math.min(implicitWidth, 170)
+                    elide: Text.ElideRight
+                    color: Theme.surfaceVariantText
+                    font.pixelSize: 12
                 }
-            }
-            Rectangle {
-                id: fieldBox
-                anchors.left: parent.left
-                anchors.right: sendBtn.left
-                anchors.rightMargin: 8
-                height: parent.height
-                radius: 10
-                color: Theme.surfaceContainer
-                border.width: 1
-                border.color: input.activeFocus ? Qt.alpha(Theme.primary, 0.45) : Qt.alpha(Theme.outline, 0.18)
-                Behavior on border.color {
-                    ColorAnimation {
-                        duration: 160
-                    }
-                }
-                TextInput {
-                    id: input
-                    anchors.fill: parent
-                    anchors.leftMargin: 20
-                    anchors.rightMargin: 20
-                    verticalAlignment: TextInput.AlignVCenter
-                    color: Theme.surfaceText
-                    selectionColor: Theme.primary
-                    selectedTextColor: Theme.onPrimary
-                    font.pixelSize: Theme.fontSizeMedium
-                    clip: true
-                    focus: true
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: langText.implicitWidth + 12
+                    height: 20
+                    radius: 5
+                    color: Theme.surfaceContainerHigh
                     Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: !input.text && !input.preeditText
-                        text: socket.connected ? "Écrire à Bmo…   ou maintiens Espace pour parler" : "Bmo se réveille…"
-                        color: Theme.surfaceVariantText
-                        font: input.font
+                        id: langText
+                        anchors.centerIn: parent
+                        text: chat.lang.toUpperCase()
+                        color: Theme.surfaceText
+                        font.pixelSize: 11
+                        font.weight: Font.Bold
                     }
-                    // Space held a moment on an empty field talks; a tap, or Space in text being
-                    // written (an input method may still hold it as preedit), is a space
-                    Timer {
-                        id: hold
-                        interval: 250
-                        onTriggered: {
-                            chat.listenAsked = true;
-                            chat.listen(true);
-                        }
-                    }
-                    Keys.priority: Keys.BeforeItem
-                    Keys.onPressed: event => {
-                        if (event.key === Qt.Key_Space && (chat.listening || chat.listenAsked || hold.running)) {
-                            event.accepted = true;
-                        } else if (event.key === Qt.Key_Space && input.text === "" && input.preeditText === "") {
-                            // the first press can arrive marked as a repeat, so any press counts
-                            hold.start();
-                            event.accepted = true;
-                        } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && chat.asks.length && input.text === "") {
-                            chat.answer(true);
-                            event.accepted = true;
-                        } else if (event.key === Qt.Key_Escape && chat.asks.length) {
-                            chat.answer(false);
-                            event.accepted = true;
-                        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                            chat.sendField();
-                            event.accepted = true;
-                        } else if (event.key === Qt.Key_Escape) {
-                            if (chat.listening)
-                                chat.cancelListen();
-                            else if (input.text)
-                                input.text = "";
-                            else
-                                chat.controller?.requestCollapse();
-                            event.accepted = true;
-                        } else if ((event.key === Qt.Key_Left || event.key === Qt.Key_Right) && input.text === "") {
-                            chat.selected = Math.max(0, Math.min(chat.exchanges.length - 1, chat.selected + (event.key === Qt.Key_Left ? -1 : 1)));
-                            event.accepted = true;
-                        }
-                    }
-                    Keys.onReleased: event => {
-                        if (event.key !== Qt.Key_Space || event.isAutoRepeat)
-                            return;
-                        if (hold.running) {
-                            hold.stop();
-                            event.accepted = true;
-                        } else if (chat.listening || chat.listenAsked) {
-                            chat.listen(false);
-                            chat.listenAsked = false;
-                            event.accepted = true;
-                        }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: chat.lang = ({ "fr": "en", "en": "auto", "auto": "fr" })[chat.lang]
                     }
                 }
             }
         }
+    }
+
+    // Ctrl+V: a copied picture is saved and attached, copied picture files are attached, else the text pastes
+    Process {
+        id: paste
+        command: ["sh", "-c", "t=$(wl-paste -l 2>/dev/null); if printf '%s\\n' \"$t\" | grep -q '^image/png'; then f=\"$XDG_RUNTIME_DIR/bmo-paste-$(date +%s%N).png\"; wl-paste -t image/png > \"$f\" && echo \"$f\"; elif printf '%s\\n' \"$t\" | grep -q '^text/uri-list'; then wl-paste -t text/uri-list | tr -d '\\r' | sed -n 's#^file://##p'; fi"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const files = text.split("\n").map(s => decodeURIComponent(s.trim())).filter(s => s);
+                if (!chat.attach(files))
+                    input.paste();
+            }
         }
+    }
+    // the paper clip: pick pictures
+    Process {
+        id: pick
+        command: ["zenity", "--file-selection", "--multiple", "--separator=\n", "--title=Images pour Bmo", "--file-filter=Images | *.png *.jpg *.jpeg *.gif *.webp"]
+        stdout: StdioCollector {
+            onStreamFinished: chat.attach(text.split("\n").filter(s => s))
+        }
+    }
 }
