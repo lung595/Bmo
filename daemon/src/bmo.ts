@@ -138,7 +138,7 @@ export function claudeArgs(model: string, mcpServer: string, o: { session?: stri
     ...(o.session ? [o.resume ? '--resume' : '--session-id', o.session] : ['--no-session-persistence']),
     ...(o.fast ? ['--effort', 'low'] : []),
     '--mcp-config', JSON.stringify({ mcpServers: { 'bmo-pc': { command: process.execPath, args: [mcpServer] } } }),
-    '--strict-mcp-config', '--allowedTools', 'mcp__bmo-pc', '--system-prompt', PROMPT.replace(LANG_RULES.auto, LANG_RULES[o.lang ?? 'auto'] ?? LANG_RULES.auto), '--model', model];
+    '--strict-mcp-config', '--allowedTools', 'mcp__bmo-pc', '--system-prompt', PROMPT.replace(LANG_RULES.auto, Object.hasOwn(LANG_RULES, o.lang ?? '') ? LANG_RULES[o.lang!] : LANG_RULES.auto), '--model', model];
 }
 
 async function serve() {
@@ -178,7 +178,7 @@ async function serve() {
     if (busy) { send({ type: 'error', message: 'Wait for the reply to finish before switching.' }); return; }
     if (typeof m.model === 'string' && MODELS.some((x) => x.id === m.model)) model = m.model;
     if (typeof m.fast === 'boolean') fast = m.fast;
-    if (typeof m.chatLang === 'string' && m.chatLang in LANG_RULES) chatLang = m.chatLang;
+    if (typeof m.chatLang === 'string' && Object.hasOwn(LANG_RULES, m.chatLang)) chatLang = m.chatLang;
     stop();
     send(config());
   }
