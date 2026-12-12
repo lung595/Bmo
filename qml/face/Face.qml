@@ -200,8 +200,12 @@ Item {
             Poses.talk(o, t);
         if (ax < actLen && act === "skate")
             Skate.pose(o, skatePlan, ax);
-        else if (ax < actLen) {
-            Acts.formulaMove(o, act, ax / actLen);
+        else if (ax < actLen && actTail && ax >= actMain) {
+            // dizzy after many in a row
+            Poses.keyPose(o, actTail, ax - actMain);
+            Acts.dizzyEnd(o, ax - actMain);
+        } else if (ax < actLen) {
+            Acts.formulaMove(o, act, (ax % actOne) / actOne);
             if (actMood)
                 Object.assign(o.screen, Poses.MOODS[actMood] || {});
             if (actKeys)
@@ -241,6 +245,11 @@ Item {
     property real actLen: 0
     // The move's keyframes as tracks, when it is made of keys
     property var actKeys: null
+    // Done several times in a row: one move drawn by a formula lasts actOne; the moves end at actMain, then the
+    // dizzy end's tracks (after DIZZY_FROM of them) until actLen
+    property real actOne: 0
+    property real actMain: 0
+    property var actTail: null
     // Spider-Verse: the moments the move is held as freeze frames, by time
     property var actHolds: []
     // The skate act laid out (skate.mjs), the board knocked away on its own, and where his feet were then
@@ -248,10 +257,12 @@ Item {
     property var looseBoard: null
     property var feetFrom: null
     // skate: tricks (one, a combo, none for one at random) and bail (the one that fails; none given, one in six),
-    // or words as the IPC takes them (skate.mjs)
-    function doAct(move, mood, keys, skate) {
+    // or words as the IPC takes them (skate.mjs); times: a named move done that many times in a row (1 to
+    // Moves.MAX_TIMES), dizzy at the end from Moves.DIZZY_FROM on
+    function doAct(move, mood, keys, skate, times) {
         looseBoard = null;
         feetFrom = null;
+        actTail = null;
         if (move === "skate") {
             const sk = skate?.words !== undefined ? Skate.parseWords(skate.words) : {
                 "names": skate?.tricks,
@@ -262,7 +273,7 @@ Item {
             actMood = "";
             actFrom = clock;
             actKeys = null;
-            actLen = skatePlan.len;
+            actLen = actOne = actMain = skatePlan.len;
             actHolds = comic ? skatePlan.moments : [];
             if (skatePlan.bail) {
                 fallKind = skatePlan.bail.kind;
@@ -275,8 +286,13 @@ Item {
         act = own ? "keys" : move || "";
         actMood = mood || "";
         actFrom = clock;
-        actKeys = own || Poses.tracksOf(Moves.KEY_MOVES[act]);
-        actLen = actKeys ? actKeys.len : Moves.ACT_LENGTHS[act] ?? 1.5;
+        const n = own || act === "fart" || act === "hey" ? 1 : Math.max(1, Math.min(Moves.MAX_TIMES, Math.floor(+times || 1)));
+        const named = Moves.KEY_MOVES[act];
+        actKeys = own || (named && n > 1 ? Poses.tracksOf(Moves.repeatKeys(named, n), true) : Poses.tracksOf(named));
+        actOne = actKeys ? actKeys.len : Moves.ACT_LENGTHS[act] ?? 1.5;
+        actMain = actKeys ? actKeys.len : actOne * n;
+        actTail = n >= Moves.DIZZY_FROM ? Poses.tracksOf(Acts.DIZZY_KEYS) : null;
+        actLen = actMain + (actTail ? actTail.len : 0);
         const hold = comic ? Moves.ACT_MOMENTS[act] ?? (own ? Moves.keyMoment(keys) : null) ?? (actMood === "surprised" ? Moves.ACT_MOMENTS.surprised : null) : null;
         actHolds = hold ? [hold] : [];
     }

@@ -125,13 +125,14 @@ export function talk(o, t) {
 }
 
 // Keys to tracks for track(), checked again here: a bad message never breaks the drawing.
-// At most 24 keys, t finite, increasing and at most 8 s, values clamped; null when none is left
-export function tracksOf(keys) {
+// At most 24 keys, t finite, increasing and at most 8 s, values clamped; null when none is left. own: his own
+// moves (a named move done several times in a row), longer and turning further than a message may ask
+export function tracksOf(keys, own) {
     if (!Array.isArray(keys)) return null;
     const ks = [];
     let last = -1;
-    for (const k of keys.slice(0, 24))
-        if (k && typeof k.t === "number" && k.t >= 0 && k.t > last && k.t <= 8) {
+    for (const k of own ? keys : keys.slice(0, 24))
+        if (k && typeof k.t === "number" && k.t >= 0 && k.t > last && (own || k.t <= 8)) {
             ks.push(k);
             last = k.t;
         }
@@ -139,11 +140,11 @@ export function tracksOf(keys) {
     const len = last + 0.5,
         tr = { len: len, mood: [[0, ""]].concat(ks.filter((k) => MOODS[k.mood]).map((k) => [k.t, k.mood])) };
     for (const c in KEY_RANGES) {
-        const r = KEY_RANGES[c],
+        const r = own && KEY_RANGES[c][1] > 12 ? [-Infinity, Infinity] : KEY_RANGES[c],
             rest = c === "sq" ? 1 : c[0] === "a" ? 0.45 : 0;
         const pts = ks.filter((k) => Number.isFinite(k[c])).map((k) => [k.t, Math.max(r[0], Math.min(r[1], k[c]))]);
         if (!pts.length) continue;
-        const end = r[1] > 12 ? 2 * Math.PI * Math.round(pts[pts.length - 1][1] / (2 * Math.PI)) : rest;
+        const end = KEY_RANGES[c][1] > 12 ? 2 * Math.PI * Math.round(pts[pts.length - 1][1] / (2 * Math.PI)) : rest;
         tr[c] = (pts[0][0] > 0 ? [[0, rest]] : []).concat(pts, [[len, end]]);
     }
     return tr;

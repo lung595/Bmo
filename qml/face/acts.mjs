@@ -1,5 +1,6 @@
 // What BMO does on his own or when asked, on top of his pose: the moves drawn by a formula, the gags (the hey
 // face, the fart, the dizzy stars) and the falls a hard pull knocks him into.
+import { H, LEG } from "./dimensions.mjs";
 import { dizzyStars, fartCloud } from "./effects.mjs";
 import { smooth } from "./motion.mjs";
 import { REAR } from "./poses.mjs";
@@ -32,6 +33,19 @@ export function gag(o, act, fallKind, ax) {
         o.legsL = 0.6 * env * (0.5 + 0.5 * Math.sin(k));
         o.legsR = 0.6 * env * (0.5 + 0.5 * Math.sin(k + Math.PI));
     }
+}
+
+// Dizzy after a move done many times in a row: he sways on his feet, eyes shut, stars round his head (the
+// dizzy fall's), then shakes it off happy. Keys from the end of the last one; the stars x seconds in
+// biome-ignore format: tables of keys and data read best as rows
+export const DIZZY_KEYS = [{ "t": 0.05, "sq": 0.94, "armL": 1.1, "armR": 1.1, "mood": "dizzy" },
+                           { "t": 0.35, "roll": 0.13, "lean": 0.05, "sq": 1, "armL": 1.3, "armR": 0.8 },
+                           { "t": 0.7, "roll": -0.11, "lean": -0.03, "armL": 0.8, "armR": 1.3 },
+                           { "t": 1.05, "roll": 0.08, "lean": 0.03, "armL": 1.2, "armR": 0.9 },
+                           { "t": 1.4, "roll": -0.05, "lean": 0 },
+                           { "t": 1.7, "roll": 0, "sq": 1, "armL": 0.6, "armR": 0.6, "mood": "happy" }];
+export function dizzyEnd(o, x) {
+    o.fx = dizzyStars(Math.min((x * 1.45) / 1.7, 1.45) + 0.75, HOME, LEG + H + 0.1);
 }
 
 export const FALL_KINDS = ["back", "belly", "side", "roll", "head", "dizzy", "sit"];

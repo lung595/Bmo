@@ -65,7 +65,7 @@ FocusScope {
     onIslandHeightChanged: controller?.setDestinationContentHeight("powermenu", islandHeight)
     readonly property bool muted: AudioService.source?.audio?.muted ?? false
 
-    // a scene, or a gag: fart, hey, skate:<tricks> (as `dms ipc call heybmo skate` takes them)
+    // a scene, or a gag: fart, hey, skate:<tricks> (as `dms ipc call heybmo skate` takes them), move:<name>:<times>
     function play(name) {
         if (name === "fart" || name === "hey")
             doAct(name, "");
@@ -73,14 +73,16 @@ FocusScope {
             doAct("skate", "", null, {
                 "words": name.slice(6)
             });
+        else if (name.startsWith("move:"))
+            doAct(name.split(":")[1], "", null, null, +name.split(":")[2] || 1);
         else if (name.startsWith("fall"))
             box.face.fall(1, 0, name.split(":")[1]);
         else
             box.face.play(name);
     }
-    // skate: the tricks asked for (Face.doAct)
-    function doAct(move, mood, keys, skate) {
-        box.face.doAct(move, mood, keys, skate);
+    // skate: the tricks asked for; times: a named move in a row (Face.doAct)
+    function doAct(move, mood, keys, skate, times) {
+        box.face.doAct(move, mood, keys, skate, times);
         if (box.face.act === "fart" && fartSound)
             fartNoise.restart();
         // the wheels, the pops and the landings, one sound for the whole ride, held moments included
@@ -196,9 +198,9 @@ FocusScope {
         id: daemon
         comic: chat.comic
         onHeard: text => composer.addHeard(text)
-        onActed: (move, mood, keys, tricks) => chat.doAct(move, mood, keys, {
+        onActed: (move, mood, keys, tricks, times) => chat.doAct(move, mood, keys, {
                 "tricks": tricks
-            })
+            }, times)
         onRechargeRequested: chat.play("swap")
         onHeyRequested: chat.doAct("hey", "")
         onLookRequested: look => chat.lookRequested(look)

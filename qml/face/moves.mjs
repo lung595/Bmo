@@ -100,3 +100,30 @@ export function keyMoment(keys) {
     }
     return score >= 2 ? best : null;
 }
+
+// bmo_act's times: a named move done again and again, at most MAX_TIMES; from DIZZY_FROM on he ends dizzy
+export const MAX_TIMES = 5;
+export const DIZZY_FROM = 3;
+
+// A move of keys done n times in a row: each one starts where the one before landed, a flip going on from its
+// full turn, so he never stops at rest between them
+export function repeatKeys(keys, n) {
+    const len = keys[keys.length - 1].t,
+        out = [],
+        turns = {};
+    for (const c of ["turn", "flip", "roll"]) {
+        const v =
+            keys
+                .filter((k) => Number.isFinite(k[c]))
+                .map((k) => k[c])
+                .pop() || 0;
+        turns[c] = Math.abs(v) > 3 ? 2 * Math.PI * Math.round(v / (2 * Math.PI)) : 0;
+    }
+    for (let i = 0; i < n; i++)
+        for (const k of keys) {
+            const c = Object.assign({}, k, { t: k.t + i * len });
+            for (const r in turns) if (Number.isFinite(k[r])) c[r] = k[r] + i * turns[r];
+            out.push(c);
+        }
+    return out;
+}

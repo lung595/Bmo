@@ -303,6 +303,10 @@ Item {
         function skate(tricks: string): string {
             return root.play("skate:" + tricks);
         }
+        // dms ipc call heybmo move frontflip, or frontflip:5: a named move, done that many times in a row (at most 5)
+        function move(spec: string): string {
+            return root.play("move:" + spec);
+        }
         // dms ipc call heybmo music: what plays as BMO sees it (music or video, the tempo, his beat against the
         // player's), as JSON
         function music(): string {

@@ -1,9 +1,10 @@
-// bmo_act's message, checked before it goes out to the chats: a named move, a mood, keys of his own, a look,
-// the skateboard's tricks.
+// bmo_act's message, checked before it goes out to the chats: a named move (and how many times in a row), a mood,
+// keys of his own, a look, the skateboard's tricks.
 import {
   type Key,
   LOOKS,
   type Look,
+  MAX_TIMES,
   MAX_TRICKS,
   MOODS,
   MOVES,
@@ -50,6 +51,15 @@ export function cleanTricks(trick: unknown, tricks: unknown): Trick[] | undefine
   return all.length ? all.slice(0, MAX_TRICKS) : undefined;
 }
 
+// The moves that make no sense twice in a row: a scene, a gag, a ride (its combo is its own repeat)
+const ONCE: Move[] = ['recharge', 'fart', 'skate'];
+
+// How many times in a row: a whole number from 1 to MAX_TIMES (more is MAX_TIMES), 1 for anything else
+export function cleanTimes(move: Move | '', times: unknown): number {
+  if (!move || ONCE.includes(move) || typeof times !== 'number' || !Number.isFinite(times)) return 1;
+  return Math.max(1, Math.min(MAX_TIMES, Math.floor(times)));
+}
+
 export function actEvent(m: {
   move?: unknown;
   mood?: unknown;
@@ -57,6 +67,7 @@ export function actEvent(m: {
   look?: unknown;
   trick?: unknown;
   tricks?: unknown;
+  times?: unknown;
 }): ServerEvent {
   const move = oneOf<Move>(MOVES, m.move) ? m.move : '';
   const ev: ServerEvent = {
@@ -67,5 +78,7 @@ export function actEvent(m: {
     look: oneOf<Look>(LOOKS, m.look) ? m.look : undefined,
   };
   const tricks = move === 'skate' ? cleanTricks(m.trick, m.tricks) : undefined;
-  return tricks ? { ...ev, tricks } : ev;
+  // keys of his own replace the move: nothing to repeat
+  const times = ev.keys ? 1 : cleanTimes(move, m.times);
+  return { ...ev, ...(tricks ? { tricks } : {}), ...(times > 1 ? { times } : {}) };
 }

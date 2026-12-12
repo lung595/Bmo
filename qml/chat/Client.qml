@@ -66,8 +66,9 @@ Scope {
 
     // what whisper understood, for the field
     signal heard(string text)
-    // bmo_act: a move for the face (tricks: skate's, or null); recharge plays the battery swap
-    signal acted(string move, string mood, var keys, var tricks)
+    // bmo_act: a move for the face (tricks: skate's, or null; times: a named move in a row); recharge plays the
+    // battery swap
+    signal acted(string move, string mood, var keys, var tricks, int times)
     signal rechargeRequested
     // a bare greeting in Spider-Verse: the hey face
     signal heyRequested
@@ -348,7 +349,7 @@ Scope {
             if (ev.move === "recharge")
                 rechargeRequested();
             else
-                acted(ev.move, ev.mood, ev.keys, ev.tricks || null);
+                acted(ev.move, ev.mood, ev.keys, ev.tricks || null, ev.times || 1);
         } else if (ev.type === "hey") {
             heyRequested();
         } else if (ev.type === "speaking") {

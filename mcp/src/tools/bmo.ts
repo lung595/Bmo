@@ -1,7 +1,7 @@
 // BMO himself: his body in the Island (bmo_act) and the live cards under his screen (show_widget). Harmless.
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { LOOKS, MAX_TRICKS, MOODS, MOVES, TRICKS, WIDGETS } from '../../../shared/protocol.ts';
+import { LOOKS, MAX_TIMES, MAX_TRICKS, MOODS, MOVES, TRICKS, WIDGETS } from '../../../shared/protocol.ts';
 import { tell } from '../island.ts';
 import { text } from '../run.ts';
 
@@ -12,7 +12,7 @@ export function registerBmo(s: McpServer): void {
     'bmo_act',
     {
       description:
-        "Move Bmo's own body in the Island, with a face (mood): a ready move, or any other move you invent as keyframes (keys). Harmless, no approval needed.",
+        "Move Bmo's own body in the Island, with a face (mood): a ready move (up to 5 times in a row with times), or any other move you invent as keyframes (keys). Harmless, no approval needed.",
       inputSchema: {
         move: z
           .enum(MOVES)
@@ -36,6 +36,16 @@ export function registerBmo(s: McpServer): void {
           .optional()
           .describe(
             'With move skate: a combo, several tricks in a row without getting off (after trick, if both are given)',
+          ),
+        times: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe(
+            `With a named move (not recharge, fart or skate): how many times in a row, at most ${MAX_TIMES}; from 3 he ends dizzy, ` +
+              `stars round his head. Asked for more than ${MAX_TIMES}, do ${MAX_TIMES} and say in your voice that ${MAX_TIMES} is your record ` +
+              '(your head spins): never say you did more',
           ),
         mood: z.enum(MOODS).optional(),
         look: z
@@ -73,10 +83,14 @@ export function registerBmo(s: McpServer): void {
           ),
       },
     },
-    async ({ move, mood, keys, look, trick, tricks }) =>
-      (await tell({ type: 'act', move, mood, keys, look, trick, tricks }))
-        ? text('ok')
-        : text("Bmo's Island is not running.", true),
+    async ({ move, mood, keys, look, trick, tricks, times }) => {
+      if (!(await tell({ type: 'act', move, mood, keys, look, trick, tricks, times })))
+        return text("Bmo's Island is not running.", true);
+      // the truth about a repeat: what he really did, so the reply never claims more
+      return times && times > MAX_TIMES && move && !['recharge', 'fart', 'skate'].includes(move) && !keys
+        ? text(`ok: did ${move} ${MAX_TIMES} times (his record), not ${times}`)
+        : text('ok');
+    },
   );
 
   s.registerTool(

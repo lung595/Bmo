@@ -1,7 +1,7 @@
 // bmo_act's message, checked before it reaches the chats.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actEvent, cleanKeys, cleanTricks } from '../src/act.ts';
+import { actEvent, cleanKeys, cleanTimes, cleanTricks } from '../src/act.ts';
 
 test('act keys: clamped, out-of-order and bad keys dropped, at most 24', () => {
   assert.equal(cleanKeys('nope'), undefined);
@@ -54,4 +54,19 @@ test('act skate: trick then the combo, unknown ones dropped, at most 5, only wit
   // none named: he picks one himself
   assert.equal(actEvent({ move: 'skate' }).type === 'act' && 'tricks' in actEvent({ move: 'skate' }), false);
   assert.equal('tricks' in actEvent({ move: 'spin', trick: 'kickflip' }), false);
+});
+
+test('act times: a named move up to 5 times in a row, once for a scene, a gag, a ride or keys', () => {
+  const times = (m: object) => {
+    const ev = actEvent(m);
+    return ev.type === 'act' ? ev.times : null;
+  };
+  assert.equal(times({ move: 'frontflip', times: 3 }), 3);
+  // asked for 10: 5, his record
+  assert.equal(times({ move: 'frontflip', times: 10 }), 5);
+  assert.equal(times({ move: 'spin', times: 2.7 }), 2);
+  for (const t of [1, 0, -4, '5', Number.NaN, null]) assert.equal(times({ move: 'backflip', times: t }), undefined);
+  for (const move of ['recharge', 'fart', 'skate', '']) assert.equal(times({ move, times: 4 }), undefined);
+  assert.equal(times({ move: 'frontflip', times: 4, keys: [{ t: 1, flip: 6 }] }), undefined);
+  assert.equal(cleanTimes('cartwheel', 99), 5);
 });

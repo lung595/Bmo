@@ -159,6 +159,14 @@ test('user wins: a change the user overrode tells Bmo so; show_widget reaches th
       (await c.callTool({ name: 'bmo_act', arguments: { move: 'skate', trick: 'moonwalk' } })).isError,
       true,
     );
+    // times: asked for 10 frontflips, the tool says he did his record of 5 (the daemon caps it too)
+    assert.equal(
+      textOf(await c.callTool({ name: 'bmo_act', arguments: { move: 'frontflip', times: 10 } })),
+      'ok: did frontflip 5 times (his record), not 10',
+    );
+    for (let i = 0; i < 50 && !got.some((l) => l.includes('"times"')); i++) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(JSON.parse(got.find((l) => l.includes('"times"'))!).times, 10);
+    assert.equal(textOf(await c.callTool({ name: 'bmo_act', arguments: { move: 'backflip', times: 3 } })), 'ok');
   } finally {
     await c.close();
     srv.close();

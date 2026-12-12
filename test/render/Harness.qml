@@ -76,6 +76,22 @@ Window {
             }
         },
         {
+            "name": "frontflip-x5",
+            "setup": f => {
+                f.t = 0.5;
+                f.doAct("frontflip", "", null, null, 5);
+                f.clock = 4.0;
+            }
+        },
+        {
+            "name": "frontflip-x5-dizzy",
+            "setup": f => {
+                f.t = 0.5;
+                f.doAct("frontflip", "", null, null, 5);
+                f.clock = 9.2;
+            }
+        },
+        {
             "name": "hey",
             "setup": f => {
                 f.t = 0.5;

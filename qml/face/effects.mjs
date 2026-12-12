@@ -86,15 +86,16 @@ export function fartCloud(x, rear) {
     ];
 }
 
-// three stars going round over his head (home: where he stands) while he lies dazed
-export function dizzyStars(x, home) {
+// three stars going round over his head (home: where he stands, y: their height) while he lies dazed, or
+// stands dizzy
+export function dizzyStars(x, home, y) {
     if (x < 0.75 || x > 2.2) return [];
     const h = home,
         a = 1 - Math.max(0, (x - 1.9) / 0.3);
     return [0, 1, 2].map((i) => {
         const k = x * 5 + i * 2.1;
         return {
-            p: [h[0] + 0.2 * Math.cos(k), 0.66 + 0.04 * Math.sin(k * 2), h[2] + 0.12 * Math.sin(k)],
+            p: [h[0] + 0.2 * Math.cos(k), (y ?? 0.66) + 0.04 * Math.sin(k * 2), h[2] + 0.12 * Math.sin(k)],
             size: 0.022,
             col: "#ffe23d",
             a: a,

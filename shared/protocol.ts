@@ -46,6 +46,8 @@ export const TRICKS = [
 ] as const;
 export type Trick = (typeof TRICKS)[number];
 export const MAX_TRICKS = 5;
+// A named move done again and again (bmo_act's times), at most MAX_TIMES; from 3 he ends dizzy
+export const MAX_TIMES = 5;
 // His faces
 export const MOODS = ['happy', 'surprised', 'tired', 'content', 'wink'] as const;
 export type Mood = (typeof MOODS)[number];
@@ -198,7 +200,16 @@ export type ClientMessage =
   | { type: 'listen'; on: false }
   | { type: 'listen'; cancel: true }
   // bmo_act: relayed to every client, checked
-  | { type: 'act'; move?: string; mood?: string; keys?: unknown; look?: string; trick?: string; tricks?: unknown }
+  | {
+      type: 'act';
+      move?: string;
+      mood?: string;
+      keys?: unknown;
+      look?: string;
+      trick?: string;
+      tricks?: unknown;
+      times?: number;
+    }
   // a tool asks the human (the card in the chat), then streams what its command prints
   | { type: 'ask'; id: string; title: string; detail: string; why?: string; admin?: boolean; kind?: string }
   | { type: 'out'; id: string; text: string }
@@ -258,8 +269,9 @@ export type ServerEvent =
   | { type: 'mouth'; at: number; shapes: [number, Viseme][]; len: number }
   // a bare greeting in Spider-Verse, now and then: BMO's hey face
   | { type: 'hey' }
-  // tricks: with move skate only, the ones asked for in order (none: he picks one)
-  | { type: 'act'; move: Move | ''; mood: Mood | ''; keys?: Key[]; look?: Look; tricks?: Trick[] }
+  // tricks: with move skate only, the ones asked for in order (none: he picks one); times: a named move done
+  // that many times in a row (2 to MAX_TIMES; absent: once)
+  | { type: 'act'; move: Move | ''; mood: Mood | ''; keys?: Key[]; look?: Look; tricks?: Trick[]; times?: number }
   // the dictation: recording or not, the level every 40 ms, the mic warning, what whisper heard
   | { type: 'listen'; on: boolean }
   | { type: 'level'; rms: number; peak: number }
