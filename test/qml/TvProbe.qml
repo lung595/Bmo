@@ -71,6 +71,20 @@ Window {
         act("fall", () => f.fall(1, 0, "sit"));
         act("backflip", () => f.doAct("backflip", ""));
         act("cartwheel", () => f.doAct("cartwheel", ""));
+        // a move started in his seat: how he rises into it
+        seated();
+        let last = f.poseAt(f.t), rise = 0;
+        f.doAct("backflip", "");
+        for (let i = 0; i < 30; i++) {
+            f.step(1 / 60);
+            const o = f.poseAt(f.t);
+            rise = Math.max(rise, Math.abs((o.legs || 0) - (last.legs || 0)), Math.abs(o.pos[1] - last.pos[1]));
+            last = o;
+        }
+        console.info("RESULT " + JSON.stringify({
+            "name": "rise",
+            "jump": rise
+        }));
         screens();
     }
     // what his screen shows (and whether he sits) for each thing he does in front of a video

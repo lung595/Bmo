@@ -1,6 +1,6 @@
 // The face in front of a video, headless (TvProbe.qml): his face on his screen whenever he is himself (a move, a
 // gag, a scene, his voice, the chat thinking, the video paused) and the picture once he sits again; paused he
-// stands; after any move he hops back into his seat, facing us, with no jump from one
+// stands; he rises out of his seat into a move and hops back into it after, facing us, with no jump from one
 // frame to the next; the media controls only with the picture; and his screen's picture shows when the same URL
 // comes back at another size and when it is a data: URL (Jellyfin's). Needs Qt 6's `qml` (skipped without it).
 import assert from 'node:assert/strict';
@@ -72,6 +72,7 @@ test('in front of a video: his face or the picture, seated or up, never a jump',
     assert.equal(r.legs, 1, `${name}: not back in his seat`);
     assert.ok((r.facing ?? 0) > 0.95, `${name}: not facing us as before (${r.facing})`);
   }
+  assert.ok((results.get('rise')?.jump as unknown as number) < 0.1, 'he snaps out of his seat into a move');
   // his face whenever he is himself; the picture once he sits and watches; paused, he stands
   const S = results.get('screens')?.screens;
   assert.ok(S, run.stderr);

@@ -267,6 +267,12 @@ Item {
             if (act === "fall")
                 Skate.feetFrom(o, feetFrom, ax, actLen);
         }
+        // a move started in his seat rises out of it (the skateboard's tricks are left alone: it rides under him)
+        if (ax < actRise && actSeat > 0.001 && act !== "skate") {
+            const seat = Poses.idleAt(t);
+            Poses.sit(seat, actSeat);
+            Poses.rise(o, seat, actSeat, ax / actRise);
+        }
         if (voiced)
             o.screen.mouth = voiced;
         // the board on its own, knocked away with him
@@ -310,6 +316,9 @@ Item {
     property real actOne: 0
     property real actMain: 0
     property var actTail: null
+    // how far into his seat he was when the move started, and the seconds he takes to rise out of it
+    property real actSeat: 0
+    readonly property real actRise: 0.3
     // Spider-Verse: the moments the move is held as freeze frames, by time
     property var actHolds: []
     // The skate act laid out (skate.mjs), the board knocked away on its own, and where his feet were then
@@ -320,6 +329,7 @@ Item {
     // or words as the IPC takes them (skate.mjs); times: a named move done that many times in a row (1 to
     // Moves.MAX_TIMES), dizzy at the end from Moves.DIZZY_FROM on
     function doAct(move, mood, keys, skate, times) {
+        actSeat = act !== "" && actX() < actLen ? 0 : tvW;
         looseBoard = null;
         feetFrom = null;
         actTail = null;

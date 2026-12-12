@@ -119,6 +119,22 @@ export function sit(o, w) {
     o.shadow = s;
 }
 
+// A move started in his seat: its first moments blend from the seated pose s (k: 1 seated, 0 the move), so he
+// rises into it instead of snapping up: w how far into his seat he was, u how far into the rise (0 to 1)
+export function rise(o, s, w, u) {
+    const k = w * (1 - smooth(Math.max(0, Math.min(1, u))));
+    if (k <= 0.001) return;
+    const mix = (a, b) => a + (b - a) * k;
+    for (const c of ["turn", "flip", "roll", "lean", "legs", "bob"]) o[c] = mix(o[c] || 0, s[c] || 0);
+    o.sq = mix(o.sq || 1, s.sq || 1);
+    for (const c of ["armL", "armR"])
+        o[c] = Object.assign({}, o[c], { a: mix(o[c]?.a ?? 0.45, s[c].a), bend: mix(o[c]?.bend || 0, s[c].bend || 0) });
+    o.pos = [mix(o.pos[0], s.pos[0]), mix(o.pos[1], s.pos[1]), mix(o.pos[2], s.pos[2])];
+    // never into the ground
+    o.pos[1] -= Math.min(0, lowest(o));
+    o.shadow = mix(o.shadow ?? 1, s.shadow ?? 1);
+}
+
 // The mouth moves while he answers
 export function talk(o, t) {
     o.screen.mouth = Math.floor(t * 7) % 2 ? "open" : "smile";
