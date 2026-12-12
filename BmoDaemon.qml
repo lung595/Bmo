@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import qs.Common
 import qs.Services
+import qs.Widgets
 
 // Bmo, instantiated once. `dms ipc call bmo toggle` (niri: Mod+Shift+B) shows
 // the 3D Bmo in the Island of the focused screen.
@@ -216,11 +217,11 @@ Item {
     // The window: a regular niri window, resized and moved like any other; closing it ends it
     LazyLoader {
         active: root.windowOpen
-        FloatingWindow {
+        // DMS's own window: your transparency and blur settings apply to it
+        DFloatingWindow {
             title: "Bmo"
             implicitWidth: 720
             implicitHeight: 440
-            color: Theme.surfaceContainerLow
             visible: true
             onVisibleChanged: if (!visible)
                 root.windowOpen = false
