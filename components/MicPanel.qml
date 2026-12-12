@@ -16,6 +16,8 @@ Column {
     property real since: 0
     property int volume: 0
     property string source: ""
+    // false leaves the pill's place to the field above it
+    property bool pillShown: true
     signal toggleMute()
     signal nextLang()
 
@@ -25,6 +27,19 @@ Column {
         width: parent.width
         height: 56
         radius: 28
+        opacity: panel.pillShown ? 1 : 0
+        scale: panel.pillShown ? 1 : 0.96
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 150
+            }
+        }
+        Behavior on scale {
+            NumberAnimation {
+                duration: 200
+                easing.type: Easing.OutBack
+            }
+        }
         color: panel.listening ? Theme.primary : Theme.surfaceContainer
         Behavior on color {
             ColorAnimation {

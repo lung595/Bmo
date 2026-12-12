@@ -7,9 +7,9 @@ import qs.DCommon.Widgets
 
 // The chat in the open Island: Bmo on the left in a box of his own, where he dances while he
 // works and listens while you talk; on the right a timeline of the exchanges (a rail that zooms on
-// the chosen one, the mic at its end), the reply in Bmo's green screen, and the mic pill. Hold
-// Space to talk, release to read what he understood; Enter sends it, Space says it again, Esc
-// drops it. Typing a letter writes instead. Talks to the daemon (daemon/bmo.ts) over its Unix
+// the chosen one, the mic at its end), the reply in Bmo's green screen, and the field. Hold Space
+// on the empty field to talk: the field turns into the mic pill, and on release what he understood
+// lands in the field to read; Enter sends it. Talks to the daemon (daemon/bmo.ts) over its Unix
 // socket, in JSON lines, and starts it when nothing answers.
 FocusScope {
     id: chat
@@ -37,8 +37,6 @@ FocusScope {
     property bool listenAsked: false
     property var levels: []
     property string warn: ""
-    property string draft: ""
-    property bool draftTyped: false
     property string lang: "fr"
     property real listenStart: 0
     property int mutedNudge: 0
@@ -87,12 +85,9 @@ FocusScope {
         socket.write(JSON.stringify({ "type": "listen", "cancel": true }) + "\n");
         socket.flush();
     }
-    function sendDraft() {
-        if (send(draft)) {
-            draft = "";
-            draftTyped = false;
-            chat.forceActiveFocus();
-        }
+    function sendField() {
+        if (send(input.text))
+            input.text = "";
     }
 
     function send(text) {
@@ -159,8 +154,6 @@ FocusScope {
             if (ev.on) {
                 levels = [];
                 listenStart = Date.now();
-                draft = "";
-                draftTyped = false;
                 selected = exchanges.length - 1;
             }
         } else if (ev.type === "level") {
@@ -171,8 +164,11 @@ FocusScope {
         } else if (ev.type === "warn") {
             warn = ev.warn || "";
         } else if (ev.type === "heard") {
-            draft = ev.text;
-            draftTyped = false;
+            // what whisper understood goes in the field, to read before Enter
+            if (ev.text)
+                input.text = (input.text ? input.text + " " : "") + ev.text;
+            input.cursorPosition = input.text.length;
+            input.forceActiveFocus();
         } else if (ev.type === "error") {
             update(l => {
                 if (l.length)
@@ -232,7 +228,7 @@ FocusScope {
     // The Island calls this (through the plugin's loader) when it gives the sheet the keyboard;
     // the sheet also takes it itself once open, since the Island may focus only its own wrapper
     function focusFace() {
-        chat.forceActiveFocus();
+        input.forceActiveFocus();
     }
     Connections {
         target: chat.controller
@@ -242,54 +238,6 @@ FocusScope {
         }
     }
     Component.onCompleted: Qt.callLater(focusFace)
-    // a click anywhere gives the keys back to the sheet
-    TapHandler {
-        onTapped: chat.focusFace()
-    }
-
-    // Space held talks; the rest of the keys while the sheet has the keyboard
-    Keys.onPressed: event => {
-        if (event.key === Qt.Key_Space) {
-            // the first press can arrive already marked as a repeat, so any press starts; the daemon
-            // ignores a start while it records
-            if (!listening && !listenAsked) {
-                listenAsked = true;
-                draft = "";
-                listen(true);
-            }
-            event.accepted = true;
-        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            sendDraft();
-            event.accepted = true;
-        } else if (event.key === Qt.Key_Escape) {
-            if (listening)
-                cancelListen();
-            else if (draft)
-                draft = "";
-            else
-                controller?.requestCollapse();
-            event.accepted = true;
-        } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
-            selected = Math.max(0, Math.min(exchanges.length - 1, selected + (event.key === Qt.Key_Left ? -1 : 1)));
-            event.accepted = true;
-        } else if (event.text.length === 1 && event.text >= " " && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
-            // a letter: write instead of talking (after a heard phrase, it corrects it)
-            draftTyped = true;
-            draft += event.text;
-            draftInput.cursorPosition = draft.length;
-            draftInput.forceActiveFocus();
-            selected = exchanges.length - 1;
-            event.accepted = true;
-        }
-    }
-    Keys.onReleased: event => {
-        if (event.key === Qt.Key_Space && !event.isAutoRepeat) {
-            if (listening || listenAsked)
-                listen(false);
-            listenAsked = false;
-            event.accepted = true;
-        }
-    }
 
     FontLoader {
         id: vt323
@@ -511,8 +459,8 @@ FocusScope {
             color: "#1f3a2c"
             border.width: 2
             border.color: "#0e2218"
-            readonly property bool live: chat.listening || chat.draft !== "" || chat.draftTyped
-            readonly property string label: chat.listening ? "> J'ÉCOUTE…" : screen.live ? (chat.draftTyped ? "> TU ÉCRIS · ENTRÉE POUR ENVOYER" : "> TU AS DIT · ENTRÉE POUR ENVOYER") : chat.shown ? "> " + chat.shown.ask.toUpperCase() : "> BIP !"
+            readonly property bool live: chat.listening
+            readonly property string label: chat.listening ? "> J'ÉCOUTE…" : chat.shown ? "> " + chat.shown.ask.toUpperCase() : "> BIP !"
             Flickable {
                 id: replyView
                 anchors.fill: parent
@@ -536,37 +484,12 @@ FocusScope {
                     Text {
                         width: parent.width
                         visible: !screen.live
-                        text: (chat.shown ? (chat.shown.reply || "") : "Maintiens Espace et parle-moi, ou tape au clavier.") + (chat.busy && chat.selected === chat.exchanges.length - 1 ? " █" : "")
+                        text: (chat.shown ? (chat.shown.reply || "") : "Écris-moi en bas, ou maintiens Espace et parle-moi.") + (chat.busy && chat.selected === chat.exchanges.length - 1 ? " █" : "")
                         color: "#b9f5cf"
                         font.family: vt323.name
                         font.pixelSize: 23
                         wrapMode: Text.Wrap
                         lineHeight: 0.95
-                    }
-                    TextEdit {
-                        id: draftInput
-                        width: parent.width
-                        visible: screen.live && !chat.listening
-                        text: chat.draft
-                        onTextChanged: if (text !== chat.draft) chat.draft = text
-                        color: "#b9f5cf"
-                        selectionColor: "#6fc596"
-                        font.family: vt323.name
-                        font.pixelSize: 23
-                        wrapMode: TextEdit.Wrap
-                        cursorVisible: activeFocus
-                        Keys.onReturnPressed: event => {
-                            if (event.modifiers & Qt.ShiftModifier)
-                                event.accepted = false;
-                            else
-                                chat.sendDraft();
-                        }
-                        Keys.onEnterPressed: chat.sendDraft()
-                        Keys.onEscapePressed: {
-                            chat.draft = "";
-                            chat.draftTyped = false;
-                            chat.forceActiveFocus();
-                        }
                     }
                     Text {
                         visible: chat.listening
@@ -615,9 +538,13 @@ FocusScope {
             width: parent.width
             height: Math.max(0, right.height - screen.y - screen.height - micPanel.height - 2 * right.spacing)
         }
+        Item {
+            width: parent.width
+            height: micPanel.height
         MicPanel {
             id: micPanel
             width: parent.width
+            pillShown: chat.listening
             listening: chat.listening
             muted: chat.muted
             levels: chat.levels
@@ -629,6 +556,93 @@ FocusScope {
             source: AudioService.displayName(AudioService.source)
             onToggleMute: AudioService.toggleMicMute()
             onNextLang: chat.lang = ({ "fr": "en", "en": "auto", "auto": "fr" })[chat.lang]
+        }
+        // the field sits over the mic pill and makes way for it while you talk
+        Item {
+            width: micPanel.width
+            height: 56
+            opacity: chat.listening ? 0 : 1
+            visible: opacity > 0
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 150
+                }
+            }
+            Rectangle {
+                id: fieldBox
+                anchors.left: parent.left
+                anchors.right: sendBtn.left
+                anchors.rightMargin: 8
+                height: parent.height
+                radius: 28
+                color: Theme.surfaceContainer
+                border.width: input.activeFocus ? 2 : 1
+                border.color: input.activeFocus ? Theme.primary : Theme.outline
+                TextInput {
+                    id: input
+                    anchors.fill: parent
+                    anchors.leftMargin: 22
+                    anchors.rightMargin: 22
+                    verticalAlignment: TextInput.AlignVCenter
+                    color: Theme.surfaceText
+                    selectionColor: Theme.primary
+                    selectedTextColor: Theme.onPrimary
+                    font.pixelSize: Theme.fontSizeMedium
+                    clip: true
+                    focus: true
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: !input.text && !input.preeditText
+                        text: socket.connected ? "Écrire à Bmo…   ou maintiens Espace pour parler" : "Bmo se réveille…"
+                        color: Theme.surfaceVariantText
+                        font: input.font
+                    }
+                    // Space on an empty field talks (held), anywhere else it is a space
+                    Keys.priority: Keys.BeforeItem
+                    Keys.onPressed: event => {
+                        if (event.key === Qt.Key_Space && (input.text === "" || chat.listening || chat.listenAsked)) {
+                            // the first press can arrive marked as a repeat, so any press starts
+                            if (!chat.listening && !chat.listenAsked) {
+                                chat.listenAsked = true;
+                                chat.listen(true);
+                            }
+                            event.accepted = true;
+                        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                            chat.sendField();
+                            event.accepted = true;
+                        } else if (event.key === Qt.Key_Escape) {
+                            if (chat.listening)
+                                chat.cancelListen();
+                            else if (input.text)
+                                input.text = "";
+                            else
+                                chat.controller?.requestCollapse();
+                            event.accepted = true;
+                        } else if ((event.key === Qt.Key_Left || event.key === Qt.Key_Right) && input.text === "") {
+                            chat.selected = Math.max(0, Math.min(chat.exchanges.length - 1, chat.selected + (event.key === Qt.Key_Left ? -1 : 1)));
+                            event.accepted = true;
+                        }
+                    }
+                    Keys.onReleased: event => {
+                        if (event.key === Qt.Key_Space && !event.isAutoRepeat && (chat.listening || chat.listenAsked)) {
+                            chat.listen(false);
+                            chat.listenAsked = false;
+                            event.accepted = true;
+                        }
+                    }
+                }
+            }
+            DIconButton {
+                id: sendBtn
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                variant: "filled"
+                size: "m"
+                iconName: "send"
+                enabled: socket.connected && input.text.trim().length > 0
+                onClicked: chat.sendField()
+            }
+        }
         }
     }
 }
