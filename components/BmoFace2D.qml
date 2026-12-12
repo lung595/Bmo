@@ -622,8 +622,8 @@ Item {
                     poly(ctx, F(pts, rz), id === o.press ? shade(col, 0.8) : col, true, ink * 0.8);
                     TOUCH.buttons.push({ id: id, pts: F(pts, rz) });
                 };
-                fringe(function () { poly(ctx, F(rrect(-0.02, 0.24, 0.46, 0.38, 0.05)), null, true, ink); });
-                poly(ctx, F(rrect(-0.02, 0.24, 0.46, 0.38, 0.05)), sc.flash ? C.noise : sc.off ? C.screenOff : C.screen, true, ink);
+                fringe(function () { poly(ctx, F(rrect(0, 0.24, 0.46, 0.38, 0.05)), null, true, ink); });
+                poly(ctx, F(rrect(0, 0.24, 0.46, 0.38, 0.05)), sc.flash ? C.noise : sc.off ? C.screenOff : C.screen, true, ink);
                 if (sc.static) {
                     for (var i = 0; i < 9; i++) {
                         var h = hash3(i, o.seed || 0, 3.1, 7.7), y = 0.07 + 0.34 * h[0], xa = -0.23 + 0.3 * h[1];
@@ -652,7 +652,7 @@ Item {
                 var lk = sc.look || [0, 0], F0 = F;
                 F = function (pts, dz) { return F0(pts.map(function (q) { return [q[0] + lk[0], q[1] + lk[1]]; }), dz); };
                 var path = function (pts) { return function (g) { var q = F(pts); g.moveTo(q[0][0], q[0][1]); q.forEach(function (r) { g.lineTo(r[0], r[1]); }); }; };
-                [-0.1, 0.06].forEach(function (ex) {
+                [-0.08, 0.08].forEach(function (ex) {
                     var pts = [];
                     if (eyes === "happy") {
                         for (k = 0; k <= 8; k++) { t = Math.PI * k / 8; pts.push([ex + 0.026 * Math.cos(t), 0.258 + 0.022 * Math.sin(t)]); }
@@ -673,14 +673,14 @@ Item {
                 });
                 if (mouth === "open") {
                     // a D-shaped open mouth, flat on top
-                    for (k = 0; k <= 12; k++) { t = Math.PI * (1 + k / 12); sm.push([-0.02 + 0.06 * Math.cos(t), 0.215 + 0.06 * Math.sin(t)]); }
+                    for (k = 0; k <= 12; k++) { t = Math.PI * (1 + k / 12); sm.push([0.06 * Math.cos(t), 0.215 + 0.06 * Math.sin(t)]); }
                     poly(ctx, F(sm), C.mouth, true, ink);
                 } else if (mouth === "o")
-                    poly(ctx, F(circle(-0.02, 0.18, 0.022, 0.028)), C.mouth, true, ink);
+                    poly(ctx, F(circle(0, 0.18, 0.022, 0.028)), C.mouth, true, ink);
                 else if (mouth === "flat")
                     stroke(ctx, path([[-0.06, 0.19], [0.02, 0.19]]), ink, C.ink);
                 else {
-                    for (k = 0; k <= 10; k++) { t = Math.PI * (1.15 + 0.7 * k / 10); sm.push([-0.02 + 0.07 * Math.cos(t), 0.2 + 0.045 * Math.sin(t)]); }
+                    for (k = 0; k <= 10; k++) { t = Math.PI * (1.15 + 0.7 * k / 10); sm.push([0.07 * Math.cos(t), 0.2 + 0.045 * Math.sin(t)]); }
                     stroke(ctx, path(sm), ink, C.ink);
                 }
             }
