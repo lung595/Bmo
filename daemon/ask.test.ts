@@ -13,7 +13,7 @@ test('a tool asks, the Island sees it and answers', async () => {
   // dms is called to open the Island: a fake that does nothing
   await writeFile(join(dir, 'dms'), '#!/bin/sh\n');
   await chmod(join(dir, 'dms'), 0o755);
-  const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir };
+  const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir, BMO_HISTORY: join(dir, 'history.json') };
   const d = spawn(process.execPath, [join(import.meta.dirname, 'bmo.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
   await new Promise((r) => d.stderr!.once('data', r));
   try {

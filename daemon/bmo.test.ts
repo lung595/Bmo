@@ -59,7 +59,7 @@ test('say, stream, history, reset, client command', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-d-'));
   await writeFile(join(dir, 'claude'), FAKE);
   await chmod(join(dir, 'claude'), 0o755);
-  const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir };
+  const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir, BMO_HISTORY: join(dir, 'history.json') };
   const d = spawn(process.execPath, [join(import.meta.dirname, 'bmo.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
   await new Promise((r) => d.stderr!.once('data', r));
   try {
@@ -119,7 +119,7 @@ test('widgets: show_widget is kept on the exchange, override and changes relay',
   const dir = await mkdtemp(join(tmpdir(), 'bmo-d-'));
   await writeFile(join(dir, 'claude'), FAKE);
   await chmod(join(dir, 'claude'), 0o755);
-  const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir };
+  const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir, BMO_HISTORY: join(dir, 'history.json') };
   const d = spawn(process.execPath, [join(import.meta.dirname, 'bmo.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
   await new Promise((r) => d.stderr!.once('data', r));
   try {

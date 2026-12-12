@@ -18,10 +18,10 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer, createConnection, type Socket } from 'node:net';
 import { createInterface } from 'node:readline';
-import { mkdir, rm, open, readFile, stat } from 'node:fs/promises';
+import { mkdir, rm, open, readFile, stat, writeFile, rename } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { Mic, transcribe, type Warn } from './voice.ts';
 
 export const SOCK = join(process.env.XDG_RUNTIME_DIR || '/tmp', 'heybmo.sock');
@@ -29,6 +29,9 @@ export const SOCK = join(process.env.XDG_RUNTIME_DIR || '/tmp', 'heybmo.sock');
 const IDLE_MS = Number(process.env.BMO_IDLE_MS) || 10 * 60 * 1000;
 const LOG = join(homedir(), '.local/state/heybmo/daemon.log');
 const CWD = join(homedir(), '.local/share/heybmo/brain'); // empty dir: no project CLAUDE.md gets loaded
+// The timeline and the claude session, so both outlive the daemon, DMS and a reboot (holds the user's chats: 0600)
+export const HISTORY = process.env.BMO_HISTORY || join(homedir(), '.local/share/heybmo/history.json');
+const KEEP = 200; // messages kept: the last 100 exchanges or so
 
 const PROMPT = `You are BMO, the little living game console from Adventure Time. You live in the Island at the top of the user's Linux desktop (niri, Dux Modular Shell), and you can see and move your body there.
 
@@ -55,7 +58,32 @@ What you can do:
 
 type Stats = { in: number; out: number; cost: number; conv: number; tps: number; ctx: number; window: number };
 type Cmd = { id: string; title: string; command: string; why: string; admin: boolean; kind: string; state: string; code?: number; out: string };
-type Msg = { role: 'user' | 'bmo'; text: string; at: number; stats?: Stats; cmds?: Cmd[]; widgets?: string[]; changes?: string[] };
+type Msg = { role: 'user' | 'bmo'; text: string; at: number; stats?: Stats; cmds?: Cmd[]; widgets?: string[]; changes?: string[]; tools?: string[]; images?: string[] };
+export type Saved = { session: string; turns: number; conv: number; history: Msg[] };
+
+// null when there is no file yet; an unreadable one is set aside (never overwritten) and the daemon starts empty
+export async function loadHistory(path = HISTORY): Promise<Saved | null> {
+  const raw = await readFile(path, 'utf8').catch(() => null);
+  if (raw === null) return null;
+  try {
+    const s = JSON.parse(raw);
+    if (typeof s.session === 'string' && Array.isArray(s.history))
+      return { session: s.session, turns: Number(s.turns) || 0, conv: Number(s.conv) || 0,
+        history: s.history.filter((m: any) => (m?.role === 'user' || m?.role === 'bmo') && typeof m.text === 'string') };
+  } catch {}
+  await rename(path, path + '.bad-' + Date.now()).catch(() => {});
+  return null;
+}
+// Written to a temp file then renamed, so a crash never leaves half a file; bounded: the last KEEP messages, each
+// command's output cut to 4 kB, pictures as their paths
+export async function saveHistory(s: Saved, path = HISTORY) {
+  const history = s.history.slice(-KEEP).map((m) => m.cmds ? { ...m, cmds: m.cmds.map((c) => ({ ...c, out: c.out.slice(-4000) })) } : m);
+  await mkdir(dirname(path), { recursive: true });
+  const tmp = path + '.tmp';
+  await rm(tmp, { force: true }); // a fresh file, so the mode applies
+  await writeFile(tmp, JSON.stringify({ ...s, history }), { mode: 0o600 });
+  await rename(tmp, path);
+}
 
 export const MODELS = [
   { id: 'claude-opus-5-5', name: 'Opus 5.5', about: 'strongest' },
@@ -115,7 +143,8 @@ export function claudeArgs(model: string, mcpServer: string, o: { session?: stri
 
 async function serve() {
   const clients = new Set<Socket>();
-  let history: Msg[] = [];
+  const saved = await loadHistory();
+  let history: Msg[] = saved?.history ?? [];
   let claude: ChildProcess | null = null;
   let reply = '';
   let idle: ReturnType<typeof setTimeout> | undefined;
@@ -123,15 +152,27 @@ async function serve() {
   let lang = 'fr';
   let warned: Warn = null;
   let model = process.env.BMO_MODEL || MODELS[0].id, fast = false, chatLang = 'fr';
-  let session = randomUUID(), turns = 0, conv = 0, lastTotal = 0, busy = false;
+  // the saved session: turns > 0 makes the next message resume it
+  let session = saved?.turns ? saved.session : randomUUID(), turns = saved?.turns ?? 0, conv = saved?.conv ?? 0, lastTotal = 0, busy = false;
+  let pending = ''; // the last message sent to claude, sent again if its saved session is gone
   let firstDelta = 0, sentAt = 0, heyed = false;
   let cmds: Cmd[] = []; // what the tools asked and ran this turn
   const sendCmd = (c: Cmd) => { const { out, ...rest } = c; send({ type: 'cmd', cmd: rest }); };
   const config = () => ({ type: 'config', model, fast, chatLang, models: MODELS });
 
   const send = (ev: object) => { const line = JSON.stringify(ev) + '\n'; for (const c of clients) c.write(line); };
+  // each change to the history is saved half a second later, one write at a time; now: at once (quit)
+  let saveTimer: ReturnType<typeof setTimeout> | undefined, saving = Promise.resolve();
+  const persist = (now = false) => {
+    clearTimeout(saveTimer);
+    if (history.length > KEEP) history = history.slice(-KEEP);
+    const go = () => (saving = saving.then(() => saveHistory({ session, turns, conv, history })).catch((e) => console.error('bmo: history not saved: ' + e.code)));
+    if (now) return go();
+    saveTimer = setTimeout(go, 500);
+    return saving;
+  };
   const stop = () => { claude?.kill(); claude = null; };
-  const reset = () => { stop(); history = []; reply = ''; busy = false; session = randomUUID(); turns = 0; conv = 0; send({ type: 'history', messages: [] }); };
+  const reset = () => { stop(); history = []; reply = ''; busy = false; session = randomUUID(); turns = 0; conv = 0; send({ type: 'history', messages: [] }); persist(); };
   // another model or speed: the next message resumes the same conversation with it
   function set(m: any) {
     if (busy) { send({ type: 'error', message: 'Wait for the reply to finish before switching.' }); return; }
@@ -152,8 +193,20 @@ async function serve() {
       let ev: any;
       try { ev = JSON.parse(line); } catch { return; }
       if (ev.type === 'stream_event' && ev.event?.delta?.type === 'text_delta') { firstDelta ||= Date.now(); reply += ev.event.delta.text; send({ type: 'delta', text: ev.event.delta.text }); }
-      else if (ev.type === 'assistant') for (const b of ev.message?.content ?? []) { if (b.type === 'tool_use') send({ type: 'tool', name: String(b.name).replace(/^mcp__bmo-pc__/, '') }); }
-      else if (ev.type === 'result') {
+      else if (ev.type === 'assistant') for (const b of ev.message?.content ?? []) {
+        if (b.type !== 'tool_use') continue;
+        const name = String(b.name).replace(/^mcp__bmo-pc__/, '');
+        history.findLast((x) => x.role === 'user')?.tools?.push(name); // the exchange's topic, after a reload too
+        send({ type: 'tool', name });
+      }
+      else if (ev.type === 'result' && ev.startup_failure_reason === 'resume_target_not_found') {
+        // claude's own copy of the saved conversation is gone: a new one starts and the message goes again
+        session = randomUUID(); turns = 0; conv = 0;
+        claude = null;
+        p.kill();
+        claude = start();
+        claude.stdin!.write(pending);
+      } else if (ev.type === 'result') {
         if (ev.is_error) send({ type: 'error', message: String(ev.result || ev.subtype) });
         const text = reply.trim() || String(ev.result ?? '');
         const u = ev.usage ?? {}, total = Number(ev.total_cost_usd) || 0, cost = Math.max(0, total - lastTotal);
@@ -167,6 +220,7 @@ async function serve() {
         const stats: Stats = { in: inTok, out, cost, conv, tps: secs > 0.05 ? Math.round(out / secs) : 0, ctx: inTok + out,
           window: (Object.values(ev.modelUsage ?? {})[0] as any)?.contextWindow || 0 };
         if (text) history.push({ role: 'bmo', text, at: Date.now(), stats, cmds });
+        persist();
         reply = '';
         busy = false;
         send({ type: 'done', text, stats, cmds });
@@ -198,7 +252,9 @@ async function serve() {
     if (!text && !pics.length) return;
     const at = Date.now();
     const shown = text + (pics.length ? (text ? ' ' : '') + '[' + pics.length + ' image' + (pics.length > 1 ? 's' : '') + ']' : '');
-    history.push({ role: 'user', text: shown, at });
+    // the pictures by path, never inlined in the history file
+    history.push({ role: 'user', text: shown, at, tools: [], ...(pics.length ? { images: (images as string[]).filter((p) => typeof p === 'string') } : {}) });
+    persist();
     send({ type: 'user', text: shown, at });
     const hey = heyFace(text, look, heyed);
     if (hey) heyed = hey.face;
@@ -206,6 +262,7 @@ async function serve() {
     // nothing but a greeting: BMO's hey is the whole answer, the model is not asked
     if (hey?.only && !pics.length && !busy) {
       history.push({ role: 'bmo', text: 'hey', at: Date.now() });
+      persist();
       send({ type: 'done', text: 'hey', cmds: [] });
       touch();
       return;
@@ -215,7 +272,8 @@ async function serve() {
     sentAt = Date.now();
     firstDelta = 0;
     claude ??= start();
-    claude.stdin!.write(JSON.stringify({ type: 'user', message: { role: 'user', content: pics.length ? [...pics, { type: 'text', text: text || 'Regarde.' }] : text } }) + '\n');
+    pending = JSON.stringify({ type: 'user', message: { role: 'user', content: pics.length ? [...pics, { type: 'text', text: text || 'Regarde.' }] : text } }) + '\n';
+    claude.stdin!.write(pending);
     touch();
   }
 
@@ -279,11 +337,13 @@ async function serve() {
       const u = history.find((x) => x.role === 'user' && x.at === m.at);
       if (u) u.changes = m.changes.slice(0, 12).map((x: unknown) => String(x).slice(0, 80));
     } else return false;
+    persist();
     return true;
   }
   const server = createServer((c) => {
     clients.add(c);
-    c.write(JSON.stringify({ type: 'history', messages: history }) + '\n');
+    // a surface that (re)connects gets everything, a reply still streaming included (busy, its text and commands so far)
+    c.write(JSON.stringify({ type: 'history', messages: history, busy, reply, cmds: busy ? cmds : [] }) + '\n');
     c.write(JSON.stringify(config()) + '\n');
     for (const a of asks.values()) c.write(JSON.stringify(a.ev) + '\n');
     const gone = () => {
@@ -325,7 +385,7 @@ async function serve() {
     });
   });
   server.listen(SOCK, () => console.error('bmo listening on ' + SOCK));
-  function quit() { stop(); mic.cancel(); server.close(); rm(SOCK, { force: true }).finally(() => process.exit(0)); }
+  function quit() { stop(); mic.cancel(); server.close(); persist(true).then(() => rm(SOCK, { force: true })).finally(() => process.exit(0)); }
   process.on('SIGTERM', quit).on('SIGINT', quit);
   touch();
 }
