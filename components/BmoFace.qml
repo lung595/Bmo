@@ -11,8 +11,8 @@ Item {
     property var controller: null
     // The clip that loops: the first of these the model has
     property var clips: ["idle", "wave", "step"]
-    // shortcut: the pipeline's output in ~/.local/share/bmo/qml; ship the model in the plugin once it is final
-    property url modelUrl: StandardPaths.writableLocation(StandardPaths.GenericDataLocation) + "/bmo/qml/Bmo.qml"
+    // shortcut: the pipeline's output in ~/.local/share/heybmo/qml; ship the model in the plugin once it is final
+    property url modelUrl: StandardPaths.writableLocation(StandardPaths.GenericDataLocation) + "/heybmo/qml/Bmo.qml"
     // Poses per second: 12 holds each pose two frames, like the show
     property int poseRate: 12
     property real inkWidth: 1.3

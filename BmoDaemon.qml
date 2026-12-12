@@ -6,7 +6,7 @@ import qs.Services
 import qs.Widgets
 import "components/recharge.mjs" as Recharge
 
-// Bmo, instantiated once. `dms ipc call bmo toggle` (niri: Mod+Shift+B) shows
+// Bmo, instantiated once. `dms ipc call heybmo toggle` (niri: Mod+Shift+B) shows
 // the 3D Bmo in the Island of the focused screen.
 //
 // DMS 2.1 has no plugin face for the Island (IslandActivityService comes
@@ -16,7 +16,7 @@ import "components/recharge.mjs" as Recharge
 Item {
     id: root
 
-    property string pluginId: "bmo"
+    property string pluginId: "heybmo"
     property var pluginService: null
 
     // The Island the face is lent to, { content, controller }, or null
@@ -119,7 +119,7 @@ Item {
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    const w = JSON.parse(text).find(w => w.title === "Bmo" && w.pid === Quickshell.processId);
+                    const w = JSON.parse(text).find(w => w.title === "heyBMO" && w.pid === Quickshell.processId);
                     if (w)
                         Quickshell.execDetached(["niri", "msg", "action", "focus-window", "--id", String(w.id)]);
                 } catch (e) {}
@@ -262,7 +262,7 @@ Item {
         active: root.windowOpen
         // DMS's own window: your transparency and blur settings apply to it
         DFloatingWindow {
-            title: "Bmo"
+            title: "heyBMO"
             implicitWidth: 720
             implicitHeight: 528
             visible: true
@@ -313,13 +313,13 @@ Item {
     }
 
     IpcHandler {
-        target: "bmo"
+        target: "heybmo"
 
-        // dms ipc call bmo toggle
+        // dms ipc call heybmo toggle
         function toggle(): string {
             return root.toggle();
         }
-        // dms ipc call bmo window: Bmo in his own window
+        // dms ipc call heybmo window: Bmo in his own window
         function window(): string {
             return root.detach();
         }
@@ -329,11 +329,11 @@ Item {
         function hide(): string {
             return root.hide();
         }
-        // dms ipc call bmo swap: the battery swap scene, to test it on a PC with no battery
+        // dms ipc call heybmo swap: the battery swap scene, to test it on a PC with no battery
         function swap(): string {
             return root.play("swap");
         }
-        // dms ipc call bmo snap /path.png: saves the open sheet as an image (a screenshot would
+        // dms ipc call heybmo snap /path.png: saves the open sheet as an image (a screenshot would
         // put its own notice in the Island and push Bmo out)
         function snap(path: string): string {
             if (!root.faceItem)
@@ -341,7 +341,7 @@ Item {
             root.faceItem.grabToImage(r => r.saveToFile(path));
             return "saving " + path;
         }
-        // dms ipc call bmo look 2d|3d
+        // dms ipc call heybmo look 2d|3d
         function look(name: string): string {
             return root.setLook(name);
         }

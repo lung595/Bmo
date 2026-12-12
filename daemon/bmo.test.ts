@@ -43,9 +43,9 @@ test('the client starts the daemon, which quits when idle', async () => {
   cli.stdout.on('data', (b) => { out += b; });
   await new Promise((r) => cli.on('exit', r));
   assert.equal(out, 'écho trois\n');
-  assert.equal(await access(join(dir, 'bmo.sock')).then(() => true, () => false), true);
+  assert.equal(await access(join(dir, 'heybmo.sock')).then(() => true, () => false), true);
   await new Promise((r) => setTimeout(r, 2500));
-  assert.equal(await access(join(dir, 'bmo.sock')).then(() => true, () => false), false);
+  assert.equal(await access(join(dir, 'heybmo.sock')).then(() => true, () => false), false);
 });
 
 test('say, stream, history, reset, client command', async () => {
@@ -56,7 +56,7 @@ test('say, stream, history, reset, client command', async () => {
   const d = spawn(process.execPath, [join(import.meta.dirname, 'bmo.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
   await new Promise((r) => d.stderr!.once('data', r));
   try {
-    const c = createConnection(join(dir, 'bmo.sock')).on('error', () => {}); // the daemon is killed at the end
+    const c = createConnection(join(dir, 'heybmo.sock')).on('error', () => {}); // the daemon is killed at the end
     const evs: any[] = [];
     const lines = createInterface({ input: c });
     // every event is kept, so one that lands before we wait for it is not lost
@@ -95,7 +95,7 @@ test('say, stream, history, reset, client command', async () => {
     await new Promise((r) => cli.on('exit', r));
     assert.equal(out, 'écho deux\n');
 
-    const c2 = createConnection(join(dir, 'bmo.sock')).on('error', () => {});
+    const c2 = createConnection(join(dir, 'heybmo.sock')).on('error', () => {});
     const h = await new Promise<any>((r) => createInterface({ input: c2 }).once('line', (l) => r(JSON.parse(l))));
     assert.deepEqual(h.messages.map((m: any) => m.text), ['salut', 'écho salut', 'encore', 'écho encore', 'vu', 'écho vu', 'deux', 'écho deux']);
     assert.ok(h.messages.every((m: any) => m.at > 0));
@@ -117,7 +117,7 @@ test('widgets: show_widget is kept on the exchange, override and changes relay',
   await new Promise((r) => d.stderr!.once('data', r));
   try {
     const open = () => {
-      const c = createConnection(join(dir, 'bmo.sock')).on('error', () => {});
+      const c = createConnection(join(dir, 'heybmo.sock')).on('error', () => {});
       const evs: any[] = [];
       createInterface({ input: c }).on('line', (l) => evs.push(JSON.parse(l)));
       const next = (type: string) => new Promise<any>((r) => { const t = setInterval(() => { const i = evs.findIndex((e) => e.type === type); if (i >= 0) { clearInterval(t); r(evs.splice(i, 1)[0]); } }, 10); });

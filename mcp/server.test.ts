@@ -47,7 +47,7 @@ test('http: token and host checks, then a call', async () => {
   const srv = spawn(process.execPath, [join(here, 'server.ts'), '--http', String(port)], { stdio: ['ignore', 'ignore', 'pipe'] });
   await new Promise((r) => srv.stderr!.once('data', r));
   try {
-    const tok = (await readFile(join(homedir(), '.local/share/bmo/mcp-token'), 'utf8')).trim();
+    const tok = (await readFile(join(homedir(), '.local/share/heybmo/mcp-token'), 'utf8')).trim();
     const url = 'http://127.0.0.1:' + port + '/mcp';
     assert.equal((await fetch(url, { method: 'POST' })).status, 401);
     // fetch can't set Host, so the rebinding check goes through node:http
@@ -70,7 +70,7 @@ test('user wins: a change the user overrode tells Bmo so; show_widget reaches th
   const srv = createServer((s) => {
     s.on('data', (d) => got.push(String(d))).on('error', () => {});
     setTimeout(() => s.write(JSON.stringify({ type: 'override', key: 'volume', value: '47' }) + '\n'), 100);
-  }).listen(join(dir, 'bmo.sock'));
+  }).listen(join(dir, 'heybmo.sock'));
   const c = new Client({ name: 'test', version: '0' });
   await c.connect(new StdioClientTransport({ command: process.execPath, args: [join(here, 'server.ts')], env: { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir } as any }));
   try {

@@ -23,11 +23,11 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { Mic, transcribe, type Warn } from './voice.ts';
 
-export const SOCK = join(process.env.XDG_RUNTIME_DIR || '/tmp', 'bmo.sock');
+export const SOCK = join(process.env.XDG_RUNTIME_DIR || '/tmp', 'heybmo.sock');
 // After 10 minutes without a message the daemon quits, so nothing runs at rest; the next message starts it again
 const IDLE_MS = Number(process.env.BMO_IDLE_MS) || 10 * 60 * 1000;
-const LOG = join(homedir(), '.local/state/bmo/daemon.log');
-const CWD = join(homedir(), '.local/share/bmo/brain'); // empty dir: no project CLAUDE.md gets loaded
+const LOG = join(homedir(), '.local/state/heybmo/daemon.log');
+const CWD = join(homedir(), '.local/share/heybmo/brain'); // empty dir: no project CLAUDE.md gets loaded
 
 const PROMPT = `You are BMO, the little living game console from Adventure Time. You live in the Island at the top of the user's Linux desktop (niri, Dux Modular Shell), and you can see and move your body there.
 

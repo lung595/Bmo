@@ -19,7 +19,7 @@ test('a tool asks, the Island sees it and answers', async () => {
   try {
     process.env.XDG_RUNTIME_DIR = dir;
     const { askIsland } = await import('../mcp/server.ts');
-    const island = createConnection(join(dir, 'bmo.sock')).on('error', () => {});
+    const island = createConnection(join(dir, 'heybmo.sock')).on('error', () => {});
     const seen: any[] = [];
     createInterface({ input: island }).on('line', (l) => {
       const e = JSON.parse(l);

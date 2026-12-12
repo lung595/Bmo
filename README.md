@@ -1,10 +1,10 @@
 <div align="center">
 
-# Bmo
+# heyBMO
 
 **A little robot assistant in the Island of [Dux Modular Shell](https://github.com/duxlabs-dev/dux-shell) (DMS).**
 
-Call it with a key or `bmo "..."`. It listens, thinks, answers and acts on your PC.
+Call it with a key or `heybmo "..."`. It listens, thinks, answers and acts on your PC.
 Anything risky waits for your yes.
 
 [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [License](LICENSE)
@@ -12,7 +12,7 @@ Anything risky waits for your yes.
 </div>
 
 > [!NOTE]
-> **Not installable yet.** A prototype shows Bmo, drawn in 2D like the show, in the Island with `dms ipc call bmo toggle`, and plays the battery swap scene with `dms ipc call bmo swap`, smooth or Spider-Verse style (Settings › Motion). It does not react to the charger yet. The [roadmap](ROADMAP.md) says what comes first.
+> **Not installable yet.** A prototype shows Bmo, drawn in 2D like the show, in the Island with `dms ipc call heybmo toggle`, and plays the battery swap scene with `dms ipc call heybmo swap`, smooth or Spider-Verse style (Settings › Motion). It does not react to the charger yet. The [roadmap](ROADMAP.md) says what comes first.
 
 ## What it will do
 

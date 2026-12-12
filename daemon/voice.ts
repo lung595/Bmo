@@ -11,9 +11,9 @@ import { join } from 'node:path';
 const RATE = 16000;
 const FRAME = 640 * 2; // 40 ms of 16-bit samples
 const WHISPER = process.env.BMO_WHISPER || join(homedir(), '.local/src/whisper.cpp/build/bin/whisper-cli');
-const MODEL = process.env.BMO_WHISPER_MODEL || join(homedir(), '.local/share/bmo/models/ggml-large-v3-turbo-q5_0.bin');
+const MODEL = process.env.BMO_WHISPER_MODEL || join(homedir(), '.local/share/heybmo/models/ggml-large-v3-turbo-q5_0.bin');
 // Silero voice detection: without it whisper invents a phrase on silence ("Merci d'avoir regardé cette vidéo !")
-const VAD = join(homedir(), '.local/share/bmo/models/ggml-silero-v5.1.2.bin');
+const VAD = join(homedir(), '.local/share/heybmo/models/ggml-silero-v5.1.2.bin');
 export const LANGS = ['fr', 'en', 'auto'];
 
 export type Level = { rms: number; peak: number };

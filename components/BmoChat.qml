@@ -274,7 +274,7 @@ FocusScope {
         if (last) {
             const left = Math.ceil((10 * 60000 - (now - last.at)) / 60000);
             if (left > 0)
-                out.push({ "icon": "timer", "value": left + " min", "unit": "", "tip": "Bmo forgets this conversation after " + left + " min without a message" });
+                out.push({ "icon": "timer", "value": left + " min", "unit": "", "tip": "BMO forgets this conversation after " + left + " min without a message" });
         }
         return out;
     }
@@ -417,7 +417,7 @@ FocusScope {
 
     Socket {
         id: socket
-        path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/bmo.sock"
+        path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/heybmo.sock"
         connected: true
         parser: SplitParser {
             onRead: data => chat.handle(data)
@@ -1235,7 +1235,7 @@ FocusScope {
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: !input.text && !input.preeditText
-                                text: !socket.connected ? "Bmo is waking up…" : chat.asks.length ? "Enter to allow, Esc to deny" : "Write to Bmo…"
+                                text: !socket.connected ? "BMO is waking up…" : chat.asks.length ? "Enter to allow, Esc to deny" : "Write to BMO…"
                                 color: Theme.surfaceVariantText
                                 font: input.font
                             }
@@ -1906,7 +1906,7 @@ FocusScope {
     // Ctrl+V: a copied picture is saved and attached, copied picture files are attached, else the text pastes
     Process {
         id: paste
-        command: ["sh", "-c", "t=$(wl-paste -l 2>/dev/null); if printf '%s\\n' \"$t\" | grep -q '^image/png'; then f=\"$XDG_RUNTIME_DIR/bmo-paste-$(date +%s%N).png\"; wl-paste -t image/png > \"$f\" && echo \"$f\"; elif printf '%s\\n' \"$t\" | grep -q '^text/uri-list'; then wl-paste -t text/uri-list | tr -d '\\r' | sed -n 's#^file://##p'; fi"]
+        command: ["sh", "-c", "t=$(wl-paste -l 2>/dev/null); if printf '%s\\n' \"$t\" | grep -q '^image/png'; then f=\"$XDG_RUNTIME_DIR/heybmo-paste-$(date +%s%N).png\"; wl-paste -t image/png > \"$f\" && echo \"$f\"; elif printf '%s\\n' \"$t\" | grep -q '^text/uri-list'; then wl-paste -t text/uri-list | tr -d '\\r' | sed -n 's#^file://##p'; fi"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const files = text.split("\n").map(s => decodeURIComponent(s.trim())).filter(s => s);
@@ -1918,7 +1918,7 @@ FocusScope {
     // the paper clip: pick pictures
     Process {
         id: pick
-        command: ["zenity", "--file-selection", "--multiple", "--separator=\n", "--title=Pictures for Bmo", "--file-filter=Images | *.png *.jpg *.jpeg *.gif *.webp"]
+        command: ["zenity", "--file-selection", "--multiple", "--separator=\n", "--title=Pictures for BMO", "--file-filter=Images | *.png *.jpg *.jpeg *.gif *.webp"]
         stdout: StdioCollector {
             onStreamFinished: chat.attach(text.split("\n").filter(s => s))
         }

@@ -32,7 +32,7 @@ const ok = (r: Run) => text(r.out || (r.code === 0 ? 'ok' : 'failed'), r.code !=
 
 // Every risky tool asks the human first, whichever AI called it: a card in the Island through Bmo's daemon,
 // or a desktop notification with Oui/Non buttons when the daemon does not run. No answer in 2 minutes is a no.
-const SOCK = join(process.env.XDG_RUNTIME_DIR || '/tmp', 'bmo.sock');
+const SOCK = join(process.env.XDG_RUNTIME_DIR || '/tmp', 'heybmo.sock');
 // One talk with the Island for a tool call: ask (the card shows the command, why, admin or not), then
 // stream what it prints; the Island's Stop comes back here. null: no daemon runs.
 type Island = { ask(): Promise<boolean>; out(t: string): void; done(code: number): void; onStop(f: () => void): void; close(): void };
@@ -357,7 +357,7 @@ export function buildServer(): McpServer {
 
 // The token keeps browser pages and other users' processes off the HTTP port.
 async function token(): Promise<string> {
-  const f = join(HOME, '.local/share/bmo/mcp-token');
+  const f = join(HOME, '.local/share/heybmo/mcp-token');
   const t = await readFile(f, 'utf8').catch(() => '');
   if (t.trim()) return t.trim();
   const n = randomBytes(24).toString('hex');

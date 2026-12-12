@@ -1,8 +1,8 @@
 {
     "$schema": "https://github.com/AvengeMedia/DankMaterialShell/raw/refs/heads/master/PLUGINS/plugin-schema.json",
-    "id": "bmo",
-    "name": "Bmo",
-    "description": "Bmo from Adventure Time, in 3D, living in your Island.",
+    "id": "heybmo",
+    "name": "heyBMO",
+    "description": "BMO from Adventure Time, living in your Island: talk to him, he runs your PC.",
     "version": "0.1.0",
     "author": "lung595",
     "license": "MIT",

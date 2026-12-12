@@ -7,17 +7,17 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] The states to show: idle, listening, thinking, speaking, waiting for a reply, error.
 - [x] Three directions for the Island and the chat: native Island, Console, Companion.
 - [ ] Pick one direction, then port it to QML.
-- [x] Rendering: Bmo drawn in 2D like the show, in a QML Canvas: a projected box, flat fills, black ink, rubber-hose limbs. A 3D toon Bmo in Qt Quick 3D was tried first and dropped; it stays behind `dms ipc call bmo look 3d`.
+- [x] Rendering: Bmo drawn in 2D like the show, in a QML Canvas: a projected box, flat fills, black ink, rubber-hose limbs. A 3D toon Bmo in Qt Quick 3D was tried first and dropped; it stays behind `dms ipc call heybmo look 3d`.
 - [ ] ~~The 3D model~~: parked with the 3D look. The fan-made [BMO (Realistic)](assets/models/bmo-realistic) by mikeinel (CC BY 4.0) stays in the repo.
 
 ## The face in the Island
 
-- [x] A prototype: Bmo in the open Island, toggled with `dms ipc call bmo toggle` (bind it to a key, for example `Mod+Shift+B` in niri).
+- [x] A prototype: Bmo in the open Island, toggled with `dms ipc call heybmo toggle` (bind it to a key, for example `Mod+Shift+B` in niri).
 - [ ] An animated face in the Island with its states. Always visible (default) or only when called.
 - [x] The open Island: a chat with the transcript, the reply as it streams, confirmation cards and a text field.
 - [ ] Idle life: blinks, sleep, a dance when music plays, a reaction to notifications. Tired when the battery runs low, more so under the critical threshold.
 - [ ] Battery swap: when you plug in the charger under the DMS low-battery threshold, Bmo changes its batteries. New ones drop from the top, it opens the hatch on its back, throws the old ones away, powers off, reboots and smiles.
-  - [x] The scene, version 2, rated 8/10: 10 s at 60 fps on the show's staging, ending with Bmo falling on his back onto the new batteries. Play it with `dms ipc call bmo swap`.
+  - [x] The scene, version 2, rated 8/10: 10 s at 60 fps on the show's staging, ending with Bmo falling on his back onto the new batteries. Play it with `dms ipc call heybmo swap`.
   - [x] A Spider-Verse version, picked in Settings › Motion: 12 drawings a second, halftone, smears, a glitch at the power cut, and comic-panel freezes with lettering at the catch, the throw, the fall and the leap (16.6 s).
   - [ ] The trigger on a real charger plug, tested on a laptop.
   - The Island opens for the scene; a setting keeps it closed, and a short head-only version plays instead.
@@ -36,7 +36,7 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 
 - [x] Talk: hold Space in the open Island (or click the mic); whisper.cpp on the GPU writes it in the field.
 - [ ] A voice dictionary: a word list given to whisper, replacements, and learning from your corrections.
-- [x] `bmo "..."` from a terminal.
+- [x] `heybmo "..."` from a terminal.
 - [x] Typing in the open Island.
 
 ## Tools and permissions
