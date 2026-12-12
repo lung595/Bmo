@@ -1,0 +1,40 @@
+# Types, lint, tests and the QML tools on every push and pull request.
+# qmllint runs on the QML that needs neither DMS nor Quickshell (the face, small parts): the rest imports
+# the running shell's modules, which a runner does not have, so it is linted locally (npm run check).
+# The render tests compare against frames drawn on the developer's machine (fonts, rasteriser) and stay local.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Types
+        run: npm run check:types
+
+      - name: Biome
+        run: npm run check:lint
+
+      - name: Tests
+        run: npm test
+
+      # the same Qt as the developers' (qmlformat's output changes between versions)
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.12.1
+          cache: true
+
+      - name: qmllint and qmlformat
+        run: npm run check:qml
