@@ -2,6 +2,7 @@ import QtQuick
 import "acts.mjs" as Acts
 import "body.mjs" as Body
 import "comic.mjs" as Comic
+import "dance.mjs" as Dance
 import "lipsync.mjs" as Lipsync
 import "moves.mjs" as Moves
 import "poses.mjs" as Poses
@@ -92,6 +93,55 @@ Item {
     // Both false leave the idle exactly as it was
     property bool talking: false
     property bool dancing: false
+    // While he works: "busy" (the dance on the spot), "new" (the music's dance at a fixed tempo) or "off"
+    property string thinkDance: "busy"
+
+    // Music: the beat he dances on (dance.mjs), or null. bpm; t0 and b0: the beat b0 falls at t0 on the idle's
+    // clock; energy (0 to 1); seed (the song's, so a song always gets the same dance)
+    property var groove: null
+    // How far he is into the music's dance (0: the idle), and into the gentle sway he does while he speaks;
+    // the clocks ease them, a still frame sets them
+    property real grooveW: 0
+    property real calmW: 0
+    // Paints a second while he dances to music (the plugin lowers it on battery)
+    property real danceFps: 60
+    readonly property var thinkGroove: ({
+            "bpm": 110,
+            "t0": 0,
+            "b0": 0,
+            "energy": 0.6,
+            "seed": 7
+        })
+    // The beat he dances on now: the music's, else the fixed one while he works (thinkDance "new"), else null
+    function grooveNow() {
+        return groove ?? (dancing && thinkDance === "new" ? thinkGroove : null);
+    }
+    // The beat at x on the idle's clock; a fast song is danced at half time
+    function beatAt(x, g) {
+        const b = g.b0 + (x - g.t0) * g.bpm / 60;
+        return g.bpm > 135 ? b / 2 : b;
+    }
+    // Spider-Verse: a freeze frame of the dance ("GROOVE !"): when it started (clock), the idle's time then, and it
+    property var grooveHold: null
+    property real lastBeat: 0
+
+    // Video mode: he sits facing us and his screen shows art ({ url, w, h }), the video's picture. The art also
+    // shows for a moment when a song changes (flashArt)
+    property bool tv: false
+    property var art: null
+    property bool artPlaying: false
+    property real tvW: 0
+    property real artK: 0
+    property real artUntil: -1
+    // the pointer is on his screen: the media controls show there
+    property bool screenHover: false
+    // a click on his screen in video mode: "prev", "toggle" or "next"
+    signal screenClicked(string what)
+    function flashArt() {
+        artUntil = clock + 2.2;
+    }
+    onArtChanged: if (art?.url)
+        canvas.loadImage(art.url)
 
     // His voice: each sentence's mouth shapes (lipsync.mjs), on the face's clock
     property var mouthTracks: []
@@ -108,13 +158,25 @@ Item {
 
     function poseAt(t) {
         const o = Poses.idleAt(t);
-        if (dancing)
+        if (dancing && thinkDance === "busy")
             Poses.dance(o, t);
+        const ax = actX();
+        // the music's dance (or the new one while he works); a move or a fall takes over, then he comes back in
+        const g = grooveNow(), w = g && ax >= actLen ? grooveW * Math.min(1, actLen > 0 ? (ax - actLen) / 0.6 : 1) : 0;
+        if (w > 0.001)
+            Dance.pose(o, beatAt(t, g), {
+                "seed": g.seed,
+                "energy": g.energy,
+                "w": w * w * (3 - 2 * w),
+                "calm": calmW,
+                "move": g.move
+            });
+        if (tvW > 0.001 && ax >= actLen)
+            Poses.sit(o, tvW);
         // the voice's mouth at the time this drawing stands for (a held one in Spider-Verse)
         const voiced = mouthTracks.length ? Lipsync.mouthAt(mouthTracks, clock - (face.t - t)) : "";
         if (talking && !voiced)
             Poses.talk(o, t);
-        const ax = actX();
         if (ax < actLen && act === "skate")
             Skate.pose(o, skatePlan, ax);
         else if (ax < actLen) {
@@ -132,7 +194,16 @@ Item {
         // the board on its own, knocked away with him
         if (looseBoard)
             Skate.loose(o, looseBoard, clock - looseBoard.at);
+        if (artK > 0.001 && art)
+            o.screen.art = {
+                "url": art.url,
+                "w": art.w,
+                "h": art.h,
+                "k": artK,
+                "ui": tv && screenHover ? (artPlaying ? "pause" : "play") : ""
+            };
         o.turn += restTurn + yawOff;
+        Dance.finish(o);
         o.camTilt = (o.camTilt || 0) + pitchOff;
         if (pressed && (grab.pressed || clock < pressUntil))
             o.press = pressed;
@@ -193,7 +264,7 @@ Item {
     function canFall() {
         if (scene || act === "fall" || (act === "skate" && skatePlan.bail && actX() >= skatePlan.bail.at))
             return false;
-        return dancing || (act !== "" && actX() < actLen);
+        return dancing || grooveW > 0.5 || (act !== "" && actX() < actLen);
     }
     // dx, dy: the pull (dx >= 0 to the screen's right); kind: one of Acts.FALL_KINDS, else picked by the pull
     function fall(dx, dy, kind) {
@@ -355,9 +426,40 @@ Item {
     property real maxFps: 60
     function paintFps() {
         const moving = scene !== "" || grab.dragging || Math.abs(yawVel) + Math.abs(pitchVel) > 0.05 || (act !== "" && clock - actFrom < actLen + holdLen() + 0.6);
-        return moving ? maxFps : comic ? 12 : 30;
+        if (moving)
+            return maxFps;
+        // Spider-Verse draws on twos anyway; sitting in front of a video he hardly moves
+        if (grooveW > 0.001)
+            return comic ? 12 : Math.min(maxFps, danceFps);
+        return comic || (tv && tvW > 0.999 && Math.abs(artK - (art ? 1 : 0)) < 0.001) ? 12 : 30;
     }
     property real sincePaint: 0
+
+    // The weights follow what goes on, at a pace: into the dance and out of it, the sway while he speaks, the
+    // seat in front of a video, the picture on his screen
+    function toward(x, to, rate, dt) {
+        return to > x ? Math.min(to, x + rate * dt) : Math.max(to, x - rate * dt);
+    }
+    function ease(dt) {
+        const g = grooveNow();
+        grooveW = toward(grooveW, g && !tv ? 1 : 0, 1.6, dt);
+        calmW = toward(calmW, talking || mouthTracks.length ? 1 : 0, 2, dt);
+        tvW = toward(tvW, tv ? 1 : 0, 1.8, dt);
+        artK = toward(artK, art && canvas.isImageLoaded(art.url) && (tv || clock < artUntil) ? 1 : 0, 4, dt);
+        // Spider-Verse: now and then a freeze frame on the dance, on the beat its set holds it
+        if (grooveHold && clock - grooveHold.from >= SwapComic.holdTime(grooveHold.mo))
+            grooveHold = null;
+        if (!g)
+            return;
+        const b = beatAt(t, g), mo = grooveW > 0.99 && comic && poseRate > 0 && !grooveHold && actX() >= actLen ? Dance.holdBetween(g.seed, g.energy, lastBeat, b) : null;
+        if (mo)
+            grooveHold = {
+                "from": clock,
+                "t": t,
+                "mo": mo
+            };
+        lastBeat = b;
+    }
 
     // The clocks run on the time that really passed, at the screen's rate
     FrameAnimation {
@@ -381,6 +483,7 @@ Item {
                 face.t += dt;
                 face.settle(dt);
             }
+            face.ease(dt);
             // the lines boil when the drawing changes
             face.pose = Math.floor((face.scene ? face.sceneT : face.t) * face.boilRate);
             // a little slack so a frame that lands just early still paints
@@ -411,9 +514,11 @@ Item {
                 const inScene = face.scene === "swap";
                 // the comic scene's clock holds the action at each comic moment
                 // a move's own moment holds the idle's clock too, so the drawing stays still
-                const hu = inScene ? -1 : face.holdU();
+                // the dance's freeze frame holds the drawing of its beat while the music goes on
+                const gh = inScene ? null : face.grooveHold;
+                const hu = inScene ? -1 : gh ? (face.clock - gh.from) * SwapComic.COMIC_PACE : face.holdU();
                 const ct = inScene ? SwapComic.comicTime(face.sceneT) : {
-                    "a": face.t - Math.max(0, hu),
+                    "a": gh ? gh.t : face.t - Math.max(0, hu),
                     "fz": -1,
                     "u": Math.max(0, hu)
                 };
@@ -428,7 +533,7 @@ Item {
                     "scene": inScene,
                     "fz": ct.fz,
                     "u": ct.u,
-                    "mo": hu >= 0 ? face.holdNow() : null,
+                    "mo": gh ? gh.mo : hu >= 0 ? face.holdNow() : null,
                     "key": (inScene ? "s" : "i") + th + (from ? ":" + from.turn : ""),
                     // the lines boil when the drawing changes
                     "boil": face.boil,

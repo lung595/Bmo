@@ -100,6 +100,25 @@ export function dance(o, t) {
     o.screen.eyes = "happy";
 }
 
+// In front of a video: he sits on the ground facing us, legs out, like the show's sitting BMO (the fall's sit
+// without the fall). w: 0 standing, 1 seated; the legs swing out during a little hop
+export function sit(o, w) {
+    const s = smooth(Math.min(1, w)),
+        hop = Math.sin(Math.PI * Math.min(1, w * 1.15));
+    o.turn += -0.45 * s;
+    o.legs = s;
+    o.flip = -0.06 * s;
+    o.fc = CENTRE;
+    o.pv = [CENTRE - 0.5, 0];
+    o.armL = { a: 0.45 + 0.2 * s + 0.6 * hop, bend: 0.15 };
+    o.armR = { a: 0.45 + 0.2 * s + 0.6 * hop, bend: 0.15 };
+    o.bob = 0;
+    delete o.dance;
+    o.pos = [HOME[0], 0, HOME[2]];
+    o.pos[1] = 0.12 * hop - lowest(o);
+    o.shadow = s;
+}
+
 // The mouth moves while he answers
 export function talk(o, t) {
     o.screen.mouth = Math.floor(t * 7) % 2 ? "open" : "smile";
