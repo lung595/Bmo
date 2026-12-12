@@ -12,7 +12,7 @@ Anything risky waits for your yes.
 </div>
 
 > [!NOTE]
-> **Not installable yet.** A prototype shows Bmo, drawn in 2D like the show, in the Island with `dms ipc call bmo toggle`, and plays the battery swap scene with `dms ipc call bmo swap`. It does not react to the charger yet. The [roadmap](ROADMAP.md) says what comes first.
+> **Not installable yet.** A prototype shows Bmo, drawn in 2D like the show, in the Island with `dms ipc call bmo toggle`, and plays the battery swap scene with `dms ipc call bmo swap`, smooth or Spider-Verse style (Settings › Motion). It does not react to the charger yet. The [roadmap](ROADMAP.md) says what comes first.
 
 ## What it will do
 

@@ -12,12 +12,13 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 
 ## The face in the Island
 
-- [x] A prototype: the 3D Bmo in the open Island, toggled with `dms ipc call bmo toggle` (bind it to a key, for example `Mod+Shift+B` in niri).
+- [x] A prototype: Bmo in the open Island, toggled with `dms ipc call bmo toggle` (bind it to a key, for example `Mod+Shift+B` in niri).
 - [ ] An animated face in the Island with its states. Always visible (default) or only when called.
 - [ ] The open Island: a chat with the transcript, the reply as it streams, confirmation cards and a text field.
 - [ ] Idle life: blinks, sleep, a dance when music plays, a reaction to notifications. Tired when the battery runs low, more so under the critical threshold.
 - [ ] Battery swap: when you plug in the charger under the DMS low-battery threshold, Bmo changes its batteries. New ones drop from the top, it opens the hatch on its back, throws the old ones away, powers off, reboots and smiles.
   - [x] The scene, version 2, rated 8/10: 10 s at 60 fps on the show's staging, ending with Bmo falling on his back onto the new batteries. Play it with `dms ipc call bmo swap`.
+  - [x] A Spider-Verse version, picked in Settings › Motion: 12 drawings a second, halftone, smears, a glitch at the power cut, and comic-panel freezes with lettering at the catch, the throw, the fall and the leap (16.6 s).
   - [ ] The trigger on a real charger plug, tested on a laptop.
   - The Island opens for the scene; a setting keeps it closed, and a short head-only version plays instead.
   - Once per discharge by default; a setting replays it at every plug-in.
@@ -26,7 +27,7 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 
 ## The brain
 
-- [ ] A local Python daemon on the Claude Messages API, with prompt caching. The model is picked in the settings (default `claude-opus-5-5`).
+- [ ] A local daemon on the Claude API, with prompt caching (language and MCP design still open: see the next step in the hand-off). The model is picked in the settings (default `claude-opus-5-5`).
 - [ ] A new conversation after 10 minutes idle; long chats are compacted.
 - [ ] Memory in local files, shown and erased from the settings.
 
