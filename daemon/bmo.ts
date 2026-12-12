@@ -106,7 +106,9 @@ async function serve() {
         conv += cost;
         turns++;
         const inTok = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0), out = u.output_tokens || 0;
-        const secs = (Date.now() - (firstDelta || sentAt)) / 1000;
+        // from the first word when the words streamed, else the whole turn (a reply that came in one piece)
+        let secs = (Date.now() - (firstDelta || sentAt)) / 1000;
+        if (secs < 0.5) secs = (Date.now() - sentAt) / 1000;
         const stats: Stats = { in: inTok, out, cost, conv, tps: secs > 0.05 ? Math.round(out / secs) : 0, ctx: inTok + out,
           window: (Object.values(ev.modelUsage ?? {})[0] as any)?.contextWindow || 0 };
         if (text) history.push({ role: 'bmo', text, at: Date.now(), stats, cmds });
