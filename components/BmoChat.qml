@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import qs.Common
@@ -188,25 +189,26 @@ FocusScope {
         repeat: true
         onTriggered: chat.now = Date.now()
     }
-    readonly property var infoLine: {
-        const s = shown?.stats, last = exchanges.length ? exchanges[exchanges.length - 1] : null, out = [];
-        const k = n => n >= 1000 ? (n / 1000).toFixed(1).replace(".", ",") + " k" : String(n);
-        const usd = n => n.toFixed(n < 0.1 ? 3 : 2).replace(".", ",") + " $";
+    // The strip's segments for the exchange on screen: icon, value, unit, and what a hover tells more.
+    // The context is a ring (ctx: 0..1); the cost is the conversation's, the reply's in the hover.
+    readonly property var info: {
+        const s = shown?.stats, ls = [...exchanges].reverse().find(e => e.stats)?.stats, last = exchanges.length ? exchanges[exchanges.length - 1] : null;
+        const k = n => n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n);
+        const usd = n => "$" + n.toFixed(n < 0.1 ? 3 : 2);
+        const out = [];
         if (s) {
-            out.push("⚡ " + s.tps + " tok/s");
-            out.push(k(s.in) + " → " + k(s.out) + " tokens");
-            out.push(usd(s.cost));
+            out.push({ "icon": "speed", "value": String(s.tps), "unit": "tok/s", "tip": "Speed of this reply" });
+            out.push({ "icon": "data_usage", "value": k(s.in) + " / " + k(s.out), "unit": "tokens", "tip": "Tokens read / written for this reply" });
         }
-        const ls = [...exchanges].reverse().find(e => e.stats)?.stats;
         if (ls) {
-            out.push("chat " + usd(ls.conv));
+            out.push({ "icon": "payments", "value": usd(ls.conv), "unit": "", "tip": "This conversation" + (s ? " · this reply " + usd(s.cost) : "") });
             if (ls.window)
-                out.push("context " + Math.max(1, Math.round(ls.ctx / ls.window * 100)) + " %");
+                out.push({ "ring": Math.min(1, ls.ctx / ls.window), "value": Math.max(1, Math.round(ls.ctx / ls.window * 100)) + "%", "unit": "context", "tip": k(ls.ctx) + " of " + k(ls.window) + " tokens of context used" });
         }
         if (last) {
             const left = Math.ceil((10 * 60000 - (now - last.at)) / 60000);
             if (left > 0)
-                out.push("forgets in " + left + " min");
+                out.push({ "icon": "timer", "value": left + " min", "unit": "", "tip": "Bmo forgets this conversation after " + left + " min without a message" });
         }
         return out;
     }
@@ -1241,19 +1243,105 @@ FocusScope {
             Row {
                 anchors.left: parent.left
                 anchors.leftMargin: 16
-                anchors.right: micInfo.left
                 anchors.bottom: parent.bottom
                 height: 34
-                spacing: 14
-                clip: true
+                spacing: 0
                 Repeater {
-                    model: chat.infoLine
-                    Text {
-                        required property string modelData
+                    model: chat.info
+                    Item {
+                        id: seg
+                        required property var modelData
+                        required property int index
                         anchors.verticalCenter: parent.verticalCenter
-                        text: modelData
-                        color: Theme.surfaceVariantText
-                        font.pixelSize: 12
+                        width: segRow.implicitWidth
+                        height: 20
+                    Row {
+                        id: segRow
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 6
+                        // a hairline between segments
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: seg.index > 0
+                            width: 1
+                            height: 12
+                            color: Qt.alpha(Theme.outline, 0.3)
+                        }
+                        Item {
+                            visible: seg.index > 0
+                            width: 6
+                            height: 1
+                        }
+                        DIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: !!seg.modelData.icon
+                            name: seg.modelData.icon ?? ""
+                            size: 14
+                            color: Theme.surfaceVariantText
+                        }
+                        // the context as a small ring that fills
+                        Shape {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: seg.modelData.ring !== undefined
+                            width: 14
+                            height: 14
+                            preferredRendererType: Shape.CurveRenderer
+                            ShapePath {
+                                strokeColor: Qt.alpha(Theme.outline, 0.35)
+                                strokeWidth: 2
+                                fillColor: "transparent"
+                                PathAngleArc { centerX: 7; centerY: 7; radiusX: 5.5; radiusY: 5.5; startAngle: 0; sweepAngle: 360 }
+                            }
+                            ShapePath {
+                                strokeColor: Theme.primary
+                                strokeWidth: 2
+                                fillColor: "transparent"
+                                capStyle: ShapePath.RoundCap
+                                PathAngleArc { centerX: 7; centerY: 7; radiusX: 5.5; radiusY: 5.5; startAngle: -90; sweepAngle: 360 * Math.max(0.02, seg.modelData.ring ?? 0) }
+                            }
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: seg.modelData.value
+                            color: Theme.surfaceText
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                            font.features: { "tnum": 1 }
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: seg.modelData.unit !== ""
+                            text: seg.modelData.unit
+                            color: Theme.surfaceVariantText
+                            font.pixelSize: 11
+                        }
+                        Item {
+                            width: 6
+                            height: 1
+                        }
+                    }
+                        HoverHandler {
+                            id: segHover
+                        }
+                        // what the hover tells more, above the segment
+                        Rectangle {
+                            visible: segHover.hovered
+                            z: 10
+                            y: -height - 12
+                            width: tipText.implicitWidth + 16
+                            height: 24
+                            radius: 6
+                            color: Theme.surfaceContainerHighest
+                            border.width: 1
+                            border.color: Qt.alpha(Theme.outline, 0.25)
+                            Text {
+                                id: tipText
+                                anchors.centerIn: parent
+                                text: seg.modelData.tip
+                                color: Theme.surfaceText
+                                font.pixelSize: 11
+                            }
+                        }
                     }
                 }
             }
@@ -1272,19 +1360,34 @@ FocusScope {
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
                 }
+                // the mic: its name in the hover, so the numbers keep the room
                 DIcon {
                     anchors.verticalCenter: parent.verticalCenter
-                    name: "mic"
-                    size: 13
-                    color: Theme.surfaceVariantText
-                }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: AudioService.displayName(AudioService.source)
-                    width: Math.min(implicitWidth, 170)
-                    elide: Text.ElideRight
-                    color: Theme.surfaceVariantText
-                    font.pixelSize: 12
+                    name: chat.muted ? "mic_off" : "mic"
+                    size: 14
+                    color: chat.muted ? Theme.error : Theme.surfaceVariantText
+                    HoverHandler {
+                        id: micHover
+                    }
+                    Rectangle {
+                        visible: micHover.hovered
+                        z: 10
+                        anchors.right: parent.right
+                        y: -height - 12
+                        width: micTip.implicitWidth + 16
+                        height: 24
+                        radius: 6
+                        color: Theme.surfaceContainerHighest
+                        border.width: 1
+                        border.color: Qt.alpha(Theme.outline, 0.25)
+                        Text {
+                            id: micTip
+                            anchors.centerIn: parent
+                            text: AudioService.displayName(AudioService.source)
+                            color: Theme.surfaceText
+                            font.pixelSize: 11
+                        }
+                    }
                 }
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
