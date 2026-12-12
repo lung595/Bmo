@@ -14,6 +14,9 @@ import type { SessionHandlers } from '../src/session.ts';
 
 const MIN = 60 * 1000;
 
+// a voice that says nothing
+const silent = { warm() {}, begin: () => 'u', add() {}, end() {}, line() {}, stop() {}, close() {} };
+
 // a conversation on `file`, its clock at `clock.t`; each claude start is kept with its session arguments
 function open(file: string, clock: { t: number }, saved: Awaited<ReturnType<typeof loadHistory>> = null) {
   const evs: ServerEvent[] = [];
@@ -23,6 +26,7 @@ function open(file: string, clock: { t: number }, saved: Awaited<ReturnType<type
   const conv = new Conversation(saved, {
     broadcast: (e) => evs.push(e),
     approvals: new Approvals(() => {}),
+    speaker: silent,
     touch: () => {},
     historyFile: file,
     now: () => clock.t,

@@ -33,6 +33,9 @@ FocusScope {
     property alias comic: box.comic
     // Settings › Fart sound
     property bool fartSound: false
+    // Settings › Voice; the strip's speaker asks the plugin to turn it off or back on
+    property alias voice: daemon.voice
+    signal voiceToggled
     // the exchange on screen, kept by the plugin while BMO moves between the Island and the window
     property alias selectedAt: daemon.selectedAt
 
@@ -65,6 +68,11 @@ FocusScope {
         box.face.doAct(move, mood, keys);
         if (box.face.act === "fart" && fartSound)
             fartNoise.restart();
+        // the gags speak: hey as the hey face opens its mouth, a word after the fart
+        if (box.face.act === "hey")
+            box.sayLater("Hey!", 1150, false);
+        else if (box.face.act === "fart")
+            box.sayLater(box.pick(box.fartLines), 2300);
     }
     // the timeline for `dms ipc call heybmo timeline`: what it holds, and where to click (global points) on a
     // step or on the menu's Delete exchange
@@ -137,9 +145,12 @@ FocusScope {
         onHeard: text => composer.addHeard(text)
         onActed: (move, mood, keys) => chat.doAct(move, mood, keys)
         onRechargeRequested: chat.play("swap")
-        onHeyRequested: box.face.doAct("hey", "")
+        onHeyRequested: chat.doAct("hey", "")
         onLookRequested: look => chat.lookRequested(look)
         onSpoke: talkHold.restart()
+        onMouth: (at, shapes, len) => box.face.speak(at, shapes, len)
+        onSpeakingChanged: if (!speaking)
+            box.face.hush()
     }
     // the mouth keeps moving a moment after the last words arrived
     Timer {
@@ -169,9 +180,10 @@ FocusScope {
             width: 262
             height: composer.y - y - 4
             dancing: daemon.busy
-            talking: talkHold.running
+            // his voice moves his mouth when he speaks; the words arriving do otherwise
+            talking: talkHold.running && !daemon.speaking
             listening: daemon.listening
-            lang: daemon.chatLang
+            onSaid: text => daemon.speakLine(text)
         }
 
         Column {
@@ -226,6 +238,7 @@ FocusScope {
             onMicMenuToggled: micMenu.open = !micMenu.open
             onCloseMenus: modelMenu.open = micMenu.open = exchangeMenu.open = false
             onLangRequested: lang => chat.langRequested(lang)
+            onVoiceToggled: chat.voiceToggled()
         }
     }
 

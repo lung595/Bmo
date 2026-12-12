@@ -18,6 +18,7 @@ Anything risky waits for your yes.
 
 - **Lives in the Island**: an animated 2D BMO next to a chat. He faces you, reacts to clicks, turns when you grab him, and moves when asked (flips, cartwheels, dances, or moves the model writes as keyframes). Detach him into his own window.
 - **Talks your language**: write, or hold Space and speak (whisper.cpp on the GPU, all local). ↑ brings back what you asked, like a shell.
+- **Speaks back**: BMO answers aloud in his own (fan-made) English voice, a short spoken version of his reply, with his mouth in sync; the screen keeps your language. Piper on the CPU, all local. Settings › Voice: Off, Dictation (when you dictated) or Always.
 - **Acts on your PC**: media, volume, apps and niri windows, Wi-Fi, Bluetooth, screen, power profiles, files and terminal. Live cards in the chat let you take over; you always win.
 - **Asks first**: files and shell wait for _Allow_ on a card that shows the exact command and why; admin goes through the system password dialog, never through BMO.
 - **Claude for a brain**: the `claude` CLI on your subscription, model picked in the composer (Opus, Sonnet, Haiku, Fable), with speed, tokens and cost shown under it.
@@ -25,7 +26,7 @@ Anything risky waits for your yes.
 
 ## Requirements
 
-DMS 2.1 or later on niri, Node 22.18 or later, the `claude` CLI signed in, and for voice whisper.cpp built with `scripts/install-whisper.sh` (Vulkan). Data lives in `~/.local/share/heybmo`.
+DMS 2.1 or later on niri, Node 22.18 or later, the `claude` CLI signed in, for dictation whisper.cpp built with `scripts/install-whisper.sh` (Vulkan), and for his voice Piper (`scripts/install-voice.sh`, about 210 MB) and PipeWire's `pw-play`. Data lives in `~/.local/share/heybmo`.
 
 Clone the repository into `~/.config/dms/plugins/heyBMO`, run `npm install` there (the MCP server's dependencies), enable heyBMO in DMS's plugin settings and bind `dms ipc call heybmo toggle` to a key. `scripts/heybmo` is the terminal command: link it onto your `PATH`. More in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -39,4 +40,4 @@ Details, order and open questions: [ROADMAP.md](ROADMAP.md).
 
 [MIT](LICENSE) © lung595, for the code and the docs.
 
-heyBMO is a fan project. BMO and _Adventure Time_ belong to Cartoon Network. No art or voice from the show is in this repository.
+heyBMO is a fan project. BMO and _Adventure Time_ belong to Cartoon Network. No art or audio from the show is in this repository. BMO's voice (`assets/voice/bmo.onnx`) is a fan-made Piper voice by brenpoly, MIT: see [its credits](assets/voice/README.md).

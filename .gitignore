@@ -4,9 +4,11 @@ tests/out/
 node_modules/
 # python bytecode
 __pycache__/
-# voice models are downloaded, never committed
+# voice models are downloaded, never committed, except BMO's own voice (assets/voice/README.md)
 *.onnx
 *.onnx.json
+!assets/voice/bmo.onnx
+!assets/voice/bmo.onnx.json
 # agent worktrees and local Claude Code files
 .claude/
 # render test frames

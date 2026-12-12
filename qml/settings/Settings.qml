@@ -39,6 +39,27 @@ PluginSettings {
     }
 
     SelectionSetting {
+        settingKey: "voice"
+        label: "Voice"
+        description: "BMO speaks with his own voice, in English, a short version of his reply (the screen keeps your reply language). Dictation: only when you dictated the message. His gags and falls speak unless Off. Typing, talking or sending a message silences him. Needs scripts/install-voice.sh. The speaker under the chat turns it off and back on."
+        options: [
+            {
+                "label": "Off",
+                "value": "off"
+            },
+            {
+                "label": "Dictation",
+                "value": "dictation"
+            },
+            {
+                "label": "Always",
+                "value": "always"
+            }
+        ]
+        defaultValue: Defaults.DEFAULTS.voice
+    }
+
+    SelectionSetting {
         settingKey: "voiceLang"
         label: "Dictation language"
         description: "The language whisper hears when you hold Space. Auto guesses it, but short words can come out in the wrong language. The FR/EN/AUTO button under the chat changes this too."

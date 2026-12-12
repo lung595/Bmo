@@ -1,19 +1,33 @@
 // The conversation: the timeline, the claude session it resumes, the reply as it streams, and the settings a
-// chat can change (model, speed, reply language). A message goes in, the turn's events go out to every chat.
-// A message within 10 minutes of the last activity resumes the session; later, a new one starts (the timeline
-// keeps the old exchanges). The rule reads the time saved on disk, so it holds across restarts and reboots.
+// chat can change (model, speed, reply language, voice). A message goes in, the turn's events go out to every
+// chat. A message within 10 minutes of the last activity resumes the session; later, a new one starts (the
+// timeline keeps the old exchanges). The rule reads the time saved on disk, so it holds across restarts and
+// reboots. The reply's <say> block is taken out of the stream (say-block.ts): what it holds is said aloud when
+// Settings › Voice asks for it, the rest is what the screen and the history get.
 import { randomUUID } from 'node:crypto';
-import type { Cmd, Lang, Message, ServerEvent, Stats, Widget } from '../../shared/protocol.ts';
+import {
+  type Cmd,
+  type Lang,
+  type Message,
+  type ServerEvent,
+  type Stats,
+  VOICE_MODES,
+  type VoiceMode,
+  type Widget,
+} from '../../shared/protocol.ts';
 import type { Approvals } from './approvals.ts';
 import { DEFAULT_MODEL, MCP_SERVER, MODELS, SESSION_GAP_MS } from './config.ts';
 import { heyFace } from './hey.ts';
 import { HistoryWriter, lastExchanges, type Saved } from './history.ts';
 import { readImages } from './images.ts';
 import { isReplyLang } from './prompt.ts';
+import { fallbackLine, SayFilter, Sentences, splitSay } from './say-block.ts';
 import { ClaudeSession, claudeArgs, type SessionHandlers, type TurnResult } from './session.ts';
+import { type Speaker, voiceReady } from './speech.ts';
 
-// What the conversation needs of the claude process (tests give a fake)
+// What the conversation needs of the claude process and of the voice (tests give fakes)
 export type Claude = Pick<ClaudeSession, 'write' | 'stop'>;
+export type Voice = Pick<Speaker, 'warm' | 'begin' | 'add' | 'end' | 'line' | 'stop' | 'close'>;
 
 export class Conversation {
   private history: Message[];
@@ -27,7 +41,13 @@ export class Conversation {
   private model = DEFAULT_MODEL;
   private fast = false;
   private chatLang: Lang = 'fr';
+  private voice: VoiceMode = 'dictation';
   private busy = false;
+  // this turn's reply is said aloud; its <say> block as it streams, cut into sentences; the utterance saying it
+  private speakTurn = false;
+  private block = new SayFilter();
+  private sentences = new Sentences();
+  private utterance = '';
   private reply = '';
   // a `set` that came during the reply, applied at its end
   private deferred: Record<string, unknown> | null = null;
@@ -42,6 +62,7 @@ export class Conversation {
   private readonly writer: HistoryWriter;
   private readonly broadcast: (ev: ServerEvent) => void;
   private readonly approvals: Approvals;
+  private readonly speaker: Voice;
   // called at the end of each turn: the idle clock starts again
   private readonly touched: () => void;
 
@@ -50,6 +71,7 @@ export class Conversation {
     deps: {
       broadcast: (ev: ServerEvent) => void;
       approvals: Approvals;
+      speaker: Voice;
       touch: () => void;
       historyFile?: string;
       now?: () => number;
@@ -65,6 +87,7 @@ export class Conversation {
     this.forget = saved?.forget ?? false;
     this.broadcast = deps.broadcast;
     this.approvals = deps.approvals;
+    this.speaker = deps.speaker;
     this.touched = deps.touch;
     this.now = deps.now ?? Date.now;
     this.writer = new HistoryWriter(
@@ -112,9 +135,12 @@ export class Conversation {
     ];
   }
 
-  // text and the pictures' absolute paths; look is the chat's Motion (the hey gag needs Spider-Verse)
-  async say(text: string, images: unknown = [], look?: unknown): Promise<void> {
+  // text and the pictures' absolute paths; look is the chat's Motion (the hey gag needs Spider-Verse); dictated:
+  // the message came from the mic
+  async say(text: string, images: unknown = [], look?: unknown, dictated = false): Promise<void> {
     text = text.trim();
+    // a new message: he stops talking at once
+    this.hush();
     const { blocks, skipped } = await readImages(images);
     for (const p of skipped) this.broadcast({ type: 'error', message: `Picture skipped: ${p}` });
     if (!text && !blocks.length) return;
@@ -147,6 +173,11 @@ export class Conversation {
       return;
     }
     this.busy = true;
+    this.speakTurn = this.voice === 'always' || (this.voice === 'dictation' && dictated);
+    if (this.speakTurn) this.speaker.warm();
+    this.block = new SayFilter();
+    this.sentences = new Sentences();
+    this.utterance = '';
     this.approvals.cmds = [];
     // at once: killed before the first word, the question still comes back, marked interrupted
     this.persist(true);
@@ -160,6 +191,7 @@ export class Conversation {
 
   // the whole timeline goes, and the conversation with it; written at once
   clear(): Promise<void> {
+    this.hush();
     this.claude.stop();
     this.history = [];
     this.reply = '';
@@ -181,6 +213,7 @@ export class Conversation {
     while (end < this.history.length && this.history[end].role !== 'user') end++;
     const running = this.busy && end === this.history.length;
     if (running) {
+      this.hush();
       this.claude.stop();
       this.busy = false;
       this.reply = '';
@@ -197,8 +230,16 @@ export class Conversation {
   // reply (the model menu, or a chat that connects and says its settings) it waits for the reply's end; what
   // changes nothing is ignored, so claude does not restart for it
   set(m: Record<string, unknown>): void {
+    // the voice changes at once, even during a reply, and the session goes on as it was
+    const { voice, ...rest } = m;
+    if (VOICE_MODES.includes(voice as VoiceMode) && voice !== this.voice) {
+      this.voice = voice as VoiceMode;
+      if (this.voice === 'off') this.hush();
+      this.broadcast(this.config());
+    }
+    if (!['model', 'fast', 'chatLang'].some((k) => k in rest)) return;
     if (this.busy) {
-      this.deferred = { ...this.deferred, ...m };
+      this.deferred = { ...this.deferred, ...rest };
       return;
     }
     const model = typeof m.model === 'string' && MODELS.some((x) => x.id === m.model) ? m.model : this.model;
@@ -208,6 +249,18 @@ export class Conversation {
     Object.assign(this, { model, fast, chatLang });
     this.claude.stop();
     this.broadcast(this.config());
+  }
+
+  // he goes quiet at once (the user talks, types or sends), and says nothing more of this reply
+  hush(): void {
+    this.speakTurn = false;
+    this.utterance = '';
+    this.speaker.stop();
+  }
+
+  // a line of a gag or a fall, said aloud unless Voice is off
+  speakLine(text: string): void {
+    if (this.voice !== 'off' && text.trim()) this.speaker.line(text.trim().slice(0, 200));
   }
 
   // show_widget: the card is kept on the current exchange (its user message)
@@ -235,11 +288,20 @@ export class Conversation {
   // the daemon quits: claude stops and the history is written at once
   close(): Promise<void> {
     this.claude.stop();
+    this.speaker.close();
     return this.persist(true);
   }
 
   private config(): ServerEvent {
-    return { type: 'config', model: this.model, fast: this.fast, chatLang: this.chatLang, models: MODELS };
+    return {
+      type: 'config',
+      model: this.model,
+      fast: this.fast,
+      chatLang: this.chatLang,
+      models: MODELS,
+      voice: this.voice,
+      voiceReady: voiceReady(),
+    };
   }
 
   private persist(now = false): Promise<void> {
@@ -266,9 +328,23 @@ export class Conversation {
   // the words so far are saved as they come, so a daemon killed mid-reply loses none of them
   private onDelta(text: string): void {
     this.firstDelta ||= Date.now();
-    this.reply += text;
+    const { shown, said } = this.block.push(text);
+    this.speak(said, !this.block.inside);
+    if (!shown) return;
+    this.reply += shown;
     this.persist();
-    this.broadcast({ type: 'delta', text });
+    this.broadcast({ type: 'delta', text: shown });
+  }
+
+  // the block's words, said sentence by sentence as each one is whole; closed: the block ended, so the last
+  // sentence is whole too
+  private speak(said: string, closed: boolean): void {
+    if (!this.speakTurn) return;
+    const list = this.sentences.push(said);
+    if (closed) list.push(...this.sentences.flush());
+    if (!list.length) return;
+    this.utterance ||= this.speaker.begin('reply');
+    for (const s of list) this.speaker.add(this.utterance, s);
   }
 
   // claude died mid-turn: what came is kept, marked interrupted
@@ -281,6 +357,9 @@ export class Conversation {
         cmds: this.approvals.cmds,
         interrupted: true,
       });
+    // what he was saying ends with the sentences already sent
+    if (this.utterance) this.speaker.end(this.utterance);
+    this.utterance = '';
     this.busy = false;
     this.reply = '';
     this.approvals.cmds = [];
@@ -309,7 +388,22 @@ export class Conversation {
 
   private onResult(r: TurnResult): void {
     if (r.isError) this.broadcast({ type: 'error', message: r.error });
-    const text = this.reply.trim() || r.result;
+    const rest = this.block.end();
+    this.speak(rest.said, true);
+    this.reply += rest.shown;
+    let text = this.reply.trim();
+    // a reply that came in one piece, not streamed: its block is taken out the same way
+    if (!this.block.found && !text && r.result) {
+      const whole = splitSay(r.result);
+      text = whole.shown;
+      this.speak(whole.said ? `${whole.said} ` : '', true);
+    }
+    // only a block (or one never closed): the screen shows what he said rather than nothing
+    if (!text && this.block.said.trim()) text = this.block.said.trim();
+    // no block at all: a short first English sentence is said, else nothing (fallbackLine)
+    if (this.speakTurn && !this.utterance && !this.block.found) this.speak(fallbackLine(text), true);
+    if (this.utterance) this.speaker.end(this.utterance);
+    this.utterance = '';
     this.conv += r.cost;
     this.turns++;
     // from the first word when the words streamed, else the whole turn (a reply that came in one piece)

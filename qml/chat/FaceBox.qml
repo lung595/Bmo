@@ -2,7 +2,7 @@ import QtQuick
 import "../face"
 
 // Bmo's own box, on the left of the chat: he dances while he works, talks while the reply comes, leans in to
-// listen, and says a line in a bubble once he is up after a fall.
+// listen, and says a line in a bubble (in English, like his voice) once he is up after a fall or after a gag.
 Item {
     id: box
 
@@ -13,24 +13,28 @@ Item {
     property alias dancing: face.dancing
     property alias talking: face.talking
     property bool listening: false
-    // the reply language: fr, en or auto (auto speaks French, like the rest of the plugin)
-    property string lang: "fr"
+    // a line shows in the bubble: the chat has him say it aloud
+    signal said(string text)
 
-    // knocked over: how he takes it, in the reply language
+    // knocked over: how he takes it
     readonly property var fallLines: ({
-            "vexed": {
-                "fr": ["Hé ! BMO dansait !", "Pas gentil ! BMO était occupé.", "Aïe ! On ne pousse pas BMO !"],
-                "en": ["Hey! BMO was dancing!", "Not nice! BMO was busy.", "Ow! No pushing BMO!"]
-            },
-            "dazed": {
-                "fr": ["Ouh... BMO voit des étoiles.", "Où suis-je ? Ah, chez moi."],
-                "en": ["Ooh... BMO sees stars.", "Where am I? Oh, home."]
-            },
-            "laugh": {
-                "fr": ["Hihi ! Encore !", "BMO a fait exprès. Si si."],
-                "en": ["Hehe! Again!", "BMO did that on purpose. Really."]
-            }
+            "vexed": ["Hey! BMO was dancing!", "Not nice! BMO was busy.", "Ow! No pushing BMO!"],
+            "dazed": ["Ooh... BMO sees stars.", "Where am I? Oh, home."],
+            "laugh": ["Hehe! Again!", "BMO did that on purpose. Really."]
         })
+    // after the fart's sound
+    readonly property var fartLines: ["Excuse BMO!", "Oops. Pardon me!", "Hehe. That was not BMO."]
+
+    // a line in the bubble after delay ms; bubble false only says it (the hey face shows its own word)
+    function sayLater(text, delay, bubble) {
+        fallLine.text = text;
+        fallSay.bubble = bubble !== false;
+        fallSay.interval = Math.max(1, delay);
+        fallSay.restart();
+    }
+    function pick(list) {
+        return list[Math.floor(Math.random() * list.length)];
+    }
 
     Face {
         id: face
@@ -38,15 +42,14 @@ Item {
         anchors.fill: parent
         anchors.topMargin: 44
         // once he is up, a line in a bubble over him
-        onFell: (reaction, upAt) => {
-            const says = box.fallLines[reaction][box.lang === "en" ? "en" : "fr"];
-            fallLine.text = says[Math.floor(Math.random() * says.length)];
-            fallSay.interval = upAt * 1000;
-            fallSay.restart();
-        }
+        onFell: (reaction, upAt) => box.sayLater(box.pick(box.fallLines[reaction]), upAt * 1000)
         Timer {
             id: fallSay
+            property bool bubble: true
             onTriggered: {
+                box.said(fallLine.text);
+                if (!bubble)
+                    return;
                 fallBubble.opacity = 1;
                 fallHide.restart();
             }

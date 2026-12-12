@@ -60,9 +60,11 @@ Item {
         item.lookRequested.connect(settings.setMotion);
         item.langRequested.connect(settings.setVoiceLang);
         item.modelRequested.connect(settings.setModel);
+        item.voiceToggled.connect(settings.toggleVoice);
         item.poseRate = Qt.binding(() => root.poseRate);
         item.comic = Qt.binding(() => settings.comic);
         item.fartSound = Qt.binding(() => settings.fartSound);
+        item.voice = Qt.binding(() => settings.voice);
         item.lang = Qt.binding(() => settings.voiceLang);
         item.chatLang = Qt.binding(() => settings.chatLang);
         item.defaultModel = Qt.binding(() => settings.model);

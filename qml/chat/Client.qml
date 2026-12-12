@@ -17,6 +17,10 @@ Scope {
     property string lang: "fr"
     // the chat's Motion: Spider-Verse lets a greeting get the hey face
     property bool comic: false
+    // Settings › Voice (off, dictation, always), passed on to the daemon; Piper is installed; he speaks now
+    property string voice: "dictation"
+    property bool voiceReady: true
+    property bool speaking: false
 
     readonly property bool connected: socket.connected
     // One exchange per question (exchanges.mjs), and the one on screen
@@ -66,9 +70,14 @@ Scope {
     signal lookRequested(string look)
     // a piece of the reply arrived: the mouth moves
     signal spoke
+    // his voice: a sentence's mouth shapes (at: ms since the epoch, shapes: [ms, viseme], len: ms)
+    signal mouth(real at, var shapes, real len)
 
     onChatLangChanged: setConfig({
         "chatLang": chatLang
+    })
+    onVoiceChanged: setConfig({
+        "voice": voice
     })
     onDefaultModelChanged: if (models.some(m => m.id === defaultModel))
         setConfig({
@@ -80,8 +89,8 @@ Scope {
         socket.flush();
     }
 
-    // false when there is nothing to send or no daemon to send it to
-    function send(text, pics) {
+    // false when there is nothing to send or no daemon to send it to; dictated: the text came from the mic
+    function send(text, pics, dictated) {
         text = text.trim();
         if ((!text && !(pics?.length)) || !socket.connected)
             return false;
@@ -89,9 +98,25 @@ Scope {
             "type": "say",
             "text": text,
             "images": pics ?? [],
-            "look": comic ? "spiderverse" : "smooth"
+            "look": comic ? "spiderverse" : "smooth",
+            "dictated": !!dictated
         });
         return true;
+    }
+    // he goes quiet at once (the user types)
+    function hush() {
+        if (speaking && socket.connected)
+            write({
+                "type": "hush"
+            });
+    }
+    // a gag's or a fall's line, said aloud unless Voice is off
+    function speakLine(text) {
+        if (socket.connected)
+            write({
+                "type": "speak",
+                "text": text
+            });
     }
     function listen(on) {
         if (!socket.connected)
@@ -295,10 +320,19 @@ Scope {
                 acted(ev.move, ev.mood, ev.keys);
         } else if (ev.type === "hey") {
             heyRequested();
+        } else if (ev.type === "speaking") {
+            speaking = ev.on;
+        } else if (ev.type === "mouth") {
+            mouth(ev.at, ev.shapes, ev.len);
         } else if (ev.type === "config") {
             model = ev.model;
             fast = ev.fast;
             models = ev.models;
+            voiceReady = ev.voiceReady !== false;
+            if (ev.voice !== undefined && ev.voice !== voice)
+                setConfig({
+                    "voice": voice
+                });
             if (ev.chatLang !== chatLang)
                 setConfig({
                     "chatLang": chatLang
@@ -342,8 +376,10 @@ Scope {
                 // the daemon may quit later (idle, restart): then it is started again, and reloads its history
                 retry.tries = 0;
                 client.startTried = false;
-            } else
+            } else {
+                client.speaking = false;
                 retry.start();
+            }
         }
         onError: retry.start()
     }

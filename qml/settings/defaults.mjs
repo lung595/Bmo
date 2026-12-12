@@ -8,6 +8,8 @@ export const DEFAULTS = {
     // "last" brings back the window while it is open, "island" always opens the Island
     shortcut: "last",
     fartSound: false,
+    // "off", "dictation" (says the reply to a dictated message) or "always"; gags and falls speak unless off
+    voice: "dictation",
     // "fr", "en" or "auto"
     voiceLang: "fr",
     chatLang: "fr",
@@ -16,3 +18,4 @@ export const DEFAULTS = {
 
 export const MOTIONS = ["smooth", "spiderverse"];
 export const LANGS = ["fr", "en", "auto"];
+export const VOICES = ["off", "dictation", "always"];

@@ -13,6 +13,9 @@ Item {
     property string motion: load("motion")
     property string shortcut: load("shortcut")
     property bool fartSound: load("fartSound")
+    property string voice: load("voice")
+    // the voice the strip's speaker turns back on (this session)
+    property string voiceBack: "dictation"
     property string voiceLang: load("voiceLang")
     property string chatLang: load("chatLang")
     property string model: load("model")
@@ -34,6 +37,15 @@ Item {
     function setVoiceLang(v) {
         if (Defaults.LANGS.includes(v))
             save("voiceLang", v);
+    }
+    // The strip's speaker: off, or back to what it was
+    function toggleVoice() {
+        if (voice === "off")
+            save("voice", voiceBack);
+        else {
+            voiceBack = voice;
+            save("voice", "off");
+        }
     }
     // A model picked in the chat's menu becomes Settings › Model
     function setModel(v) {

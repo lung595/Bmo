@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- BMO speaks: a short spoken English version of each reply, written by the model first in a hidden `<say>` block, in his own voice (a fan-made Piper voice by brenpoly, MIT, now in `assets/voice`; Piper installs with `scripts/install-voice.sh`). He starts with the first sentence before the screen's text arrives, and his mouth follows the phonemes (lips shut, open, round, wide, f/v) in both looks. Settings › Voice: Off, Dictation (the default: when you dictated) or Always, and a speaker in the strip turns it off and back on. He goes quiet at once when you talk, type or send.
+- The lines after a fall are in English, like his voice, and he says them aloud; the hey gag says "Hey!" and the fart gets a spoken excuse in a bubble.
 - The repository: README, roadmap, changelog and MIT license. No plugin code yet.
 - Roadmap: the rendering choice (3D toon in Qt Quick 3D), the 3D model step, tiredness on low battery, and the battery swap in detail.
 - `assets/models/bmo-realistic`: the fan-made BMO (Realistic) model by mikeinel (CC BY 4.0), with its textures and an idle animation.

@@ -6,7 +6,7 @@ import qs.DCommon.Widgets
 import "exchanges.mjs" as Exchanges
 
 // The see-through strip under the composer: the numbers of the exchange shown (speed, tokens, cost, context),
-// then the mic's warning, the mic (its menu on a click) and the dictation language.
+// then the mic's warning, his voice on or off, the mic (its menu on a click) and the dictation language.
 Rectangle {
     id: strip
 
@@ -15,6 +15,7 @@ Rectangle {
     property bool micMenuOpen: false
     signal micMenuToggled
     signal langRequested(string lang)
+    signal voiceToggled
 
     height: 34 + 14
     radius: 14
@@ -155,6 +156,44 @@ Rectangle {
             color: Theme.error
             font.pixelSize: 12
             font.weight: Font.DemiBold
+        }
+        // his voice: on (Settings › Voice, Dictation or Always) or off; a click switches
+        DIcon {
+            anchors.verticalCenter: parent.verticalCenter
+            readonly property bool on: strip.client.voice !== "off"
+            name: on ? "record_voice_over" : "voice_over_off"
+            size: 14
+            color: !on ? Theme.surfaceVariantText : strip.client.voiceReady ? Theme.primary : Theme.error
+            HoverHandler {
+                id: voiceHover
+                cursorShape: Qt.PointingHandCursor
+            }
+            TapHandler {
+                onTapped: strip.voiceToggled()
+            }
+            Rectangle {
+                visible: voiceHover.hovered
+                z: 10
+                anchors.right: parent.right
+                y: -height - 12
+                width: voiceTip.implicitWidth + 16
+                height: 24
+                radius: 6
+                color: Theme.surfaceContainerHighest
+                border.width: 1
+                border.color: Qt.alpha(Theme.outline, 0.25)
+                Text {
+                    id: voiceTip
+                    anchors.centerIn: parent
+                    text: !strip.client.voiceReady ? "Voice not installed: run scripts/install-voice.sh" : ({
+                            "off": "BMO's voice is off",
+                            "dictation": "BMO speaks when you dictate",
+                            "always": "BMO always speaks"
+                        })[strip.client.voice] ?? ""
+                    color: Theme.surfaceText
+                    font.pixelSize: 11
+                }
+            }
         }
         // the mic: its name in the hover, so the numbers keep the room
         DIcon {
