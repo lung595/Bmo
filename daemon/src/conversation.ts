@@ -256,7 +256,7 @@ export class Conversation {
             ? `No ${d.name} key yet. Add it in Settings › Provider.`
             : `Set the ${d.name} URL in Settings › Provider.`,
         );
-        failed.push(last.message);
+        failed.push(chain.length > 1 ? `${label(p, model)}: ${last.message}` : last.message);
         continue;
       }
       try {

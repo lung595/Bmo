@@ -334,7 +334,11 @@ export async function startDaemon(
     stop: () =>
       new Promise<void>((r) => {
         if (d.exitCode !== null) return r();
-        d.once('exit', () => r());
+        const t = setTimeout(() => d.kill('SIGKILL'), 3000);
+        d.once('exit', () => {
+          clearTimeout(t);
+          r();
+        });
         d.kill();
       }),
   };

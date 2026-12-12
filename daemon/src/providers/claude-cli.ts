@@ -32,9 +32,13 @@ export class ClaudeCliBrain implements Brain {
   // the line last sent, sent again if the saved session is gone
   private pending = '';
   private running: Running | null = null;
+  // the turn that runs, for a session started again
+  private lastTurn: Turn | null = null;
   private readonly cli: ClaudeSession;
+  private readonly mcpServer: string;
 
   constructor(saved: Partial<ClaudeSaved> | null, mcpServer = MCP_SERVER) {
+    this.mcpServer = mcpServer;
     this.session = saved?.turns && saved.session ? saved.session : randomUUID();
     this.turns = saved?.turns ?? 0;
     this.cli = new ClaudeSession(() => this.args, {
@@ -54,11 +58,7 @@ export class ClaudeCliBrain implements Brain {
       },
       exit: (message) => this.end(null, new BrainError('down', message)),
     });
-    this.mcpServer = mcpServer;
   }
-
-  private readonly mcpServer: string;
-  private lastTurn: Turn | null = null;
 
   run(turn: Turn, events: TurnEvents): Promise<TurnEnd> {
     if (turn.carry) {
