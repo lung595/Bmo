@@ -763,6 +763,22 @@ FocusScope {
                         }
                     }
                 }
+                // grab and drag the rail sideways: one step per 70 px
+                DragHandler {
+                    property real last: 0
+                    target: null
+                    xAxis.enabled: true
+                    yAxis.enabled: false
+                    cursorShape: active ? Qt.ClosedHandCursor : Qt.ArrowCursor
+                    onActiveChanged: last = 0
+                    onTranslationChanged: {
+                        while (Math.abs(translation.x - last) >= 70) {
+                            const dir = translation.x - last > 0 ? -1 : 1;
+                            last -= dir * 70;
+                            chat.selected = Math.max(0, Math.min(chat.exchanges.length - 1, chat.selected + dir));
+                        }
+                    }
+                }
                 // the wheel walks the rail, one step per notch (a touchpad adds up its small moves)
                 WheelHandler {
                     property real acc: 0

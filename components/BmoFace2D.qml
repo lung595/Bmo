@@ -1791,7 +1791,22 @@ Item {
         actFrom = clock;
         actKeys = own || tracksOf(keyMoves[act]);
         actLen = actKeys ? actKeys.len : actLengths[act] ?? 1.5;
-        actHold = comic ? actMoments[act] ?? (actMood === "surprised" ? actMoments.surprised : null) : null;
+        actHold = comic ? actMoments[act] ?? (own ? keyMoment(keys) : null) ?? (actMood === "surprised" ? actMoments.surprised : null) : null;
+    }
+    // Spider-Verse: a move made of keys gets its freeze frame too, at the key that turns him the
+    // most (a flip, a cartwheel) or lifts him the highest; small moves get none
+    function keyMoment(keys) {
+        let best = null, score = 0;
+        for (const k of keys) {
+            const f = Math.abs(+k.flip || 0), r = Math.abs(+k.roll || 0), l = +k.lift || 0;
+            const s = Math.max(f, r, l * 6);
+            if (s > score) {
+                score = s;
+                best = f >= r && f >= l * 6 ? "frontflip" : r >= l * 6 ? "cartwheel" : "jump";
+                best = Object.assign({}, actMoments[best], { "at": Math.max(0.1, +k.t || 0) });
+            }
+        }
+        return score >= 2 ? best : null;
     }
     // Spider-Verse: a big move is held a moment at its peak as a freeze frame with its word (at:
     // seconds into the move, len: the hold, bg and word as in the swap's moments)
