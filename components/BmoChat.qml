@@ -2,14 +2,18 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Common
+import qs.Services
 import qs.DCommon.Widgets
 
 // The chat in the open Island: Bmo on the left in a box of his own, where he dances while he
-// works; on the right a timeline of the exchanges (a rail that zooms on the chosen one), the
-// reply chosen in it, and the field. Talks to the daemon (daemon/bmo.ts) over
-// its Unix socket, in JSON lines, and starts it when nothing answers.
-Item {
+// works and listens while you talk; on the right a timeline of the exchanges (a rail that zooms on
+// the chosen one, the mic at its end), the reply in Bmo's green screen, and the mic pill. Hold
+// Space to talk, release to read what he understood; Enter sends it, Space says it again, Esc
+// drops it. Typing a letter writes instead. Talks to the daemon (daemon/bmo.ts) over its Unix
+// socket, in JSON lines, and starts it when nothing answers.
+FocusScope {
     id: chat
+    focus: true
 
     // The Island's controller, told the size of the sheet
     property var controller: null
@@ -27,6 +31,17 @@ Item {
     property int selected: -1
     readonly property var shown: selected >= 0 && selected < exchanges.length ? exchanges[selected] : null
     property bool busy: false
+    // the voice: recording now, the live levels (0..1, newest last), the mic warning, the phrase to review
+    property bool listening: false
+    property var levels: []
+    property string warn: ""
+    property string draft: ""
+    property bool draftTyped: false
+    property string lang: "fr"
+    property real listenStart: 0
+    property int mutedNudge: 0
+    readonly property bool muted: AudioService.source?.audio?.muted ?? false
+    readonly property int levelCount: 44
     // exchanges from this index on pop into the timeline (older ones came with the history)
     property int popFrom: 0
     readonly property var topics: ({
@@ -54,6 +69,28 @@ Item {
 
     function play(name) {
         face.play(name);
+    }
+
+    function listen(on) {
+        if (!socket.connected)
+            return;
+        if (on && muted) {
+            mutedNudge++;
+            return;
+        }
+        socket.write(JSON.stringify(on ? { "type": "listen", "on": true, "lang": lang } : { "type": "listen", "on": false }) + "\n");
+        socket.flush();
+    }
+    function cancelListen() {
+        socket.write(JSON.stringify({ "type": "listen", "cancel": true }) + "\n");
+        socket.flush();
+    }
+    function sendDraft() {
+        if (send(draft)) {
+            draft = "";
+            draftTyped = false;
+            chat.forceActiveFocus();
+        }
     }
 
     function send(text) {
@@ -114,12 +151,32 @@ Item {
                     l[l.length - 1] = Object.assign({}, l[l.length - 1], { "reply": ev.text });
             });
             busy = false;
+        } else if (ev.type === "listen") {
+            listening = ev.on;
+            if (ev.on) {
+                levels = [];
+                listenStart = Date.now();
+                draft = "";
+                draftTyped = false;
+                selected = exchanges.length - 1;
+            }
+        } else if (ev.type === "level") {
+            // a soft curve, so speech fills the bars and silence stays low
+            const l = levels.length >= levelCount ? levels.slice(1) : levels.slice();
+            l.push(Math.min(1, Math.sqrt(ev.rms) * 1.6));
+            levels = l;
+        } else if (ev.type === "warn") {
+            warn = ev.warn || "";
+        } else if (ev.type === "heard") {
+            draft = ev.text;
+            draftTyped = false;
         } else if (ev.type === "error") {
             update(l => {
                 if (l.length)
                     l[l.length - 1] = Object.assign({}, l[l.length - 1], { "reply": l[l.length - 1].reply + "\n⚠ " + ev.message });
             });
             busy = false;
+            listening = false;
         }
     }
 
@@ -171,11 +228,56 @@ Item {
     }
     // The Island calls this (through the plugin's loader) when it gives the sheet the keyboard
     function focusFace() {
-        field.forceActiveFocus();
+        chat.forceActiveFocus();
+    }
+
+    // Space held talks; the rest of the keys while the sheet has the keyboard
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Space) {
+            if (!event.isAutoRepeat && !listening) {
+                draft = "";
+                listen(true);
+            }
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            sendDraft();
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Escape) {
+            if (listening)
+                cancelListen();
+            else if (draft)
+                draft = "";
+            else
+                controller?.requestCollapse();
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
+            selected = Math.max(0, Math.min(exchanges.length - 1, selected + (event.key === Qt.Key_Left ? -1 : 1)));
+            event.accepted = true;
+        } else if (event.text.length === 1 && event.text >= " " && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
+            // a letter: write instead of talking (after a heard phrase, it corrects it)
+            draftTyped = true;
+            draft += event.text;
+            draftInput.cursorPosition = draft.length;
+            draftInput.forceActiveFocus();
+            selected = exchanges.length - 1;
+            event.accepted = true;
+        }
+    }
+    Keys.onReleased: event => {
+        if (event.key === Qt.Key_Space && !event.isAutoRepeat) {
+            if (listening)
+                listen(false);
+            event.accepted = true;
+        }
+    }
+
+    FontLoader {
+        id: vt323
+        source: "../assets/fonts/VT323-Regular.ttf"
     }
     Component.onDestruction: controller?.setVisualsReady("powermenu", false)
 
-    // Bmo's own box, on the left
+    // Bmo's own box, on the left; he leans in to listen
     Item {
         id: box
         x: 12
@@ -187,6 +289,23 @@ Item {
             anchors.fill: parent
             dancing: chat.busy
             talking: talkHold.running
+            rotation: chat.listening ? -7 : 0
+            transformOrigin: Item.Bottom
+            Behavior on rotation {
+                SpringAnimation {
+                    spring: 3
+                    damping: 0.3
+                }
+            }
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 18
+            visible: chat.listening
+            text: "j'écoute…"
+            color: Theme.primary
+            font.pixelSize: Theme.fontSizeSmall
+            font.weight: Font.Bold
         }
     }
 
@@ -204,10 +323,9 @@ Item {
         Item {
             width: parent.width
             height: 48
-            visible: chat.exchanges.length > 0
             Item {
                 id: bar
-                width: parent.width - (now.visible ? now.width + 10 : 0)
+                width: parent.width - slot.width - 10
                 height: 48
                 clip: true
                 Behavior on width {
@@ -341,65 +459,137 @@ Item {
                     }
                 }
             }
-            // in a slot of its own on the right, so it never covers the rail
-            DButton {
-                id: now
+            // its own slot on the right, so it never covers the rail: back to now, and the mic
+            Row {
+                id: slot
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                visible: chat.selected < chat.exchanges.length - 2
-                text: "Maintenant"
-                onClicked: chat.selected = chat.exchanges.length - 1
+                spacing: 8
+                DButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: chat.selected < chat.exchanges.length - 2
+                    text: "Maintenant"
+                    onClicked: chat.selected = chat.exchanges.length - 1
+                }
+                MicPill {
+                    anchors.verticalCenter: parent.verticalCenter
+                    listening: chat.listening
+                    muted: chat.muted
+                    levels: chat.levels
+                    shake: chat.mutedNudge
+                    onToggleMute: AudioService.toggleMicMute()
+                }
             }
         }
 
-        // The exchange chosen in the timeline
-        Flickable {
-            id: replyView
+        // Bmo's green screen: the chosen exchange, or what you are saying / just said
+        Rectangle {
+            id: screen
             width: parent.width
-            height: right.height - y - fieldRow.height - right.spacing
-            contentHeight: replyCol.height
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            Column {
-                id: replyCol
-                width: replyView.width
-                spacing: 4
-                Text {
-                    width: parent.width
-                    visible: !!chat.shown
-                    text: "Toi · " + (chat.shown?.ask ?? "")
-                    color: Theme.surfaceVariantText
-                    font.pixelSize: Theme.fontSizeSmall
-                    elide: Text.ElideRight
+            // as tall as its text, up to the room left above the mic
+            height: Math.min(right.height - y - micPanel.height - right.spacing, screenCol.height + 28)
+            radius: 16
+            Behavior on height {
+                NumberAnimation {
+                    duration: 200
+                    easing.type: Easing.OutCubic
                 }
-                Text {
-                    width: parent.width
-                    text: chat.shown ? (chat.shown.reply || (chat.busy && chat.selected === chat.exchanges.length - 1 ? "…" : "")) : "Bip ! Qu'est-ce qu'on fait ?"
-                    color: Theme.surfaceText
-                    font.pixelSize: 20
-                    font.weight: Font.Medium
-                    wrapMode: Text.Wrap
-                    lineHeight: 1.15
-                }
-                // what he touched; the live widgets come in the next step
-                Flow {
-                    width: parent.width
-                    spacing: 6
-                    topPadding: 6
-                    Repeater {
-                        model: chat.shown?.tools ?? []
-                        Rectangle {
-                            required property string modelData
-                            width: chip.implicitWidth + 20
-                            height: 28
-                            radius: 14
-                            color: Theme.surfaceContainerHigh
-                            Text {
-                                id: chip
-                                anchors.centerIn: parent
-                                text: modelData
-                                color: Theme.surfaceVariantText
-                                font.pixelSize: Theme.fontSizeSmall
+            }
+            color: "#1f3a2c"
+            border.width: 2
+            border.color: "#0e2218"
+            readonly property bool live: chat.listening || chat.draft !== "" || chat.draftTyped
+            readonly property string label: chat.listening ? "> J'ÉCOUTE…" : screen.live ? "> TU AS DIT · ENTRÉE POUR ENVOYER" : chat.shown ? "> " + chat.shown.ask.toUpperCase() : "> BIP !"
+            Flickable {
+                id: replyView
+                anchors.fill: parent
+                anchors.margins: 14
+                contentHeight: screenCol.height
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                Column {
+                    id: screenCol
+                    width: replyView.width
+                    spacing: 2
+                    Text {
+                        width: parent.width
+                        text: screen.label
+                        color: "#6fc596"
+                        font.family: vt323.name
+                        font.pixelSize: 17
+                        elide: Text.ElideRight
+                    }
+                    // the reply, or the phrase to review (editable once you type)
+                    Text {
+                        width: parent.width
+                        visible: !screen.live
+                        text: (chat.shown ? (chat.shown.reply || "") : "Maintiens Espace et parle-moi, ou tape au clavier.") + (chat.busy && chat.selected === chat.exchanges.length - 1 ? " █" : "")
+                        color: "#b9f5cf"
+                        font.family: vt323.name
+                        font.pixelSize: 23
+                        wrapMode: Text.Wrap
+                        lineHeight: 0.95
+                    }
+                    TextEdit {
+                        id: draftInput
+                        width: parent.width
+                        visible: screen.live && !chat.listening
+                        text: chat.draft
+                        onTextChanged: if (text !== chat.draft) chat.draft = text
+                        color: "#b9f5cf"
+                        selectionColor: "#6fc596"
+                        font.family: vt323.name
+                        font.pixelSize: 23
+                        wrapMode: TextEdit.Wrap
+                        cursorVisible: activeFocus
+                        Keys.onReturnPressed: event => {
+                            if (event.modifiers & Qt.ShiftModifier)
+                                event.accepted = false;
+                            else
+                                chat.sendDraft();
+                        }
+                        Keys.onEnterPressed: chat.sendDraft()
+                        Keys.onEscapePressed: {
+                            chat.draft = "";
+                            chat.draftTyped = false;
+                            chat.forceActiveFocus();
+                        }
+                    }
+                    Text {
+                        visible: chat.listening
+                        text: "█"
+                        color: "#b9f5cf"
+                        font.family: vt323.name
+                        font.pixelSize: 23
+                        SequentialAnimation on opacity {
+                            running: chat.listening
+                            loops: Animation.Infinite
+                            NumberAnimation { to: 0; duration: 450 }
+                            NumberAnimation { to: 1; duration: 450 }
+                        }
+                    }
+                    // what he touched; the live widgets come later
+                    Flow {
+                        width: parent.width
+                        spacing: 6
+                        topPadding: 8
+                        visible: !screen.live
+                        Repeater {
+                            model: chat.shown?.tools ?? []
+                            Rectangle {
+                                required property string modelData
+                                width: chip.implicitWidth + 16
+                                height: 24
+                                radius: 6
+                                color: "#2c5240"
+                                Text {
+                                    id: chip
+                                    anchors.centerIn: parent
+                                    text: modelData
+                                    color: "#9fe3bb"
+                                    font.family: vt323.name
+                                    font.pixelSize: 16
+                                }
                             }
                         }
                     }
@@ -407,35 +597,25 @@ Item {
             }
         }
 
-        Row {
-            id: fieldRow
+        // the mic stays at the bottom whatever the screen's height
+        Item {
             width: parent.width
-            height: 48
-            spacing: 8
-            DTextField {
-                id: field
-                width: parent.width - sendBtn.width - parent.spacing
-                height: parent.height
-                expressive: true
-                placeholderText: socket.connected ? "Écrire à Bmo…" : "Bmo se réveille…"
-                onAccepted: {
-                    if (chat.send(text))
-                        clear();
-                }
-                Keys.onEscapePressed: chat.controller?.requestCollapse()
-            }
-            DIconButton {
-                id: sendBtn
-                anchors.verticalCenter: parent.verticalCenter
-                variant: "filled"
-                size: "m"
-                iconName: "send"
-                enabled: socket.connected && field.text.trim().length > 0
-                onClicked: {
-                    if (chat.send(field.text))
-                        field.clear();
-                }
-            }
+            height: Math.max(0, right.height - screen.y - screen.height - micPanel.height - 2 * right.spacing)
+        }
+        MicPanel {
+            id: micPanel
+            width: parent.width
+            listening: chat.listening
+            muted: chat.muted
+            levels: chat.levels
+            levelCount: chat.levelCount
+            warn: chat.warn
+            lang: chat.lang
+            since: chat.listenStart
+            volume: AudioService.sourceVolumePercent
+            source: AudioService.displayName(AudioService.source)
+            onToggleMute: AudioService.toggleMicMute()
+            onNextLang: chat.lang = ({ "fr": "en", "en": "auto", "auto": "fr" })[chat.lang]
         }
     }
 }

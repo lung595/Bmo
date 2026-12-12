@@ -80,7 +80,8 @@ export class Mic {
     let err = '';
     p.stderr!.on('data', (d) => { err = (err + d).slice(-500); });
     p.on('error', (e) => { if (this.p === p) { this.p = null; onFail('pw-record : ' + e.message); } });
-    p.on('exit', (code) => { if (this.p === p && code) { this.p = null; onFail('pw-record a quitté (' + code + ') ' + err.trim()); } });
+    // an exit we did not ask for (device gone, busy) ends the listening too
+    p.on('exit', (code) => { if (this.p === p) { this.p = null; onFail('pw-record s\'est arrêté (' + code + ') ' + err.trim()); } });
   }
 
   // stops recording and returns what was heard
