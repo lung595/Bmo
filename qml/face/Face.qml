@@ -109,7 +109,7 @@ Item {
                 Poses.keyPose(o, actKeys, ax);
             Acts.gag(o, act, fallKind, ax);
             if (act === "fall")
-                Skate.feetFrom(o, feetFrom, ax);
+                Skate.feetFrom(o, feetFrom, ax, actLen);
         }
         // the board on its own, knocked away with him
         if (looseBoard)

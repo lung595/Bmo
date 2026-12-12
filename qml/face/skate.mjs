@@ -22,13 +22,13 @@ var PI = Math.PI,
 // catchAt (where a bail starts), bails (the falls that fit)
 // biome-ignore format: tables of keys and data read best as rows
 var TRICKS = {
-    ollie: { word: "OLLIE !", len: 1.15, air: 0.26, tuck: 0, bails: ["back", "sit"] },
-    kickflip: { word: "KICKFLIP !", len: 1.2, air: 0.3, roll: 2 * PI, tuck: 1, bails: ["side", "roll"] },
-    heelflip: { word: "HEELFLIP !", len: 1.2, air: 0.3, roll: -2 * PI, tuck: 1, bails: ["side", "roll"] },
-    shove_it: { word: "POP SHOVE-IT !", len: 1.15, air: 0.27, yaw: -PI, tuck: 0.6, bails: ["back", "sit"] },
-    tre_flip: { word: "360 FLIP !", len: 1.25, air: 0.34, roll: 2 * PI, yaw: -2 * PI, tuck: 1, bails: ["side", "roll", "dizzy"] },
-    frontside_180: { word: "FRONTSIDE 180 !", len: 1.2, air: 0.28, turn: -PI, tuck: 0.15, bails: ["sit", "roll"] },
-    backside_180: { word: "BACKSIDE 180 !", len: 1.2, air: 0.28, turn: PI, tuck: 0.15, bails: ["sit", "roll"] },
+    ollie: { word: "OLLIE !", len: 1.15, air: 0.22, tuck: 0, bails: ["back", "sit"] },
+    kickflip: { word: "KICKFLIP !", len: 1.2, air: 0.26, roll: 2 * PI, tuck: 1, bails: ["side", "roll"] },
+    heelflip: { word: "HEELFLIP !", len: 1.2, air: 0.26, roll: -2 * PI, tuck: 1, bails: ["side", "roll"] },
+    shove_it: { word: "POP SHOVE-IT !", len: 1.15, air: 0.24, yaw: -PI, tuck: 0.6, bails: ["back", "sit"] },
+    tre_flip: { word: "360 FLIP !", len: 1.25, air: 0.28, roll: 2 * PI, yaw: -2 * PI, tuck: 1, bails: ["side", "roll", "dizzy"] },
+    frontside_180: { word: "FRONTSIDE 180 !", len: 1.2, air: 0.24, turn: -PI, tuck: 0.15, bails: ["sit", "roll"] },
+    backside_180: { word: "BACKSIDE 180 !", len: 1.2, air: 0.24, turn: PI, tuck: 0.15, bails: ["sit", "roll"] },
     manual: { word: "MANUAL !", len: 2.0, ground: true, peak: 1.0, catchAt: 1.25, bails: ["back", "sit"] },
     pivot: { word: "PIVOT !", len: 1.7, ground: true, turn: PI, peak: 0.8, catchAt: 0.9, bails: ["side", "sit"] }
 };
@@ -118,9 +118,11 @@ function plan(names, bail, rnd) {
         P.bail.upAt = at + keys[keys.length - 1].t;
         P.len = at + P.bail.tracks.len;
     }
+    // a panel per trick landed; the one that fails gets the crash's alone
     segs.forEach(function (sg, i) {
         var tk = TRICKS[sg.name],
             pg = PAGES[i % PAGES.length];
+        if (P.bail && i === bail) return;
         P.moments.push({
             at: sg.t0 + (tk.peak || 0.56),
             len: 0.8,
@@ -200,11 +202,11 @@ function stateAt(P, x) {
             [
                 [0, 1],
                 [0.1, 1],
-                [0.28, 0.84],
-                [0.38, 1.08],
+                [0.28, 0.88],
+                [0.38, 1.06],
                 [0.65, 1],
                 [0.93, 1],
-                [1.01, 0.86],
+                [1.01, 0.9],
                 [1.3, 1],
             ],
             x,
@@ -243,7 +245,7 @@ function stateAt(P, x) {
             x,
         );
         S.c = [c, c];
-        S.raise = [0.12 * (1 - c), 0.12 * (1 - c)];
+        S.raise = [0.05 * (1 - c), 0.05 * (1 - c)];
         S.w = smooth(clamp(x / 0.3, 0, 1));
         S.mood = x < 0.35 ? "" : "happy";
         S.fx = dust(x - 0.95, [0, 0, 0], 0.6);
@@ -280,18 +282,22 @@ function trick(S, k, x, sg) {
         return;
     }
     var L = k.len;
-    // the jump: up just before the pop (0.2), back on the deck at LAND
-    var u = clamp((x - 0.2) / (LAND - 0.2), 0, 1),
-        lift = 4 * k.air * u * (1 - u);
+    // the jump: up just before the pop (0.2), back on the deck at LAND; a flat top, so he hangs while the
+    // board turns well under his feet, his legs long under him
+    var hang = function (x) {
+            var u = clamp((x - 0.2) / (LAND - 0.2), 0, 1);
+            return k.air * (1 - Math.pow(1 - 2 * u, 4));
+        },
+        lift = hang(x);
     S.y = DECK_Y + lift;
     S.sq = tr(
         [
             [0, 1],
-            [0.22, 0.8],
-            [0.3, 1.12],
+            [0.22, 0.88],
+            [0.3, 1.08],
             [0.5, 1],
             [LAND - 0.02, 1],
-            [LAND + 0.04, 0.82],
+            [LAND + 0.04, 0.88],
             [1.02, 1.04],
             [L, 1],
         ],
@@ -345,15 +351,15 @@ function trick(S, k, x, sg) {
     );
     b.roll = sg.br + (k.roll || 0) * r;
     b.yaw = sg.bh + (k.yaw || 0) * r + turn;
-    var lift0 = 4 * k.air * (0.11 / 0.68) * (1 - 0.11 / 0.68),
+    var lift0 = hang(0.31),
         gap =
             x < 0.31
                 ? lift
                 : tr(
                       [
                           [0.31, lift0],
-                          [0.44, 0.07 * tuck],
-                          [0.66, 0.07 * tuck],
+                          [0.44, 0.19 * tuck],
+                          [0.66, 0.19 * tuck],
                           [0.78, 0],
                       ],
                       x,
@@ -373,7 +379,7 @@ function trick(S, k, x, sg) {
           )
         : 1;
     S.c = [c, c];
-    S.raise = [0.15 * tuck * (1 - c), 0.15 * tuck * (1 - c)];
+    S.raise = [0.03 * tuck * (1 - c), 0.03 * tuck * (1 - c)];
     S.fx = dust(x - LAND, [0, 0, 0], 1);
 }
 
@@ -451,11 +457,11 @@ function groundTrick(S, k, x, sg) {
             [
                 [0, 0],
                 [0.25, 0],
-                [0.5, 0.24],
-                [0.85, 0.2],
-                [1.2, 0.27],
-                [1.5, 0.21],
-                [1.68, 0.24],
+                [0.5, 0.2],
+                [0.85, 0.17],
+                [1.2, 0.22],
+                [1.5, 0.18],
+                [1.68, 0.2],
                 [1.82, 0],
             ],
             x,
@@ -532,10 +538,10 @@ function exit(S, x, P) {
     S.sq = tr(
         [
             [0, 1],
-            [0.18, 0.86],
+            [0.18, 0.9],
             [0.28, 1.06],
             [0.5, 1],
-            [0.56, 0.86],
+            [0.56, 0.9],
             [0.75, 1],
         ],
         x,
@@ -562,7 +568,7 @@ function exit(S, x, P) {
         x,
     );
     S.c = [c, c];
-    S.raise = [0.1 * (1 - c), 0.1 * (1 - c)];
+    S.raise = [0.05 * (1 - c), 0.05 * (1 - c)];
     // the foot on the nose's side kicks toward it
     var nose = Math.cos(bh - h) >= 0 ? 1 : -1,
         kick = 0.09 * nose * bump(x, 0.2, 0.46);
@@ -594,6 +600,12 @@ function exit(S, x, P) {
     S.fx = dust(x - 0.56, [0, 0, 0], 0.5);
 }
 
+// The camera while he rides (projection.mjs's cam), w of the way from the usual one: a little further back,
+// so he, his jump and the board stay in the sheet and in a comic panel
+function camFor(w) {
+    return [0, 0, 0, 1 - 0.16 * w, 0.3, 0, 10 * w];
+}
+
 // The body-frame place of each foot at rest
 function restFoot(sx) {
     return [(sx * W) / 4, 0, 0];
@@ -617,6 +629,7 @@ function apply(o, S, idleTurn) {
     o.armR = { a: lerp(ar.a, S.armR, w), bend: lerp(ar.bend || 0, 0.15, w) };
     if (w > 0.5) Object.assign(o.screen, MOODS[S.mood] || {});
     o.shadow = w;
+    o.cam = camFor(w);
     var b = { p: S.board.p.slice(), yaw: S.board.yaw, roll: S.board.roll, pitch: S.board.pitch, spin: S.board.spin };
     var lo = boardLow(b);
     if (lo < 0) b.p[1] -= lo;
@@ -665,6 +678,7 @@ function pose(o, P, x) {
     keyPose(o, K, u);
     gag(o, "fall", B.kind, u);
     o.shadow = Math.min(1, (K.len - u) / 0.25);
+    o.cam = camFor(1 - sstep((u - (K.len - 0.5)) / 0.5));
     o.skTurn = o.turn;
     if (u < 0.3) {
         var from = B.from,
@@ -700,9 +714,12 @@ function feetBlend(from, k) {
     return out;
 }
 
-// A hard pull knocked him off while he rode: his feet go back under him, x seconds into the fall
-function feetFrom(o, from, x) {
-    if (from && x < 0.3) o.skFeet = feetBlend(from, smooth(x / 0.3));
+// A hard pull knocked him off while he rode: his feet go back under him, x seconds into the fall (len
+// long), and the camera comes back at its end
+function feetFrom(o, from, x, len) {
+    if (!from) return;
+    if (x < 0.3) o.skFeet = feetBlend(from, smooth(x / 0.3));
+    o.cam = camFor(1 - sstep((x - (len - 0.5)) / 0.5));
 }
 
 // The board on its own after a hard pull: it flies off toward the pull (dir, in the world) and lands on its
@@ -779,4 +796,4 @@ function parseWords(arg, rnd) {
     return { names: names, bail: bail };
 }
 
-export { feetFrom, finish, loose, NAMES, parseWords, plan, pose, stateAt, TRICKS };
+export { camFor, feetFrom, finish, loose, NAMES, parseWords, plan, pose, stateAt, TRICKS };

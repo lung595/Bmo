@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { boardLow, boardPoints } from '../../qml/face/board.mjs';
 import { LEG, W } from '../../qml/face/dimensions.mjs';
 import { idleAt } from '../../qml/face/poses.mjs';
-import { bodyXf } from '../../qml/face/projection.mjs';
+import { bodyXf, frame, view } from '../../qml/face/projection.mjs';
 import { finish, NAMES, parseWords as parse, plan, pose } from '../../qml/face/skate.mjs';
 
 const DT = 1 / 120;
@@ -42,7 +42,11 @@ function check(P: any, label: string) {
         [1, o.footR],
       ] as const) {
         assert.ok(f.p[1] >= -0.003, `${where}: a foot under the ground`);
-        assert.ok(hipY(s) - f.p[1] > 0.04, `${where}: a leg folded up into the box (${hipY(s) - f.p[1]})`);
+        // the legs stay long enough to read as legs, never folded up into stubs
+        const hip = xf.pt([(s * W) / 4, LEG * (o.sq || 1) + 0.05, 0]);
+        const len = Math.hypot(hip[0] - f.p[0], hip[1] - f.p[1], hip[2] - f.p[2]);
+        assert.ok(len > 0.2, `${where}: a leg too short to read (${len.toFixed(3)})`);
+        assert.ok(hipY(s) - f.p[1] > 0.12, `${where}: a foot up at the hip (${hipY(s) - f.p[1]})`);
         // no part of the board right over the sole
         for (const q of boardPoints(b))
           if (Math.hypot(q[0] - f.p[0], q[2] - f.p[2]) < 0.025)
@@ -55,6 +59,22 @@ function check(P: any, label: string) {
           assert.ok(l[1] < LEG + 0.005, `${where}: the board in his box (${l[1] - LEG})`);
       }
     }
+    // he and the board (where it is under him) stay inside the sheet, with a margin
+    const cam: any = { ...o };
+    frame(cam, 320, 360, 320, 360);
+    const v = view(cam),
+      bx = bodyXf(o);
+    for (const sx of [-1, 1])
+      for (const sy of [0, LEG + 1])
+        for (const sz of [-0.25, 0.25]) {
+          const p = v.p(bx.pt([sx * 0.333, sy, sz]));
+          assert.ok(p[1] > 12 && p[1] < 348 && p[0] > 4 && p[0] < 316, `${where}: out of the sheet (${p})`);
+        }
+    if (b && Math.hypot(b.p[0] - o.pos[0], b.p[2] - o.pos[2]) < 0.6)
+      for (const q of boardPoints(b)) {
+        const p = v.p(q);
+        assert.ok(p[1] > 12 && p[1] < 348, `${where}: the board out of the sheet (${p})`);
+      }
     if (prev) {
       // nothing pops: no jump bigger than a fast move covers in one frame at 120 Hz
       const jump = (a: number[], c: number[]) => Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]);
@@ -96,9 +116,11 @@ test('skate plan: random pick, one in six fails, a bail ends the run', () => {
   );
   assert.ok(p.bail && p.bail.at > p.segs[1].t0);
   assert.ok(p.bail.upAt < p.len);
-  // a panel per trick, then the fall's
-  assert.equal(p.moments.length, 3);
+  // a panel per trick landed; the one that fails gets the crash's alone
+  assert.equal(p.moments.length, 2);
   assert.equal(p.moments[0].word[0], 'KICKFLIP !');
+  assert.notEqual(p.moments[1].word[0], 'OLLIE !');
+  assert.ok(p.moments[1].at > p.bail.at);
   assert.equal(plan(['nope', 'pivot', 'x', 'ollie', 'ollie', 'ollie', 'ollie', 'ollie'], -1).segs.length, 5);
 });
 
