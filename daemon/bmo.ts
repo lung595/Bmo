@@ -1,7 +1,8 @@
-// Bmo's brain. `node bmo.ts --serve` runs the daemon; `node bmo.ts "texte"` asks it something and prints the reply.
+// Bmo's brain. `node bmo.ts --serve` runs the daemon; `node bmo.ts "texte"` asks it something and prints the reply;
+// `node bmo.ts --start` only makes sure the daemon runs.
 // The daemon keeps one `claude -p` session (stream-json) and talks JSON lines to clients over a Unix socket:
 //   in:  {"type":"say","text":"…"} | {"type":"reset"}
-//   out: {"type":"history","messages":[{role,text}]} on connect, then user | delta | tool | done | error, sent to every client.
+//   out: {"type":"history","messages":[{role,text,at}]} on connect (at: ms since epoch), then user | delta | tool | done | error, sent to every client.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer, createConnection, type Socket } from 'node:net';
 import { createInterface } from 'node:readline';
@@ -20,7 +21,7 @@ Tu parles français, avec la voix joyeuse et un peu naïve de Bmo, mais tu reste
 Tes réponses s'affichent dans une petite bulle : une à trois phrases, pas de markdown lourd, pas de tableau.
 Tu contrôles le PC avec les outils bmo-pc. Les outils shell et fichiers demandent l'accord de l'utilisateur ; si c'est refusé, ne réessaie pas.`;
 
-type Msg = { role: 'user' | 'bmo'; text: string };
+type Msg = { role: 'user' | 'bmo'; text: string; at: number };
 
 export function claudeArgs(model: string, mcpServer: string): string[] {
   return ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
@@ -54,7 +55,7 @@ async function serve() {
       else if (ev.type === 'result') {
         if (ev.is_error) send({ type: 'error', message: String(ev.result || ev.subtype) });
         const text = reply.trim() || String(ev.result ?? '');
-        if (text) history.push({ role: 'bmo', text });
+        if (text) history.push({ role: 'bmo', text, at: Date.now() });
         reply = '';
         send({ type: 'done', text });
         touch();
@@ -71,20 +72,27 @@ async function serve() {
   function say(text: string) {
     text = text.trim();
     if (!text) return;
-    history.push({ role: 'user', text });
-    send({ type: 'user', text });
+    const at = Date.now();
+    history.push({ role: 'user', text, at });
+    send({ type: 'user', text, at });
     claude ??= start();
     claude.stdin!.write(JSON.stringify({ type: 'user', message: { role: 'user', content: text } }) + '\n');
     touch();
   }
 
+  // a second daemon (two starts at once) leaves the first one its socket
+  if (await new Promise((done) => createConnection(SOCK).once('connect', function () { this.end(); done(true); }).once('error', () => done(false)))) {
+    console.error('bmo: already running');
+    process.exit(0);
+  }
   await mkdir(CWD, { recursive: true });
   await rm(SOCK, { force: true });
   const server = createServer((c) => {
     clients.add(c);
     c.write(JSON.stringify({ type: 'history', messages: history }) + '\n');
     c.on('close', () => clients.delete(c)).on('error', () => clients.delete(c));
-    createInterface({ input: c }).on('line', (line) => {
+    // a client that drops (ECONNRESET) must not take the daemon down
+    createInterface({ input: c }).on('error', () => {}).on('line', (line) => {
       let m: any;
       try { m = JSON.parse(line); } catch { return; }
       if (m.type === 'say' && typeof m.text === 'string') say(m.text);
@@ -133,6 +141,7 @@ async function ask(text: string) {
 if (import.meta.main) {
   const args = process.argv.slice(2);
   if (args[0] === '--serve') await serve();
+  else if (args[0] === '--start') (await connect()).end(); // starts the daemon if needed, for the Island
   else if (args.length) ask(args.join(' '));
   else { console.error('usage: bmo --serve | bmo "texte"'); process.exit(2); }
 }

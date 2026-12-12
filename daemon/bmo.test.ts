@@ -41,7 +41,7 @@ test('say, stream, history, reset, client command', async () => {
   const d = spawn(process.execPath, [join(import.meta.dirname, 'bmo.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
   await new Promise((r) => d.stderr!.once('data', r));
   try {
-    const c = createConnection(join(dir, 'bmo.sock'));
+    const c = createConnection(join(dir, 'bmo.sock')).on('error', () => {}); // the daemon is killed at the end
     const evs: any[] = [];
     const lines = createInterface({ input: c });
     const next = (type: string) => new Promise<any>((r) => { const f = (l: string) => { const e = JSON.parse(l); evs.push(e); if (e.type === type) { lines.off('line', f); r(e); } }; lines.on('line', f); });
@@ -57,9 +57,13 @@ test('say, stream, history, reset, client command', async () => {
     await new Promise((r) => cli.on('exit', r));
     assert.equal(out, 'écho deux\n');
 
-    const c2 = createConnection(join(dir, 'bmo.sock'));
+    const c2 = createConnection(join(dir, 'bmo.sock')).on('error', () => {});
     const h = await new Promise<any>((r) => createInterface({ input: c2 }).once('line', (l) => r(JSON.parse(l))));
     assert.deepEqual(h.messages.map((m: any) => m.text), ['salut', 'écho salut', 'deux', 'écho deux']);
+    assert.ok(h.messages.every((m: any) => m.at > 0));
+    // a second daemon leaves the running one alone
+    const d2 = spawn(process.execPath, [join(import.meta.dirname, 'bmo.ts'), '--serve'], { env });
+    assert.equal(await new Promise((r) => d2.on('exit', r)), 0);
     c2.write(JSON.stringify({ type: 'reset' }) + '\n');
     assert.deepEqual((await next('history')).messages, []);
     c.end(); c2.end();

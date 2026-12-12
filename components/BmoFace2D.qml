@@ -1630,8 +1630,28 @@ Item {
         return 1 + 2.70158 * v * v * v + 1.70158 * v * v;
     }
 
-    // The idle at t seconds: breathing, a blink now and then, a wave every 8 s
+    // The chat sets these: the mouth moves while he answers, he dances on the spot while he works.
+    // Both false leave the idle exactly as it was
+    property bool talking: false
+    property bool dancing: false
+
     function poseAt(t) {
+        const o = idleAt(t);
+        if (dancing) {
+            const k = 2 * Math.PI * t / 1.2;
+            o.turn += 0.22 * Math.sin(k);
+            o.bob += 0.018 * Math.abs(Math.sin(k));
+            o.armL = { "a": 1.5 + 0.45 * Math.sin(k), "bend": 0.35 * Math.sin(k - 0.8) };
+            o.armR = { "a": 1.5 - 0.45 * Math.sin(k), "bend": -0.35 * Math.sin(k - 0.8) };
+            o.screen.eyes = "happy";
+        }
+        if (talking)
+            o.screen.mouth = Math.floor(t * 7) % 2 ? "open" : "smile";
+        return o;
+    }
+
+    // The idle at t seconds: breathing, a blink now and then, a wave every 8 s
+    function idleAt(t) {
         const beat = 2 * Math.PI * t / 1.6;
         const o = {
             "pos": bmo.home,

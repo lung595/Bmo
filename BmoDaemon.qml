@@ -91,14 +91,15 @@ Item {
             at.content.powerMenuExpandedComponent = face;
             lent = at;
         }
-        if (!lent.controller.requestActivity("powermenu", true, false)) {
+        // true: the Island takes the keyboard, for the chat's field
+        if (!lent.controller.requestActivity("powermenu", true, true)) {
             giveBack();
             return "the Island is busy";
         }
         return "shown";
     }
     function faceFile() {
-        return Qt.resolvedUrl(look === "3d" ? "components/BmoFace.qml" : "components/BmoFace2D.qml") + "?v=" + Date.now();
+        return Qt.resolvedUrl(look === "3d" ? "components/BmoFace.qml" : "components/BmoChat.qml") + "?v=" + Date.now();
     }
     function setLook(name) {
         if (name !== "2d" && name !== "3d")
@@ -143,6 +144,10 @@ Item {
     Component {
         id: face
         Loader {
+            // the Island calls this once it gave the sheet the keyboard
+            function focusFace() {
+                item?.focusFace?.();
+            }
             source: root.faceUrl
             onLoaded: {
                 item.controller = Qt.binding(() => root.lent?.controller ?? null);
@@ -200,6 +205,14 @@ Item {
         // dms ipc call bmo swap: the battery swap scene, to test it on a PC with no battery
         function swap(): string {
             return root.play("swap");
+        }
+        // dms ipc call bmo snap /path.png: saves the open sheet as an image (a screenshot would
+        // put its own notice in the Island and push Bmo out)
+        function snap(path: string): string {
+            if (!root.faceItem)
+                return "not open";
+            root.faceItem.grabToImage(r => r.saveToFile(path));
+            return "saving " + path;
         }
         // dms ipc call bmo look 2d|3d
         function look(name: string): string {
