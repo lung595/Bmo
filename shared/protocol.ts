@@ -39,7 +39,17 @@ export const WIDGETS = ['network', 'audio', 'screen', 'power'] as const;
 export type Widget = (typeof WIDGETS)[number];
 
 // A move of his own: t in seconds, then any of the numbers (radians, or body heights for lift) and a mood
-export type Key = { t: number; turn?: number; flip?: number; roll?: number; lift?: number; lean?: number; armL?: number; armR?: number; mood?: Mood };
+export type Key = {
+  t: number;
+  turn?: number;
+  flip?: number;
+  roll?: number;
+  lift?: number;
+  lean?: number;
+  armL?: number;
+  armR?: number;
+  mood?: Mood;
+};
 
 // A reply's numbers: tokens in and out, this reply's and the conversation's cost in $, tokens a second,
 // context used of the model's window

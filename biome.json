@@ -6,10 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": [
-      "**",
-      "!docs"
-    ]
+    "includes": ["**", "!docs"]
   },
   "formatter": {
     "enabled": true,
@@ -33,9 +30,7 @@
   },
   "overrides": [
     {
-      "includes": [
-        "qml/**/*.mjs"
-      ],
+      "includes": ["qml/**/*.mjs"],
       "formatter": {
         "indentWidth": 4
       },
@@ -46,9 +41,7 @@
       }
     },
     {
-      "includes": [
-        "**/test/**"
-      ],
+      "includes": ["**/test/**"],
       "linter": {
         "rules": {
           "suspicious": {

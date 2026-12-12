@@ -3,11 +3,7 @@
     "servers": {
       "m3e": {
         "type": "local",
-        "command": [
-          "npx",
-          "-y",
-          "@m3e/mcp"
-        ]
+        "command": ["npx", "-y", "@m3e/mcp"]
       }
     }
   }

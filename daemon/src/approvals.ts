@@ -38,7 +38,16 @@ export class Approvals {
       kind: String(m.kind ?? ''),
     };
     this.asks.set(id, { ev, from });
-    const cmd: Cmd = { id, title: ev.title, command: ev.detail, why: ev.why, admin: ev.admin, kind: ev.kind, state: 'ask', out: '' };
+    const cmd: Cmd = {
+      id,
+      title: ev.title,
+      command: ev.detail,
+      why: ev.why,
+      admin: ev.admin,
+      kind: ev.kind,
+      state: 'ask',
+      out: '',
+    };
     this.cmds.push(cmd);
     this.update(cmd);
     this.broadcast(ev, from);

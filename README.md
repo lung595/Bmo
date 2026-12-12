@@ -19,7 +19,7 @@ Anything risky waits for your yes.
 - **Lives in the Island**: an animated 2D BMO next to a chat. He faces you, reacts to clicks, turns when you grab him, and moves when asked (flips, cartwheels, dances, or moves the model writes as keyframes). Detach him into his own window.
 - **Talks your language**: write, or hold Space and speak (whisper.cpp on the GPU, all local). ↑ brings back what you asked, like a shell.
 - **Acts on your PC**: media, volume, apps and niri windows, Wi-Fi, Bluetooth, screen, power profiles, files and terminal. Live cards in the chat let you take over; you always win.
-- **Asks first**: files and shell wait for *Allow* on a card that shows the exact command and why; admin goes through the system password dialog, never through BMO.
+- **Asks first**: files and shell wait for _Allow_ on a card that shows the exact command and why; admin goes through the system password dialog, never through BMO.
 - **Claude for a brain**: the `claude` CLI on your subscription, model picked in the composer (Opus, Sonnet, Haiku, Fable), with speed, tokens and cost shown under it.
 - **A bit of fun**: the battery swap when you plug the charger in low (or ask him), comic freeze frames in Spider-Verse, and a couple of gags.
 
@@ -33,4 +33,4 @@ Details, order and open questions: [ROADMAP.md](ROADMAP.md).
 
 [MIT](LICENSE) © lung595, for the code and the docs.
 
-heyBMO is a fan project. BMO and *Adventure Time* belong to Cartoon Network. No art or voice from the show is in this repository.
+heyBMO is a fan project. BMO and _Adventure Time_ belong to Cartoon Network. No art or voice from the show is in this repository.

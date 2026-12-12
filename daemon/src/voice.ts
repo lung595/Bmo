@@ -3,8 +3,8 @@
 // every 40 ms, warns when the mic is too quiet or clips, and turns the recording into text with
 // whisper.cpp (built with Vulkan by scripts/install-whisper.sh).
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
-import { writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
@@ -13,7 +13,8 @@ import { LANGS } from '../../shared/protocol.ts';
 const RATE = 16000;
 const FRAME = 640 * 2; // 40 ms of 16-bit samples
 const WHISPER = process.env.BMO_WHISPER || join(homedir(), '.local/src/whisper.cpp/build/bin/whisper-cli');
-const MODEL = process.env.BMO_WHISPER_MODEL || join(homedir(), '.local/share/heybmo/models/ggml-large-v3-turbo-q5_0.bin');
+const MODEL =
+  process.env.BMO_WHISPER_MODEL || join(homedir(), '.local/share/heybmo/models/ggml-large-v3-turbo-q5_0.bin');
 // Silero voice detection: without it whisper invents a phrase on silence ("Merci d'avoir regardé cette vidéo !")
 const VAD = join(homedir(), '.local/share/heybmo/models/ggml-silero-v5.1.2.bin');
 
@@ -22,7 +23,8 @@ export type Warn = 'low' | 'clip' | null;
 
 // rms and peak of one frame of 16-bit little-endian samples, 0..1
 export function level(pcm: Buffer): Level {
-  let sum = 0, peak = 0;
+  let sum = 0,
+    peak = 0;
   const n = pcm.length >> 1;
   for (let i = 0; i < n; i++) {
     const v = Math.abs(pcm.readInt16LE(i * 2)) / 32768;
@@ -53,10 +55,19 @@ export class Judge {
 // a WAV file around raw 16 kHz mono 16-bit samples
 export function wav(pcm: Buffer): Buffer {
   const h = Buffer.alloc(44);
-  h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVE', 8);
-  h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
-  h.writeUInt32LE(RATE, 24); h.writeUInt32LE(RATE * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34);
-  h.write('data', 36); h.writeUInt32LE(pcm.length, 40);
+  h.write('RIFF', 0);
+  h.writeUInt32LE(36 + pcm.length, 4);
+  h.write('WAVE', 8);
+  h.write('fmt ', 12);
+  h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20);
+  h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(RATE, 24);
+  h.writeUInt32LE(RATE * 2, 28);
+  h.writeUInt16LE(2, 32);
+  h.writeUInt16LE(16, 34);
+  h.write('data', 36);
+  h.writeUInt32LE(pcm.length, 40);
   return Buffer.concat([h, pcm]);
 }
 
@@ -64,7 +75,9 @@ export class Mic {
   private p: ChildProcessByStdio<null, Readable, Readable> | null = null;
   private chunks: Buffer[] = [];
   judge = new Judge();
-  get on() { return !!this.p; }
+  get on() {
+    return !!this.p;
+  }
 
   start(onLevel: (l: Level, warn: Warn) => void, onFail: (msg: string) => void) {
     if (this.p) return;
@@ -72,7 +85,9 @@ export class Mic {
     const judge = new Judge();
     this.judge = judge;
     let rest = Buffer.alloc(0);
-    const p = spawn('pw-record', ['--raw', '--rate', String(RATE), '--channels', '1', '--format', 's16', '-'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn('pw-record', ['--raw', '--rate', String(RATE), '--channels', '1', '--format', 's16', '-'], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
     this.p = p;
     p.stdout.on('data', (d: Buffer) => {
       this.chunks.push(d);
@@ -84,10 +99,22 @@ export class Mic {
       }
     });
     let err = '';
-    p.stderr.on('data', (d) => { err = (err + d).slice(-500); });
-    p.on('error', (e) => { if (this.p === p) { this.p = null; onFail('pw-record : ' + e.message); } });
+    p.stderr.on('data', (d) => {
+      err = (err + d).slice(-500);
+    });
+    p.on('error', (e) => {
+      if (this.p === p) {
+        this.p = null;
+        onFail('pw-record : ' + e.message);
+      }
+    });
     // an exit we did not ask for (device gone, busy) ends the listening too
-    p.on('exit', (code) => { if (this.p === p) { this.p = null; onFail('pw-record stopped (' + code + ') ' + err.trim()); } });
+    p.on('exit', (code) => {
+      if (this.p === p) {
+        this.p = null;
+        onFail('pw-record stopped (' + code + ') ' + err.trim());
+      }
+    });
   }
 
   // stops recording and returns what was heard
@@ -101,13 +128,28 @@ export class Mic {
     });
   }
 
-  cancel() { const p = this.p; this.p = null; p?.kill(); }
+  cancel() {
+    const p = this.p;
+    this.p = null;
+    p?.kill();
+  }
 }
 
 // Lines whisper makes up from silence or noise (it learnt them from subtitled videos): such a transcript is dropped
-const MADE_UP = [/^sous-titrage st' ?\d+$/, /^sous-titres réalisés par/, /amara\.org/, /^merci d'avoir regardé/, /^thanks? (you )?for watching/, /^\[(musique|music|silence)\]$/];
+const MADE_UP = [
+  /^sous-titrage st' ?\d+$/,
+  /^sous-titres réalisés par/,
+  /amara\.org/,
+  /^merci d'avoir regardé/,
+  /^thanks? (you )?for watching/,
+  /^\[(musique|music|silence)\]$/,
+];
 export function madeUp(t: string): boolean {
-  const s = t.toLowerCase().replace(/[.!?…\s]+$/, '').replace(/^[-–\s]+/, '').trim();
+  const s = t
+    .toLowerCase()
+    .replace(/[.!?…\s]+$/, '')
+    .replace(/^[-–\s]+/, '')
+    .trim();
   return MADE_UP.some((re) => re.test(s));
 }
 export async function transcribe(pcm: Buffer, lang: string): Promise<string> {
@@ -115,13 +157,31 @@ export async function transcribe(pcm: Buffer, lang: string): Promise<string> {
   const file = join(process.env.XDG_RUNTIME_DIR || '/tmp', 'bmo-voice.wav');
   await writeFile(file, wav(pcm));
   return new Promise((done, fail) => {
-    const args = ['-m', MODEL, '-f', file, '-l', (LANGS as readonly string[]).includes(lang) ? lang : 'fr', '-nt', '-np'];
+    const args = [
+      '-m',
+      MODEL,
+      '-f',
+      file,
+      '-l',
+      (LANGS as readonly string[]).includes(lang) ? lang : 'fr',
+      '-nt',
+      '-np',
+    ];
     if (existsSync(VAD)) args.push('--vad', '-vm', VAD);
     const p = spawn(WHISPER, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-    let out = '', err = '';
-    p.stdout.on('data', (d) => { out += d; });
-    p.stderr.on('data', (d) => { err = (err + d).slice(-500); });
+    let out = '',
+      err = '';
+    p.stdout.on('data', (d) => {
+      out += d;
+    });
+    p.stderr.on('data', (d) => {
+      err = (err + d).slice(-500);
+    });
     p.on('error', (e) => fail(new Error('whisper : ' + e.message)));
-    p.on('exit', (code) => code ? fail(new Error('whisper quit (' + code + ') ' + err.trim().split('\n').pop())) : done(((t) => madeUp(t) ? '' : t)(out.replace(/\s+/g, ' ').trim())));
+    p.on('exit', (code) =>
+      code
+        ? fail(new Error('whisper quit (' + code + ') ' + err.trim().split('\n').pop()))
+        : done(((t) => (madeUp(t) ? '' : t))(out.replace(/\s+/g, ' ').trim())),
+    );
   });
 }

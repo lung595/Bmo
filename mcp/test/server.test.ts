@@ -1,15 +1,16 @@
 // Self-check: starts the server over stdio and over HTTP and calls its tools.
-import { test } from 'node:test';
+
 import assert from 'node:assert/strict';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { spawn } from 'node:child_process';
+import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
-import { readFile, mkdtemp, writeFile, chmod } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { test } from 'node:test';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 const here = import.meta.dirname;
 const textOf = (r: any) => r.content.map((c: any) => c.text).join('');
@@ -17,7 +18,10 @@ const textOf = (r: any) => r.content.map((c: any) => c.text).join('');
 // a fake niri, so the window tools answer the same with or without a compositor
 async function fakeBin() {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-bin-'));
-  await writeFile(join(dir, 'niri'), '#!/bin/sh\necho \'[{"id":1,"app_id":"a","title":"t","workspace_id":1,"is_focused":true}]\'\n');
+  await writeFile(
+    join(dir, 'niri'),
+    '#!/bin/sh\necho \'[{"id":1,"app_id":"a","title":"t","workspace_id":1,"is_focused":true}]\'\n',
+  );
   await chmod(join(dir, 'niri'), 0o755);
   return dir;
 }
@@ -25,52 +29,90 @@ async function fakeBin() {
 async function stdioClient(confirm: string) {
   const c = new Client({ name: 'test', version: '0' });
   const env = { ...process.env, BMO_CONFIRM: confirm, PATH: (await fakeBin()) + ':' + process.env.PATH };
-  await c.connect(new StdioClientTransport({ command: process.execPath, args: [join(here, '../src/main.ts')], env: env as any }));
+  await c.connect(
+    new StdioClientTransport({ command: process.execPath, args: [join(here, '../src/main.ts')], env: env as any }),
+  );
   return c;
 }
 
 test('stdio: tools, safe calls, confirmation gate', async () => {
   const c = await stdioClient('no');
   try {
-  const names = (await c.listTools()).tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ['audio_output', 'bluetooth', 'bmo_act', 'focus_window', 'list_apps', 'list_windows', 'media_control', 'open_app', 'power_profile', 'read_file', 'run_shell', 'screen', 'show_widget', 'volume', 'wifi', 'write_file']);
-  assert.match(textOf(await c.callTool({ name: 'list_apps', arguments: { query: 'firefox' } })) + 'x', /x/);
-  assert.equal(textOf(await c.callTool({ name: 'list_windows', arguments: {} })), '1\ta\tt\tws 1\tfocused');
-  const shell = await c.callTool({ name: 'run_shell', arguments: { command: 'echo hi', why: 'test' } });
-  assert.equal(shell.isError, true);
-  assert.match(textOf(shell), /Denied/);
-  assert.match(textOf(await c.callTool({ name: 'open_app', arguments: { id: 'nope-not-an-app' } })), /unknown app id/);
-  } finally { await c.close(); }
+    const names = (await c.listTools()).tools.map((t) => t.name).sort();
+    assert.deepEqual(names, [
+      'audio_output',
+      'bluetooth',
+      'bmo_act',
+      'focus_window',
+      'list_apps',
+      'list_windows',
+      'media_control',
+      'open_app',
+      'power_profile',
+      'read_file',
+      'run_shell',
+      'screen',
+      'show_widget',
+      'volume',
+      'wifi',
+      'write_file',
+    ]);
+    assert.match(textOf(await c.callTool({ name: 'list_apps', arguments: { query: 'firefox' } })) + 'x', /x/);
+    assert.equal(textOf(await c.callTool({ name: 'list_windows', arguments: {} })), '1\ta\tt\tws 1\tfocused');
+    const shell = await c.callTool({ name: 'run_shell', arguments: { command: 'echo hi', why: 'test' } });
+    assert.equal(shell.isError, true);
+    assert.match(textOf(shell), /Denied/);
+    assert.match(
+      textOf(await c.callTool({ name: 'open_app', arguments: { id: 'nope-not-an-app' } })),
+      /unknown app id/,
+    );
+  } finally {
+    await c.close();
+  }
 });
 
 test('stdio: approved shell and file round trip', async () => {
   const c = await stdioClient('yes');
   try {
-  assert.equal(textOf(await c.callTool({ name: 'run_shell', arguments: { command: 'echo hi', why: 'test' } })), 'hi');
-  const f = join(await mkdtemp(join(tmpdir(), 'bmo-')), 'a', 'b.txt');
-  await c.callTool({ name: 'write_file', arguments: { path: f, content: 'salut' } });
-  assert.equal(textOf(await c.callTool({ name: 'read_file', arguments: { path: f } })), 'salut');
-  } finally { await c.close(); }
+    assert.equal(textOf(await c.callTool({ name: 'run_shell', arguments: { command: 'echo hi', why: 'test' } })), 'hi');
+    const f = join(await mkdtemp(join(tmpdir(), 'bmo-')), 'a', 'b.txt');
+    await c.callTool({ name: 'write_file', arguments: { path: f, content: 'salut' } });
+    assert.equal(textOf(await c.callTool({ name: 'read_file', arguments: { path: f } })), 'salut');
+  } finally {
+    await c.close();
+  }
 });
 
 test('http: token and host checks, then a call', async () => {
   const port = 17879;
   // a home of its own, so the test never reads or writes the user's token
   const home = await mkdtemp(join(tmpdir(), 'bmo-home-'));
-  const srv = spawn(process.execPath, [join(here, '../src/main.ts'), '--http', String(port)], { env: { ...process.env, HOME: home }, stdio: ['ignore', 'ignore', 'pipe'] });
+  const srv = spawn(process.execPath, [join(here, '../src/main.ts'), '--http', String(port)], {
+    env: { ...process.env, HOME: home },
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
   await new Promise((r) => srv.stderr!.once('data', r));
   try {
     const tok = (await readFile(join(home, '.local/share/heybmo/mcp-token'), 'utf8')).trim();
     const url = 'http://127.0.0.1:' + port + '/mcp';
     assert.equal((await fetch(url, { method: 'POST' })).status, 401);
     // fetch can't set Host, so the rebinding check goes through node:http
-    const evil = await new Promise<number>((r) => request({ port, path: '/mcp', method: 'POST', headers: { host: 'evil.example', authorization: 'Bearer ' + tok } }, (res) => r(res.statusCode!)).end());
+    const evil = await new Promise<number>((r) =>
+      request(
+        { port, path: '/mcp', method: 'POST', headers: { host: 'evil.example', authorization: 'Bearer ' + tok } },
+        (res) => r(res.statusCode!),
+      ).end(),
+    );
     assert.equal(evil, 403);
     const c = new Client({ name: 'test', version: '0' });
-    await c.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { authorization: 'Bearer ' + tok } } }));
+    await c.connect(
+      new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { authorization: 'Bearer ' + tok } } }),
+    );
     assert.equal((await c.listTools()).tools.length, 16);
     await c.close();
-  } finally { srv.kill(); }
+  } finally {
+    srv.kill();
+  }
 });
 
 test('user wins: a change the user overrode tells Bmo so; show_widget reaches the daemon', async () => {
@@ -85,13 +127,29 @@ test('user wins: a change the user overrode tells Bmo so; show_widget reaches th
     setTimeout(() => s.write(JSON.stringify({ type: 'override', key: 'volume', value: '47' }) + '\n'), 100);
   }).listen(join(dir, 'heybmo.sock'));
   const c = new Client({ name: 'test', version: '0' });
-  await c.connect(new StdioClientTransport({ command: process.execPath, args: [join(here, '../src/main.ts')], env: { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir } as any }));
+  await c.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: [join(here, '../src/main.ts')],
+      env: { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir } as any,
+    }),
+  );
   try {
-    assert.match(textOf(await c.callTool({ name: 'volume', arguments: { action: 'set', value: 30 } })), /kept it at 47/);
+    assert.match(
+      textOf(await c.callTool({ name: 'volume', arguments: { action: 'set', value: 30 } })),
+      /kept it at 47/,
+    );
     // another control: the tool's own answer
-    assert.equal(textOf(await c.callTool({ name: 'volume', arguments: { action: 'mute' } })), 'dms ipc call audio mute');
+    assert.equal(
+      textOf(await c.callTool({ name: 'volume', arguments: { action: 'mute' } })),
+      'dms ipc call audio mute',
+    );
     assert.equal(textOf(await c.callTool({ name: 'show_widget', arguments: { name: 'audio' } })), 'ok');
-    for (let i = 0; i < 50 && !got.some((l) => l.includes('"widget"')); i++) await new Promise((r) => setTimeout(r, 20));
+    for (let i = 0; i < 50 && !got.some((l) => l.includes('"widget"')); i++)
+      await new Promise((r) => setTimeout(r, 20));
     assert.ok(got.some((l) => JSON.parse(l).type === 'widget'));
-  } finally { await c.close(); srv.close(); }
+  } finally {
+    await c.close();
+    srv.close();
+  }
 });

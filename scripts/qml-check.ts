@@ -8,7 +8,16 @@
 // with a qmldir per folder, and qmllint gets that tree. Without DMS or Quickshell (CI), the files that
 // import them are skipped and listed; the rest is still linted.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 
@@ -22,8 +31,7 @@ function qtTool(name: string): string {
   const env = process.env[name.toUpperCase()];
   if (env) return env;
   const qtBin = process.env.QT_ROOT_DIR ? [join(process.env.QT_ROOT_DIR, 'bin', name)] : [];
-  for (const p of [...qtBin, `/usr/lib64/qt6/bin/${name}`, `/usr/lib/qt6/bin/${name}`])
-    if (existsSync(p)) return p;
+  for (const p of [...qtBin, `/usr/lib64/qt6/bin/${name}`, `/usr/lib/qt6/bin/${name}`]) if (existsSync(p)) return p;
   for (const p of [`${name}6`, `${name}-qt6`, name])
     if (spawnSync('sh', ['-c', `command -v ${p}`]).status === 0) return p;
   throw new Error(`Qt 6 ${name} not found (set ${name.toUpperCase()})`);

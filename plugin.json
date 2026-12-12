@@ -1,21 +1,16 @@
 {
-    "$schema": "https://github.com/AvengeMedia/DankMaterialShell/raw/refs/heads/master/PLUGINS/plugin-schema.json",
-    "id": "heybmo",
-    "name": "heyBMO",
-    "description": "BMO from Adventure Time, living in your Island: talk to him, he runs your PC.",
-    "version": "0.1.0",
-    "author": "lung595",
-    "license": "MIT",
-    "icon": "smart_toy",
-    "type": "daemon",
-    "capabilities": [
-        "daemon"
-    ],
-    "component": "./qml/Plugin.qml",
-    "settings": "./qml/settings/Settings.qml",
-    "requires_dms": ">=2.1.0",
-    "permissions": [
-        "settings_read",
-        "settings_write"
-    ]
+  "$schema": "https://github.com/AvengeMedia/DankMaterialShell/raw/refs/heads/master/PLUGINS/plugin-schema.json",
+  "id": "heybmo",
+  "name": "heyBMO",
+  "description": "BMO from Adventure Time, living in your Island: talk to him, he runs your PC.",
+  "version": "0.1.0",
+  "author": "lung595",
+  "license": "MIT",
+  "icon": "smart_toy",
+  "type": "daemon",
+  "capabilities": ["daemon"],
+  "component": "./qml/Plugin.qml",
+  "settings": "./qml/settings/Settings.qml",
+  "requires_dms": ">=2.1.0",
+  "permissions": ["settings_read", "settings_write"]
 }

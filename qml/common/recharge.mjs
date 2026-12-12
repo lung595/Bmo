@@ -5,5 +5,5 @@
 export function next(st, s) {
     const low = s.level > 0 && s.level <= s.threshold;
     const play = s.plugged && !st.plugged && st.armed && low && !s.dnd && !s.fullscreen;
-    return { "armed": !play && (st.armed || !low), "plugged": s.plugged, "play": play };
+    return { armed: !play && (st.armed || !low), plugged: s.plugged, play: play };
 }

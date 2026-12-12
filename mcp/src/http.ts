@@ -24,12 +24,24 @@ export async function serveHttp(port: number): Promise<void> {
   createServer(async (req, res) => {
     const host = req.headers.host ?? '';
     const auth = Buffer.from(req.headers.authorization ?? '');
-    if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) { res.writeHead(403).end('bad host'); return; } // DNS rebinding
-    if (auth.length !== want.length || !timingSafeEqual(auth, want)) { res.writeHead(401).end('bad token'); return; }
-    if (req.url !== '/mcp') { res.writeHead(404).end(); return; }
+    if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) {
+      res.writeHead(403).end('bad host');
+      return;
+    } // DNS rebinding
+    if (auth.length !== want.length || !timingSafeEqual(auth, want)) {
+      res.writeHead(401).end('bad token');
+      return;
+    }
+    if (req.url !== '/mcp') {
+      res.writeHead(404).end();
+      return;
+    }
     const server = buildServer(); // stateless: one server per request
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-    res.on('close', () => { transport.close(); server.close(); });
+    res.on('close', () => {
+      transport.close();
+      server.close();
+    });
     await server.connect(transport);
     await transport.handleRequest(req, res);
   }).listen(port, '127.0.0.1', () => console.error('bmo-pc on http://127.0.0.1:' + port + '/mcp'));

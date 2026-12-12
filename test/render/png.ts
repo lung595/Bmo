@@ -54,7 +54,10 @@ export function decodePng(file: Buffer): Image {
   const data = new Uint8Array(width * height * 4);
   for (let i = 0; i < width * height; i++) {
     const s = px.subarray(i * n, i * n + n);
-    data.set(n === 1 ? [s[0], s[0], s[0], 255] : n === 2 ? [s[0], s[0], s[0], s[1]] : n === 3 ? [s[0], s[1], s[2], 255] : s, i * 4);
+    data.set(
+      n === 1 ? [s[0], s[0], s[0], 255] : n === 2 ? [s[0], s[0], s[0], s[1]] : n === 3 ? [s[0], s[1], s[2], 255] : s,
+      i * 4,
+    );
   }
   return { width, height, data };
 }

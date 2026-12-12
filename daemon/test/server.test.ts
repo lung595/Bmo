@@ -1,12 +1,13 @@
 // Self-check of the daemon's socket protocol, with a fake `claude` on PATH.
-import { test } from 'node:test';
+
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { access, chmod, mkdtemp, writeFile } from 'node:fs/promises';
 import { createConnection } from 'node:net';
-import { createInterface } from 'node:readline';
-import { mkdtemp, writeFile, chmod, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { test } from 'node:test';
 
 const FAKE = `#!/usr/bin/env node
 let n;
@@ -24,23 +25,51 @@ test('the client starts the daemon, which quits when idle', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-d-'));
   await writeFile(join(dir, 'claude'), FAKE);
   await chmod(join(dir, 'claude'), 0o755);
-  const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir, HOME: dir, BMO_IDLE_MS: '1500' };
+  const env = {
+    ...process.env,
+    PATH: dir + ':' + process.env.PATH,
+    XDG_RUNTIME_DIR: dir,
+    HOME: dir,
+    BMO_IDLE_MS: '1500',
+  };
   const cli = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), 'trois'], { env });
   let out = '';
-  cli.stdout.on('data', (b) => { out += b; });
+  cli.stdout.on('data', (b) => {
+    out += b;
+  });
   await new Promise((r) => cli.on('exit', r));
   assert.equal(out, 'écho trois\n');
-  assert.equal(await access(join(dir, 'heybmo.sock')).then(() => true, () => false), true);
+  assert.equal(
+    await access(join(dir, 'heybmo.sock')).then(
+      () => true,
+      () => false,
+    ),
+    true,
+  );
   await new Promise((r) => setTimeout(r, 2500));
-  assert.equal(await access(join(dir, 'heybmo.sock')).then(() => true, () => false), false);
+  assert.equal(
+    await access(join(dir, 'heybmo.sock')).then(
+      () => true,
+      () => false,
+    ),
+    false,
+  );
 });
 
 test('say, stream, history, reset, client command', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-d-'));
   await writeFile(join(dir, 'claude'), FAKE);
   await chmod(join(dir, 'claude'), 0o755);
-  const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir, BMO_HISTORY: join(dir, 'history.json') };
-  const d = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+  const env = {
+    ...process.env,
+    PATH: dir + ':' + process.env.PATH,
+    XDG_RUNTIME_DIR: dir,
+    BMO_HISTORY: join(dir, 'history.json'),
+  };
+  const d = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], {
+    env,
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
   await new Promise((r) => d.stderr!.once('data', r));
   try {
     const c = createConnection(join(dir, 'heybmo.sock')).on('error', () => {}); // the daemon is killed at the end
@@ -49,21 +78,42 @@ test('say, stream, history, reset, client command', async () => {
     // every event is kept, so one that lands before we wait for it is not lost
     let seen = 0;
     const waiters: (() => void)[] = [];
-    lines.on('line', (l) => { evs.push(JSON.parse(l)); for (const w of waiters.splice(0)) w(); });
-    const next = (type: string): Promise<any> => new Promise((r) => {
-      const look = () => { while (seen < evs.length) { const e = evs[seen++]; if (e.type === type) return r(e); } waiters.push(look); };
-      look();
+    lines.on('line', (l) => {
+      evs.push(JSON.parse(l));
+      for (const w of waiters.splice(0)) w();
     });
+    const next = (type: string): Promise<any> =>
+      new Promise((r) => {
+        const look = () => {
+          while (seen < evs.length) {
+            const e = evs[seen++];
+            if (e.type === type) return r(e);
+          }
+          waiters.push(look);
+        };
+        look();
+      });
     assert.deepEqual((await next('history')).messages, []);
     // a line that is JSON but no object is ignored, the daemon goes on
     c.write('null\n42\n');
     c.write(JSON.stringify({ type: 'say', text: 'salut' }) + '\n');
     assert.equal((await next('done')).text, 'écho salut');
-    assert.deepEqual(evs.map((e) => e.type), ['history', 'config', 'user', 'tool', 'delta', 'delta', 'done']);
+    assert.deepEqual(
+      evs.map((e) => e.type),
+      ['history', 'config', 'user', 'tool', 'delta', 'delta', 'done'],
+    );
     assert.equal(evs[1].model, 'claude-opus-5-5');
     assert.equal(evs[3].name, 'volume');
     // the cost the CLI reports adds up; each reply gets its own share
-    assert.deepEqual(evs[6].stats, { ...evs[6].stats, in: 100, out: 20, cost: 0.01, conv: 0.01, ctx: 120, window: 1000 });
+    assert.deepEqual(evs[6].stats, {
+      ...evs[6].stats,
+      in: 100,
+      out: 20,
+      cost: 0.01,
+      conv: 0.01,
+      ctx: 120,
+      window: 1000,
+    });
     c.write(JSON.stringify({ type: 'say', text: 'encore' }) + '\n');
     const st2 = (await next('done')).stats;
     assert.equal(+st2.cost.toFixed(4), 0.01);
@@ -80,39 +130,65 @@ test('say, stream, history, reset, client command', async () => {
 
     const cli = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), 'deux'], { env });
     let out = '';
-    cli.stdout.on('data', (b) => { out += b; });
+    cli.stdout.on('data', (b) => {
+      out += b;
+    });
     await new Promise((r) => cli.on('exit', r));
     assert.equal(out, 'écho deux\n');
 
     const c2 = createConnection(join(dir, 'heybmo.sock')).on('error', () => {});
     const h = await new Promise<any>((r) => createInterface({ input: c2 }).once('line', (l) => r(JSON.parse(l))));
-    assert.deepEqual(h.messages.map((m: any) => m.text), ['salut', 'écho salut', 'encore', 'écho encore', 'vu', 'écho vu', 'deux', 'écho deux']);
+    assert.deepEqual(
+      h.messages.map((m: any) => m.text),
+      ['salut', 'écho salut', 'encore', 'écho encore', 'vu', 'écho vu', 'deux', 'écho deux'],
+    );
     assert.ok(h.messages.every((m: any) => m.at > 0));
     // a second daemon leaves the running one alone
     const d2 = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], { env });
     assert.equal(await new Promise((r) => d2.on('exit', r)), 0);
     c2.write(JSON.stringify({ type: 'reset' }) + '\n');
     assert.deepEqual((await next('history')).messages, []);
-    c.end(); c2.end();
-  } finally { d.kill(); }
+    c.end();
+    c2.end();
+  } finally {
+    d.kill();
+  }
 });
 
 test('widgets: show_widget is kept on the exchange, override and changes relay', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-d-'));
   await writeFile(join(dir, 'claude'), FAKE);
   await chmod(join(dir, 'claude'), 0o755);
-  const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir, BMO_HISTORY: join(dir, 'history.json') };
-  const d = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+  const env = {
+    ...process.env,
+    PATH: dir + ':' + process.env.PATH,
+    XDG_RUNTIME_DIR: dir,
+    BMO_HISTORY: join(dir, 'history.json'),
+  };
+  const d = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], {
+    env,
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
   await new Promise((r) => d.stderr!.once('data', r));
   try {
     const open = () => {
       const c = createConnection(join(dir, 'heybmo.sock')).on('error', () => {});
       const evs: any[] = [];
       createInterface({ input: c }).on('line', (l) => evs.push(JSON.parse(l)));
-      const next = (type: string) => new Promise<any>((r) => { const t = setInterval(() => { const i = evs.findIndex((e) => e.type === type); if (i >= 0) { clearInterval(t); r(evs.splice(i, 1)[0]); } }, 10); });
+      const next = (type: string) =>
+        new Promise<any>((r) => {
+          const t = setInterval(() => {
+            const i = evs.findIndex((e) => e.type === type);
+            if (i >= 0) {
+              clearInterval(t);
+              r(evs.splice(i, 1)[0]);
+            }
+          }, 10);
+        });
       return { c, next, say: (o: object) => c.write(JSON.stringify(o) + '\n') };
     };
-    const a = open(), b = open();
+    const a = open(),
+      b = open();
     a.say({ type: 'say', text: 'son' });
     const at = (await a.next('user')).at;
     await a.next('done');
@@ -129,5 +205,7 @@ test('widgets: show_widget is kept on the exchange, override and changes relay',
     const u = (await c.next('history')).messages[0];
     assert.deepEqual([u.widgets, u.changes], [['audio'], ['Volume 47% → 30%']]);
     for (const x of [a, b, c]) x.c.end();
-  } finally { d.kill(); }
+  } finally {
+    d.kill();
+  }
 });

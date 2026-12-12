@@ -1,12 +1,22 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { test } from 'node:test';
 import { next } from '../../qml/common/recharge.mjs';
 
-const at = (plugged: boolean, level: number, o: { dnd?: boolean; fullscreen?: boolean } = {}) => ({ plugged, level, threshold: 10, dnd: false, fullscreen: false, ...o });
+const at = (plugged: boolean, level: number, o: { dnd?: boolean; fullscreen?: boolean } = {}) => ({
+  plugged,
+  level,
+  threshold: 10,
+  dnd: false,
+  fullscreen: false,
+  ...o,
+});
 // runs the states in turn and gives the plays
 const plays = (...steps: ReturnType<typeof at>[]) => {
-  let st = { armed: true, plugged: steps[0].plugged };
-  return steps.slice(1).map((s) => (st = next(st, s)).play);
+  let st: { armed: boolean; plugged: boolean; play?: boolean } = { armed: true, plugged: steps[0].plugged };
+  return steps.slice(1).map((s) => {
+    st = next(st, s);
+    return st.play;
+  });
 };
 
 test('charger: plays on a plug-in at or under the threshold, once per discharge', () => {
@@ -16,7 +26,13 @@ test('charger: plays on a plug-in at or under the threshold, once per discharge'
   // unplugged and plugged again, still low: not twice
   assert.deepEqual(plays(at(false, 8), at(true, 8), at(false, 8), at(true, 7)), [true, false, false]);
   // charged over the threshold, then a new discharge: again
-  assert.deepEqual(plays(at(false, 8), at(true, 8), at(true, 40), at(false, 40), at(false, 9), at(true, 9)), [true, false, false, false, true]);
+  assert.deepEqual(plays(at(false, 8), at(true, 8), at(true, 40), at(false, 40), at(false, 9), at(true, 9)), [
+    true,
+    false,
+    false,
+    false,
+    true,
+  ]);
   // plugged in when DMS starts: nothing; no reading (0): nothing
   assert.deepEqual(plays(at(true, 5), at(true, 5)), [false]);
   assert.deepEqual(plays(at(false, 0), at(true, 0)), [false]);

@@ -4,10 +4,14 @@ import { test } from 'node:test';
 import { claudeArgs } from '../src/session.ts';
 
 test('reply language: fr and en tip unclear words, auto and junk keep the plain line', () => {
-  const prompt = (lang?: string) => { const a = claudeArgs('m', 's', { lang }); return a[a.indexOf('--system-prompt') + 1]; };
+  const prompt = (lang?: string) => {
+    const a = claudeArgs('m', 's', { lang });
+    return a[a.indexOf('--system-prompt') + 1];
+  };
   assert.match(prompt('fr'), /French unless they clearly use another/);
   assert.match(prompt('en'), /English unless they clearly use another/);
-  for (const l of ['auto', undefined, 'xx', 'toString', '__proto__']) assert.match(prompt(l), /^- Answer in the language the user writes or speaks to you in\.$/m);
+  for (const l of ['auto', undefined, 'xx', 'toString', '__proto__'])
+    assert.match(prompt(l), /^- Answer in the language the user writes or speaks to you in\.$/m);
 });
 
 test('a saved session is resumed, a new one gets its id, fast lowers the effort', () => {

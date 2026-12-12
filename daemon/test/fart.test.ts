@@ -1,9 +1,10 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { render, PEAK } from '../src/fart.ts';
+import { test } from 'node:test';
+import { PEAK, render } from '../src/fart.ts';
 
 test('fart: two renders differ, 0.4-1.2 s, never louder than PEAK', () => {
-  const a = render(1), b = render(2);
+  const a = render(1),
+    b = render(2);
   assert.notDeepEqual(a, b);
   for (const w of [a, b, render(3), render(4)]) {
     const secs = (w.length - 44) / 2 / w.readUInt32LE(24);

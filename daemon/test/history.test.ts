@@ -1,20 +1,26 @@
 // The history file: save, load, a bad file set aside, and a surface or a daemon that comes back finds everything.
-import { test } from 'node:test';
+
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { chmod, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createConnection } from 'node:net';
-import { createInterface } from 'node:readline';
-import { mkdtemp, writeFile, readFile, chmod, stat, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { test } from 'node:test';
 import { loadHistory, saveHistory } from '../src/history.ts';
 
 test('save then load: 0600, bounded, a bad file is set aside', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-h-'));
   const f = join(dir, 'sub', 'history.json');
   assert.equal(await loadHistory(f), null);
-  const history = Array.from({ length: 250 }, (_, i) => ({ role: i % 2 ? 'bmo' : 'user', text: 't' + i, at: i } as any));
-  history[249].cmds = [{ id: 'a', title: '', command: 'ls', why: '', admin: false, kind: '', state: 'done', out: 'x'.repeat(9000) }];
+  const history = Array.from(
+    { length: 250 },
+    (_, i) => ({ role: i % 2 ? 'bmo' : 'user', text: 't' + i, at: i }) as any,
+  );
+  history[249].cmds = [
+    { id: 'a', title: '', command: 'ls', why: '', admin: false, kind: '', state: 'done', out: 'x'.repeat(9000) },
+  ];
   await saveHistory({ session: 's', turns: 3, conv: 0.5, history }, f);
   assert.equal((await stat(f)).mode & 0o777, 0o600);
   const s = (await loadHistory(f))!;
@@ -44,9 +50,18 @@ test('a surface that reconnects mid-reply gets it; a restarted daemon reloads an
   const dir = await mkdtemp(join(tmpdir(), 'bmo-h-'));
   await writeFile(join(dir, 'claude'), FAKE);
   await chmod(join(dir, 'claude'), 0o755);
-  const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir, BMO_HISTORY: join(dir, 'history.json'), ARGS_LOG: join(dir, 'args') };
+  const env = {
+    ...process.env,
+    PATH: dir + ':' + process.env.PATH,
+    XDG_RUNTIME_DIR: dir,
+    BMO_HISTORY: join(dir, 'history.json'),
+    ARGS_LOG: join(dir, 'args'),
+  };
   const daemon = async () => {
-    const d = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+    const d = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], {
+      env,
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
     await new Promise((r) => d.stderr!.once('data', r));
     return d;
   };
@@ -54,7 +69,16 @@ test('a surface that reconnects mid-reply gets it; a restarted daemon reloads an
     const c = createConnection(join(dir, 'heybmo.sock')).on('error', () => {});
     const evs: any[] = [];
     createInterface({ input: c }).on('line', (l) => evs.push(JSON.parse(l)));
-    const next = (type: string) => new Promise<any>((r) => { const t = setInterval(() => { const i = evs.findIndex((e) => e.type === type); if (i >= 0) { clearInterval(t); r(evs.splice(i, 1)[0]); } }, 10); });
+    const next = (type: string) =>
+      new Promise<any>((r) => {
+        const t = setInterval(() => {
+          const i = evs.findIndex((e) => e.type === type);
+          if (i >= 0) {
+            clearInterval(t);
+            r(evs.splice(i, 1)[0]);
+          }
+        }, 10);
+      });
     return { c, next };
   };
   let d = await daemon();
@@ -77,12 +101,28 @@ test('a surface that reconnects mid-reply gets it; a restarted daemon reloads an
     assert.equal(saved.turns, 1);
     d = await daemon();
     const back = open();
-    assert.deepEqual((await back.next('history')).messages.map((m: any) => m.text), ['compte', 'un deux']);
+    assert.deepEqual(
+      (await back.next('history')).messages.map((m: any) => m.text),
+      ['compte', 'un deux'],
+    );
     back.c.write(JSON.stringify({ type: 'say', text: 'encore' }) + '\n');
     await back.next('done');
-    const args = (await readFile(join(dir, 'args'), 'utf8')).trim().split('\n').map((l) => JSON.parse(l));
-    const sess = (a: string[]) => a.slice(a.findIndex((x) => x === '--session-id' || x === '--resume'), 2 + a.findIndex((x) => x === '--session-id' || x === '--resume'));
-    assert.deepEqual([sess(args[0]), sess(args[1])], [['--session-id', saved.session], ['--resume', saved.session]]);
+    const args = (await readFile(join(dir, 'args'), 'utf8'))
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l));
+    const sess = (a: string[]) =>
+      a.slice(
+        a.findIndex((x) => x === '--session-id' || x === '--resume'),
+        2 + a.findIndex((x) => x === '--session-id' || x === '--resume'),
+      );
+    assert.deepEqual(
+      [sess(args[0]), sess(args[1])],
+      [
+        ['--session-id', saved.session],
+        ['--resume', saved.session],
+      ],
+    );
     back.c.end();
     // the saved session is gone from claude's files: a new one starts, the message is not lost
     d.kill();
@@ -92,10 +132,16 @@ test('a surface that reconnects mid-reply gets it; a restarted daemon reloads an
     const gone = open();
     gone.c.write(JSON.stringify({ type: 'say', text: 'toujours' }) + '\n');
     assert.equal((await gone.next('done')).text, 'un deux');
-    const last = (await readFile(join(dir, 'args'), 'utf8')).trim().split('\n').map((l) => sess(JSON.parse(l))).slice(-2);
+    const last = (await readFile(join(dir, 'args'), 'utf8'))
+      .trim()
+      .split('\n')
+      .map((l) => sess(JSON.parse(l)))
+      .slice(-2);
     assert.equal(last[0][0], '--resume');
     assert.equal(last[1][0], '--session-id');
     assert.notEqual(last[1][1], saved.session);
     gone.c.end();
-  } finally { d.kill(); }
+  } finally {
+    d.kill();
+  }
 });

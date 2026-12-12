@@ -1,17 +1,21 @@
 // Self-check of Bmo's ears: level, warnings, WAV header, and the listen round trip through the
 // daemon with a fake pw-record (a loud tone) and a fake whisper on PATH.
-import { madeUp } from '../src/voice.ts';
-import { test } from 'node:test';
+
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { chmod, mkdtemp, writeFile } from 'node:fs/promises';
 import { createConnection } from 'node:net';
-import { createInterface } from 'node:readline';
-import { mkdtemp, writeFile, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { level, Judge, wav } from '../src/voice.ts';
+import { createInterface } from 'node:readline';
+import { test } from 'node:test';
+import { Judge, level, madeUp, wav } from '../src/voice.ts';
 
-const tone = (amp: number, n = 640) => { const b = Buffer.alloc(n * 2); for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(amp * 32767 * Math.sin(i / 3)), i * 2); return b; };
+const tone = (amp: number, n = 640) => {
+  const b = Buffer.alloc(n * 2);
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(amp * 32767 * Math.sin(i / 3)), i * 2);
+  return b;
+};
 
 test('level, warnings, wav', () => {
   const l = level(tone(0.5));
@@ -55,14 +59,34 @@ test('listen: level, warn, heard', async () => {
   await writeFile(join(dir, 'whisper'), WHISPER);
   await chmod(join(dir, 'pw-record'), 0o755);
   await chmod(join(dir, 'whisper'), 0o755);
-  const env = { ...process.env, PATH: dir + ':' + process.env.PATH, XDG_RUNTIME_DIR: dir, BMO_HISTORY: join(dir, 'history.json'), BMO_WHISPER: join(dir, 'whisper') };
-  const d = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+  const env = {
+    ...process.env,
+    PATH: dir + ':' + process.env.PATH,
+    XDG_RUNTIME_DIR: dir,
+    BMO_HISTORY: join(dir, 'history.json'),
+    BMO_WHISPER: join(dir, 'whisper'),
+  };
+  const d = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], {
+    env,
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
   await new Promise((r) => d.stderr!.once('data', r));
   try {
     const c = createConnection(join(dir, 'heybmo.sock')).on('error', () => {});
     const evs: any[] = [];
     const lines = createInterface({ input: c });
-    const next = (type: string) => new Promise<any>((r) => { const f = (l: string) => { const e = JSON.parse(l); evs.push(e); if (e.type === type) { lines.off('line', f); r(e); } }; lines.on('line', f); });
+    const next = (type: string) =>
+      new Promise<any>((r) => {
+        const f = (l: string) => {
+          const e = JSON.parse(l);
+          evs.push(e);
+          if (e.type === type) {
+            lines.off('line', f);
+            r(e);
+          }
+        };
+        lines.on('line', f);
+      });
     await next('history');
     c.write(JSON.stringify({ type: 'listen', on: true, lang: 'en' }) + '\n');
     assert.equal((await next('listen')).on, true);
@@ -90,7 +114,12 @@ test('listen: level, warn, heard', async () => {
 });
 
 test('lines whisper makes up from silence are dropped', () => {
-  for (const t of ["- Sous-titrage ST' 501", 'Merci d\'avoir regardé cette vidéo !', 'Thank you for watching.', 'Sous-titres réalisés par la communauté d\'Amara.org'])
+  for (const t of [
+    "- Sous-titrage ST' 501",
+    "Merci d'avoir regardé cette vidéo !",
+    'Thank you for watching.',
+    "Sous-titres réalisés par la communauté d'Amara.org",
+  ])
     assert.equal(madeUp(t), true, t);
   for (const t of ['Baisse le volume', 'Merci Bmo', 'Regarde cette vidéo']) assert.equal(madeUp(t), false, t);
 });
