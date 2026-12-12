@@ -24,12 +24,15 @@ Column {
     // ↑ history: how far back (-1: not walking), and the field as it was before
     property int recall: -1
     property string recallDraft: ""
+    // the field holds what the mic heard (Voice › Dictation says the reply); an emptied field forgets it
+    property bool dictated: false
     readonly property alias card: card
     readonly property alias text: input.text
     signal modelMenuToggled
     signal micMenuToggled
     signal closeMenus
     signal langRequested(string lang)
+    signal voiceToggled
 
     function focusInput() {
         input.forceActiveFocus();
@@ -41,10 +44,11 @@ Column {
         return ok.length > 0;
     }
     function sendField() {
-        if (client.send(input.text, images)) {
+        if (client.send(input.text, images, dictated)) {
             input.text = "";
             images = [];
             recall = -1;
+            dictated = false;
         }
     }
     function listen(on) {
@@ -54,8 +58,10 @@ Column {
     }
     // what whisper understood goes in the field, to read before Enter
     function addHeard(text) {
-        if (text)
+        if (text) {
             input.text = (input.text ? input.text + " " : "") + text;
+            dictated = true;
+        }
         input.cursorPosition = input.text.length;
         input.forceActiveFocus();
     }
@@ -166,6 +172,13 @@ Column {
                         selectedTextColor: Theme.onPrimary
                         font.pixelSize: Theme.fontSizeMedium
                         focus: true
+                        // typing silences him; an emptied field is no longer dictated
+                        onTextChanged: {
+                            if (!text)
+                                composer.dictated = false;
+                            else
+                                composer.client.hush();
+                        }
                         onCursorRectangleChanged: {
                             if (cursorRectangle.y < inputView.contentY)
                                 inputView.contentY = cursorRectangle.y;
@@ -388,6 +401,7 @@ Column {
         micMenuOpen: composer.micMenuOpen
         onMicMenuToggled: composer.micMenuToggled()
         onLangRequested: lang => composer.langRequested(lang)
+        onVoiceToggled: composer.voiceToggled()
     }
 
     // Ctrl+V: a copied picture is saved and attached, copied picture files are attached, else the text pastes
