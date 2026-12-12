@@ -1,25 +1,31 @@
 import QtQuick
 
-// The open Island's face, drawn like the show in 2D: flat fills, black ink,
-// poses held on twos. The box is projected, so it turns in volume, never like a card.
+// The open Island's face, drawn like the show in 2D: flat fills, black ink.
+// The box is projected, so it turns in volume, never like a card.
 Item {
     id: face
 
     // The Island's controller, told the size of the sheet; null in a preview
     property var controller: null
-    // Poses per second: 12 holds each pose two frames, like the show; a scene runs at 24
-    property int poseRate: scene ? 24 : 12
-    // Line wobble in pixels at each pose
+    // Changes of the line boil per second: slow, like drawings held on twos, while the motion runs at the screen's rate
+    property real boilRate: 12
+    // Line wobble in pixels at each boil
     property real boil: 0.5
-    // Seconds of the idle loop, advanced one pose at a time
+    // Seconds of the idle loop
     property real t: 0
+    // The boil's drawing number (video frames set it themselves)
     property int pose: 0
-    // The scene playing ("swap"), its clock, and the pass shown: blocking holds each key pose
+    // Seconds painted since the start, the boil's clock
+    property real clock: 0
+    // The scene playing ("swap") and its clock in seconds
     property string scene: ""
     property real sceneT: 0
-    property bool blocking: true
+    // The idle pose the scene started from, so it leaves the idle with no pop
+    property var startPose: null
     // false freezes the clocks (previews and video frames set t or sceneT themselves)
     property bool playing: true
+    // Milliseconds the last paint took
+    property real paintMs: 0
 
     readonly property int sheetWidth: 320
     readonly property int sheetHeight: 360
@@ -35,9 +41,9 @@ Item {
     readonly property var bmo: (function () {
         // Bmo drawn like the show, in 2D: flat fills, black ink, round caps.
         // draw(ctx, o) takes a pose: ox, oy, s (canvas origin and pixels per unit), yaw, pitch
-        // (camera); pos, turn, lean, pivot, sq, bob (body); armL/armR, legL/legR; screen;
-        // hatch; props; fx; boil and seed. The box is a real rounded box seen in
-        // orthographic projection, so it turns in volume, never like a card.
+        // (camera); pos, turn, lean, roll, pv, shift, sq, sz, bob (body); armL/armR, footL/footR;
+        // screen; hatch; slots; props; fx; shadow; boil and seed. The box is a real rounded box
+        // seen in orthographic projection, so it turns in volume, never like a card.
 
         // ARM_Y: the arm sockets, at the middle of the O, this high above the box's bottom
         var W = 0.667, H = 1.0, D = 0.5, LEG = 0.22, ARM_Y = 0.17, RND = 0.035, KEY_RAISE = 0.018;
@@ -45,7 +51,9 @@ Item {
                   screen: "#d3f6d8", screenOff: "#1b3631", limb: "#5aa0ad", dpad: "#f6d824", tri: "#33d3e3",
                   green: "#2fe244", red: "#eb2160", blue: "#2a33b8", slot: "#103d2e", letter: "#14231d",
                   mouth: "#1f7a52", vent: "#0f3a2c", hole: "#113328", batt: "#262a4d", copper: "#d38c4c",
-                  silver: "#c5cbce", star: "#ffe34d", spark: "#fff7a8", noise: "#eef7f0" };
+                  silver: "#c5cbce", noise: "#eef7f0", dust: "#cfd6d2" };
+        // The compartment's two places for a battery, in the body's frame (x, height from the ground, depth)
+        var SLOTS = [[0, LEG + 0.54, -D / 2 + 0.04], [0, LEG + 0.38, -D / 2 + 0.04]];
 
         function hash3(x, y, z, s) {
             var a = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + s * 19.3) * 43758.5453;
@@ -69,6 +77,12 @@ Item {
         function m3(a, k) { return [a[0] * k, a[1] * k, a[2] * k]; }
         function n3(a) { var l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
 
+        function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
+        function sstep(x) { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }
+        function lerp(a, b, k) { return a + (b - a) * k; }
+        function mix3(a, b, k) { return a.map(function (x, i) { return x + (b[i] - x) * k; }); }
+        function dist3(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
+
         // The camera: world (x right, y up, z toward the viewer) to canvas pixels
         function view(o) {
             var cy = Math.cos(o.yaw), sy = Math.sin(o.yaw), cp = Math.cos(o.pitch), sp = Math.sin(o.pitch);
@@ -84,23 +98,37 @@ Item {
                     return [o.ox + o.s * r[0] + k * (h[0] - 0.5), o.oy - o.s * r[1] + k * (h[1] - 0.5)];
                 },
                 depth: function (v) { return rv(v)[2]; },
-                facing: function (n) { return rv(n)[2] > 0.001; }
+                facing: function (n) { return rv(n)[2] > 0.001; },
+                // the unit vector that points at the viewer
+                toward: [-sy * cp, sp, cy * cp]
             };
         }
 
-        // The body: squash and stretch (sq), lean about a line along x at height 0 and
-        // depth pivot (the back by default, so a fall lands on the back), turn about y, then pos
+        // The body: squash and stretch (sq along the height, sz along the depth, against the
+        // back), roll about the ground under him, lean about a line along x through pv (height,
+        // depth), a shift (height, depth), turn about y, then pos. inv and invDir go back from
+        // the world to the box's own frame.
         function bodyXf(o) {
-            var sq = o.sq || 1, k = 1 / Math.sqrt(sq), lean = o.lean || 0, turn = o.turn || 0;
-            var P = o.pos || [0, 0, 0], pz = o.pivot === undefined ? -D / 2 : o.pivot;
-            var cl = Math.cos(lean), sl = Math.sin(lean), ct = Math.cos(turn), st = Math.sin(turn);
-            var r = function (v, z0) {
-                var y1 = v[1] * cl - (v[2] - z0) * sl, z1 = v[1] * sl + (v[2] - z0) * cl + z0;
-                return [v[0] * ct + z1 * st, y1, -v[0] * st + z1 * ct];
+            var sq = o.sq || 1, sz = o.sz || 1, k = 1 / Math.sqrt(sq), kz = 1 / Math.sqrt(sz);
+            var kx = k * kz, ky = sq * kz, zb = -D / 2 * k;
+            var lean = o.lean || 0, turn = o.turn || 0, roll = o.roll || 0, P = o.pos || [0, 0, 0];
+            var pv = o.pv || [0, o.pivot === undefined ? -D / 2 : o.pivot], sh = o.shift || [0, 0];
+            var cl = Math.cos(lean), sl = Math.sin(lean), ct = Math.cos(turn), st = Math.sin(turn), cr = Math.cos(roll), sr = Math.sin(roll);
+            var r = function (v, py, pz, dy, dz) {
+                var x = v[0] * cr - v[1] * sr, y = v[0] * sr + v[1] * cr;
+                var y1 = (y - py) * cl - (v[2] - pz) * sl + py + dy, z1 = (y - py) * sl + (v[2] - pz) * cl + pz + dz;
+                return [x * ct + z1 * st, y1, -x * st + z1 * ct];
+            };
+            var ri = function (w, py, pz, dy, dz) {
+                var x = w[0] * ct - w[2] * st, z1 = w[0] * st + w[2] * ct - dz - pz, y1 = w[1] - dy - py;
+                var y = y1 * cl + z1 * sl + py, z = -y1 * sl + z1 * cl + pz;
+                return [x * cr + y * sr, -x * sr + y * cr, z];
             };
             return {
-                pt: function (q) { var w = r([q[0] * k, q[1] * sq, q[2] * k], pz); return [P[0] + w[0], P[1] + w[1], P[2] + w[2]]; },
-                dir: function (n) { return r(n, 0); }
+                pt: function (q) { var w = r([q[0] * kx, q[1] * ky, zb + (q[2] * k - zb) * sz], pv[0], pv[1], sh[0], sh[1]); return [P[0] + w[0], P[1] + w[1], P[2] + w[2]]; },
+                dir: function (n) { return r(n, 0, 0, 0, 0); },
+                inv: function (w) { var q = ri([w[0] - P[0], w[1] - P[1], w[2] - P[2]], pv[0], pv[1], sh[0], sh[1]); return [q[0] / kx, q[1] / ky, (zb + (q[2] - zb) / sz) / k]; },
+                invDir: function (d) { var q = ri(d, 0, 0, 0, 0); return [q[0] / kx, q[1] / ky, q[2] / (k * sz)]; }
             };
         }
 
@@ -209,40 +237,12 @@ Item {
             if (toward > 0) { cap(b, C.copper); nub(); } else cap(a, C.silver);
         }
 
+        // A puff of dust: three round lobes under one outline
         function fxDraw(ctx, v, s, ink, f) {
-            var c = v.p(f.p);
-            if (f.kind === "speed") {
-                // three short lines trailing behind a moving thing
-                var d = norm(sub(v.p(a3(f.p, f.dir)), c)), n = [-d[1], d[0]];
-                for (var i = -1; i <= 1; i++) {
-                    var st = add(sub(c, mul(d, s * 0.08 + Math.abs(i) * s * 0.02)), mul(n, i * s * 0.035));
-                    line(ctx, st, sub(st, mul(d, s * (0.1 - Math.abs(i) * 0.03))), ink, C.ink);
-                }
-            } else if (f.kind === "stars") {
-                for (var j = 0; j < 3; j++) {
-                    var t = f.phase + j * 2 * Math.PI / 3, q = add(c, [Math.cos(t) * s * 0.2, Math.sin(t) * s * 0.06]), r = s * 0.035, pts = [];
-                    for (var k = 0; k < 8; k++)
-                        pts.push(add(q, mul([Math.cos(k * Math.PI / 4 - Math.PI / 2), Math.sin(k * Math.PI / 4 - Math.PI / 2)], k % 2 ? r * 0.42 : r)));
-                    poly(ctx, pts, C.star, true, ink * 0.8);
-                }
-            } else if (f.kind === "spark") {
-                var sp = [], R = s * 0.11 * f.size;
-                for (var m = 0; m < 16; m++)
-                    sp.push(add(c, mul([Math.cos(m * Math.PI / 8), Math.sin(m * Math.PI / 8)], m % 2 ? R * 0.4 : R)));
-                poly(ctx, sp, C.spark, true, ink);
-            } else if (f.kind === "burst") {
-                // short lines around a point: a click, a snap
-                for (var b = 0; b < 6; b++) {
-                    var u = [Math.cos(b * Math.PI / 3 + 0.3), Math.sin(b * Math.PI / 3 + 0.3)];
-                    line(ctx, add(c, mul(u, s * 0.07)), add(c, mul(u, s * 0.12)), ink, C.ink);
-                }
-            } else if (f.kind === "arcs") {
-                // the whoosh of a quick turn
-                for (var a = 0; a < 2; a++)
-                    stroke(ctx, function (g) {
-                        g.ellipse(c[0] - s * (0.42 + a * 0.08), c[1] - s * (0.12 + a * 0.05), s * (0.84 + a * 0.16), s * (0.24 + a * 0.1));
-                    }, ink, C.ink);
-            }
+            var c = v.p(f.p), R = s * f.size;
+            var lobes = [[0, 0, 1], [-0.85, 0.3, 0.7], [0.8, 0.35, 0.62]];
+            lobes.forEach(function (l) { poly(ctx, circle(c[0] + l[0] * R, c[1] + l[1] * R, l[2] * R + ink * 0.8), C.ink, false); });
+            lobes.forEach(function (l) { poly(ctx, circle(c[0] + l[0] * R, c[1] + l[1] * R, l[2] * R), C.dust, false); });
         }
 
         function draw(ctx, o) {
@@ -251,73 +251,190 @@ Item {
             var L = function (q) { return v.p(xf.pt(q)); };
             var up = function (n) { return v.facing(xf.dir(n)); };
             var bodyDepth = v.depth(xf.pt([0, yc, 0]));
-            var sc = o.screen || {}, hatch = o.hatch || 0;
+            var sc = o.screen || {}, hatch = o.hatch || 0, slots = o.slots || [], arms = {};
+            // the way to the viewer and away from him, in the box's own frame
+            var dq = xf.invDir(v.toward), nq = m3(dq, -1);
+            // true when the box lies on the ray from q along d
+            function hitsBox(q, d) {
+                var lo = [x0, B, z0], hi = [x1, B + H, z1], t0 = 1e-4, t1 = 1e9;
+                for (var i = 0; i < 3; i++) {
+                    if (Math.abs(d[i]) < 1e-9) {
+                        if (q[i] < lo[i] || q[i] > hi[i]) return false;
+                        continue;
+                    }
+                    var a = (lo[i] - q[i]) / d[i], b = (hi[i] - q[i]) / d[i];
+                    if (a > b) { var c = a; a = b; b = c; }
+                    if (a > t0) t0 = a;
+                    if (b < t1) t1 = b;
+                    if (t0 > t1) return false;
+                }
+                return true;
+            }
+            // 1: the box hides it, 2: it lies over the box, 0: beside the box
+            function layer(q) {
+                // a hand in the open compartment shows through the opening
+                if (hatch > 0.5 && Math.abs(q[0]) < 0.16 && q[1] > B + 0.3 && q[1] < B + 0.62 && q[2] > z0 - 0.05 && q[2] < z0 + 0.1) return up([0, 0, -1]) ? 2 : 1;
+                return hitsBox(q, dq) ? 1 : hitsBox(q, nq) ? 2 : 0;
+            }
 
-            // An arm's pose, in one of three forms: a, bend, tilt (swing in the side plane, for
-            // the idle); wr and hd (wrist and hand direction in the body's frame); w and hd (the
-            // same in the world, to reach something on the ground)
-            function armPts(sx) {
-                var q = (sx > 0 ? o.armR : o.armL) || {}, sock = [sx * W / 2, B + ARM_Y, 0], bW, c2W;
-                var c1W = xf.pt([sock[0] + sx * 0.08, sock[1] + 0.01, 0.03]);
+            function bez(Q, h, u) {
+                var w = 1 - u, a = w * w * w, b = 3 * w * w * u, c = 3 * w * u * u, d = u * u * u;
+                return Q[h].map(function (x, i) { return a * x + b * Q[h + 1][i] + c * Q[h + 2][i] + d * Q[h + 3][i]; });
+            }
+            // a cubic cut in two at its middle: 8 control points
+            function split(Q) {
+                var m = function (a, b) { return a.map(function (x, i) { return (x + b[i]) / 2; }); };
+                var ab = m(Q[0], Q[1]), bc = m(Q[1], Q[2]), cd = m(Q[2], Q[3]), abc = m(ab, bc), bcd = m(bc, cd), mid = m(abc, bcd);
+                return [Q[0], ab, abc, mid, mid, bcd, cd, Q[3]];
+            }
+            // An arm: a hose from the middle of its O to the wrist. The pose gives the wrist in
+            // one of three forms: a, bend, tilt (swing in the side plane, for the idle); wr and hd
+            // (wrist and hand direction in the body's frame); w and hd (the same in the world).
+            // When the wrist is in front of the box or behind it, the hose is pulled round the
+            // box's upright edge like a string, so it never crosses the box; then each stretch
+            // is sorted: hidden by the box, over it, or beside it.
+            function armGeo(sx) {
+                var q = (sx > 0 ? o.armR : o.armL) || {}, S = [sx * W / 2, B + ARM_Y, 0], T, c2;
+                var c1 = [S[0] + sx * 0.08, S[1] + 0.01, 0.03];
                 if (q.w) {
-                    bW = q.w;
-                    c2W = s3(bW, m3(n3(q.hd), 0.15));
+                    // a long reach bows more, so a stretched arm stays a curve
+                    T = xf.inv(q.w);
+                    var far = Math.max(0, dist3(S, T) - 0.3);
+                    c1[0] += sx * 0.12 * far;
+                    c2 = xf.inv(s3(q.w, m3(n3(q.hd), 0.15 + 0.2 * far)));
                 } else if (q.wr) {
-                    bW = xf.pt(q.wr);
-                    c2W = xf.pt(s3(q.wr, m3(n3(q.hd), 0.15)));
+                    T = q.wr;
+                    c2 = s3(q.wr, m3(n3(q.hd), 0.15));
                 } else {
                     var a = q.a === undefined ? 0.45 : q.a, b2 = a + (q.bend || 0);
                     // a raised arm stretches like a rubber hose and swings out to the side, clear of the box
                     var reach = 0.27 + 0.14 * Math.max(0, Math.sin(a / 2) - Math.sin(0.225)), lift = Math.max(0, -Math.cos(a));
-                    var wr = [sock[0] + sx * Math.sin(a) * reach, sock[1] - Math.cos(a) * reach, 0.1 - 0.16 * lift];
-                    bW = xf.pt(wr);
-                    c2W = xf.pt([wr[0] - sx * Math.sin(b2) * 0.15, wr[1] + Math.cos(b2) * 0.15, wr[2]]);
+                    T = [S[0] + sx * Math.sin(a) * reach, S[1] - Math.cos(a) * reach, 0.1 - 0.16 * lift];
+                    c2 = [T[0] - sx * Math.sin(b2) * 0.15, T[1] + Math.cos(b2) * 0.15, T[2]];
                 }
-                return { a: L(sock), c1: v.p(c1W), c2: v.p(c2W), b: v.p(bW), tilt: (q.tilt || 0) * sx };
-            }
-            function drawArm(sx) {
+                var direct = [S, c1, c2, T], d2 = direct.map(L);
                 // tilt turns the forearm's last stretch, so the hand follows the curve with no joint
-                var p = armPts(sx), c2 = add(p.b, rot(sub(p.c2, p.b), p.tilt)), dir = norm(sub(p.b, c2));
-                var f = function (g) { g.moveTo(p.a[0], p.a[1]); g.bezierCurveTo(p.c1[0], p.c1[1], c2[0], c2[1], p.b[0], p.b[1]); };
-                // both outlines before both fills, so the hand and the arm read as one shape;
-                // a flat end on the arm, a round root in the O
-                poly(ctx, circle(p.a[0], p.a[1], aw / 2 + ink), C.ink, false);
-                stroke(ctx, f, aw + 2 * ink, C.ink, "butt");
-                hand(ctx, "ink", p.b, dir, aw, ink);
-                poly(ctx, circle(p.a[0], p.a[1], aw / 2), C.limb, false);
-                stroke(ctx, f, aw, C.limb, "butt");
-                hand(ctx, "fill", p.b, dir, aw, ink);
-            }
-            // A leg like the show's: a gently bent tube down to the ankle, then a short boot of
-            // a foot pointing forward, a little wider than the leg, with a round toe and heel
-            function drawLeg(sx) {
-                var q = (sx > 0 ? o.legR : o.legL) || [0, 0], lift = q[0], fwd = q[1], hx = sx * W / 4;
-                var lw = aw * 1.05, fw = lw * 1.2, r = fw / 2 / s, ay = lift + 2 * r;
-                var a = L([hx, B + 0.05, 0]), c1 = L([hx, (B + ay) / 2, fwd * 0.3 - 0.025]), c2 = L([hx, ay + 0.05, fwd]), b = L([hx, ay, fwd]);
-                var heel = L([hx, lift + r, fwd - 0.012]), toe = L([hx, lift + r * 1.1, fwd + 0.095]);
-                var leg = function (g) { g.moveTo(a[0], a[1]); g.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], b[0], b[1]); };
-                var foot = function (g) { g.moveTo(heel[0], heel[1]); g.lineTo(toe[0], toe[1]); };
-                stroke(ctx, leg, lw + 2 * ink, C.ink);
-                stroke(ctx, foot, fw + 2 * ink, C.ink);
-                poly(ctx, circle(toe[0], toe[1], fw * 0.62 + ink), C.ink, false);
-                stroke(ctx, leg, lw, C.limb);
-                stroke(ctx, foot, fw, C.limb);
-                poly(ctx, circle(toe[0], toe[1], fw * 0.62), C.limb, false);
+                if (q.tilt) d2[2] = add(d2[3], rot(sub(d2[2], d2[3]), q.tilt * sx));
+                var Q3 = split(direct), Q2 = split(d2);
+                var m = 0.04, zf = T[2] > z1 ? z1 : (T[2] < z0 + 0.09 ? z0 : 0);
+                if (zf) {
+                    // where the straight line from the socket to the wrist crosses the face's plane
+                    var zp = zf > 0 ? zf + m : zf - m, lam = Math.min(1, zf / T[2]), pen = lam * (W / 2 + m - sx * T[0]), ye = S[1] + lam * (T[1] - S[1]);
+                    var wgt = sstep(pen / 0.08) * sstep(Math.min(ye - B + m, B + H + m - ye) / 0.08);
+                    if (wgt > 0) {
+                        var E = [sx * (W / 2 + m), clamp(ye, B + 0.04, B + H - 0.04), zp];
+                        var tE = n3(a3(n3(s3(E, S)), n3(s3(T, E)))), l1 = dist3(S, E), l2 = dist3(E, T);
+                        var A = [S, [S[0] + sx * 0.07, S[1] + (E[1] - S[1]) * 0.3, zp * 0.45], s3(E, m3(tE, l1 * 0.33)), E,
+                                 E, a3(E, m3(tE, l2 * 0.33)), c2, T];
+                        Q3 = Q3.map(function (p, i) { return mix3(p, A[i], wgt); });
+                        Q2 = Q2.map(function (p, i) { return mix3(p, L(A[i]), wgt); });
+                    }
+                }
+                var N = 12, pts = [], lab = [], j, u, h;
+                for (j = 0; j <= 2 * N; j++) {
+                    h = j <= N ? 0 : 4;
+                    u = j <= N ? j / N : (j - N) / N;
+                    pts.push(bez(Q2, h, u));
+                    var q3 = bez(Q3, h, u);
+                    lab.push(layer(j ? q3 : [q3[0] + sx * 0.012, q3[1], q3[2]]));
+                }
+                // a stretch beside the box goes with the nearest stretch that is not
+                var near = function (from, step) {
+                    var out = [], last = 0, d = 99;
+                    for (var i = from; i >= 0 && i <= 2 * N; i += step) {
+                        if (lab[i]) { last = lab[i]; d = 0; } else d++;
+                        out[i] = [last, d];
+                    }
+                    return out;
+                };
+                var nl = near(0, 1), nr = near(2 * N, -1), fallback = v.depth(xf.pt(T)) >= bodyDepth ? 2 : 1;
+                lab = lab.map(function (l, i) { return l || (nl[i][0] && nl[i][1] <= nr[i][1] ? nl[i][0] : nr[i][0]) || nl[i][0] || fallback; });
+                var runs = [], i0 = 0;
+                for (j = 1; j <= 2 * N + 1; j++)
+                    if (j > 2 * N || lab[j] !== lab[i0]) {
+                        runs.push({ lab: lab[i0], i0: i0, i1: Math.min(j, 2 * N), root: i0 === 0, end: j > 2 * N });
+                        i0 = j;
+                    }
+                return { pts: pts, runs: runs, tip: Q2[7], dir: norm(sub(Q2[7], Q2[6])) };
             }
             function drawProp(pr) { battery(ctx, v, s, ink, pr.p, pr.ax); }
+            // The stretches of an arm that belong to a pass (1 before the box, 2 after it)
+            function drawArm(sx, pass) {
+                var g = arms[sx], root = g.pts[0];
+                g.runs.forEach(function (r) {
+                    if (r.lab !== pass) return;
+                    var f = function (c) {
+                        c.moveTo(g.pts[r.i0][0], g.pts[r.i0][1]);
+                        for (var k = r.i0 + 1; k <= r.i1; k++) c.lineTo(g.pts[k][0], g.pts[k][1]);
+                    };
+                    // what the hand holds goes under the hand
+                    if (r.end) (o.props || []).forEach(function (pr) { if (pr.hand === sx && pr.p) drawProp(pr); });
+                    // both outlines before both fills, so the hand and the arm read as one shape;
+                    // a flat end on the arm, a round root in the O
+                    if (r.root) poly(ctx, circle(root[0], root[1], aw / 2 + ink), C.ink, false);
+                    stroke(ctx, f, aw + 2 * ink, C.ink, "butt");
+                    if (r.end) hand(ctx, "ink", g.tip, g.dir, aw, ink);
+                    if (r.root) poly(ctx, circle(root[0], root[1], aw / 2), C.limb, false);
+                    stroke(ctx, f, aw, C.limb, "butt");
+                    if (r.end) hand(ctx, "fill", g.tip, g.dir, aw, ink);
+                });
+            }
+            // A leg like the show's: a hose from the hip that bends into an L-shaped foot of its
+            // own thickness, round at the toe. The foot is given in the world (p under the ankle,
+            // f toward the toe, u up through the ankle), so a planted foot stays where it is
+            // while the box moves; without one it stands under its hip.
+            function drawLeg(sx, over) {
+                var q = (sx > 0 ? o.footR : o.footL) || { p: xf.pt([sx * W / 4, 0, 0]), f: xf.dir([0, 0, 1]), u: xf.dir([0, 1, 0]) };
+                var lw = aw * 1.05, r = lw / 2 / s, Hw = xf.pt([sx * W / 4, B + (over ? 0 : 0.05), 0]);
+                var A = a3(q.p, m3(q.u, r)), toe = a3(A, m3(q.f, r * 4.2));
+                var len = dist3(Hw, A), down = xf.dir([0, -1, 0]), fw = xf.dir([0, 0, 1]);
+                // a leg shorter than its rest length bends at the knee, forward
+                var slack = Math.max(0, LEG + 0.01 - len);
+                var k1 = a3(a3(Hw, m3(down, len * 0.5)), m3(fw, slack * 1.5 - 0.025));
+                var k2 = a3(a3(A, m3(q.u, len * 0.22)), m3(fw, slack * 0.8));
+                var a = v.p(Hw), c1 = v.p(k1), c2 = v.p(k2), b = v.p(A), t = v.p(toe);
+                var f = function (g) { g.moveTo(a[0], a[1]); g.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], b[0], b[1]); g.lineTo(t[0], t[1]); };
+                stroke(ctx, f, lw + 2 * ink, C.ink);
+                stroke(ctx, f, lw, C.limb);
+            }
 
-            var props = (o.props || []).filter(function (pr) { return pr.p; });
-            var behind = props.filter(function (pr) { return v.depth(pr.p) < bodyDepth; });
-            var before = props.filter(function (pr) { return v.depth(pr.p) >= bodyDepth; });
-            behind.forEach(drawProp);
+            // His shadow on the ground, smaller as he leaves it
+            if (o.shadow) {
+                var ex = xf.dir([1, 0, 0]), eh = n3([ex[0], 0, ex[2]]), eg = [-eh[2], 0, eh[0]];
+                var lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+                [x0, x1].forEach(function (cx) { [B, B + H].forEach(function (cy) { [z0, z1].forEach(function (cz) {
+                    var w = xf.pt([cx, cy, cz]), e = [w[0] * eh[0] + w[2] * eh[2], w[0] * eg[0] + w[2] * eg[2], w[1]];
+                    for (var i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], e[i]); hi[i] = Math.max(hi[i], e[i]); }
+                }); }); });
+                var kk = 1 / (1 + 1.4 * Math.max(0, lo[2] - LEG)), ca = (lo[0] + hi[0]) / 2, cb = (lo[1] + hi[1]) / 2;
+                var ra = (hi[0] - lo[0]) / 2 * 1.05 * kk, rb = (hi[1] - lo[1]) / 2 * 1.05 * kk, sh = [];
+                for (var si = 0; si < 28; si++) {
+                    var st = si / 28 * 2 * Math.PI, pa = ca + ra * Math.cos(st), pb = cb + rb * Math.sin(st);
+                    sh.push(v.p([pa * eh[0] + pb * eg[0], 0, pa * eh[2] + pb * eg[2]]));
+                }
+                ctx.globalAlpha = 0.22 * o.shadow * kk;
+                poly(ctx, sh, "#000000", false);
+                ctx.globalAlpha = 1;
+            }
 
-            // Far limbs first, the box hides their roots; an arm can ask to be in front (over)
-            var nearSide = up([1, 0, 0]) ? 1 : -1;
-            var overOf = function (sx) { var q = (sx > 0 ? o.armR : o.armL) || {}; return q.over === undefined ? sx === nearSide : q.over; };
-            if (!overOf(-nearSide)) drawArm(-nearSide);
-            if (!overOf(nearSide)) drawArm(nearSide);
-            drawLeg(-nearSide);
-            drawLeg(nearSide);
+            // Loose things: the box hides them, or they lie in front of it
+            var loose = (o.props || []).filter(function (pr) { return pr.p && !pr.hand; });
+            loose.forEach(function (pr) { var l = layer(xf.inv(pr.p)); pr.over = l ? l === 2 : v.depth(pr.p) >= bodyDepth; });
+            loose.forEach(function (pr) { if (!pr.over) drawProp(pr); });
+            // dust behind the box goes under it
+            var fx = o.fx || [];
+            fx.forEach(function (f) { f.under = layer(xf.inv(f.p)) === 1; if (f.under) fxDraw(ctx, v, s, ink, f); });
+
+            // Far limbs first; the box hides the root of an arm whose O faces away
+            var nearSide = up([1, 0, 0]) ? 1 : -1, legsOver = up([0, -1, 0]);
+            arms[1] = armGeo(1);
+            arms[-1] = armGeo(-1);
+            drawArm(-nearSide, 1);
+            drawArm(nearSide, 1);
+            if (!legsOver) {
+                drawLeg(-nearSide, false);
+                drawLeg(nearSide, false);
+            }
 
             // The box: a rounded box, each visible face with its own flat tone
             var faces = [
@@ -355,13 +472,13 @@ Item {
                     for (k = 0; k < n; k++) poly(ctx, F(pts, KEY_RAISE * k / n), shade(col, 0.6), false);
                     poly(ctx, F(pts, KEY_RAISE), col, true, ink * 0.8);
                 };
-                poly(ctx, F(rrect(-0.02, 0.24, 0.46, 0.38, 0.05)), sc.off ? C.screenOff : C.screen, true, ink);
+                poly(ctx, F(rrect(-0.02, 0.24, 0.46, 0.38, 0.05)), sc.flash ? C.noise : sc.off ? C.screenOff : C.screen, true, ink);
                 if (sc.static) {
                     for (var i = 0; i < 9; i++) {
                         var h = hash3(i, o.seed || 0, 3.1, 7.7), y = 0.07 + 0.34 * h[0], xa = -0.23 + 0.3 * h[1];
                         stroke(ctx, function (g) { var q = F([[xa, y], [Math.min(0.19, xa + 0.06 + 0.2 * h[0] * h[1]), y]]); g.moveTo(q[0][0], q[0][1]); g.lineTo(q[1][0], q[1][1]); }, ink * 1.2, C.noise);
                     }
-                } else if (!sc.off)
+                } else if (!sc.off && !sc.flash)
                     screenFace(F);
                 poly(ctx, F(rrect(-0.12, -0.04, 0.3, 0.025, 0.004)), C.slot, true, ink * 0.8);
                 raised(circle(0.22, -0.04, 0.018), C.blue);
@@ -378,10 +495,16 @@ Item {
             // open, o (surprised), flat
             function screenFace(F) {
                 var eyes = sc.eyes || "open", mouth = sc.mouth || "smile", k, t, sm = [];
+                // look: the eyes and the mouth slide a little on the screen
+                var lk = sc.look || [0, 0], F0 = F;
+                F = function (pts, dz) { return F0(pts.map(function (q) { return [q[0] + lk[0], q[1] + lk[1]]; }), dz); };
                 var path = function (pts) { return function (g) { var q = F(pts); g.moveTo(q[0][0], q[0][1]); q.forEach(function (r) { g.lineTo(r[0], r[1]); }); }; };
                 [-0.1, 0.06].forEach(function (ex) {
                     var pts = [];
-                    if (eyes === "closed") {
+                    if (eyes === "happy") {
+                        for (k = 0; k <= 8; k++) { t = Math.PI * k / 8; pts.push([ex + 0.026 * Math.cos(t), 0.258 + 0.022 * Math.sin(t)]); }
+                        stroke(ctx, path(pts), ink, C.ink);
+                    } else if (eyes === "closed") {
                         for (k = 0; k <= 8; k++) { t = Math.PI * (1 + k / 8); pts.push([ex + 0.026 * Math.cos(t), 0.27 + 0.018 * Math.sin(t)]); }
                         stroke(ctx, path(pts), ink, C.ink);
                     } else if (eyes === "half") {
@@ -437,192 +560,471 @@ Item {
                 poly(ctx, S(circle(0, B + ARM_Y, 0.03, 0.026)), C.side, false);
             }
 
-            // The back: five vents, the battery hatch (hinged at its bottom edge, 4 screws), a slot
+            // The back: five vents, a slot, and the battery compartment behind its hatch (hinged
+            // at its bottom edge, 4 screws). The batteries sit inside: the opening clips them.
             function back(f) {
                 var Bk = function (pts, dz) { return pts.map(function (q) { return L([q[0], q[1], z0 - (dz || 0)]); }); };
                 for (var i = -2; i <= 2; i++)
                     poly(ctx, Bk(rrect(i * 0.1, B + 0.81, 0.036, 0.17, 0.018)), C.vent, true, ink * 0.9);
                 poly(ctx, Bk(rrect(0, B + 0.16, 0.2, 0.03, 0.012)), C.slot, true, ink * 0.8);
-                var hx = 0.16, hy0 = B + 0.3, hy1 = B + 0.62;
+                var hx = 0.16, hy0 = B + 0.3, hy1 = B + 0.62, door = rrect(0, (hy0 + hy1) / 2, 2 * hx, hy1 - hy0, 0.02);
                 if (hatch > 0.02) {
-                    poly(ctx, Bk(rrect(0, (hy0 + hy1) / 2, 2 * hx, hy1 - hy0, 0.02)), C.hole, true, ink);
-                    line(ctx, L([-hx + 0.02, B + 0.46, z0 + 0.01]), L([hx - 0.02, B + 0.46, z0 + 0.01]), ink * 1.4, C.slot);
-                    (o.props || []).forEach(function (pr) { if (pr.slot) battery(ctx, v, s, ink, xf.pt(pr.slot), xf.dir([1, 0, 0])); });
+                    var hole = Bk(door);
+                    poly(ctx, hole, shade(C.hole, 0.62), false);
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.moveTo(hole[0][0], hole[0][1]);
+                    hole.forEach(function (q) { ctx.lineTo(q[0], q[1]); });
+                    ctx.closePath();
+                    ctx.clip();
+                    // the far wall, seen through the opening, with a rib between the two batteries
+                    poly(ctx, Bk(door, -0.085), C.hole, true, ink * 0.8);
+                    line(ctx, L([-hx, B + 0.46, z0 + 0.085]), L([hx, B + 0.46, z0 + 0.085]), ink * 1.4, C.slot);
+                    SLOTS.forEach(function (sl, k) { if (slots[k]) battery(ctx, v, s, ink, xf.pt([sl[0], B + sl[1] - LEG, sl[2]]), xf.dir([1, 0, 0])); });
+                    ctx.restore();
+                    poly(ctx, hole, null, true, ink);
                 }
-                // the hatch swings out and down about its bottom edge
-                var ch = Math.cos(hatch), shh = Math.sin(hatch);
+                // the hatch swings out and down about its bottom edge; past the level it shows its inner side
+                var ch = Math.cos(hatch), shh = Math.sin(hatch), inner = !up([0, -shh, -ch]);
                 var Hp = function (pts) { return pts.map(function (q) { var dy = q[1] - hy0; return L([q[0], hy0 + dy * ch, z0 - dy * shh - 0.002]); }); };
-                poly(ctx, Hp(rrect(0, (hy0 + hy1) / 2, 2 * hx, hy1 - hy0, 0.02)), hatch < Math.PI / 2 ? C.back : shade(C.back, 0.72), true, ink);
-                if (hatch < Math.PI / 2)
+                poly(ctx, Hp(door), inner ? shade(C.back, 0.72) : C.back, true, ink);
+                if (!inner)
                     [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (c) {
                         poly(ctx, Hp(circle(c[0] * (hx - 0.03), (hy0 + hy1) / 2 + c[1] * ((hy1 - hy0) / 2 - 0.03), 0.011)), C.ink, false);
                     });
             }
 
-            if (overOf(-nearSide)) drawArm(-nearSide);
-            if (overOf(nearSide)) drawArm(nearSide);
-            before.forEach(drawProp);
-            (o.fx || []).forEach(function (f) { fxDraw(ctx, v, s, ink, f); });
-        }
-
-        // Where the near wrist lands on the canvas, for framing close-ups
-        function nearWrist(o) {
-            var v = view(o), xf = bodyXf(o), sx = v.facing(xf.dir([1, 0, 0])) ? 1 : -1;
-            return v.p(xf.pt([sx * (W / 2 + Math.sin(0.45) * 0.27), LEG + ARM_Y - Math.cos(0.45) * 0.27, 0.1]));
-        }
-
-        // ---- The battery swap, about 7.5 s: keyed tracks, played smooth or held (blocking)
-        var EASE = {
-            hold: function () { return 0; },
-            lin: function (u) { return u; },
-            smooth: function (u) { return u * u * (3 - 2 * u); },
-            "in": function (u) { return u * u; },
-            out: function (u) { return 1 - (1 - u) * (1 - u); },
-            back: function (u) { var w = u - 1; return 1 + 2.70158 * w * w * w + 1.70158 * w * w; }
-        };
-        function mix(a, b, e) {
-            if (typeof a === "number") return a + (b - a) * e;
-            // a state (the screen's face) switches at its key, it does not blend
-            if (!Array.isArray(a)) return e < 1 ? a : b;
-            return a.map(function (x, i) { return x + (b[i] - x) * e; });
-        }
-        // keys: [time, value, ease to the next key]; blocking holds each key until the next
-        function key(keys, t, blocking, conv) {
-            conv = conv || function (x) { return x; };
-            if (t <= keys[0][0]) return conv(keys[0][1]);
-            for (var i = 0; i < keys.length - 1; i++) {
-                var a = keys[i], b = keys[i + 1];
-                if (t < b[0]) {
-                    var e = blocking ? 0 : EASE[a[2] || "smooth"]((t - a[0]) / (b[0] - a[0]));
-                    var va = conv(a[1]), vb = conv(b[1]);
-                    if (va.p) return { p: mix(va.p, vb.p, e), hd: mix(va.hd, vb.hd, e) };
-                    return mix(va, vb, e);
-                }
+            if (legsOver) {
+                drawLeg(-nearSide, true);
+                drawLeg(nearSide, true);
             }
-            return conv(keys[keys.length - 1][1]);
+            drawArm(-nearSide, 2);
+            drawArm(nearSide, 2);
+            loose.forEach(function (pr) { if (pr.over) drawProp(pr); });
+            fx.forEach(function (f) { if (!f.under) fxDraw(ctx, v, s, ink, f); });
         }
-        var PI = Math.PI, SWAP_LENGTH = 7.5;
-        // Where Bmo stands in the Island, and where he sets the new batteries down
-        var HOME = [-0.05, 0, -0.3], SPOT_R = [0.55, 0.0375, -0.1], SPOT_L = [-0.65, 0.0375, -0.1];
-        var IDLE_R = { p: [0.451, 0.147, 0.1], hd: [0.435, -0.9, 0] }, IDLE_L = { p: [-0.451, 0.147, 0.1], hd: [-0.435, -0.9, 0] };
-        function W_(p, hd) { return { w: true, p: a3(p, [0, 0.035, 0]), hd: hd }; }
-        var SWAP = {
-            pos: [[0, [0, 0, 0]], [0.55, [0, 0, 0], "out"], [0.7, [0, 0, -0.08]], [1.4, [0, 0, -0.08]], [1.55, [0, 0, 0]], [1.88, [0, 0, 0], "out"],
-                  [1.97, [0, 0.06, 0], "in"], [2.08, [0, 0, 0]], [3.55, [0, 0, 0]], [3.85, [0, 0, 0.06]], [5.55, [0, 0, 0.06], "out"],
-                  [5.8, [0, 0.32, 0.06], "in"], [6.0, [0, 0, 0.06]], [6.4, [0, 0, 0.06]], [7.2, [0, 0, 0]]],
-            turn: [[0, 0], [1.8, 0, "out"], [1.88, -0.18, "in"], [2.06, PI + 0.12], [2.18, PI], [5.6, PI], [6.0, 2 * PI]],
-            lean: [[0, 0.1], [0.32, 0.1, "back"], [0.45, 0], [0.6, -0.12], [0.95, -0.12, "out"], [1.05, -0.02], [1.3, 0], [1.5, 0.18], [1.65, 0.18], [1.78, 0],
-                   [2.7, 0], [2.78, -0.1], [2.9, 0.03], [3.0, 0], [3.08, -0.1], [3.2, 0.03], [3.3, 0, "hold"], [3.6, 0], [3.68, 0.05], [3.76, -0.05],
-                   [3.84, 0.04], [3.9, 0, "in"], [4.2, -PI / 2, "out"], [4.28, -PI / 2 + 0.1, "in"], [4.36, -PI / 2, "hold"], [5.55, -PI / 2, "out"],
-                   [5.85, 0.08], [6.0, 0], [6.15, -0.05], [6.35, 0]],
-            sq: [[0, 1], [0.95, 1, "out"], [1.05, 0.9], [1.2, 1.04], [1.35, 1], [1.5, 1], [1.62, 0.92], [1.78, 1], [4.2, 1, "out"], [4.24, 0.9], [4.4, 1],
-                 [5.45, 1], [5.55, 0.86, "out"], [5.7, 1.15], [5.95, 1.0, "in"], [6.0, 0.86, "out"], [6.15, 1.05], [6.3, 1]],
-            bob: [[0, -0.025], [0.32, -0.025, "back"], [0.45, 0], [1.5, 0], [1.62, -0.06], [1.75, 0]],
-            legR: [[0, [0, 0]], [0.58, [0, 0], "out"], [0.64, [0.07, -0.05], "in"], [0.72, [0, 0]], [3.65, [0, 0]], [3.72, [0.05, 0.03]], [3.8, [0, 0]],
-                   [5.62, [0, 0]], [5.75, [0.05, 0.04]], [5.95, [0, 0]]],
-            legL: [[0, [0, 0]], [0.64, [0, 0], "out"], [0.7, [0.06, -0.05], "in"], [0.78, [0, 0]], [3.72, [0, 0]], [3.8, [0.05, 0.03]], [3.88, [0, 0]],
-                   [5.66, [0, 0]], [5.8, [0.05, 0.04]], [6.0, [0, 0]]],
-            armR: [[0, { p: [0.4, 0.1, 0.08], hd: [0.15, -1, 0] }], [0.32, { p: [0.4, 0.1, 0.08], hd: [0.15, -1, 0] }, "back"], [0.45, IDLE_R, "out"],
-                   [0.62, { p: [0.36, 1.32, 0.18], hd: [-0.1, 1, 0.1] }], [0.98, { p: [0.36, 1.36, 0.18], hd: [-0.1, 1, 0.1] }, "out"],
-                   [1.05, { p: [0.33, 1.18, 0.22], hd: [-0.2, 1, 0.2] }], [1.15, { p: [0.33, 1.24, 0.22], hd: [-0.2, 1, 0.2] }],
-                   [1.35, { p: [0.24, 0.75, 0.42], hd: [-0.5, 0.3, 1] }], [1.45, { p: [0.24, 0.75, 0.42], hd: [-0.5, 0.3, 1] }],
-                   [1.6, W_(SPOT_R, [0.2, -1, 0])], [1.68, W_(SPOT_R, [0.2, -1, 0])], [1.8, IDLE_R], [1.95, { p: [0.7, 0.5, 0.15], hd: [1, 0.3, 0] }],
-                   [2.12, IDLE_R], [2.22, { p: [0.1, 0.66, -0.34], hd: [-0.5, -0.2, -0.6] }], [2.42, { p: [0.1, 0.25, -0.62], hd: [-0.4, -0.6, -0.6] }],
-                   [2.52, { p: [0.06, 0.78, -0.33], hd: [-0.3, -0.2, 1] }], [2.6, { p: [0.06, 0.76, -0.3], hd: [-0.3, 0, 1] }],
-                   [2.68, { p: [0.25, 0.8, -0.6], hd: [0.3, 0.3, -1] }], [2.78, { p: [0.42, 1.45, -0.25], hd: [0.2, 1, -0.2] }],
-                   [2.9, { p: [0.5, 1.1, 0.0], hd: [0.4, 0.6, 0] }], [3.1, IDLE_R], [3.4, IDLE_R, "hold"], [3.6, IDLE_R],
-                   [3.68, { p: [0.55, 0.45, 0.05], hd: [1, 0.2, 0] }], [3.76, { p: [0.5, 0.2, 0.1], hd: [0.6, -0.8, 0] }],
-                   [3.9, { p: [0.52, 0.3, 0.05], hd: [0.8, -0.5, 0] }, "hold"], [4.2, { p: [0.52, 0.3, 0.05], hd: [0.8, -0.5, 0] }],
-                   [4.28, { p: [0.56, 0.5, 0.0], hd: [1, 0.2, 0] }], [4.4, { p: [0.52, 0.36, 0.02], hd: [1, 0, 0] }, "hold"],
-                   [4.62, { p: [0.52, 0.36, 0.02], hd: [1, 0, 0] }], [4.8, W_(SPOT_L, [-0.3, -1, 0])], [4.88, W_(SPOT_L, [-0.3, -1, 0])],
-                   [5.02, { p: [0.1, 0.66, -0.27], hd: [-1, 0, 0.3] }, "in"], [5.1, { p: [0.52, 0.36, 0.02], hd: [1, 0, 0] }],
-                   [5.55, { p: [0.52, 0.36, 0.02], hd: [1, 0, 0] }], [5.8, { p: [0.45, 1.25, 0.1], hd: [0.2, 1, 0] }],
-                   [6.0, { p: [0.55, 0.5, 0.1], hd: [0.6, -0.6, 0] }], [6.3, { p: [0.5, 0.62, 0.15], hd: [0.5, 0.3, 0.2] }],
-                   [7.0, { p: [0.5, 0.62, 0.15], hd: [0.5, 0.3, 0.2] }], [7.5, IDLE_R]],
-            armL: [[0, { p: [-0.4, 0.1, 0.08], hd: [-0.15, -1, 0] }], [0.32, { p: [-0.4, 0.1, 0.08], hd: [-0.15, -1, 0] }, "back"], [0.45, IDLE_L, "out"],
-                   [0.66, { p: [-0.36, 1.3, 0.18], hd: [0.1, 1, 0.1] }], [1.08, { p: [-0.36, 1.36, 0.18], hd: [0.1, 1, 0.1] }, "out"],
-                   [1.15, { p: [-0.33, 1.18, 0.22], hd: [0.2, 1, 0.2] }], [1.25, { p: [-0.33, 1.24, 0.22], hd: [0.2, 1, 0.2] }],
-                   [1.38, { p: [-0.24, 0.75, 0.42], hd: [0.5, 0.3, 1] }], [1.45, { p: [-0.24, 0.75, 0.42], hd: [0.5, 0.3, 1] }],
-                   [1.6, W_(SPOT_L, [-0.2, -1, 0])], [1.68, W_(SPOT_L, [-0.2, -1, 0])], [1.8, IDLE_L], [1.95, { p: [-0.7, 0.5, 0.15], hd: [-1, 0.3, 0] }],
-                   [2.12, IDLE_L], [2.8, IDLE_L], [2.9, { p: [-0.06, 0.6, -0.33], hd: [0.3, 0, 1] }], [2.95, { p: [-0.06, 0.6, -0.3], hd: [0.3, 0, 1] }],
-                   [3.02, { p: [-0.25, 0.62, -0.6], hd: [-0.3, 0.3, -1] }], [3.1, { p: [-0.42, 1.45, -0.25], hd: [-0.2, 1, -0.2] }],
-                   [3.22, { p: [-0.5, 1.1, 0], hd: [-0.4, 0.6, 0] }], [3.4, IDLE_L, "hold"], [3.6, IDLE_L], [3.7, { p: [-0.55, 0.45, 0.05], hd: [-1, 0.2, 0] }],
-                   [3.8, { p: [-0.5, 0.2, 0.1], hd: [-0.6, -0.8, 0] }], [3.9, { p: [-0.52, 0.3, 0.05], hd: [-0.8, -0.5, 0] }, "hold"],
-                   [4.2, { p: [-0.52, 0.3, 0.05], hd: [-0.8, -0.5, 0] }], [4.28, { p: [-0.56, 0.5, 0], hd: [-1, 0.2, 0] }],
-                   [4.4, { p: [-0.52, 0.36, 0.02], hd: [-1, 0, 0] }, "hold"], [4.62, { p: [-0.52, 0.36, 0.02], hd: [-1, 0, 0] }],
-                   [4.8, W_(SPOT_R, [0.3, -1, 0])], [4.88, W_(SPOT_R, [0.3, -1, 0])], [5.02, { p: [-0.1, 0.66, -0.27], hd: [1, 0, 0.3] }, "in"],
-                   [5.1, { p: [-0.52, 0.36, 0.02], hd: [-1, 0, 0] }], [5.55, { p: [-0.52, 0.36, 0.02], hd: [-1, 0, 0] }],
-                   [5.8, { p: [-0.45, 1.25, 0.1], hd: [-0.2, 1, 0] }], [6.0, { p: [-0.55, 0.5, 0.1], hd: [-0.6, -0.6, 0] }],
-                   [6.3, { p: [-0.5, 0.62, 0.15], hd: [-0.5, 0.3, 0.2] }], [7.0, { p: [-0.5, 0.62, 0.15], hd: [-0.5, 0.3, 0.2] }], [7.5, IDLE_L]],
-            hatch: [[0, 0], [2.22, 0], [2.42, 1.85], [5.0, 1.85], [5.05, 0]],
-            // the camera follows the fall: the scene slides up and right while he lies on the ground
-            cam: [[0, [0, 0]], [3.95, [0, 0]], [4.3, [0.36, -0.62]], [5.55, [0.36, -0.62]], [5.95, [0, 0]]],
-            screen: [[0, { eyes: "half", mouth: "flat" }], [0.35, { eyes: "open", mouth: "flat" }], [0.55, { eyes: "wide", mouth: "o" }],
-                     [1.05, { eyes: "open", mouth: "open" }], [1.7, { eyes: "open", mouth: "smile" }], [3.4, { off: true }],
-                     [5.2, { off: true, static: true }], [5.6, { eyes: "wide", mouth: "open" }], [6.2, { eyes: "closed", mouth: "smile" }],
-                     [7.5, { eyes: "open", mouth: "smile" }]]
+
+        // Where the camera puts the pose on a canvas of w by h: cam is the point looked at,
+        // the zoom, the pitch, and that point's shift on the sheet in pixels
+        var CAM0 = [0, 0, 0, 1, 0.3, 0, 0];
+        function frame(o, w, h, sheetW, sheetH) {
+            var k = Math.min(w / sheetW, h / sheetH), c = o.cam || CAM0;
+            o.yaw = -0.45;
+            o.pitch = c[4];
+            o.s = 190 * k * c[3];
+            var r = view({ yaw: o.yaw, pitch: o.pitch, ox: 0, oy: 0, s: o.s }).p([c[0], c[1], c[2]]);
+            o.ox = w / 2 + (c[5] - 17) * k - r[0];
+            o.oy = h / 2 + (c[6] + 108) * k - r[1];
+        }
+
+        // ---- The battery swap, 10 s. A pose is a function of the time alone, so any frame can be
+        // drawn on its own: keyed tracks through clamped cubic splines (slow in and out at each
+        // extreme, no overshoot between keys), a walk on planted feet, arms that follow late,
+        // and limp arms that hang from their sockets when the power is out.
+        var PI = Math.PI, SWAP_LENGTH = 10;
+        var EASE = {
+            lin: function (u) { return u; },
+            "in": function (u) { return u * u; },
+            out: function (u) { return 1 - (1 - u) * (1 - u); }
         };
-        // Each battery's story: [from, mode, arg] in time order. Modes: drop (falls into a
-        // hand), hand, ground (lies at a spot), slot (in the compartment), throw (flies off), gone
-        var PROPS = [
-            { story: [[0, "gone"], [0.55, "drop", "R"], [1.05, "hand", "R"], [1.62, "ground", SPOT_R], [4.85, "hand", "L"], [5.03, "gone"]] },
-            { story: [[0, "gone"], [0.65, "drop", "L"], [1.15, "hand", "L"], [1.62, "ground", SPOT_L], [4.85, "hand", "R"], [5.03, "gone"]] },
-            { story: [[0, "slot", [0, 0.76, -0.2]], [2.6, "hand", "R"], [2.76, "throw", [0.9, 3.2, 1.6]], [3.6, "gone"]] },
-            { story: [[0, "slot", [0, 0.6, -0.2]], [2.94, "hand", "L"], [3.09, "throw", [-0.9, 3.0, 1.6]], [3.9, "gone"]] }
-        ];
+        // the slope at a key from its two neighbours: flat at an extreme, never past the keys
+        function tang(vm, v0, v1, tm, t0, t1) {
+            if (tm === t0 || t1 === t0) return 0;
+            var d0 = (v0 - vm) / (t0 - tm), d1 = (v1 - v0) / (t1 - t0);
+            if (d0 * d1 <= 0) return 0;
+            var mm = (v1 - vm) / (t1 - tm);
+            return (mm > 0 ? 1 : -1) * Math.min(Math.abs(mm), 3 * Math.abs(d0), 3 * Math.abs(d1));
+        }
+        function herm(vm, v0, v1, v2, tm, t0, t1, t2, t) {
+            if (typeof v0 !== "number") {
+                if (Array.isArray(v0)) return v0.map(function (x, i) { return herm(vm[i], x, v1[i], v2[i], tm, t0, t1, t2, t); });
+                return { p: herm(vm.p, v0.p, v1.p, v2.p, tm, t0, t1, t2, t), hd: herm(vm.hd, v0.hd, v1.hd, v2.hd, tm, t0, t1, t2, t) };
+            }
+            var h = t1 - t0, u = (t - t0) / h, u2 = u * u, u3 = u2 * u;
+            return (2 * u3 - 3 * u2 + 1) * v0 + (u3 - 2 * u2 + u) * h * tang(vm, v0, v1, tm, t0, t1)
+                + (3 * u2 - 2 * u3) * v1 + (u3 - u2) * h * tang(v0, v1, v2, t0, t1, t2);
+        }
+        function mixv(a, b, e) {
+            if (typeof a === "number") return a + (b - a) * e;
+            if (Array.isArray(a)) return mix3(a, b, e);
+            return { p: mix3(a.p, b.p, e), hd: mix3(a.hd, b.hd, e) };
+        }
+        // keys: [time, value, ease to the next key (a name in EASE; none: the spline)];
+        // conv turns a key's value into what is mixed
+        function track(keys, t, conv) {
+            var n = keys.length, i = 0;
+            var g = function (j) { return conv ? conv(keys[j][1]) : keys[j][1]; };
+            if (t <= keys[0][0]) return g(0);
+            if (t >= keys[n - 1][0]) return g(n - 1);
+            while (t >= keys[i + 1][0]) i++;
+            var im = Math.max(i - 1, 0), i2 = Math.min(i + 2, n - 1);
+            if (keys[i][2]) return mixv(g(i), g(i + 1), EASE[keys[i][2]]((t - keys[i][0]) / (keys[i + 1][0] - keys[i][0])));
+            return herm(g(im), g(i), g(i + 1), g(i2), keys[im][0], keys[i][0], keys[i + 1][0], keys[i2][0], t);
+        }
+        // the last key at or before t, for what switches and does not blend
+        function step(keys, t) {
+            var i = 0;
+            while (i + 1 < keys.length && t >= keys[i + 1][0]) i++;
+            return keys[i][1];
+        }
 
-        function bodyAt(t, blocking) {
-            var g = function (k) { return key(SWAP[k], t, blocking); };
-            return { pos: a3(HOME, g("pos")), turn: g("turn"), lean: g("lean"), sq: g("sq"), bob: g("bob"), legR: g("legR"), legL: g("legL") };
-        }
-        function armAt(side, t, blocking, xf) {
-            // keys in the body's frame or the world, mixed in the world at time t
-            var k = key(SWAP[side === "R" ? "armR" : "armL"], t, blocking, function (q) { return q.w ? q : { p: xf.pt(q.p), hd: xf.dir(n3(q.hd)) }; });
-            return { w: k.p, hd: k.hd };
-        }
-        function handAt(side, t, blocking) {
-            var b = bodyAt(t, blocking), xf = bodyXf(b), a = armAt(side, t, blocking, xf);
-            return { p: a3(a.w, m3(n3(a.hd), 0.05)), across: xf.dir([1, 0, 0]) };
-        }
+        // The stage. He stands at HOME, walks DW along FW, lays the batteries down ahead of
+        // him, hops HB back as he turns, and falls on his back onto them.
+        var HOME = [-0.05, 0, -0.3], TW = -0.15, TB = TW + PI, DW = 0.5, HB = 0.5;
+        var FW = [Math.sin(TW), 0, Math.cos(TW)], EX_W = [Math.cos(TW), 0, -Math.sin(TW)];
+        var P_LAY = a3(HOME, m3(FW, DW)), P_FALL = a3(HOME, m3(FW, DW - HB)), P_END = a3(P_FALL, m3(FW, 0.42));
+        // Tipping back he turns on his heels until the box's bottom edge touches the ground
+        // (at PHI_C), then on that edge
+        var PHI_C = Math.atan2(LEG, D / 2), TIP_PV = [LEG, -D / 2];
+        var TIP_SHIFT = [-LEG, D / 2 - (LEG * Math.sin(PHI_C) + D / 2 * Math.cos(PHI_C))];
+        var LIE = bodyXf({ pos: P_FALL, turn: TB, lean: -PI / 2, pv: TIP_PV, shift: TIP_SHIFT });
+        var COM = [0, LEG + H / 2, 0], C_LIE = LIE.pt(COM), C_END = a3(P_END, COM);
+        // Where the compartment's two places are on the ground once he lies there is where
+        // the new batteries must wait
+        var SPOT = SLOTS.map(LIE.pt), SPOT_AX = LIE.dir([1, 0, 0]);
 
-        function sceneAt(t, blocking) {
-            var o = bodyAt(t, blocking), xf = bodyXf(o);
-            o.armR = armAt("R", t, blocking, xf);
-            o.armL = armAt("L", t, blocking, xf);
-            // when the arms reach round to the back they are drawn over it
-            if (t > 2.15 && t < 3.3) { o.armR.over = true; o.armL.over = true; }
-            o.hatch = key(SWAP.hatch, t, blocking);
-            o.cam = key(SWAP.cam, t, blocking);
-            o.screen = key(SWAP.screen, t, true);
-            o.fx = [];
-            o.props = PROPS.map(function (pr) {
-                var st = pr.story, i = 0;
-                while (i + 1 < st.length && t >= st[i + 1][0]) i++;
-                var m = st[i], t0 = m[0], next = st[i + 1] ? st[i + 1][0] : t0 + 1, u = Math.min(1, (t - t0) / (next - t0));
-                if (m[1] === "gone") return {};
-                if (m[1] === "slot") return { slot: m[2] };
-                if (m[1] === "ground") return { p: m[2], ax: n3([0.35, 0, 1]) };
-                if (m[1] === "hand") { var h = handAt(m[2], t, blocking); return { p: h.p, ax: h.across }; }
-                if (m[1] === "drop") {
-                    // falls from above the Island into the hand it is caught by, faster and faster
-                    var hd = handAt(m[2], next, blocking), q = a3(hd.p, [0.05, 1.7 * (1 - u * u), 0]);
-                    o.fx.push({ kind: "speed", p: q, dir: [0, -1, 0] });
-                    return { p: q, ax: n3([Math.cos(t * 9), 0.25, Math.sin(t * 9)]) };
-                }
-                // throw: flies from where the hand let go, over the shoulder, spinning
-                var h0 = handAt(st[i - 1][2], t0, blocking), dt = t - t0, vel = m[2];
-                var p = a3(a3(h0.p, m3(vel, dt)), [0, -4.9 * dt * dt, 0]);
-                o.fx.push({ kind: "speed", p: p, dir: n3(a3(vel, [0, -9.8 * dt, 0])) });
-                return { p: p, ax: n3([Math.cos(t * 14), Math.sin(t * 14), 0.3]) };
-            });
-            if (t > 1.88 && t < 2.1) o.fx.push({ kind: "arcs", p: xf.pt([0, LEG + 0.5, 0]) });
-            if (t > 4.2 && t < 4.95) o.fx.push({ kind: "stars", p: xf.pt([0, LEG + 0.75, 0.45]), phase: t * 7 });
-            if (t > 5.02 && t < 5.14) o.fx.push({ kind: "burst", p: xf.pt([0, LEG + 0.46, -0.3]) });
-            if (t > 5.6 && t < 5.76) o.fx.push({ kind: "spark", p: xf.pt([-0.02, LEG + 0.74, 0.3]), size: 1 - (t - 5.6) * 3 });
+        // The clock. Sides are 1 (his right arm, +x) and -1.
+        var T_CATCH = { "1": 1.42, "-1": 1.52 }, FALL = 0.75;
+        var WALK0 = 1.84, STEP = 0.26, WALK1 = WALK0 + 4 * STEP;
+        var T_LAY = { "1": 3.2, "-1": 3.3 };
+        var HOP0 = 3.82, HOP1 = 4.08, T_GRIP = 4.42, T_OPEN = 4.66;
+        var T_GRAB = { "1": 4.98, "-1": 5.05 }, T_REL = { "1": 5.86, "-1": 5.93 };
+        var T_DIE = 6.3, TIP0 = 6.44, IMPACT = 6.8, T_ON = 8.0, JUMP0 = 8.72, JUMP1 = 9.08;
+
+        var K = {
+            turn: [[0, 0], [1.72, 0], [1.84, 0.06], [2.12, TW], [3.6, TW], [3.8, TW - 0.32], [4.07, TB + 0.22], [4.21, TB - 0.06], [4.34, TB],
+                   [9.22, TB], [9.34, TB + 0.26], [9.58, -0.13], [9.74, 0.035], [9.88, 0], [10, 0]],
+            lean: [[0, 0], [0.4, 0.12], [0.8, 0.12], [0.88, 0.15], [1.02, -0.14], [1.4, -0.12], [1.56, -0.03], [1.72, 0], [1.95, 0.07], [2.8, 0.07],
+                   [2.92, 0.04], [3.2, 0.55], [3.36, 0.55], [3.56, -0.06], [3.68, 0.02], [3.8, 0.13], [3.95, -0.1], [4.12, 0.12], [4.3, 0],
+                   [4.4, 0], [4.52, -0.04], [4.66, 0.02], [4.9, 0.03], [5.02, 0.06], [5.16, -0.09], [5.36, 0.02], [5.6, 0], [5.8, -0.07], [5.92, 0.1],
+                   [6.15, 0], [T_DIE, 0], [6.37, 0.035], [TIP0, 0]],
+            lean2: [[JUMP1, 0], [9.16, 0.1], [9.3, -0.03], [9.42, 0.02], [9.6, -0.04], [9.76, 0.01], [9.9, 0], [10, 0]],
+            sq: [[0, 1], [0.8, 1], [0.88, 0.93], [1.0, 1.06], [1.16, 1], [1.42, 1], [1.5, 0.93], [1.6, 0.9], [1.72, 1.04], [1.84, 1],
+                 [3.6, 1], [3.79, 0.88], [3.87, 1.1], [4.04, 1.03], [4.13, 0.86], [4.24, 1.05], [4.36, 1], [4.98, 1], [5.05, 0.97], [5.16, 1.04], [5.3, 1],
+                 [5.66, 1], [5.8, 0.93], [5.9, 1.07], [6.1, 1], [T_DIE, 1], [6.36, 1.035], [6.52, 1],
+                 [JUMP0, 1], [8.8, 1.14], [9.0, 1.03], [JUMP1, 1], [9.15, 0.86], [9.27, 1.06], [9.36, 0.96], [9.5, 1.03], [9.7, 1], [10, 1]],
+            sz: [[IMPACT - 0.02, 1], [IMPACT + 0.04, 0.8], [IMPACT + 0.13, 1.07], [IMPACT + 0.22, 0.98], [IMPACT + 0.3, 1],
+                 [8.3, 1], [8.36, 1.06], [8.46, 1], [8.56, 1], [8.7, 0.8], [8.76, 1.1], [8.86, 1], [10, 1]],
+            bob: [[0, 0], [0.4, -0.03], [0.8, -0.03], [0.88, -0.055], [1.0, 0], [1.42, 0], [1.52, -0.03], [1.62, -0.06], [1.76, 0],
+                  [2.92, 0], [3.2, -0.05], [3.36, -0.05], [3.56, 0], [3.6, 0], [3.79, -0.08], [3.85, 0], [4.08, 0], [4.14, -0.07], [4.26, 0.005], [4.36, 0],
+                  [5.66, 0], [5.8, -0.04], [5.9, 0.01], [6.1, 0], [JUMP1, 0], [9.15, -0.045], [9.28, 0.01], [9.36, -0.03], [9.5, 0], [10, 0]],
+            roll: [[0, 0], [0.45, 0.035], [0.8, 0.035], [0.92, 0], [5.66, 0], [5.8, -0.05], [5.88, 0.06], [5.96, -0.05], [6.06, 0.02], [6.16, 0]],
+            // the legs once he lies there: flicked up by the fall, dropped, a twitch when the power is back
+            legDrop: [[IMPACT, 0], [IMPACT + 0.08, 0.1, "in"], [IMPACT + 0.3, -0.23], [IMPACT + 0.4, -0.17, "in"], [IMPACT + 0.5, -0.23],
+                      [8.3, -0.23], [8.38, -0.15, "in"], [8.5, -0.23], [8.6, -0.23], [8.72, -0.1], [8.86, 0.06], [9.0, 0], [JUMP1, 0]],
+            legTuck: [[8.56, 0], [8.7, 0.07], [8.78, -0.03], [8.9, 0.03], [JUMP1, 0]],
+            hatchPull: [[T_GRIP, 0], [T_GRIP + 0.08, 0.06], [T_OPEN, 1.25]],
+            hatchShut: [[JUMP1, PI - 0.25, "in"], [JUMP1 + 0.12, 0], [JUMP1 + 0.18, 0.16], [JUMP1 + 0.25, 0], [10, 0]],
+            shadow: [[0, 0], [0.6, 1], [9.4, 1], [10, 0]],
+            // the camera: the point looked at, zoom, pitch, that point's shift on the sheet
+            cam: [[0, [0, 0, 0, 1, 0.3, 0, 0]], [0.55, [0, 0, 0, 1, 0.3, 0, 0]], [1.2, [0, 0, 0, 0.9, 0.3, 20, 14]], [6.2, [0, 0, 0, 0.9, 0.3, 20, 14]],
+                  [6.95, [C_LIE[0], 0.2, C_LIE[2], 0.8, 0.92, 17, -104]], [8.6, [C_LIE[0], 0.2, C_LIE[2], 0.86, 0.92, 17, -104]],
+                  [9.3, [P_END[0] - HOME[0], 0, P_END[2] - HOME[2], 1, 0.3, 0, 0]], [10, [P_END[0] - HOME[0], 0, P_END[2] - HOME[2], 1, 0.3, 0, 0]]],
+            // how the new batteries stand in the hand: upright, then across for the ground
+            axNew: [[0, [0, 1, 0]], [2.92, [0, 1, 0]], [3.16, [-1, 0, 0]]],
+            axOld: [[0, [1, 0, 0]], [5.14, [1, 0, 0]], [5.36, [0.25, 1, 0]]],
+            screen: [[0, { eyes: "open", mouth: "smile" }], [0.22, { eyes: "half", mouth: "flat" }], [0.84, { eyes: "wide", mouth: "o", look: [0, 0.03] }],
+                     [T_CATCH[1], { eyes: "happy", mouth: "open", look: [0, 0.012] }], [1.86, { eyes: "open", mouth: "smile" }],
+                     [1.94, { eyes: "open", mouth: "smile", blink: true }], [2.02, { eyes: "open", mouth: "smile" }],
+                     [2.96, { eyes: "open", mouth: "o", look: [0, -0.03] }], [3.44, { eyes: "open", mouth: "smile" }], [T_DIE, { off: true }],
+                     [8.26, { flash: true }], [8.31, { eyes: "open", mouth: "flat", blink: true }], [8.44, { eyes: "open", mouth: "flat" }],
+                     [8.54, { eyes: "wide", mouth: "open" }], [9.3, { eyes: "happy", mouth: "open" }],
+                     [9.82, { eyes: "open", mouth: "open" }], [9.92, { eyes: "open", mouth: "smile" }], [9.96, { eyes: "open", mouth: "smile", blink: true }]]
+        };
+
+        function walkS(u) { return 0.72 * u + 0.28 * sstep(u); }
+        function bodyAt(t) {
+            var o = { turn: track(K.turn, t), sq: track(K.sq, t), sz: track(K.sz, t), bob: track(K.bob, t), roll: track(K.roll, t),
+                      pv: [LEG, 0.1], shift: [0, 0], pos: HOME };   // standing, he leans from the hips
+            var u, i, ph, env, side;
+            // he breathes, deeper while he is tired, not at all with no power
+            o.sq += Math.sin(2 * PI * t / 1.6) * (0.006 + 0.008 * sstep(t / 0.4) * (1 - sstep((t - 0.7) / 0.2))) * (1 - sstep((t - T_DIE + 0.2) / 0.2) + sstep((t - JUMP1 - 0.3) / 0.3)) * (1 - sstep((t - 9.7) / 0.3));
+            if (t < TIP0)
+                o.lean = track(K.lean, t);
+            else if (t < IMPACT)
+                // the fall: slow, then faster and faster
+                o.lean = -PI / 2 * (Math.cosh(3.4 * (t - TIP0) / (IMPACT - TIP0)) - 1) / (Math.cosh(3.4) - 1);
+            else if (t < JUMP0)
+                o.lean = -PI / 2 + 0.075 * Math.exp(-10 * (t - IMPACT)) * Math.abs(Math.sin(2 * PI * 3.4 * (t - IMPACT)));
+            else if (t < JUMP1)
+                o.lean = -PI / 2 * (1 - sstep((t - JUMP0) / (JUMP1 - JUMP0) / 0.85));
+            else
+                o.lean = track(K.lean2, t);
+            // the shiver as the power dies
+            if (t > T_DIE && t < T_DIE + 0.24) o.roll += 0.03 * Math.sin(2 * PI * 14 * (t - T_DIE)) * (1 - (t - T_DIE) / 0.24);
+            if (t >= WALK0 && t < WALK1) {
+                u = (t - WALK0) / (WALK1 - WALK0);
+                i = Math.floor((t - WALK0) / STEP);
+                ph = (t - WALK0) / STEP - i;
+                env = sstep(u / 0.12) * sstep((1 - u) / 0.12);
+                side = i % 2 ? -1 : 1;   // the foot in the air
+                // down after each contact, up as the leg passes; the weight goes over the standing foot
+                o.bob += (-0.03 * Math.cos(2 * PI * (ph - 0.12)) - 0.008) * env;
+                o.roll += side * 0.06 * Math.sin(PI * ph) * env;
+                o.turn -= side * 0.05 * Math.sin(PI * ph) * env;
+                o.pos = a3(a3(HOME, m3(FW, DW * walkS(u))), m3(EX_W, -side * 0.018 * Math.sin(PI * ph) * env));
+            } else if (t >= WALK1 && t < HOP0) {
+                o.pos = P_LAY;
+            } else if (t >= HOP0 && t < HOP1) {
+                u = (t - HOP0) / (HOP1 - HOP0);
+                o.pos = a3(mix3(P_LAY, P_FALL, u), [0, 0.72 * u * (1 - u), 0]);
+            } else if (t >= HOP1 && t < JUMP0) {
+                o.pos = P_FALL;
+            } else if (t >= JUMP0 && t < JUMP1) {
+                // in the air he turns about his middle, which flies on an arc
+                u = (t - JUMP0) / (JUMP1 - JUMP0);
+                o.pv = [COM[1], 0];
+                o.pos = s3(a3(mix3(C_LIE, C_END, u), [0, 1.7 * u * (1 - u), 0]), COM);
+            } else if (t >= JUMP1) {
+                o.pos = P_END;
+            }
+            if (t >= TIP0 && t < JUMP0) {
+                o.pv = o.lean < -PHI_C ? TIP_PV : [0, 0];
+                o.shift = o.lean < -PHI_C ? TIP_SHIFT : [0, 0];
+            }
             return o;
         }
 
-        return { "draw": draw, "nearWrist": nearWrist, "sceneAt": sceneAt, "home": HOME, "swapLength": SWAP_LENGTH };
+        // A foot on the ground under a body at base turned to th, lifted and pitched (toe up > 0)
+        function plant(sx, base, th, lift, pitch) {
+            var c = Math.cos(th), s = Math.sin(th), hx = sx * W / 4, cp = Math.cos(pitch), sp = Math.sin(pitch);
+            // toe down: the foot turns on its toe, which stays on the ground
+            return { p: [base[0] + hx * c, lift + Math.max(0, -sp) * 0.08, base[2] - hx * s], f: [s * cp, sp, c * cp], u: [-s * sp, cp, -c * sp] };
+        }
+        // Each foot's footfalls on the walk: [the step it swings in, where the body would stand, heading]
+        var PLANTS = (function () {
+            var at = function (i) { return a3(HOME, m3(FW, Math.min(DW, DW * walkS((i + 1) / 4) + 0.06))); };
+            return { "1": [[0, HOME, 0], [0, at(0), TW], [2, P_LAY, TW]], "-1": [[0, HOME, 0], [1, at(1), TW], [3, P_LAY, TW]] };
+        })();
+        function footAt(sx, t, b, xf) {
+            var u, k, pl, th;
+            if (t < WALK0) return plant(sx, HOME, 0, 0, 0);
+            if (t < HOP0) {
+                pl = PLANTS[sx];
+                for (k = 1; k < pl.length; k++) {
+                    u = (t - WALK0 - pl[k][0] * STEP) / STEP;
+                    if (u < 0) return plant(sx, pl[k - 1][1], pl[k - 1][2], 0, 0);
+                    // the swing: heel up first, toe up before the heel strikes, then the foot slaps flat
+                    if (u < 1) return plant(sx, mix3(pl[k - 1][1], pl[k][1], sstep(u)), lerp(pl[k - 1][2], pl[k][2], sstep(u)), (k === 2 && sx < 0 ? 0.06 : 0.1) * Math.sin(PI * Math.pow(u, 0.8)),
+                                            u < 0.45 ? -0.6 * Math.sin(PI * u / 0.45) : 0.4 * Math.sin(PI * (u - 0.45) / 1.1));
+                    if (u < 1.3) return plant(sx, pl[k][1], pl[k][2], 0, 0.4 * (1 - (u - 1) / 0.3));
+                }
+                return plant(sx, P_LAY, TW, 0, 0);
+            }
+            if (t < HOP1) {
+                // the hop: the feet leave late, hang toe down and turn after the body
+                u = (t - HOP0) / (HOP1 - HOP0);
+                return plant(sx, b.pos, lerp(TW, TB, sstep((u - 0.15) / 0.85)), b.pos[1] * 0.8, -0.55 * Math.sin(PI * u));
+            }
+            if (t < TIP0) return plant(sx, P_FALL, TB, 0, 0);
+            // stiff with the body from the fall to the landing
+            if (t < JUMP1) return { p: xf.pt([sx * W / 4, track(K.legTuck, t), t < IMPACT ? 0 : track(K.legDrop, t)]), f: xf.dir([0, 0, 1]), u: xf.dir([0, 1, 0]) };
+            // he turns to us in two steps, one foot after the other
+            u = (t - (sx > 0 ? 9.36 : 9.46)) / 0.13;
+            return plant(sx, P_END, lerp(TB, 0, sstep(u)), u > 0 && u < 1 ? 0.045 * Math.sin(PI * u) : 0, u > 0 && u < 1 ? -0.3 * Math.sin(PI * u) : 0);
+        }
+
+        // The idle's arm (angle a, bend) as a wrist and a hand direction in the body's frame
+        function idleArm(sx, a, bend) {
+            var reach = 0.27 + 0.14 * Math.max(0, Math.sin(a / 2) - Math.sin(0.225)), b2 = a + (bend || 0);
+            return { p: [sx * (W / 2 + Math.sin(a) * reach), LEG + ARM_Y - Math.cos(a) * reach, 0.1 - 0.16 * Math.max(0, -Math.cos(a))], hd: [sx * Math.sin(b2), -Math.cos(b2), 0] };
+        }
+        // The arms' keys, in the body's frame (x to his right, y up from the ground, z to his
+        // front) unless marked: w in the world, grip on the hatch's edge, hang limp
+        var ARMS = (function () {
+            var A = function (p, hd) { return { p: p, hd: hd }; };
+            var M = function (q) { return { p: [-q.p[0], q.p[1], q.p[2]], hd: [-q.hd[0], q.hd[1], q.hd[2]] }; };
+            var lay = function (k) { var hd = n3([FW[0] * 0.45, -1, FW[2] * 0.45]); return { w: true, p: s3(SPOT[k], m3(hd, 0.035)), hd: hd }; };
+            // the idle's first pose, where the scene starts and ends
+            var I = { "1": idleArm(1, 0.45 + 0.05 * Math.sin(-0.6), 0.08 * Math.sin(-1.1)), "-1": idleArm(-1, 0.45 + 0.05 * Math.sin(-0.9), 0.08 * Math.sin(-1.4)) };
+            var REST = A([0.451, 0.147, 0.1], [0.435, -0.9, 0]), TIRED = A([0.4, 0.115, 0.08], [0.12, -1, 0.05]);
+            var UP = A([0.5, 1.3, 0.06], [0, 1, 0]), CARRY = A([0.62, 0.95, 0.1], [0.15, 1, 0]);
+            var OUT = A([0.66, 0.78, -0.12], [0.8, 0.6, 0]), HANG = { hang: true }, GRIP = { grip: true };
+            // what both arms do alike, the left one d seconds late
+            var both = function (sx, d) {
+                var m = sx > 0 ? function (q) { return q; } : M;
+                return {
+                    start: [[0, I[sx]], [0.4 + d, m(TIRED)], [0.8, m(TIRED)], [0.9 + d, m(A([0.44, 0.2, 0.12], [0.5, -0.85, 0]))],
+                            [1.02 + d, m(A([0.52, 0.75, 0.1], [0.6, 0.8, 0]))], [1.16 + d, m(A([0.5, 1.37, 0.06], [-0.05, 1, 0]))], [1.26 + d, m(UP)],
+                            [T_CATCH[sx], m(UP)], [T_CATCH[sx] + 0.08, m(A([0.51, 1.14, 0.08], [0.05, 1, 0]))], [T_CATCH[sx] + 0.22, m(A([0.5, 1.25, 0.08], [0.03, 1, 0]))],
+                            [1.9 + d, m(CARRY)], [WALK1 + d * 0.4, m(CARRY)], sx > 0 ? [T_LAY[sx] - 0.16, A([0.72, 0.45, 0.05], [0.9, -0.3, 0.2])] : null, [T_LAY[sx], lay(sx > 0 ? 0 : 1)], [T_LAY[sx] + 0.08, lay(sx > 0 ? 0 : 1)],
+                            [T_LAY[sx] + 0.24, m(A([0.64, 0.4, 0.24], [0.8, -0.4, 0.3]))], [3.6 + d, m(REST)]].filter(Boolean),
+                    pull: [[T_GRAB[sx] - 0.07, A([sx * 0.01, SLOTS[sx > 0 ? 1 : 0][1], -0.3], [0, 0, 1])], [T_GRAB[sx], A([0, SLOTS[sx > 0 ? 1 : 0][1], -0.245], [0, 0, 1])],
+                           [T_GRAB[sx] + 0.05, A([0, SLOTS[sx > 0 ? 1 : 0][1], -0.245], [0, 0, 1])],
+                           [T_GRAB[sx] + 0.2, m(A([0.12, sx > 0 ? 0.62 : 0.8, -0.52], [-0.3, 0, 1]))], [T_GRAB[sx] + 0.4, m(OUT)],
+                           [T_GRAB[sx] + 0.52, m(A([0.63, 0.72, -0.1], [0.9, 0.4, 0]))], [T_REL[sx] - 0.24, m(A([0.65, 0.76, -0.08], [0.85, 0.5, 0]))],
+                           // the throw: wound up, whipped out, let go on the way
+                           [T_REL[sx] - 0.07, m(A([0.4, 0.52, -0.25], [0.3, -0.3, -1]))], [T_REL[sx] + 0.02, m(A([0.78, 0.95, -0.05], [1, 0.7, 0]))],
+                           [T_REL[sx] + 0.14, m(A([0.72, 0.6, 0.12], [0.9, -0.4, 0.2]))], [T_REL[sx] + 0.32, m(A([0.44, 0.14, 0.1], [0.3, -0.95, 0]))], [T_DIE + 0.02, m(REST)],
+                           [T_DIE + 0.07, HANG], [8.58, HANG],
+                           // he pushes on the ground and springs up, the arms trailing
+                           [8.71, m(A([0.5, 0.62, -0.215], [0.2, -0.3, -1]))], [8.8, m(A([0.47, 0.3, -0.3], [0.2, -1, -0.4]))], [8.94, m(A([0.5, 0.2, -0.1], [0.4, -1, 0]))],
+                           [9.06 + d, m(A([0.6, 0.55, 0.05], [1, 0.3, 0]))], [9.18 + d, m(A([0.44, 0.1, 0.12], [0.2, -1, 0]))], [9.3 + d, m(A([0.5, 0.22, 0.1], [0.6, -0.7, 0]))],
+                           [9.46 + d, m(A([0.6, 0.36, 0.04], [1, -0.3, 0]))], [9.66 + d, m(A([0.41, 0.12, 0.11], [0.25, -1, 0]))], [9.8 + d, m(A([0.47, 0.165, 0.1], [0.5, -0.85, 0]))],
+                           [9.94, I[sx]], [10, I[sx]]]
+                };
+            };
+            var R = both(1, 0), Lf = both(-1, 0.05);
+            return {
+                // the right arm waits, then comes round the far edge to the lower battery
+                "1": R.start.concat([[3.8, A([0.47, 0.22, 0.22], [0.3, -0.8, 0.5])], [3.95, A([0.62, 0.42, 0], [1, -0.2, 0])], [4.14, A([0.42, 0.13, 0.1], [0.2, -1, 0])],
+                                     [4.28, A([0.47, 0.16, 0.1], [0.5, -0.85, 0])], [4.4, REST], [4.52, REST], [4.74, A([0.5, 0.5, -0.36], [-0.3, 0.3, -1])]], R.pull),
+                // the left arm opens the hatch: round the near edge, pull, let go, in for the upper battery
+                "-1": Lf.start.concat([[3.8, A([-0.47, 0.22, -0.1], [-0.3, -0.8, -0.5])], [3.95, A([-0.62, 0.42, 0], [-1, -0.2, 0])], [4.14, A([-0.42, 0.13, 0.1], [-0.2, -1, 0])],
+                                       [4.26, A([-0.55, 0.4, -0.16], [-0.4, 0.4, -1])], [4.34, A([-0.46, 0.56, -0.44], [0.5, 0.2, 0.3])], [T_GRIP, GRIP], [T_OPEN, GRIP], [T_OPEN + 0.12, A([-0.3, 0.5, -0.5], [0.2, -0.5, 0.5])]], Lf.pull)
+            };
+        })();
+
+        function hatchAt(t) {
+            var hang = PI - 0.16, u, h;
+            if (t < T_GRIP) return 0;
+            if (t < T_OPEN) return track(K.hatchPull, t);
+            if (t < IMPACT - 0.04) {
+                // let go, it falls open, knocks on the back and hangs
+                h = hang - (hang - 1.25) * Math.exp(-4.5 * (t - T_OPEN)) * Math.cos(2 * PI * 1.6 * (t - T_OPEN));
+                return h > PI - 0.03 ? 2 * (PI - 0.03) - h : h;
+            }
+            // flat under him on the ground, trailing in the air, slammed shut by the landing
+            if (t < JUMP0) return lerp(hang, PI, sstep((t - IMPACT + 0.04) / 0.04));
+            if (t < JUMP1) { u = (t - JUMP0) / (JUMP1 - JUMP0); return PI - 0.25 * sstep(u) - 0.9 * Math.sin(PI * u); }
+            return track(K.hatchShut, t);
+        }
+        // An arm with no power: it hangs from its socket, trails behind what the socket does
+        // and lies on the ground where the ground stops it
+        function limp(sx, t, xf) {
+            var S = [sx * (W / 2 + 0.05), LEG + ARM_Y, 0], Sw = xf.pt(S), Sp = bodyXf(bodyAt(t - 0.08)).pt(S), out = xf.dir([sx, 0, 0]);
+            var dir = n3([out[0] * 0.3 + (Sp[0] - Sw[0]) * 6, -1 + (Sp[1] - Sw[1]) * 6, out[2] * 0.3 + (Sp[2] - Sw[2]) * 6]);
+            var len = 0.27, p = a3(Sw, m3(dir, len)), g = 0.035;
+            if (t > IMPACT) g += 0.09 * Math.exp(-7 * (t - IMPACT)) * Math.abs(Math.sin(2 * PI * 2.6 * (t - IMPACT)));
+            if (p[1] < g) {
+                var r = Math.sqrt(Math.max(0.0036, len * len - (Sw[1] - g) * (Sw[1] - g))), hd = n3([dir[0], 0, dir[2]]);
+                p = [Sw[0] + hd[0] * r, g, Sw[2] + hd[2] * r];
+            }
+            return { p: p, hd: n3(s3(p, Sw)) };
+        }
+        function armAt(sx, t, b, xf) {
+            var a = track(ARMS[sx], t, function (q) {
+                if (q.w) return q;
+                if (q.hang) return limp(sx, t, xf);
+                if (q.grip) {
+                    // on the hatch's top edge, wherever the hatch is
+                    var h = hatchAt(t);
+                    return { p: xf.pt([-0.04, LEG + 0.3 + 0.3 * Math.cos(h), -D / 2 - 0.3 * Math.sin(h) - 0.015]), hd: xf.dir(n3([0.25, -0.2 - 0.5 * Math.sin(h), 1 - 0.6 * Math.sin(h)])) };
+                }
+                return { p: xf.pt(q.p), hd: xf.dir(n3(q.hd)) };
+            });
+            var p = a.p, hd = a.hd, u;
+            // carried batteries bounce a little late with each step
+            if (t > WALK0 && t < WALK1 + 0.1) {
+                u = (t - WALK0) / STEP;
+                p = a3(p, [0, 0.022 * Math.sin(2 * PI * u - 1.9) * sstep((WALK1 + 0.1 - t) / 0.2) * sstep((t - WALK0) / 0.15), 0]);
+            }
+            // a quick turn leaves the arms behind
+            var d = clamp(-(track(K.turn, t) - track(K.turn, t - 0.05)) / 0.05 * 0.035, -0.7, 0.7);
+            if (Math.abs(d) > 0.002) {
+                var c = Math.cos(d), s = Math.sin(d), r = s3(p, b.pos);
+                p = [b.pos[0] + r[0] * c + r[2] * s, p[1], b.pos[2] - r[0] * s + r[2] * c];
+                hd = [hd[0] * c + hd[2] * s, hd[1], -hd[0] * s + hd[2] * c];
+            }
+            return { w: p, hd: n3(hd) };
+        }
+        function handPt(a) { return a3(a.w, m3(a.hd, 0.035)); }
+        // where a hand is at a set time (a catch, a throw)
+        var memo = {};
+        function handAt(sx, t) {
+            var k = sx + ":" + t;
+            if (!memo[k]) { var b = bodyAt(t); memo[k] = handPt(armAt(sx, t, b, bodyXf(b))); }
+            return memo[k];
+        }
+
+        // The four batteries. The new ones fall into the hands, are carried, laid down and end
+        // in the compartment when he lands on them; the old ones leave it and are thrown away.
+        function propsAt(t, o, xf) {
+            var out = [], hp = function (sx) { return handPt(sx > 0 ? o.armR : o.armL); };
+            var spin = function (a) { return [Math.sin(a), Math.cos(a), 0]; };
+            [1, -1].forEach(function (sx) {
+                var tc = T_CATCH[sx], slot = sx > 0 ? 0 : 1, dt = tc - t;
+                if (dt > FALL) return;
+                if (dt > 0) {
+                    var c = handAt(sx, tc);
+                    out.push({ p: [c[0], c[1] + 1.9 * dt + 3.6 * dt * dt, c[2]], ax: spin(sx * 5 * dt) });
+                } else if (t < T_LAY[sx] + 0.05)
+                    out.push({ p: hp(sx), ax: xf.dir(n3(track(K.axNew, t))), hand: sx });
+                else if (t < IMPACT)
+                    out.push({ p: SPOT[slot], ax: SPOT_AX });
+                else
+                    out.push({ slot: slot });
+            });
+            [1, -1].forEach(function (sx) {
+                var slot = sx > 0 ? 1 : 0, dt = t - T_REL[sx];
+                if (t < T_GRAB[sx])
+                    out.push({ slot: slot });
+                else if (dt < 0)
+                    out.push({ p: hp(sx), ax: xf.dir(n3(track(K.axOld, t - (sx > 0 ? 0 : 0.07)))), hand: sx });
+                else if (dt < 1) {
+                    // thrown off to his side, up and a little toward us, spinning
+                    var r = handAt(sx, T_REL[sx]), vel = a3(m3(SPOT_AX, sx * 2.3), a3([0, 2.1, 0], m3(FW, 0.35)));
+                    out.push({ p: [r[0] + vel[0] * dt, r[1] + vel[1] * dt - 3.75 * dt * dt, r[2] + vel[2] * dt], ax: n3(a3(m3(SPOT_AX, Math.cos(1.2 + sx * 15 * dt)), [0, Math.sin(1.2 + sx * 15 * dt), 0])) });
+                }
+            });
+            return out;
+        }
+
+        // Dust where he lands: [start, where, which way it drifts, size, seconds]
+        var DUST = (function () {
+            var d = [], ex = LIE.dir([1, 0, 0]), ex0 = [1, 0, 0], g = function (q) { var w = LIE.pt(q); return [w[0], 0.03, w[2]]; };
+            [[-1, 0.5, 0], [1, 0.62, 0.02], [-1, 0.95, 0.03], [1, 1.12, 0.01], [-1, 1.2, 0.05]].forEach(function (k) {
+                d.push([IMPACT + k[2], g([k[0] * (W / 2 + 0.02), k[1], -D / 2]), m3(ex, k[0]), 0.05, 0.5]);
+            });
+            d.push([IMPACT + 0.02, g([0.12, LEG + H + 0.03, -D / 2]), FW, 0.045, 0.45]);
+            [-1, 1].forEach(function (k) {
+                d.push([HOP1, a3(P_FALL, m3(SPOT_AX, k * 0.22)), m3(SPOT_AX, k), 0.03, 0.34]);
+                d.push([JUMP1, a3(P_END, m3(SPOT_AX, k * 0.24)), m3(SPOT_AX, k), 0.036, 0.4]);
+            });
+            return d;
+        })();
+        function fxAt(t) {
+            var fx = [];
+            DUST.forEach(function (d) {
+                var u = (t - d[0]) / d[4];
+                if (u <= 0 || u >= 1) return;
+                fx.push({ p: a3(a3(d[1], m3(d[2], 0.2 * (1 - (1 - u) * (1 - u)))), [0, 0.06 * u, 0]), size: d[3] * (0.5 + 0.8 * u) * (u > 0.55 ? (1 - u) / 0.45 : 1) });
+            });
+            return fx;
+        }
+
+        // The scene's pose at t; from is the idle pose it started from, left over a moment
+        function sceneAt(t, from) {
+            var o = bodyAt(t), xf = bodyXf(o), w;
+            o.armR = armAt(1, t, o, xf);
+            o.armL = armAt(-1, t, o, xf);
+            o.footR = footAt(1, t, o, xf);
+            o.footL = footAt(-1, t, o, xf);
+            o.hatch = hatchAt(t);
+            o.cam = track(K.cam, t);
+            o.screen = step(K.screen, t);
+            // the power comes back: lines of static, on and off
+            if (t >= T_ON && t < 8.26) o.screen = { off: true, static: Math.floor(t * 12) % 3 !== 0 };
+            o.shadow = track(K.shadow, t);
+            o.props = propsAt(t, o, xf);
+            o.slots = [false, false];
+            o.props.forEach(function (pr) { if (pr.slot !== undefined) o.slots[pr.slot] = true; });
+            o.fx = fxAt(t);
+            if (from && t < 0.4) {
+                w = 1 - sstep(t / 0.4);
+                o.turn = lerp(o.turn, from.turn || 0, w);
+                o.bob = lerp(o.bob, from.bob || 0, w);
+                xf = bodyXf(o);
+                [["armR", 1], ["armL", -1]].forEach(function (s) {
+                    var q = from[s[0]] || {}, i = idleArm(s[1], q.a === undefined ? 0.45 : q.a, q.bend), a = o[s[0]];
+                    o[s[0]] = { w: mix3(a.w, xf.pt(i.p), w), hd: n3(mix3(a.hd, xf.dir(i.hd), w)) };
+                });
+                if (w > 0.5) o.screen = from.screen || o.screen;
+            }
+            return o;
+        }
+
+        return { "draw": draw, "frame": frame, "sceneAt": sceneAt, "home": HOME, "swapLength": SWAP_LENGTH };
     })()
 
     function redraw() {
@@ -630,6 +1032,7 @@ Item {
     }
 
     function play(name) {
+        startPose = scene ? null : poseAt(t);
         scene = name;
         sceneT = 0;
     }
@@ -695,25 +1098,27 @@ Item {
     }
 
     function poseNow() {
-        return scene === "swap" ? bmo.sceneAt(sceneT, blocking) : poseAt(t);
+        return scene === "swap" ? bmo.sceneAt(sceneT, startPose) : poseAt(t);
     }
 
-    Timer {
-        interval: Math.round(1000 / face.poseRate)
+    // The clocks run on the time that really passed, at the screen's rate
+    FrameAnimation {
         running: face.visible && face.playing
-        repeat: true
         onTriggered: {
+            const dt = Math.min(0.1, frameTime);
+            face.clock += dt;
             if (face.scene) {
-                face.sceneT += interval / 1000;
+                face.sceneT += dt;
                 if (face.sceneT >= face.bmo.swapLength) {
                     face.scene = "";
+                    face.startPose = null;
                     face.t = 0;
                     face.sceneFinished();
                 }
             } else {
-                face.t += interval / 1000;
+                face.t += dt;
             }
-            face.pose++;
+            face.pose = Math.floor(face.clock * face.boilRate);
             canvas.requestPaint();
         }
     }
@@ -723,19 +1128,15 @@ Item {
         anchors.fill: parent
         onPainted: face.painted()
         onPaint: {
+            const t0 = Date.now();
             const ctx = getContext("2d");
             ctx.reset();
             const o = face.poseNow();
-            const k = Math.min(width / face.sheetWidth, height / face.sheetHeight);
-            o.yaw = -0.45;
-            o.pitch = 0.3;
-            o.s = 190 * k;
-            const cam = o.cam || [0, 0];
-            o.ox = width / 2 - 17 * k + cam[0] * o.s;
-            o.oy = height / 2 + 108 * k + cam[1] * o.s;
+            face.bmo.frame(o, width, height, face.sheetWidth, face.sheetHeight);
             o.boil = face.boil;
             o.seed = face.pose % 5;
             face.bmo.draw(ctx, o);
+            face.paintMs = Date.now() - t0;
         }
     }
 }
