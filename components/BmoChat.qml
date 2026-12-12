@@ -90,7 +90,8 @@ FocusScope {
     property real listenStart: 0
     property int mutedNudge: 0
     readonly property bool muted: AudioService.source?.audio?.muted ?? false
-    readonly property int levelCount: 44
+    // levels kept: enough to fill the widest field (one bar every 6 px)
+    readonly property int levelCount: 160
     // exchanges from this index on pop into the timeline (older ones came with the history)
     property int popFrom: 0
     readonly property var topics: ({
@@ -1075,15 +1076,17 @@ FocusScope {
                     Row {
                         anchors.left: parent.left
                         anchors.right: micBtn.left
+                        anchors.rightMargin: 14
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 10
+                        spacing: 12
                         visible: chat.listening
                         LevelBars {
                             anchors.verticalCenter: parent.verticalCenter
                             width: parent.width - clock.width - 10
                             height: 28
                             levels: chat.levels
-                            count: chat.levelCount
+                            // as many bars as the width holds
+                            count: Math.max(8, Math.floor((width + spacing) / (barWidth + spacing)))
                             color: Theme.primary
                         }
                         Text {

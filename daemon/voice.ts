@@ -102,6 +102,12 @@ export class Mic {
   cancel() { const p = this.p; this.p = null; p?.kill(); }
 }
 
+// Lines whisper makes up from silence or noise (it learnt them from subtitled videos): such a transcript is dropped
+const MADE_UP = [/^sous-titrage st' ?\d+$/, /^sous-titres réalisés par/, /amara\.org/, /^merci d'avoir regardé/, /^thanks? (you )?for watching/, /^\[(musique|music|silence)\]$/];
+export function madeUp(t: string): boolean {
+  const s = t.toLowerCase().replace(/[.!?…\s]+$/, '').replace(/^[-–\s]+/, '').trim();
+  return MADE_UP.some((re) => re.test(s));
+}
 export async function transcribe(pcm: Buffer, lang: string): Promise<string> {
   if (pcm.length < RATE * 2 * 0.3) return ''; // under 0.3 s: a slip of the key
   const file = join(process.env.XDG_RUNTIME_DIR || '/tmp', 'bmo-voice.wav');
@@ -114,6 +120,6 @@ export async function transcribe(pcm: Buffer, lang: string): Promise<string> {
     p.stdout!.on('data', (d) => { out += d; });
     p.stderr!.on('data', (d) => { err = (err + d).slice(-500); });
     p.on('error', (e) => fail(new Error('whisper : ' + e.message)));
-    p.on('exit', (code) => code ? fail(new Error('whisper quit (' + code + ') ' + err.trim().split('\n').pop())) : done(out.replace(/\s+/g, ' ').trim()));
+    p.on('exit', (code) => code ? fail(new Error('whisper quit (' + code + ') ' + err.trim().split('\n').pop())) : done(((t) => madeUp(t) ? '' : t)(out.replace(/\s+/g, ' ').trim())));
   });
 }

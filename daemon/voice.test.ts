@@ -1,5 +1,6 @@
 // Self-check of Bmo's ears: level, warnings, WAV header, and the listen round trip through the
 // daemon with a fake pw-record (a loud tone) and a fake whisper on PATH.
+import { madeUp } from './voice.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -86,4 +87,10 @@ test('listen: level, warn, heard', async () => {
   } finally {
     d.kill();
   }
+});
+
+test('lines whisper makes up from silence are dropped', () => {
+  for (const t of ["- Sous-titrage ST' 501", 'Merci d\'avoir regardé cette vidéo !', 'Thank you for watching.', 'Sous-titres réalisés par la communauté d\'Amara.org'])
+    assert.equal(madeUp(t), true, t);
+  for (const t of ['Baisse le volume', 'Merci Bmo', 'Regarde cette vidéo']) assert.equal(madeUp(t), false, t);
 });
