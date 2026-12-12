@@ -14,4 +14,15 @@ PluginSettings {
         ]
         defaultValue: "smooth"
     }
+
+    SelectionSetting {
+        settingKey: "shortcut"
+        label: "Shortcut"
+        description: "What the shortcut opens once Bmo has his own window."
+        options: [
+            { "label": "Where I left him (the window while it is open)", "value": "last" },
+            { "label": "Always the Island", "value": "island" }
+        ]
+        defaultValue: "last"
+    }
 }

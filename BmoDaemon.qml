@@ -31,12 +31,19 @@ Item {
     // Settings › Motion: "smooth" (60 fps) or "spiderverse" (12 drawings a second)
     property string motion: pluginService ? pluginService.loadPluginData(pluginId, "motion", "smooth") : "smooth"
     readonly property real poseRate: motion === "spiderverse" ? 12 : 0
+    // Settings › Shortcut: "last" brings back the window while it is open, "island" always opens the Island
+    property string shortcut: pluginService ? pluginService.loadPluginData(pluginId, "shortcut", "last") : "last"
+    // Bmo in his own window (never at the same time as the Island)
+    property bool windowOpen: false
 
     Connections {
         target: root.pluginService
         function onPluginDataChanged(id) {
             if (id === root.pluginId)
+{
                 root.motion = root.pluginService.loadPluginData(root.pluginId, "motion", "smooth");
+                root.shortcut = root.pluginService.loadPluginData(root.pluginId, "shortcut", "last");
+            }
         }
     }
 
@@ -76,6 +83,46 @@ Item {
         if (typeof CompositorService.getFocusedScreenName === "function")
             return CompositorService.getFocusedScreenName() || "";
         return CompositorService.getFocusedScreen?.()?.name ?? "";
+    }
+
+    // Island → window: the Island closes, the window opens with the same conversation (the daemon keeps it)
+    function detach() {
+        hide();
+        windowOpen = true;
+        return "window";
+    }
+    // window → Island
+    function attach() {
+        windowOpen = false;
+        attachLater.restart();
+        return "island";
+    }
+    Timer {
+        id: attachLater
+        interval: 150
+        onTriggered: root.show()
+    }
+    // the shortcut: the open window comes to the front, else the Island opens or closes
+    function toggle() {
+        if (windowOpen && shortcut === "last") {
+            focusWindow.running = true;
+            return "window";
+        }
+        windowOpen = false;
+        return showing ? hide() : show();
+    }
+    Process {
+        id: focusWindow
+        command: ["niri", "msg", "-j", "windows"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const w = JSON.parse(text).find(w => w.title === "Bmo" && w.pid === Quickshell.processId);
+                    if (w)
+                        Quickshell.execDetached(["niri", "msg", "action", "focus-window", "--id", String(w.id)]);
+                } catch (e) {}
+            }
+        }
     }
 
     function show() {
@@ -152,6 +199,7 @@ Item {
             source: root.faceUrl
             onLoaded: {
                 item.controller = Qt.binding(() => root.lent?.controller ?? null);
+                item.detachRequested?.connect(root.detach);
                 root.faceItem = item;
                 if (item.poseRate !== undefined)
                     item.poseRate = Qt.binding(() => root.poseRate);
@@ -160,6 +208,35 @@ Item {
                 if (root.pendingScene && typeof item.play === "function") {
                     item.play(root.pendingScene);
                     root.pendingScene = "";
+                }
+            }
+        }
+    }
+
+    // The window: a regular niri window, resized and moved like any other; closing it ends it
+    LazyLoader {
+        active: root.windowOpen
+        FloatingWindow {
+            title: "Bmo"
+            implicitWidth: 720
+            implicitHeight: 440
+            color: Theme.surfaceContainerLow
+            visible: true
+            onVisibleChanged: if (!visible)
+                root.windowOpen = false
+            Loader {
+                anchors.fill: parent
+                focus: true
+                source: Qt.resolvedUrl("components/BmoChat.qml") + "?v=" + Date.now()
+                onLoaded: {
+                    item.windowed = true;
+                    item.attachRequested.connect(root.attach);
+                    root.faceItem = item;
+                    if (item.poseRate !== undefined)
+                        item.poseRate = Qt.binding(() => root.poseRate);
+                    if (item.comic !== undefined)
+                        item.comic = Qt.binding(() => root.motion === "spiderverse");
+                    item.focusFace?.();
                 }
             }
         }
@@ -195,7 +272,11 @@ Item {
 
         // dms ipc call bmo toggle
         function toggle(): string {
-            return root.showing ? root.hide() : root.show();
+            return root.toggle();
+        }
+        // dms ipc call bmo window: Bmo in his own window
+        function window(): string {
+            return root.detach();
         }
         function show(): string {
             return root.show();

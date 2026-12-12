@@ -17,6 +17,10 @@ FocusScope {
 
     // The Island's controller, told the size of the sheet
     property var controller: null
+    // In its own window (detached) rather than the Island; the buttons ask the plugin to swap
+    property bool windowed: false
+    signal detachRequested
+    signal attachRequested
     // Passed on to the face by the plugin (Settings › Motion)
     property alias poseRate: face.poseRate
     property alias comic: face.comic
@@ -522,29 +526,42 @@ FocusScope {
                     text: "Maintenant"
                     onClicked: chat.selected = chat.exchanges.length - 1
                 }
-                Rectangle {
+                component TopButton: Rectangle {
+                    id: tb
+                    property string icon
+                    signal clicked
                     anchors.verticalCenter: parent.verticalCenter
                     width: 36
                     height: 36
                     radius: 8
-                    color: gear.containsMouse ? Theme.surfaceContainerHigh : "transparent"
+                    color: tbMouse.containsMouse ? Theme.surfaceContainerHigh : "transparent"
                     border.width: 1
                     border.color: Qt.alpha(Theme.outline, 0.4)
                     DIcon {
                         anchors.centerIn: parent
-                        name: "settings"
+                        name: tb.icon
                         size: 18
                         color: Theme.surfaceVariantText
                     }
                     MouseArea {
-                        id: gear
+                        id: tbMouse
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: {
+                        onClicked: tb.clicked()
+                    }
+                }
+                // to its own window, or back to the Island
+                TopButton {
+                    icon: chat.windowed ? "vertical_align_top" : "open_in_new"
+                    onClicked: chat.windowed ? chat.attachRequested() : chat.detachRequested()
+                }
+                TopButton {
+                    icon: "settings"
+                    onClicked: {
+                        if (!chat.windowed)
                             chat.controller?.requestCollapse();
-                            Quickshell.execDetached(["dms", "ipc", "call", "settings", "openWith", "plugin:bmo"]);
-                        }
+                        Quickshell.execDetached(["dms", "ipc", "call", "settings", "openWith", "plugin:bmo"]);
                     }
                 }
             }
@@ -877,7 +894,7 @@ FocusScope {
                                     else if (input.text || chat.images.length) {
                                         input.text = "";
                                         chat.images = [];
-                                    } else
+                                    } else if (!chat.windowed)
                                         chat.controller?.requestCollapse();
                                     event.accepted = true;
                                 } else if ((event.key === Qt.Key_Left || event.key === Qt.Key_Right) && input.text === "") {
@@ -1053,69 +1070,6 @@ FocusScope {
                 }
             }
 
-            // the models: Claude's, then what else was found on the PC (not wired yet)
-            Rectangle {
-                id: modelMenu
-                visible: false
-                anchors.right: parent.right
-                anchors.rightMargin: 50
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 46
-                width: 250
-                height: menuCol.implicitHeight + 12
-                radius: 12
-                color: Theme.surfaceContainerHighest
-                border.width: 1
-                border.color: Qt.alpha(Theme.outline, 0.25)
-                Column {
-                    id: menuCol
-                    x: 6
-                    y: 6
-                    width: parent.width - 12
-                    Repeater {
-                        model: chat.models.concat(chat.others)
-                        Rectangle {
-                            required property var modelData
-                            readonly property bool here: modelData.id === chat.model
-                            readonly property bool soon: !!modelData.soon
-                            width: menuCol.width
-                            height: 36
-                            radius: 8
-                            color: here ? Qt.alpha(Theme.primary, 0.14) : rowMouse.containsMouse && !soon ? Theme.surfaceContainerHigh : "transparent"
-                            opacity: soon ? 0.45 : 1
-                            Text {
-                                anchors.left: parent.left
-                                anchors.leftMargin: 10
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: modelData.name
-                                color: here ? Theme.primary : Theme.surfaceText
-                                font.pixelSize: 13
-                                font.weight: Font.DemiBold
-                            }
-                            Text {
-                                anchors.right: parent.right
-                                anchors.rightMargin: 10
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: soon ? "bientôt" : modelData.about ?? ""
-                                color: Theme.surfaceVariantText
-                                font.pixelSize: 11
-                            }
-                            MouseArea {
-                                id: rowMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                enabled: !soon
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    chat.setConfig({ "model": modelData.id });
-                                    modelMenu.visible = false;
-                                    input.forceActiveFocus();
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
 
         // the see-through strip: the numbers of the exchange shown, then the mic and the language
@@ -1192,6 +1146,76 @@ FocusScope {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: chat.lang = ({ "fr": "en", "en": "auto", "auto": "fr" })[chat.lang]
+                    }
+                }
+            }
+        }
+    }
+
+    // a click anywhere else closes the menu
+    MouseArea {
+        anchors.fill: parent
+        z: 99
+        visible: modelMenu.visible
+        onClicked: modelMenu.visible = false
+    }
+    // the models: Claude's, then what else was found on the PC (not wired yet)
+    Rectangle {
+        id: modelMenu
+        visible: false
+        z: 100
+        x: bottomBar.x + card.width - 50 - width
+        y: bottomBar.y + card.height - 46 - height
+        width: 250
+        height: menuCol.implicitHeight + 12
+        radius: 12
+        color: Theme.surfaceContainerHighest
+        border.width: 1
+        border.color: Qt.alpha(Theme.outline, 0.25)
+        Column {
+            id: menuCol
+            x: 6
+            y: 6
+            width: parent.width - 12
+            Repeater {
+                model: chat.models.concat(chat.others)
+                Rectangle {
+                    required property var modelData
+                    readonly property bool here: modelData.id === chat.model
+                    readonly property bool soon: !!modelData.soon
+                    width: menuCol.width
+                    height: 36
+                    radius: 8
+                    color: here ? Qt.alpha(Theme.primary, 0.14) : rowMouse.containsMouse && !soon ? Theme.surfaceContainerHigh : "transparent"
+                    opacity: soon ? 0.45 : 1
+                    Text {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: modelData.name
+                        color: here ? Theme.primary : Theme.surfaceText
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                    }
+                    Text {
+                        anchors.right: parent.right
+                        anchors.rightMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: soon ? "bientôt" : modelData.about ?? ""
+                        color: Theme.surfaceVariantText
+                        font.pixelSize: 11
+                    }
+                    MouseArea {
+                        id: rowMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        enabled: !soon
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            chat.setConfig({ "model": modelData.id });
+                            modelMenu.visible = false;
+                            input.forceActiveFocus();
+                        }
                     }
                 }
             }
