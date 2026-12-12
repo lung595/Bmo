@@ -11,6 +11,8 @@ import { Conversation } from './conversation.ts';
 import { Dictation } from './dictation.ts';
 import { loadHistory } from './history.ts';
 import { readLines, writeLine } from './json-lines.ts';
+import { Brains } from './providers/hub.ts';
+import { isProvider } from './providers/registry.ts';
 
 const isWidget = (name: unknown): name is Widget => WIDGETS.includes(name as Widget);
 
@@ -42,7 +44,51 @@ export async function serve(): Promise<void> {
   };
   const approvals = new Approvals(broadcast);
   const dictation = new Dictation(broadcast);
-  const conversation = new Conversation(await loadHistory(), { broadcast, approvals, touch });
+  const saved = await loadHistory();
+  const brains = await Brains.open(Conversation.savedBrains(saved));
+  const conversation = new Conversation(saved, { broadcast, approvals, touch, brains });
+  const config = () => broadcast(conversation.config());
+
+  // Settings › Provider and Model: the answer goes to the client that asked; what changes goes to every chat
+  async function settings(m: Record<string, unknown>, from: Socket): Promise<void> {
+    const p = m.provider;
+    if (m.type === 'failover') {
+      brains.failover(m);
+      return config();
+    }
+    if (!isProvider(p)) return;
+    const reply = (ok: boolean, message: string) => writeLine(from, { type: 'tested', provider: p, ok, message });
+    switch (m.type) {
+      case 'setKey':
+        if (await brains.setKey(p, String(m.key ?? ''))) config();
+        else reply(false, 'That does not look like a key.');
+        break;
+      case 'clearKey':
+        await brains.clearKey(p);
+        config();
+        break;
+      case 'setUrl':
+        if (brains.setUrl(p, String(m.url ?? ''))) config();
+        else reply(false, 'That is not an http:// or https:// URL.');
+        break;
+      case 'testProvider': {
+        const r = await brains.test(p);
+        reply(r.ok, r.message);
+        break;
+      }
+      case 'models':
+        writeLine(from, { type: 'models', provider: p, ...(await brains.models(p, m.refresh === true)) });
+        break;
+      case 'pin':
+        if (typeof m.model === 'string') brains.pin(p, m.model, m.on === true);
+        config();
+        break;
+      case 'toolsOverride':
+        if (typeof m.model === 'string') brains.override(p, m.model, m.value);
+        config();
+        break;
+    }
+  }
 
   function dispatch(m: Record<string, unknown>, from: Socket): void {
     const id = typeof m.id === 'string' ? m.id : null;
@@ -55,6 +101,19 @@ export async function serve(): Promise<void> {
         break;
       case 'reset':
         conversation.reset();
+        break;
+      case 'abort':
+        conversation.abort();
+        break;
+      case 'setKey':
+      case 'clearKey':
+      case 'setUrl':
+      case 'testProvider':
+      case 'models':
+      case 'pin':
+      case 'toolsOverride':
+      case 'failover':
+        settings(m, from).catch((e) => console.error(`bmo: ${m.type} failed: ${e?.message}`));
         break;
       case 'act':
         broadcast(actEvent(m));

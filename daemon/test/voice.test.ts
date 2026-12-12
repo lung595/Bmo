@@ -63,6 +63,10 @@ test('listen: level, warn, heard', async () => {
     ...process.env,
     PATH: dir + ':' + process.env.PATH,
     XDG_RUNTIME_DIR: dir,
+    // the brains' settings and caches in the test's folder, and no models.dev fetch
+    XDG_CONFIG_HOME: dir,
+    XDG_CACHE_HOME: dir,
+    BMO_MODELS_DEV_URL: 'http://127.0.0.1:9/none',
     BMO_HISTORY: join(dir, 'history.json'),
     BMO_WHISPER: join(dir, 'whisper'),
   };

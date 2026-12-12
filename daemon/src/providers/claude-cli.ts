@@ -1,0 +1,152 @@
+// The Claude subscription as a brain: the `claude` CLI (session.ts) keeps the conversation itself and resumes
+// it by id; this turns its events into a turn's promise. A change of model, speed or prompt restarts the process
+// on the same session; a conversation that went on with another brain starts a new session from its text.
+import { randomUUID } from 'node:crypto';
+import type { Message } from '../../../shared/protocol.ts';
+import { MCP_SERVER } from '../config.ts';
+import { ClaudeSession, claudeArgs, type TurnResult } from '../session.ts';
+import { type Brain, BrainError, type Turn, type TurnEnd, type TurnEvents } from './types.ts';
+
+export type ClaudeSaved = { session: string; turns: number };
+
+// Earlier messages as a block the model reads before the new one
+export function transcript(carry: Message[]): string {
+  const lines = carry
+    .filter((m) => m.text)
+    .slice(-40)
+    .map((m) => `${m.role === 'user' ? 'User' : 'BMO'}: ${m.text}`);
+  return lines.length ? `(Our conversation so far:\n${lines.join('\n')})\n\n` : '';
+}
+
+type Running = {
+  events: TurnEvents;
+  text: string;
+  resolve: (end: TurnEnd) => void;
+  reject: (e: Error) => void;
+};
+
+export class ClaudeCliBrain implements Brain {
+  private session: string;
+  private turns: number;
+  private args: string[] = [];
+  // the line last sent, sent again if the saved session is gone
+  private pending = '';
+  private running: Running | null = null;
+  private readonly cli: ClaudeSession;
+
+  constructor(saved: Partial<ClaudeSaved> | null, mcpServer = MCP_SERVER) {
+    this.session = saved?.turns && saved.session ? saved.session : randomUUID();
+    this.turns = saved?.turns ?? 0;
+    this.cli = new ClaudeSession(() => this.args, {
+      delta: (text) => {
+        if (!this.running) return;
+        this.running.text += text;
+        this.running.events.delta(text);
+      },
+      tool: (name) => this.running?.events.tool(name),
+      result: (r) => this.onResult(r),
+      resumeLost: () => {
+        // claude's own copy of the saved conversation is gone: a new one starts and the message goes again
+        this.session = randomUUID();
+        this.turns = 0;
+        this.args = this.argsFor(this.lastTurn);
+        this.cli.write(this.pending);
+      },
+      exit: (message) => this.end(null, new BrainError('down', message)),
+    });
+    this.mcpServer = mcpServer;
+  }
+
+  private readonly mcpServer: string;
+  private lastTurn: Turn | null = null;
+
+  run(turn: Turn, events: TurnEvents): Promise<TurnEnd> {
+    if (turn.carry) {
+      this.cli.stop();
+      this.session = randomUUID();
+      this.turns = 0;
+    }
+    this.lastTurn = turn;
+    const args = this.argsFor(turn);
+    if (JSON.stringify(args) !== JSON.stringify(this.args)) this.cli.stop();
+    this.args = args;
+    const text = (turn.carry ? transcript(turn.carry) : '') + turn.text;
+    const content = turn.pictures.length
+      ? [
+          ...turn.pictures.map((p) => ({
+            type: 'image',
+            source: { type: 'base64', media_type: p.mediaType, data: p.data },
+          })),
+          { type: 'text', text: text || 'Regarde.' },
+        ]
+      : text;
+    this.pending = `${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`;
+    return new Promise<TurnEnd>((resolve, reject) => {
+      this.running = { events, text: '', resolve, reject };
+      turn.signal.addEventListener(
+        'abort',
+        () => {
+          // the process dies with the reply; its session resumes at the next message
+          this.cli.stop();
+          this.turns++;
+          this.end({ text: this.running?.text ?? '', tokensIn: null, tokensOut: null, cost: null, window: 0 });
+        },
+        { once: true },
+      );
+      this.cli.write(this.pending);
+    });
+  }
+
+  reset(): void {
+    this.cli.stop();
+    this.session = randomUUID();
+    this.turns = 0;
+  }
+
+  snapshot(): ClaudeSaved {
+    return { session: this.session, turns: this.turns };
+  }
+
+  close(): void {
+    this.cli.stop();
+  }
+
+  private argsFor(turn: Turn | null): string[] {
+    return claudeArgs(turn?.model ?? '', this.mcpServer, {
+      session: this.session,
+      resume: this.turns > 0,
+      fast: turn?.fast,
+      system: turn?.instructions,
+    });
+  }
+
+  private onResult(r: TurnResult): void {
+    const text = this.running?.text.trim() || r.result;
+    this.turns++;
+    if (r.isError && !text) {
+      const kind = /limit|quota|rate/i.test(r.error)
+        ? 'quota'
+        : /log ?in|auth|401|credential/i.test(r.error)
+          ? 'auth'
+          : 'server';
+      this.end(null, new BrainError(kind, `Claude: ${r.error}`));
+      return;
+    }
+    this.end({
+      text,
+      tokensIn: r.tokensIn,
+      tokensOut: r.tokensOut,
+      cost: r.cost,
+      window: r.contextWindow,
+      ...(r.isError ? { warning: r.error } : {}),
+    });
+  }
+
+  private end(ok: TurnEnd | null, err?: Error): void {
+    const run = this.running;
+    this.running = null;
+    if (!run) return;
+    if (ok) run.resolve(ok);
+    else run.reject(err ?? new Error('failed'));
+  }
+}

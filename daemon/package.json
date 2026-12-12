@@ -6,5 +6,13 @@
   "scripts": {
     "start": "node src/main.ts --serve",
     "test": "node --test 'test/*.test.ts'"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.120",
+    "@ai-sdk/mcp": "^2.0.115",
+    "@ai-sdk/openai": "^4.0.134",
+    "@ai-sdk/openai-compatible": "^3.0.105",
+    "ai": "^7.1.5",
+    "zod": "^4.6.7"
   }
 }

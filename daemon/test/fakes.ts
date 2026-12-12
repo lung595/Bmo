@@ -233,7 +233,9 @@ export type Daemon = {
   dir: string;
   env: NodeJS.ProcessEnv;
   client: () => Promise<Client>;
-  stop: () => void;
+  // what the daemon wrote on stderr
+  log: () => string;
+  stop: () => Promise<void>;
 };
 export type Client = {
   socket: Socket;
@@ -244,11 +246,23 @@ export type Client = {
   end: () => void;
 };
 
-// HOME, XDG folders, history and socket in a temp folder; extra: more environment (BMO_MODELS_DEV_URL...)
-export async function startDaemon(extra: NodeJS.ProcessEnv = {}, dir?: string): Promise<Daemon> {
-  dir ??= await mkdtemp(join(tmpdir(), 'bmo-p-'));
+// HOME, XDG folders, history and socket in a temp folder, with a fake `dms` (the Island is not opened), a fake
+// `secret-tool` (keyringDown: no secret service) and, when given, a fake `claude`; extra: more environment
+export async function startDaemon(
+  o: { extra?: NodeJS.ProcessEnv; dir?: string; claude?: string; keyringDown?: boolean } = {},
+): Promise<Daemon> {
+  const dir = o.dir ?? (await mkdtemp(join(tmpdir(), 'bmo-p-')));
+  const bin = join(dir, 'bin');
+  await mkdir(bin, { recursive: true });
+  await writeFile(join(bin, 'secret-tool'), SECRET_TOOL);
+  await writeFile(join(bin, 'dms'), '#!/bin/sh\necho "$@" >> "$(dirname "$0")/dms.log"\n');
+  if (o.claude) await writeFile(join(bin, 'claude'), o.claude);
+  for (const f of ['secret-tool', 'dms', ...(o.claude ? ['claude'] : [])]) await chmod(join(bin, f), 0o755);
   const env: NodeJS.ProcessEnv = {
     ...process.env,
+    PATH: `${bin}:${process.env.PATH}`,
+    FAKE_KEYRING: join(dir, 'keyring.json'),
+    ...(o.keyringDown ? { FAKE_KEYRING_DOWN: '1' } : {}),
     HOME: dir,
     XDG_RUNTIME_DIR: dir,
     XDG_CONFIG_HOME: join(dir, 'config'),
@@ -256,8 +270,9 @@ export async function startDaemon(extra: NodeJS.ProcessEnv = {}, dir?: string): 
     XDG_DATA_HOME: join(dir, 'data'),
     BMO_HISTORY: join(dir, 'history.json'),
     BMO_MODELS_DEV_URL: 'http://127.0.0.1:9/none',
-    ...extra,
+    ...o.extra,
   };
+  delete env.BMO_CONFIRM;
   const d = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], {
     env,
     stdio: ['ignore', 'ignore', 'pipe'],
@@ -311,5 +326,16 @@ export async function startDaemon(extra: NodeJS.ProcessEnv = {}, dir?: string): 
       end: () => socket.end(),
     };
   };
-  return { dir, env, client, stop: () => d.kill() };
+  return {
+    dir,
+    env,
+    client,
+    log: () => log,
+    stop: () =>
+      new Promise<void>((r) => {
+        if (d.exitCode !== null) return r();
+        d.once('exit', () => r());
+        d.kill();
+      }),
+  };
 }

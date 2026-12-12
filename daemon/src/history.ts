@@ -1,4 +1,4 @@
-// The timeline and the claude session on disk, so both outlive the daemon, DMS and a reboot.
+// The timeline and the brains' conversations on disk, so both outlive the daemon, DMS and a reboot.
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { Message } from '../../shared/protocol.ts';
@@ -7,7 +7,16 @@ import { HISTORY_FILE } from './config.ts';
 // Messages kept: the last 100 exchanges or so
 export const KEEP = 200;
 
-export type Saved = { session: string; turns: number; conv: number; history: Message[] };
+// session and turns: the claude CLI's conversation; brain: the provider that answered last; brains: what each
+// brain keeps to resume (the AI SDK ones: their messages)
+export type Saved = {
+  session: string;
+  turns: number;
+  conv: number;
+  history: Message[];
+  brain?: string;
+  brains?: Record<string, unknown>;
+};
 
 const isMessage = (m: unknown): m is Message => {
   const x = m as Partial<Message> | null;
@@ -26,6 +35,8 @@ export async function loadHistory(path = HISTORY_FILE): Promise<Saved | null> {
         turns: Number(s.turns) || 0,
         conv: Number(s.conv) || 0,
         history: s.history.filter(isMessage),
+        ...(typeof s.brain === 'string' ? { brain: s.brain } : {}),
+        ...(s.brains && typeof s.brains === 'object' ? { brains: s.brains } : {}),
       };
   } catch {}
   await rename(path, `${path}.bad-${Date.now()}`).catch(() => {});
