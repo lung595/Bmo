@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- BMO's "Hey!" gag is a recording (`assets/voice/hey.wav`): his voice with the intonation of a real "hey", played instead of the synthetic line; it follows Settings › Voice and is cut like any line.
 - The repository: README, roadmap, changelog and MIT license. No plugin code yet.
 - Roadmap: the rendering choice (3D toon in Qt Quick 3D), the 3D model step, tiredness on low battery, and the battery swap in detail.
 - `assets/models/bmo-realistic`: the fan-made BMO (Realistic) model by mikeinel (CC BY 4.0), with its textures and an idle animation.
@@ -51,6 +52,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- When the Claude subscription hits its limit, the CLI's notice ("You've hit your weekly limit") is an error again, not BMO's reply: the failover takes the turn, or the error says so.
 - The chat's gear opened the settings of the old plugin id (`plugin:bmo`, "Plugin not found").
 - BMO read a wired connection as offline, could not read the brightness, and saw a battery on a desktop.
 - A tool asking for approval opens the Island again: the daemon still called the IPC target of the old plugin id.

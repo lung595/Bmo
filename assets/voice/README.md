@@ -19,6 +19,11 @@
 - **Piper** and its base voices come from the Rhasspy / Open Home Foundation projects (`en_US-amy-medium`: see
   its model card). Piper itself (`piper-tts`, GPL-3.0) is not in this repo: the install script fetches it.
 
+## hey.wav
+
+BMO's "Hey!" for the hey gag: a `bmo.onnx` take reshaped (pitch contour and length, with Praat's PSOLA) to the
+intonation of a recorded "hey", in BMO's own register. Made from the voice above; the same terms apply.
+
 ## Fan project disclaimer
 
 heyBMO and this voice are a non-commercial fan project. "BMO" and Adventure Time are trademarks and copyrights of

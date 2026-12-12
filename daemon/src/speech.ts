@@ -21,6 +21,9 @@ const LATENCY_MS = Number(process.env.BMO_VOICE_LATENCY_MS) || 60;
 // Tests and silent checks: a stream volume (0 is silent) and a target node (a null sink)
 const VOLUME = process.env.BMO_VOICE_VOLUME;
 const TARGET = process.env.BMO_VOICE_TARGET;
+// Lines BMO says from a recording instead of Piper, so they keep an intonation of their own (assets/voice)
+const CLIPS_DIR = process.env.BMO_VOICE_CLIPS || join(import.meta.dirname, '../../assets/voice');
+export const CLIPS: Record<string, string> = { 'Hey!': 'hey.wav' };
 
 type Worker = ChildProcessByStdio<Writable, Readable, null>;
 type Player = ChildProcessByStdio<Writable, null, null>;
@@ -113,6 +116,10 @@ export class Speaker {
   // a line of a gag or a fall, unless a reply is being said
   line(text: string): void {
     if (this.speakingReply || !voiceReady()) return;
+    if (CLIPS[text]) {
+      this.clip(join(CLIPS_DIR, CLIPS[text]));
+      return;
+    }
     const id = this.begin('line');
     this.add(id, text);
     this.end(id);
@@ -139,6 +146,25 @@ export class Speaker {
     if (!this.worker) return;
     if (this.ready) this.worker.stdin.write(line);
     else if ((m as { type: string }).type === 'say') this.early.push(line);
+  }
+
+  // a recorded line, played like a said one: stop() cuts it, a reply cuts it, its end clears speaking
+  private clip(file: string): void {
+    this.stop();
+    const args = ['--media-role', 'Assistant', '-P', '{ media.name = "BMO speaks" }'];
+    if (VOLUME) args.push('--volume', VOLUME);
+    if (TARGET) args.push('--target', TARGET);
+    const p = spawn('pw-play', [...args, file], { stdio: ['pipe', 'ignore', 'ignore'] });
+    p.stdin.on('error', () => {});
+    p.on('error', (e) => console.error(`bmo voice: pw-play ${e.message}`));
+    const u: Utterance = { id: `u${++this.count}`, kind: 'line', player: p, waiting: 0, ended: true, playEnd: 1 };
+    this.now = u;
+    this.broadcast({ type: 'speaking', on: true });
+    p.on('exit', () => {
+      if (this.now !== u) return;
+      this.now = null;
+      this.broadcast({ type: 'speaking', on: false });
+    });
   }
 
   private play(): Player | null {

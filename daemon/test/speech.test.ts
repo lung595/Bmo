@@ -54,6 +54,9 @@ require('readline').createInterface({ input: process.stdin }).on('line', (l) => 
 const PWPLAY = `#!/usr/bin/env node
 const fs = require('fs'), log = (s) => fs.appendFileSync(process.env.LOG_DIR + '/pw-play.log', s + '\\n');
 log('start ' + process.pid + ' ' + process.argv.slice(2).join(' '));
+// a file to play (a recorded line): it "plays" for 200 ms
+const file = process.argv.slice(2).find((a) => a.endsWith('.wav'));
+if (file) setTimeout(() => { log('end ' + process.pid + ' file'); process.exit(0); }, 200);
 let n = 0;
 process.stdin.on('data', (d) => { n += d.length; });
 process.stdin.on('end', () => setTimeout(() => { log('end ' + process.pid + ' ' + n); process.exit(0); }, 50));
@@ -231,9 +234,11 @@ test('Off, Dictation, Always; gag and fall lines; the fallback without a block',
     assert.equal((await b.next('config')).voice, 'off');
     const n = (await b.lines('piper.log')).length;
     await b.turn({ text: 'wifi', dictated: true });
+    const plays = (await b.lines('pw-play.log')).length;
     b.send({ type: 'speak', text: 'Hey!' });
     await wait(150);
     assert.equal((await b.lines('piper.log')).length, n);
+    assert.equal((await b.lines('pw-play.log')).length, plays, 'off: the recorded hey is not played');
 
     // the voice changes during a reply without stopping the session
     b.send({ type: 'set', voice: 'dictation' });
@@ -279,3 +284,33 @@ for (const [how, msg] of [
       b.stop();
     }
   });
+
+// "Hey!" is a recording (assets/voice/hey.wav), played as it is: Piper is not asked, a hush cuts it
+test('a recorded line is played from its file, and hushed like a said one', async () => {
+  const b = await daemon();
+  try {
+    await b.next('config');
+    b.send({ type: 'set', voice: 'always' });
+    await b.next('config');
+    b.send({ type: 'speak', text: 'Hey!' });
+    await b.next('speaking', (e) => e.on);
+    const starts = async () => (await b.lines('pw-play.log')).filter((l) => l.startsWith('start'));
+    while (!(await starts()).length) await wait(5);
+    const start = (await starts())[0];
+    assert.match(start, /assets\/voice\/hey\.wav$/);
+    assert.ok(!(await b.lines('piper.log')).includes('Hey!'), 'Piper is not asked for a recorded line');
+    await b.next('speaking', (e) => !e.on);
+
+    // cut at once by a hush
+    b.send({ type: 'speak', text: 'Hey!' });
+    await b.next('speaking', (e) => e.on);
+    while ((await starts()).length < 2) await wait(5);
+    const pid = Number((await starts()).at(-1)!.split(' ')[1]);
+    b.send({ type: 'hush' });
+    await b.next('speaking', (e) => !e.on);
+    await wait(30);
+    assert.equal(alive(pid), false);
+  } finally {
+    b.stop();
+  }
+});
