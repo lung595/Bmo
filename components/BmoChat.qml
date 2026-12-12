@@ -597,15 +597,23 @@ FocusScope {
                         color: Theme.surfaceVariantText
                         font: input.font
                     }
-                    // Space on an empty field talks (held), anywhere else it is a space
+                    // Space held a moment on an empty field talks; a tap, or Space in text being
+                    // written (an input method may still hold it as preedit), is a space
+                    Timer {
+                        id: hold
+                        interval: 250
+                        onTriggered: {
+                            chat.listenAsked = true;
+                            chat.listen(true);
+                        }
+                    }
                     Keys.priority: Keys.BeforeItem
                     Keys.onPressed: event => {
-                        if (event.key === Qt.Key_Space && (input.text === "" || chat.listening || chat.listenAsked)) {
-                            // the first press can arrive marked as a repeat, so any press starts
-                            if (!chat.listening && !chat.listenAsked) {
-                                chat.listenAsked = true;
-                                chat.listen(true);
-                            }
+                        if (event.key === Qt.Key_Space && (chat.listening || chat.listenAsked || hold.running)) {
+                            event.accepted = true;
+                        } else if (event.key === Qt.Key_Space && input.text === "" && input.preeditText === "") {
+                            // the first press can arrive marked as a repeat, so any press counts
+                            hold.start();
                             event.accepted = true;
                         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                             chat.sendField();
@@ -624,7 +632,12 @@ FocusScope {
                         }
                     }
                     Keys.onReleased: event => {
-                        if (event.key === Qt.Key_Space && !event.isAutoRepeat && (chat.listening || chat.listenAsked)) {
+                        if (event.key !== Qt.Key_Space || event.isAutoRepeat)
+                            return;
+                        if (hold.running) {
+                            hold.stop();
+                            event.accepted = true;
+                        } else if (chat.listening || chat.listenAsked) {
                             chat.listen(false);
                             chat.listenAsked = false;
                             event.accepted = true;
