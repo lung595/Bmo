@@ -242,6 +242,8 @@ FocusScope {
                 input.text = (input.text ? input.text + " " : "") + ev.text;
             input.cursorPosition = input.text.length;
             input.forceActiveFocus();
+        } else if (ev.type === "act") {
+            face.doAct(ev.move, ev.mood);
         } else if (ev.type === "config") {
             model = ev.model;
             fast = ev.fast;

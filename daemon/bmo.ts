@@ -7,6 +7,7 @@
 //        epoch), then user | delta | tool | done{text,stats} | error; stats: {in,out,cost,conv,tps,ctx,window}
 //        (tokens in and out, this reply's and the conversation's cost in $, tokens a second, context used of window);
 //        listen{on} | level{rms,peak} every 40 ms | warn{warn: "low"|"clip"|null} | heard{text}, sent to every client.
+//   in {"type":"act","move","mood"} (the bmo_act tool) goes out to every client as is, so Bmo moves in the Island;
 //   asking the human (the bmo-pc tools): in {"type":"ask","id","title","detail"} from the tool, relayed to every other
 //        client (and to those that connect later) while it waits, and the Island is opened; in {"type":"answer","id","yes"}
 //        from the Island goes back to the tool, and every client gets {"type":"answered","id"}.
@@ -28,7 +29,7 @@ const CWD = join(homedir(), '.local/share/bmo/brain'); // empty dir: no project 
 const PROMPT = `Tu es Bmo, la petite console vivante d'Adventure Time, qui habite l'Island du bureau de l'utilisateur (Linux, niri, Dux Modular Shell).
 Tu parles français, avec la voix joyeuse et un peu naïve de Bmo, mais tu restes utile et précis.
 Tes réponses s'affichent dans une petite bulle : une à trois phrases, pas de markdown lourd, pas de tableau.
-Tu contrôles le PC avec les outils bmo-pc. Les outils shell et fichiers demandent l'accord de l'utilisateur ; si c'est refusé, ne réessaie pas.`;
+Tu contrôles le PC avec les outils bmo-pc, et ton propre corps dans l'Island avec bmo_act (tourner sur toi-même, sauter, danser, saluer, hocher ou secouer la tête, avec une expression) : utilise-le quand on te demande de bouger, ou pour montrer une émotion de temps en temps. Les outils shell et fichiers demandent l'accord de l'utilisateur ; si c'est refusé, ne réessaie pas.`;
 
 type Stats = { in: number; out: number; cost: number; conv: number; tps: number; ctx: number; window: number };
 type Msg = { role: 'user' | 'bmo'; text: string; at: number; stats?: Stats };
@@ -39,6 +40,8 @@ export const MODELS = [
   { id: 'claude-haiku-5-5', name: 'Haiku 5.5', about: 'rapide, économe' },
   { id: 'claude-fable-5-2', name: 'Fable 5.2', about: '' },
 ];
+export const ACTS = ['spin', 'jump', 'dance', 'wave', 'nod', 'shake'];
+export const MOODS = ['happy', 'surprised', 'tired', 'content', 'wink'];
 const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
 const IMAGE_MAX = 5 << 20; // the API's limit for one image
 
@@ -194,6 +197,7 @@ async function serve() {
       try { m = JSON.parse(line); } catch { return; }
       if (m.type === 'say' && typeof m.text === 'string') say(m.text, m.images);
       else if (m.type === 'set') set(m);
+      else if (m.type === 'act') send({ type: 'act', move: ACTS.includes(m.move) ? m.move : '', mood: MOODS.includes(m.mood) ? m.mood : '' });
       else if (m.type === 'reset') reset();
       else if (m.type === 'listen') listen(m);
       else if (m.type === 'ask' && typeof m.id === 'string') {

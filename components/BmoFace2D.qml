@@ -1654,6 +1654,26 @@ Item {
         }
         if (talking)
             o.screen.mouth = Math.floor(t * 7) % 2 ? "open" : "smile";
+        if (act && clock < actFrom + actLen) {
+            const u = (clock - actFrom) / actLen, k = 2 * Math.PI * u;
+            if (act === "spin")
+                o.turn += 2 * Math.PI * smooth(u);
+            else if (act === "jump")
+                o.bob += 0.14 * Math.abs(Math.sin(2 * k));
+            else if (act === "dance") {
+                o.turn += 0.3 * Math.sin(3 * k);
+                o.bob += 0.025 * Math.abs(Math.sin(3 * k));
+                o.armL = { "a": 1.5 + 0.5 * Math.sin(3 * k), "bend": 0.35 * Math.sin(3 * k - 0.8) };
+                o.armR = { "a": 1.5 - 0.5 * Math.sin(3 * k), "bend": -0.35 * Math.sin(3 * k - 0.8) };
+            } else if (act === "wave")
+                o.armR = { "a": 2.7 + 0.35 * Math.sin(4 * k), "bend": 0.5 };
+            else if (act === "nod")
+                o.camTilt = (o.camTilt || 0) + 0.12 * Math.sin(2 * k);
+            else if (act === "shake")
+                o.turn += 0.3 * Math.sin(3 * k) * (1 - u);
+            if (actMood)
+                Object.assign(o.screen, moods[actMood] || {});
+        }
         o.turn += restTurn + yawOff;
         o.camTilt = pitchOff;
         if (pressed && (grab.pressed || clock < pressUntil))
@@ -1661,6 +1681,26 @@ Item {
         if (reaction && clock < reactUntil)
             Object.assign(o.screen, reaction);
         return o;
+    }
+
+    // Something Bmo does when asked (the bmo_act tool): a move, and a face, for a moment
+    property string act: ""
+    property string actMood: ""
+    property real actFrom: 0
+    property real actLen: 0
+    readonly property var actLengths: ({ "spin": 1.6, "jump": 1.2, "dance": 3.0, "wave": 1.6, "nod": 1.2, "shake": 1.2, "": 1.5 })
+    readonly property var moods: ({
+        "happy": { "eyes": "happy", "mouth": "open" },
+        "surprised": { "eyes": "wide", "mouth": "o" },
+        "tired": { "eyes": "half", "mouth": "flat" },
+        "content": { "eyes": "closed", "mouth": "smile" },
+        "wink": { "wink": true, "mouth": "smile" }
+    })
+    function doAct(move, mood) {
+        act = move || "";
+        actMood = mood || "";
+        actFrom = clock;
+        actLen = actLengths[act] ?? 1.5;
     }
 
     // At rest he faces the chat on his right. A drag turns him off it (yawOff about his upright

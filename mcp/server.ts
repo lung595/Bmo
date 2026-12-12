@@ -130,6 +130,15 @@ export function buildServer(): McpServer {
     inputSchema: { id: z.number().int() },
   }, async ({ id }) => ok(await run('niri', ['msg', 'action', 'focus-window', '--id', String(id)])));
 
+  s.registerTool('bmo_act', {
+    description: "Move Bmo's own body in the Island: spin around, jump, dance, wave, nod or shake his head, with a face (mood). Harmless, no approval needed.",
+    inputSchema: { move: z.enum(['spin', 'jump', 'dance', 'wave', 'nod', 'shake']).optional(), mood: z.enum(['happy', 'surprised', 'tired', 'content', 'wink']).optional() },
+  }, async ({ move, mood }) => new Promise((done) => {
+    const c = createConnection(SOCK);
+    c.once('error', () => done(text("L'Island de Bmo n'est pas lancée.", true)));
+    c.once('connect', () => c.end(JSON.stringify({ type: 'act', move, mood }) + '\n', () => done(text('ok'))));
+  }));
+
   s.registerTool('run_shell', {
     description: 'Run a bash command on the PC. The user must approve it first. 60 s limit.',
     inputSchema: { command: z.string(), cwd: z.string().optional() },

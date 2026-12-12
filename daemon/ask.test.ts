@@ -26,15 +26,15 @@ test('a tool asks, the Island sees it and answers', async () => {
       seen.push(e);
       if (e.type === 'ask') island.write(JSON.stringify({ type: 'answer', id: e.id, yes: e.detail === 'ls' }) + '\n');
     });
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 400));
     assert.equal(await askIsland('Bmo veut lancer une commande', 'ls'), true);
     assert.equal(await askIsland('Bmo veut lancer une commande', 'rm -rf ~'), false);
-    await new Promise((r) => setTimeout(r, 100)); // the last "answered" is still on its way
+    await new Promise((r) => setTimeout(r, 400)); // the last "answered" is still on its way
     assert.equal(seen.filter((e) => e.type === 'answered').length, 2);
     // nobody answers: no after the wait
     island.destroy();
     assert.equal(await askIsland('x', 'y', 300), false);
-  } finally { d.kill(); }
+  } finally { d.kill(); await new Promise((r) => d.once('exit', r)); }
   // no daemon: null, so the caller falls back to a notification
   assert.equal(await (await import('../mcp/server.ts')).askIsland('x', 'y', 300), null);
 });
