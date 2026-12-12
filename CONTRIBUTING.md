@@ -5,7 +5,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) first: it says what lives where and how 
 ## Install
 
 You need DMS 2.1 or later on niri, Node 22.18 or later (it runs the TypeScript directly), the `claude` CLI
-signed in, and for voice whisper.cpp (`scripts/install-whisper.sh`). For the checks, Qt 6's `qmllint` and
+signed in, for dictation whisper.cpp (`scripts/install-whisper.sh`), and for BMO's voice Piper (`scripts/install-voice.sh`; `BMO_PIPER` points to another venv's python). For the checks, Qt 6's `qmllint` and
 `qmlformat` (on Fedora: `qt6-qtdeclarative-devel`; set `QMLLINT`, `QMLFORMAT` or `QT_ROOT_DIR` if they are
 elsewhere).
 
@@ -23,6 +23,7 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
 - `dms ipc call heybmo toggle` opens BMO in the Island; `window`, `show`, `hide` too.
 - `dms ipc call heybmo swap | fart | hey | fall <kind>` plays a scene or a gag; `snap /path.png` saves the open
   sheet as an image.
+- `BMO_VOICE_VOLUME=0` (or `BMO_VOICE_TARGET=<sink>`) in the daemon's environment keeps his voice silent while you test.
 - `heybmo "texte"` talks to the daemon from a terminal; `heybmo --serve` runs it in the foreground.
 - The daemon logs to `~/.local/state/heybmo/daemon.log`; the shell's log is under
   `$XDG_RUNTIME_DIR/quickshell/by-pid/<pid>/log.log` (or `qs log`).

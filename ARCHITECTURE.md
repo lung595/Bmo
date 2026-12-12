@@ -40,11 +40,11 @@ flowchart LR
 | `qml/face/`     | `Face.qml` runs the clocks, picks the pose and paints a canvas. The drawing is in ES modules: `body` (BMO himself), `projection`, `dimensions`, `geometry`, `ink` (palette, strokes, halftone), `hey-face`, `effects`, `motion` (keyframe tracks), `poses`, `moves`, `acts` (gags and falls), `swap` and `swap-comic` (the battery swap), `comic` and `lettering` (Spider-Verse pages). |
 | `qml/widgets/`  | The live cards: `WidgetCard` and `Hold` (the user always wins a control), and one card per subject.                                                                                                                                                                                                                                                                                     |
 | `qml/settings/` | The settings page, the store the plugin reads, and their shared defaults (`defaults.mjs`).                                                                                                                                                                                                                                                                                              |
-| `daemon/src/`   | `main.ts` wires the roles: `server` (socket, routing), `conversation` (timeline, turns, settings), `session` (the claude process), `history`, `prompt`, `approvals`, `dictation` (on `voice`), `act`, `hey`, `fart`, `images`, `client` (connect, the `heybmo` command), `config`.                                                                                                      |
+| `daemon/src/`   | `main.ts` wires the roles: `server` (socket, routing), `conversation` (timeline, turns, settings), `session` (the claude process), `history`, `prompt`, `approvals`, `dictation` (on `voice`), `say-block`, `speech` (on `speech-worker.py` and `visemes`), `act`, `hey`, `fart`, `images`, `client` (connect, the `heybmo` command), `config`.                                         |
 | `mcp/src/`      | `main.ts` (stdio or `--http`), `server.ts` (registers `tools/*`), `island.ts` (the line to the daemon), `run.ts` (commands and answers), `http.ts`.                                                                                                                                                                                                                                     |
 | `shared/`       | `protocol.ts`, the socket protocol, and `socket.ts`, its path.                                                                                                                                                                                                                                                                                                                          |
 | `test/`         | `qml/` (node tests of the QML side's pure modules) and `render/` (screenshots of the face).                                                                                                                                                                                                                                                                                             |
-| `scripts/`      | `heybmo` (the command), `install-whisper.sh`, `qml-check.ts` (qmllint and qmlformat).                                                                                                                                                                                                                                                                                                   |
+| `scripts/`      | `heybmo` (the command), `install-whisper.sh`, `install-voice.sh`, `qml-check.ts` (qmllint and qmlformat).                                                                                                                                                                                                                                                                               |
 | `docs/`         | Design material (the hey face's mockups).                                                                                                                                                                                                                                                                                                                                               |
 
 ## The protocol
@@ -57,7 +57,7 @@ change both together.
 
 In short: a client that connects gets `history` (with a reply still streaming, if any) and `config`. `say`
 starts a turn, which streams `user`, `delta`, `tool`, then `done` (or `error`). `set` changes the model, the
-speed or the reply language. `listen` drives the dictation (`listen`, `level`, `warn`, `heard`). A tool's
+speed or the reply language. `listen` drives the dictation (`listen`, `level`, `warn`, `heard`). His voice sends `speaking` and one `mouth` per sentence; `speak` (a gag's line) and `hush` go the other way. A tool's
 `ask` is relayed to the chats until one sends `answer`; its command's output streams as `out` and `cmd`.
 `act` (bmo_act), `widget` (show_widget), `override` (the user kept a value) and `changes` (what changed during
 an exchange) are relayed and kept on the exchange.
@@ -83,6 +83,26 @@ listens a moment for the user's `override`, so the model learns the user kept th
 5. Claude's `result` ends the turn: the daemon computes the stats, saves the reply with its commands, and
    sends `done`. Meanwhile the chat showed the words as they came, BMO danced (`Client.busy`) and talked
    (`spoke`), and the cards for the tools used appeared under the screen.
+
+## His voice
+
+BMO speaks English with `assets/voice/bmo.onnx` (Piper), whatever the screen's language. The model writes a
+short spoken version first in every reply, in a `<say>…</say>` block (`prompt.ts`). `say-block.ts` takes it out
+of the stream as it comes, so the screen, the history and a chat that reconnects never see it, even when a
+tag is cut between two chunks. Its sentences go to `speech.ts` as each one is whole, before the screen's text
+arrives.
+
+`speech.ts` keeps `speech-worker.py` running (Piper in the venv `scripts/install-voice.sh` makes, models warm),
+which returns each sentence's sound and phoneme timings. It writes the sound to one `pw-play` per utterance
+and sends the face each sentence's mouth shapes (`visemes.ts`) with the time its sound starts. The face
+(`lipsync.mjs`) draws them on BMO's screen, at the held drawing's time in Spider-Verse.
+
+- **When he speaks** (Settings › Voice): Off, Dictation (the reply to a dictated message, the default) or
+  Always. The lines of gags and falls (in English, in a bubble) speak unless Off; they never cut a reply.
+- **He goes quiet at once** when you hold Space, type, send a message, reset the chat or turn the voice off:
+  `pw-play` is killed and the rest of that reply is not said. Closing the Island does not stop him.
+- **No block**: if the model forgets it, he says the reply's first sentence when the reply is English and that
+  sentence is short, else nothing. A reply that is only a block shows the spoken text on the screen.
 
 ## How settings flow
 
