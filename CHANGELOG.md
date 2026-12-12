@@ -47,3 +47,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Changed
 
 - The plugin is heyBMO: id `heybmo`, `dms ipc call heybmo …`, the `heybmo` command, data in `~/.local/share/heybmo`, repository lung595/heyBMO.
+
+### Removed
+
+- The 3D look (`dms ipc call heybmo look 2d|3d`), its toon and ink shaders and the BMO (Realistic) model: the 2D Bmo replaced it long ago and nothing loaded them any more.

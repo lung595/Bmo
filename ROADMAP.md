@@ -7,8 +7,8 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] The states to show: idle, listening, thinking, speaking, waiting for a reply, error.
 - [x] Three directions for the Island and the chat: native Island, Console, Companion.
 - [ ] Pick one direction, then port it to QML.
-- [x] Rendering: Bmo drawn in 2D like the show, in a QML Canvas: a projected box, flat fills, black ink, rubber-hose limbs. A 3D toon Bmo in Qt Quick 3D was tried first and dropped; it stays behind `dms ipc call heybmo look 3d`.
-- [ ] ~~The 3D model~~: parked with the 3D look. The fan-made [BMO (Realistic)](assets/models/bmo-realistic) by mikeinel (CC BY 4.0) stays in the repo.
+- [x] Rendering: Bmo drawn in 2D like the show, in a QML Canvas: a projected box, flat fills, black ink, rubber-hose limbs. A 3D toon Bmo in Qt Quick 3D was tried first and dropped, then removed from the repo.
+- [ ] ~~The 3D model~~: dropped with the 3D look.
 
 ## The face in the Island
 

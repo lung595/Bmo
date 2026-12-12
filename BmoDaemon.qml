@@ -7,7 +7,7 @@ import qs.Widgets
 import "components/recharge.mjs" as Recharge
 
 // Bmo, instantiated once. `dms ipc call heybmo toggle` (niri: Mod+Shift+B) shows
-// the 3D Bmo in the Island of the focused screen.
+// Bmo and his chat in the Island of the focused screen.
 //
 // DMS 2.1 has no plugin face for the Island (IslandActivityService comes
 // later, see ROADMAP): like Sands, Bmo lends its face to the power menu slot
@@ -25,8 +25,6 @@ Item {
     // Read again at each opening (the query skips QML's component cache), so
     // a change to the face shows without restarting DMS
     property url faceUrl: ""
-    // "2d": drawn like the show; "3d": the Blender model with toon shading
-    property string look: "2d"
     // The face once loaded, and a scene waiting for it
     property var faceItem: null
     property string pendingScene: ""
@@ -156,7 +154,7 @@ Item {
             return "shown";
         giveBackLater.stop();
         if (!lent) {
-            faceUrl = faceFile();
+            faceUrl = chatFile();
             const at = islandOf(focusedName()) ?? islandOf("");
             if (!at)
                 return "no Island";
@@ -171,16 +169,8 @@ Item {
         }
         return "shown";
     }
-    function faceFile() {
-        return Qt.resolvedUrl(look === "3d" ? "components/BmoFace.qml" : "components/BmoChat.qml") + "?v=" + Date.now();
-    }
-    function setLook(name) {
-        if (name !== "2d" && name !== "3d")
-            return "2d or 3d";
-        look = name;
-        if (lent)
-            faceUrl = faceFile();
-        return "look " + name;
+    function chatFile() {
+        return Qt.resolvedUrl("components/BmoChat.qml") + "?v=" + Date.now();
     }
     function hide() {
         if (lent && showing)
@@ -201,14 +191,12 @@ Item {
         if (!windowOpen)
             faceItem = null;
     }
-    // Opens the Island if needed and plays a scene there (the 2D face only); in the window when it is open
+    // Opens the Island if needed and plays a scene there; in the window when it is open
     function play(name) {
         if (windowOpen && faceItem) {
             faceItem.play(name);
             return "playing " + name;
         }
-        if (look !== "2d")
-            return "scenes need the 2D look";
         pendingScene = name;
         const r = show();
         if (r !== "shown")
@@ -325,7 +313,7 @@ Item {
             Loader {
                 anchors.fill: parent
                 focus: true
-                source: Qt.resolvedUrl("components/BmoChat.qml") + "?v=" + Date.now()
+                source: root.chatFile()
                 onLoaded: {
                     item.windowed = true;
                     root.keepSelected(item);
@@ -413,10 +401,6 @@ Item {
                 return "not open";
             root.faceItem.grabToImage(r => r.saveToFile(path));
             return "saving " + path;
-        }
-        // dms ipc call heybmo look 2d|3d
-        function look(name: string): string {
-            return root.setLook(name);
         }
     }
 }
