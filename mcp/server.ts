@@ -296,7 +296,9 @@ export function buildServer(): McpServer {
       const r = await run('nmcli', ['-t', '-f', 'IN-USE,SSID,SIGNAL,SECURITY', 'device', 'wifi', 'list']);
       if (r.code !== 0) return ok(r);
       const lines = r.out.split('\n').filter((l) => action === 'list' || l.startsWith('*'));
-      return text('Wi-Fi ' + radio + '\n' + (lines.join('\n') || 'not connected'));
+      // the Wi-Fi cards and the wired link, so an unmanaged card or a cable is not read as "not connected"
+      const devs = (await run('nmcli', ['-t', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device'])).out.split('\n').filter((l) => /^[^:]+:wifi:|^[^:]+:ethernet:connected/.test(l));
+      return text('Wi-Fi ' + radio + '\n' + (devs.join('\n') || 'no Wi-Fi card') + '\n' + (lines.join('\n') || 'not connected'));
     }
     if (action === 'on') return change('wifi', () => run('nmcli', ['radio', 'wifi', 'on']));
     if (action === 'connect') {
@@ -320,7 +322,7 @@ export function buildServer(): McpServer {
     inputSchema: { action: z.enum(['status', 'brightness', 'night_on', 'night_off', 'temperature']), value: z.number().int().min(0).max(6000).optional(), device: z.string().optional() },
   }, async ({ action, value, device }) => {
     const dms = (...a: string[]) => () => run('dms', ['ipc', 'call', ...a]);
-    if (action === 'status') return text((await dms('brightness', 'list')()).out + '\n' + (await dms('night', 'status')()).out);
+    if (action === 'status') return text((await dms('brightness', 'list')()).out + '\n' + (await dms('brightness', 'status')()).out + '\n' + (await dms('night', 'status')()).out);
     if (action === 'brightness') return value === undefined || value > 100 ? text('brightness needs value 0-100', true) : change('brightness' + (device ? ':' + device : ''), dms('brightness', 'set', String(value), device ?? ''));
     if (action === 'temperature') return value === undefined || value < 1000 ? text('temperature needs value 1000-6000', true) : change('temperature', dms('night', 'setTargetTemp', String(value)));
     return change('night', dms('night', action === 'night_on' ? 'enable' : 'disable'));
@@ -331,7 +333,7 @@ export function buildServer(): McpServer {
     inputSchema: { action: z.enum(['status', 'set']), profile: z.enum(['power-saver', 'balanced', 'performance']).optional() },
   }, async ({ action, profile }) => {
     if (action === 'set') return profile ? change('profile', () => run('dms', ['ipc', 'call', 'powerprofile', 'set', profile])) : text('set needs profile', true);
-    const bat = (await run('sh', ['-c', 'for b in /sys/class/power_supply/BAT*; do echo "battery $(cat $b/capacity)% $(cat $b/status)"; done 2>/dev/null'])).out;
+    const bat = (await run('sh', ['-c', 'for b in /sys/class/power_supply/BAT*; do [ -e "$b" ] || continue; echo "battery $(cat $b/capacity)% $(cat $b/status)"; done 2>/dev/null'])).out;
     return text((bat.includes('%') ? bat : 'no battery') + '\nprofile: ' + (await run('dms', ['ipc', 'call', 'powerprofile', 'status'])).out);
   });
 
