@@ -390,6 +390,22 @@ function draw(ctx, o) {
         var slack = Math.max(0, LEG + 0.01 - len);
         var k1 = a3(a3(Hw, m3(down, len * 0.5)), m3(fw, slack * 1.5 - 0.025));
         var k2 = a3(a3(A, m3(q.u, len * 0.22)), m3(fw, slack * 0.8));
+        if (q.knee) {
+            // a knee lifted (q.knee, 0 to 1): two bones of a fixed length, the knee forward, then the leg is
+            // cut where the box hides it, like an arm, so a knee up in front of the box shows over it
+            // the knee goes forward, and out to the side by q.out (a knee seen from the front)
+            var ax = n3(s3(A, Hw)),
+                kw = a3(fw, m3(xf.dir([sx, 0, 0]), q.out || 0)),
+                kn = n3(s3(kw, m3(ax, kw[0] * ax[0] + kw[1] * ax[1] + kw[2] * ax[2]))),
+                bone = 0.14,
+                bulge = Math.sqrt(Math.max(0, bone * bone - (len * len) / 4)),
+                Kd = a3(mix3(Hw, A, 0.5), m3(kn, bulge)),
+                Kc = m3(s3(Kd, m3(a3(Hw, A), 0.125)), 1 / 0.75);
+            k1 = mix3(k1, Kc, q.knee);
+            k2 = mix3(k2, Kc, q.knee);
+            kneeLeg(sx, [Hw, k1, k2, A], toe, lw);
+            return;
+        }
         var a = v.p(Hw),
             c1 = v.p(k1),
             c2 = v.p(k2),
@@ -412,6 +428,47 @@ function draw(ctx, o) {
                     .concat([t]),
                 lw,
             );
+    }
+
+    // A leg with its knee up, sampled in the world and sorted like an arm: the stretches the box hides go
+    // before it, the ones in front of it after; a stretch beside the box goes with its neighbours
+    var kneeLegs = {};
+    function kneeLeg(sx, Q, toe, lw) {
+        var N = 14,
+            pts = [],
+            lab = [],
+            j;
+        for (j = 0; j <= N + 2; j++) {
+            var w = j <= N ? bez(Q, 0, j / N) : mix3(Q[3], toe, (j - N) / 2);
+            pts.push(v.p(w));
+            lab.push(layer(xf.inv(w)));
+        }
+        var last = 0;
+        for (j = 0; j < lab.length; j++) last = lab[j] = lab[j] || last;
+        for (j = lab.length - 1; j >= 0; j--) last = lab[j] = lab[j] || last;
+        var runs = [],
+            i0 = 0;
+        for (j = 1; j <= lab.length; j++)
+            if (j === lab.length || lab[j] !== lab[i0]) {
+                runs.push({ lab: lab[i0] || 1, i0: Math.max(0, i0 - 1), i1: Math.min(j, lab.length - 1) });
+                i0 = j;
+            }
+        kneeLegs[sx] = { pts: pts, runs: runs, lw: lw };
+        drawKneeLeg(sx, 1);
+    }
+    function drawKneeLeg(sx, pass) {
+        var g = kneeLegs[sx];
+        if (!g) return;
+        g.runs.forEach(function (r) {
+            if (r.lab !== pass) return;
+            var f = function (c) {
+                c.moveTo(g.pts[r.i0][0], g.pts[r.i0][1]);
+                for (var k = r.i0 + 1; k <= r.i1; k++) c.lineTo(g.pts[k][0], g.pts[k][1]);
+            };
+            stroke(ctx, f, g.lw + 2 * ink, C.ink);
+            stroke(ctx, f, g.lw, C.limb);
+            if (comic) limbTone(ctx, g.pts.slice(r.i0, r.i1 + 1), g.lw);
+        });
     }
 
     // comic: only where the hands are, for the smears
@@ -552,6 +609,7 @@ function draw(ctx, o) {
     if (!flat) {
         TOUCH.body = hull(all);
         TOUCH.buttons = [];
+        TOUCH.screen = [];
     }
     // comic: dots in a face in the shade, bigger toward its bottom
     var tone = function (f) {
@@ -642,11 +700,15 @@ function draw(ctx, o) {
                 );
             }
         } else if (!sc.off && !sc.flash) {
-            fringe(function () {
+            if (!sc.art || sc.art.k < 1) {
+                fringe(function () {
+                    screenFace(F);
+                });
                 screenFace(F);
-            });
-            screenFace(F);
+            }
+            if (sc.art && !flat) screenArt(F, sc.art);
         }
+        if (!flat) TOUCH.screen = F(rrect(0, 0.24, 0.46, 0.38, 0.05));
         poly(ctx, F(rrect(-0.12, -0.04, 0.3, 0.025, 0.004)), C.slot, true, ink * 0.8);
         raised(circle(0.22, -0.04, 0.018), C.blue, "blue");
         var cx0 = -0.17,
@@ -817,6 +879,76 @@ function draw(ctx, o) {
         }
     }
 
+    // A picture on the screen (a video's, a song's cover), k its opacity, cut to fill the screen like a TV;
+    // ui ("play" or "pause"): the media controls along its bottom, under the pointer
+    function screenArt(F, art) {
+        var edge = F(rrect(0, 0.24, 0.46, 0.38, 0.05)),
+            q = F([
+                [-0.23, 0.43],
+                [0.23, 0.43],
+                [-0.23, 0.05],
+            ]);
+        var iw = art.w || 16,
+            ih = art.h || 9,
+            sa = 0.46 / 0.38,
+            sw = iw,
+            sh = ih;
+        if (iw / ih > sa) sw = ih * sa;
+        else sh = iw / sa;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(edge[0][0], edge[0][1]);
+        edge.forEach(function (p) {
+            ctx.lineTo(p[0], p[1]);
+        });
+        ctx.closePath();
+        ctx.clip();
+        ctx.globalAlpha = art.k;
+        ctx.save();
+        ctx.transform(q[1][0] - q[0][0], q[1][1] - q[0][1], q[2][0] - q[0][0], q[2][1] - q[0][1], q[0][0], q[0][1]);
+        ctx.drawImage(art.url, (iw - sw) / 2, (ih - sh) / 2, sw, sh, 0, 0, 1, 1);
+        ctx.restore();
+        if (art.ui) {
+            ctx.globalAlpha = 0.72 * art.k;
+            poly(ctx, F(rrect(0, 0.1, 0.4, 0.085, 0.03)), "#1c1c1c", false);
+            ctx.globalAlpha = art.k;
+            var ic = "#fffbe6",
+                y = 0.1;
+            // previous and next: a bar and a triangle; in the middle, play or pause
+            [-1, 1].forEach(function (d) {
+                var x = d * 0.12;
+                poly(
+                    ctx,
+                    F([
+                        [x - d * 0.016, y + 0.022],
+                        [x - d * 0.016, y - 0.022],
+                        [x + d * 0.014, y],
+                    ]),
+                    ic,
+                    false,
+                );
+                poly(ctx, F(rrect(x + d * 0.02, y, 0.008, 0.044, 0.002)), ic, false);
+            });
+            if (art.ui === "pause")
+                [-0.011, 0.011].forEach(function (x) {
+                    poly(ctx, F(rrect(x, y, 0.011, 0.05, 0.003)), ic, false);
+                });
+            else
+                poly(
+                    ctx,
+                    F([
+                        [-0.014, y + 0.026],
+                        [-0.014, y - 0.026],
+                        [0.022, y],
+                    ]),
+                    ic,
+                    false,
+                );
+        }
+        ctx.restore();
+        poly(ctx, edge, null, true, ink);
+    }
+
     // The hey face: its cells over the screen (0.46 by 0.38), a run of one colour drawn as one quad
     function heyFace(F, rows) {
         var cw = 0.46 / HEY_W,
@@ -963,6 +1095,8 @@ function draw(ctx, o) {
         drawLeg(-nearSide, true);
         drawLeg(nearSide, true);
     }
+    drawKneeLeg(-nearSide, 2);
+    drawKneeLeg(nearSide, 2);
     drawArm(-nearSide, 2);
     drawArm(nearSide, 2);
     loose.forEach(function (pr) {
