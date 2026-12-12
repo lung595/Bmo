@@ -179,7 +179,8 @@ Item {
         doAct("", "", keys);
         act = "fall";
         actHold = comic ? Acts.fallMoment(fallKind, dx) : null;
-        fell(reaction, keys[keys.length - 1].t);
+        // in Spider-Verse he is up later by the freeze frame's hold
+        fell(reaction, keys[keys.length - 1].t + holdLen());
     }
     // Seconds into the act, stopped while its moment is held
     function actX() {
