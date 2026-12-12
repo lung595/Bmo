@@ -56,6 +56,26 @@ Item {
     // a new song's cover shows once it is loaded
     property bool coverDue: false
 
+    // for `dms ipc call heybmo music`: what he hears and the beat he is on, against the player's
+    function report() {
+        const g = face?.groove, t = tempo && tempo.key === key ? tempo : Media.DEFAULT_TEMPO;
+        return {
+            "active": active,
+            "player": player?.identity ?? "",
+            "kind": kind,
+            "why": meta ? Media.mediaKind(meta).why : "",
+            "key": key,
+            "playing": playing,
+            "dancing": dancing,
+            "watching": watching,
+            "tempo": tempo,
+            "hearing": hearing,
+            "pos": player?.positionSupported ? player.position : null,
+            "faceBeat": g ? g.b0 + (face.t - g.t0) * g.bpm / 60 : null,
+            "playerBeat": player?.positionSupported && dancing ? Media.beatAt(player.position, t) : null
+        };
+    }
+
     // the media controls on his screen: prev, toggle or next
     function control(what) {
         if (what === "prev")

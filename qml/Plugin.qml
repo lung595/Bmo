@@ -303,6 +303,11 @@ Item {
         function skate(tricks: string): string {
             return root.play("skate:" + tricks);
         }
+        // dms ipc call heybmo music: what plays as BMO sees it (music or video, the tempo, his beat against the
+        // player's), as JSON
+        function music(): string {
+            return root.chat ? JSON.stringify(root.chat.musicState()) : "not open";
+        }
         // dms ipc call heybmo snap /path.png: saves the open sheet as an image (a screenshot would
         // put its own notice in the Island and push Bmo out)
         function snap(path: string): string {

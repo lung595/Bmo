@@ -131,6 +131,10 @@ FocusScope {
             openExchangeMenu(daemon.exchanges[i].at, cell);
         return !!cell;
     }
+    // the music as BMO follows it (the IPC's music)
+    function musicState() {
+        return music.report();
+    }
     // nothing going on: no reply, no scene or move, nobody typing or talking
     function idle() {
         return !daemon.busy && !daemon.listening && !daemon.listenAsked && !composer.text && !box.face.scene && box.face.actX() >= box.face.actLen;

@@ -149,8 +149,13 @@ Item {
     function flashArt() {
         artUntil = clock + 2.2;
     }
+    // the picture is loaded at most this big: a video's full HD thumbnail drawn at each paint costs a lot
+    readonly property var artSize: art?.w > 0 && art?.h > 0 ? {
+        "w": Math.round(art.w * Math.min(1, 360 / Math.max(art.w, art.h))),
+        "h": Math.round(art.h * Math.min(1, 360 / Math.max(art.w, art.h)))
+    } : null
     onArtChanged: if (art?.url)
-        canvas.loadImage(art.url)
+        canvas.loadImage(art.url, artSize ? Qt.size(artSize.w, artSize.h) : Qt.size(360, 360))
 
     // His voice: each sentence's mouth shapes (lipsync.mjs), on the face's clock
     property var mouthTracks: []
@@ -213,8 +218,8 @@ Item {
         if (artK > 0.001 && art)
             o.screen.art = {
                 "url": art.url,
-                "w": art.w,
-                "h": art.h,
+                "w": artSize?.w ?? 0,
+                "h": artSize?.h ?? 0,
                 "k": artK,
                 "ui": tv && screenHover ? (artPlaying ? "pause" : "play") : ""
             };
