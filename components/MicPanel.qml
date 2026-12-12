@@ -21,7 +21,7 @@ Column {
     signal toggleMute()
     signal nextLang()
 
-    spacing: 6
+    spacing: 8
 
     Rectangle {
         width: parent.width

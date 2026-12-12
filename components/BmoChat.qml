@@ -22,7 +22,7 @@ FocusScope {
     property alias comic: face.comic
 
     readonly property int sheetWidth: 720
-    readonly property int sheetHeight: 400
+    readonly property int sheetHeight: 440
     implicitWidth: sheetWidth
     implicitHeight: sheetHeight
 
@@ -248,13 +248,15 @@ FocusScope {
     // Bmo's own box, on the left; he leans in to listen
     Item {
         id: box
-        x: 12
-        y: 12
-        width: 190
-        height: parent.height - 24
+        x: 6
+        y: 6
+        width: 262
+        height: bottomBar.y - y - 4
         BmoFace2D {
             id: face
+            // his drawing sits high in its frame (room for the swap's jump): lowered to the box's middle
             anchors.fill: parent
+            anchors.topMargin: 44
             dancing: chat.busy
             talking: talkHold.running
             rotation: chat.listening ? -7 : 0
@@ -270,11 +272,11 @@ FocusScope {
 
     Column {
         id: right
-        x: box.x + box.width + 12
-        y: 18
-        width: parent.width - x - 18
-        height: parent.height - 36
-        spacing: 12
+        x: box.x + box.width + 14
+        y: 20
+        width: parent.width - x - 22
+        height: bottomBar.y - y - 18
+        spacing: 16
 
         // The timeline: a rail with one step per question. The chosen one is big (icon, time, what
         // it was about), its neighbours shrink step by step to an icon, then to dots. It stays in the
@@ -448,34 +450,48 @@ FocusScope {
             id: screen
             width: parent.width
             // as tall as its text, up to the room left above the mic
-            height: Math.min(right.height - y - micPanel.height - right.spacing, screenCol.height + 28)
-            radius: 16
+            height: Math.min(right.height - y, screenCol.height + 36)
+            radius: 26
             Behavior on height {
                 NumberAnimation {
-                    duration: 200
+                    duration: 260
                     easing.type: Easing.OutCubic
                 }
             }
-            color: "#1f3a2c"
-            border.width: 2
-            border.color: "#0e2218"
+            // Bmo's own colour, a quiet green
+            color: "#21322a"
+            border.width: 1
+            border.color: "#2c443a"
             readonly property bool live: chat.listening
             readonly property string label: chat.listening ? "> J'ÉCOUTE…" : chat.shown ? "> " + chat.shown.ask.toUpperCase() : "> BIP !"
             Flickable {
                 id: replyView
                 anchors.fill: parent
-                anchors.margins: 14
+                anchors.margins: 18
                 contentHeight: screenCol.height
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 Column {
                     id: screenCol
                     width: replyView.width
-                    spacing: 2
+                    spacing: 4
+                    // another exchange fades and slides in
+                    Connections {
+                        target: chat
+                        function onSelectedChanged() {
+                            swap.restart();
+                        }
+                    }
+                    ParallelAnimation {
+                        id: swap
+                        NumberAnimation { target: screenCol; property: "opacity"; from: 0; to: 1; duration: 220; easing.type: Easing.OutCubic }
+                        NumberAnimation { target: screenCol; property: "y"; from: 8; to: 0; duration: 260; easing.type: Easing.OutCubic }
+                    }
                     Text {
                         width: parent.width
                         text: screen.label
-                        color: "#6fc596"
+                        // your words in your DMS colour, Bmo's in his green
+                        color: chat.listening ? "#6fc596" : Theme.primary
                         font.family: vt323.name
                         font.pixelSize: 17
                         elide: Text.ElideRight
@@ -533,14 +549,15 @@ FocusScope {
             }
         }
 
-        // the mic stays at the bottom whatever the screen's height
-        Item {
-            width: parent.width
-            height: Math.max(0, right.height - screen.y - screen.height - micPanel.height - 2 * right.spacing)
-        }
-        Item {
-            width: parent.width
-            height: micPanel.height
+    }
+
+    // the field, edge to edge at the foot of the sheet; while you talk it makes way for the mic pill
+    Item {
+        id: bottomBar
+        x: 22
+        width: parent.width - 44
+        y: parent.height - 20 - micPanel.height
+        height: micPanel.height
         MicPanel {
             id: micPanel
             width: parent.width
@@ -571,18 +588,33 @@ FocusScope {
             Rectangle {
                 id: fieldBox
                 anchors.left: parent.left
-                anchors.right: sendBtn.left
-                anchors.rightMargin: 8
+                anchors.right: parent.right
                 height: parent.height
                 radius: 28
                 color: Theme.surfaceContainer
-                border.width: input.activeFocus ? 2 : 1
-                border.color: input.activeFocus ? Theme.primary : Theme.outline
+                border.width: 1
+                border.color: input.activeFocus ? Theme.primary : Qt.alpha(Theme.outline, 0.5)
+                Behavior on border.color {
+                    ColorAnimation {
+                        duration: 160
+                    }
+                }
+                DIconButton {
+                    id: sendBtn
+                    anchors.right: parent.right
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    variant: "filled"
+                    iconName: "send"
+                    opacity: enabled ? 1 : 0.35
+                    enabled: socket.connected && input.text.trim().length > 0
+                    onClicked: chat.sendField()
+                }
                 TextInput {
                     id: input
                     anchors.fill: parent
-                    anchors.leftMargin: 22
-                    anchors.rightMargin: 22
+                    anchors.leftMargin: 24
+                    anchors.rightMargin: 64
                     verticalAlignment: TextInput.AlignVCenter
                     color: Theme.surfaceText
                     selectionColor: Theme.primary
@@ -645,17 +677,6 @@ FocusScope {
                     }
                 }
             }
-            DIconButton {
-                id: sendBtn
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                variant: "filled"
-                size: "m"
-                iconName: "send"
-                enabled: socket.connected && input.text.trim().length > 0
-                onClicked: chat.sendField()
-            }
         }
         }
-    }
 }
