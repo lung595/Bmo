@@ -1,4 +1,5 @@
 import QtQuick
+import "../../qml/face/dance.mjs" as Dance
 import "../../qml/face/swap-comic.mjs" as SwapComic
 
 // Draws the face at fixed clock times and saves each frame, for the render tests (run.ts).
@@ -248,8 +249,135 @@ Window {
                     f.t = 1.0;
                     f.speakAt(-0.5, [[0, v]], 2000);
                 }
-            })))
+            })), [["walk", 0.5], ["sway", 0], ["groove", 0.5], ["reach", 0.5], ["shy", 1], ["steps", 0.5], ["robot", 0.5], ["hands", 0.5], ["spin", 1.8]].map(m => ({
+                "name": "dance-" + m[0],
+                "setup": f => harness.dance(f, m[1], {
+                        "move": {
+                            "name": m[0]
+                        },
+                        "energy": m[0] === "hands" ? 1 : 0.5
+                    })
+            })), [
+        {
+            "name": "dance-groove-front",
+            "setup": f => harness.dance(f, 1.5, {
+                    "move": {
+                        "name": "groove",
+                        "view": -0.45
+                    }
+                })
+        },
+        {
+            "name": "dance-groove-mirror",
+            "setup": f => harness.dance(f, 0.5, {
+                    "move": {
+                        "name": "groove",
+                        "m": -1
+                    }
+                })
+        },
+        {
+            // seed 1 turns from three-quarters to the front across the set that starts on beat 40
+            "name": "dance-set-blend",
+            "setup": f => harness.dance(f, 39.6, {})
+        },
+        {
+            "name": "dance-in",
+            "setup": f => {
+                harness.dance(f, 2.5, {
+                    "move": {
+                        "name": "groove"
+                    }
+                });
+                f.grooveW = 0.5;
+            }
+        },
+        {
+            "name": "dance-calm-voice",
+            "setup": f => {
+                harness.dance(f, 0.5, {
+                    "move": {
+                        "name": "groove"
+                    }
+                });
+                f.calmW = 1;
+                f.speakAt(f.clock - 0.5, [[0, "open"]], 2000);
+            }
+        },
+        {
+            "name": "sv-dance",
+            "setup": f => {
+                f.comic = true;
+                f.poseRate = 12;
+                harness.dance(f, 2.5, {
+                    "move": {
+                        "name": "steps"
+                    }
+                });
+            }
+        },
+        {
+            "name": "sv-dance-hold",
+            "setup": f => {
+                f.comic = true;
+                f.poseRate = 12;
+                harness.dance(f, 42.5, {});
+                f.clock = 100.2;
+                f.grooveHold = {
+                    "from": 100,
+                    "t": f.t,
+                    "mo": Dance.holdBetween(1, 0.5, 42, 43) // qmllint disable missing-property
+                };
+            }
+        },
+        {
+            "name": "tv-sit",
+            "setup": f => {
+                f.t = 5;
+                f.tv = true;
+                f.tvW = 1;
+                f.art = {
+                    "url": Qt.resolvedUrl("thumb.png"),
+                    "w": 320,
+                    "h": 180
+                };
+                f.artK = 1;
+                f.artPlaying = true;
+                f.screenHover = true;
+            }
+        },
+        {
+            "name": "cover-flash",
+            "setup": f => {
+                harness.dance(f, 1, {
+                    "move": {
+                        "name": "sway"
+                    }
+                });
+                f.art = {
+                    "url": Qt.resolvedUrl("cover.png"),
+                    "w": 200,
+                    "h": 200
+                };
+                f.artK = 0.8;
+            }
+        }
+    ])
     property int index: -1
+
+    // a face dancing at beat b of a song at 110 BPM (seed 1); g: more of the groove (move, energy)
+    function dance(f, b, g) {
+        f.t = 10 + b * 60 / 110;
+        f.clock = f.t;
+        f.groove = Object.assign({
+            "bpm": 110,
+            "t0": 10,
+            "b0": 0,
+            "energy": 0.5,
+            "seed": 1
+        }, g);
+        f.grooveW = 1;
+    }
 
     width: 320
     height: 360
