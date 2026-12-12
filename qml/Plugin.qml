@@ -249,6 +249,10 @@ Item {
         function window(): string {
             return root.detach();
         }
+        // dms ipc call heybmo island: from his window back to the Island
+        function island(): string {
+            return root.attach();
+        }
         function show(): string {
             return root.show();
         }
