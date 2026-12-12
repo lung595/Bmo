@@ -2,7 +2,7 @@
 // of the track.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { anchor, beatAt, DEFAULT_TEMPO, mediaKind, trackKey } from '../../qml/music/media.mjs';
+import { anchor, beatAt, DEFAULT_TEMPO, mediaKind, songSeed, trackKey } from '../../qml/music/media.mjs';
 
 const kind = (m: object) => mediaKind(m).kind;
 
@@ -73,4 +73,10 @@ test('beat n falls at offset + n * 60 / bpm in track time', () => {
   // the face's beat a second later on its clock: two beats on
   assert.equal(a.b0 + ((4 - a.t0) * a.bpm) / 60, 22);
   assert.equal(DEFAULT_TEMPO.bpm, 110);
+});
+
+test('a song always gets the same seed, another song another one', () => {
+  assert.equal(songSeed('band\nsong'), songSeed('band\nsong'));
+  assert.notEqual(songSeed('band\nsong'), songSeed('band\nother'));
+  assert.ok(Number.isInteger(songSeed('x')) && songSeed('x') >= 0);
 });

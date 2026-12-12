@@ -12,6 +12,15 @@ Item {
     property alias comic: face.comic
     property alias dancing: face.dancing
     property alias talking: face.talking
+    // the music: Dance while thinking, a video on (he sits and watches), its picture, playing or paused, and
+    // how often to paint while he dances
+    property alias thinkDance: face.thinkDance
+    property alias tv: face.tv
+    property alias art: face.art
+    property alias artPlaying: face.artPlaying
+    property alias danceFps: face.danceFps
+    // a click on his screen while he watches: prev, toggle or next
+    signal screenClicked(string what)
     property bool listening: false
     // a line shows in the bubble: the chat has him say it aloud
     signal said(string text)
@@ -47,6 +56,7 @@ Item {
         anchors.fill: parent
         anchors.topMargin: 44
         // once he is up, a line in a bubble over him
+        onScreenClicked: what => box.screenClicked(what)
         onFell: (reaction, upAt, what) => box.sayLater(box.pick((what === "skate" ? box.skateLines : box.fallLines)[reaction]), upAt * 1000)
         Timer {
             id: fallSay

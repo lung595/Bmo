@@ -32,6 +32,34 @@ PluginSettings {
     }
 
     ToggleSetting {
+        settingKey: "danceMusic"
+        label: "Dance to music"
+        description: "While BMO shows, he dances to the song your player plays (the one DMS's media widget shows), on its beat, and shows its cover a moment when it changes. A video: he sits and watches it on his screen; click it to pause. To learn a new song's tempo he listens to it once, about 6 s, only on AC: the sound stays in memory, is never saved or sent, and only the tempo is kept (~/.local/share/heybmo/tempo.json). Nothing runs while he is hidden."
+        defaultValue: Defaults.DEFAULTS.danceMusic
+    }
+
+    SelectionSetting {
+        settingKey: "thinkDance"
+        label: "Dance while thinking"
+        description: "What BMO does while he works on a reply."
+        options: [
+            {
+                "label": "Off",
+                "value": "off"
+            },
+            {
+                "label": "Current dance",
+                "value": "busy"
+            },
+            {
+                "label": "New dance",
+                "value": "new"
+            }
+        ]
+        defaultValue: Defaults.DEFAULTS.thinkDance
+    }
+
+    ToggleSetting {
         settingKey: "fartSound"
         label: "Sounds"
         description: "Short made-up sounds (pw-play): BMO's farts, and his skateboard's wheels, pops and landings. Each one is new."

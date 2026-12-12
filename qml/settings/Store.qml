@@ -13,6 +13,8 @@ Item {
     property string motion: load("motion")
     property string shortcut: load("shortcut")
     property bool fartSound: load("fartSound")
+    property bool danceMusic: load("danceMusic")
+    property string thinkDance: load("thinkDance")
     property string voice: load("voice")
     // the voice the strip's speaker turns back on (this session)
     property string voiceBack: "dictation"

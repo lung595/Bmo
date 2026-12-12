@@ -77,6 +77,8 @@ Scope {
     signal spoke
     // his voice: a sentence's mouth shapes (at: ms since the epoch, shapes: [ms, viseme], len: ms)
     signal mouth(real at, var shapes, real len)
+    // a track's tempo (the music's beat): key, bpm (null: unknown), offset, energy
+    signal tempo(var ev)
 
     onChatLangChanged: setConfig({
         "chatLang": chatLang
@@ -119,6 +121,15 @@ Scope {
         return true;
     }
     // he goes quiet at once (the user types)
+    // the music: a track's tempo, from the daemon's cache or heard once (shared/protocol.ts, type tempo)
+    function askTempo(m) {
+        if (!socket.connected)
+            return false;
+        write(Object.assign({
+            "type": "tempo"
+        }, m));
+        return true;
+    }
     function hush() {
         if (speaking && socket.connected)
             write({
@@ -344,6 +355,8 @@ Scope {
             speaking = ev.on;
         } else if (ev.type === "mouth") {
             mouth(ev.at, ev.shapes, ev.len);
+        } else if (ev.type === "tempo") {
+            tempo(ev);
         } else if (ev.type === "config") {
             provider = ev.provider ?? "claude";
             model = ev.model;

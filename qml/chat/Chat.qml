@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import qs.Services
 import "exchanges.mjs" as Exchanges
+import "../music"
 
 // The chat in the open Island (or in BMO's own window): Bmo on the left in a box of his own, on the right the
 // timeline of the exchanges, the reply on his green screen and the live cards, and the composer at the foot.
@@ -39,6 +40,14 @@ FocusScope {
     signal voiceToggled
     // the exchange on screen, kept by the plugin while BMO moves between the Island and the window
     property alias selectedAt: daemon.selectedAt
+    // BMO shows (the Island open, or his window): the music is looked at only then
+    property bool shown: false
+    // Settings › Dance to music, and Dance while thinking ("off", "busy": the dance on the spot, "new": the
+    // music's dance at a fixed tempo)
+    property bool danceMusic: true
+    property alias thinkDance: box.thinkDance
+    // on AC (or no battery): he may listen to a new song to learn its tempo, and dances at the full frame rate
+    property bool onAC: true
 
     readonly property int sheetWidth: 720
     readonly property int sheetHeight: 528
@@ -169,6 +178,14 @@ FocusScope {
         onSpeakingChanged: if (!speaking)
             box.face.hush()
     }
+    // what plays: a song he dances to, a video he watches on his screen
+    Music {
+        id: music
+        active: chat.shown && chat.danceMusic
+        mayListen: chat.onAC
+        client: daemon
+        face: box.face
+    }
     // the mouth keeps moving a moment after the last words arrived
     Timer {
         id: talkHold
@@ -201,6 +218,11 @@ FocusScope {
             talking: talkHold.running && !daemon.speaking
             listening: daemon.listening
             onSaid: text => daemon.speakLine(text)
+            tv: music.watching
+            art: music.picture
+            artPlaying: music.playing
+            danceFps: chat.onAC ? 60 : 30
+            onScreenClicked: what => music.control(what)
         }
 
         Column {

@@ -8,6 +8,10 @@ export const DEFAULTS = {
     // "last" brings back the window while it is open, "island" always opens the Island
     shortcut: "last",
     fartSound: false,
+    // he dances to the music that plays (MPRIS), and watches a video on his screen
+    danceMusic: true,
+    // while he works on a reply: "off", "busy" (the dance on the spot) or "new" (the music's dance, fixed tempo)
+    thinkDance: "busy",
     // "off", "dictation" (says the reply to a dictated message) or "always"; gags and falls speak unless off
     voice: "dictation",
     // "fr", "en" or "auto"
@@ -21,3 +25,4 @@ export const DEFAULTS = {
 export const MOTIONS = ["smooth", "spiderverse"];
 export const LANGS = ["fr", "en", "auto"];
 export const VOICES = ["off", "dictation", "always"];
+export const THINK_DANCES = ["off", "busy", "new"];

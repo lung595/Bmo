@@ -64,6 +64,9 @@ Item {
         item.poseRate = Qt.binding(() => root.poseRate);
         item.comic = Qt.binding(() => settings.comic);
         item.fartSound = Qt.binding(() => settings.fartSound);
+        item.danceMusic = Qt.binding(() => settings.danceMusic);
+        item.thinkDance = Qt.binding(() => settings.thinkDance);
+        item.onAC = Qt.binding(() => !BatteryService.batteryAvailable || BatteryService.isPluggedIn);
         item.voice = Qt.binding(() => settings.voice);
         item.lang = Qt.binding(() => settings.voiceLang);
         item.chatLang = Qt.binding(() => settings.chatLang);
@@ -74,6 +77,7 @@ Item {
     // The chat in the Island: told the Island's controller, it can move to the window, and plays what waited
     function chatInIsland(item) {
         item.controller = Qt.binding(() => island.controller);
+        item.shown = Qt.binding(() => island.showing);
         connectChat(item);
         item.detachRequested.connect(detach);
         if (pendingScene) {
@@ -84,6 +88,7 @@ Item {
     // The chat in the window: it can go back to the Island, and takes the keyboard at once
     function chatInWindow(item) {
         item.windowed = true;
+        item.shown = true;
         connectChat(item);
         item.attachRequested.connect(attach);
         item.focusFace();

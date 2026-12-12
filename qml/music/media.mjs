@@ -76,6 +76,13 @@ export function trackKey(m) {
     return "";
 }
 
+// A song's seed for its dance (FNV-1a of its key): a song always gets the same sets
+export function songSeed(key) {
+    let h = 2166136261;
+    for (const ch of String(key)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    return h >>> 0;
+}
+
 // The beat number at pos seconds into a track: beat n falls at offset + n * 60 / bpm
 export function beatAt(pos, tempo) {
     return ((pos - tempo.offset) * tempo.bpm) / 60;
