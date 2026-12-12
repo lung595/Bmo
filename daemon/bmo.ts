@@ -371,7 +371,7 @@ async function serve() {
         sendCmd(k);
         for (const o of clients) if (o !== c) o.write(JSON.stringify(ev) + '\n');
         // the card is in the Island: open it
-        spawn('dms', ['ipc', 'call', 'bmo', 'show'], { stdio: 'ignore' }).on('error', () => {});
+        spawn('dms', ['ipc', 'call', 'heybmo', 'show'], { stdio: 'ignore' }).on('error', () => {});
       } else if (m.type === 'answer' && typeof m.id === 'string') answer(m.id, m.yes === true);
       else if (m.type === 'out' && runs.get(m.id) === c) {
         const k = cmdOf(m.id), t = String(m.text);
