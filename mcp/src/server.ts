@@ -6,6 +6,7 @@ import { registerMedia } from './tools/media.ts';
 import { registerNetwork } from './tools/network.ts';
 import { registerScreen } from './tools/screen.ts';
 import { registerShell } from './tools/shell.ts';
+import { registerSkills } from './tools/skills.ts';
 
 export function buildServer(): McpServer {
   const s = new McpServer({ name: 'bmo-pc', version: '0.1.0' });
@@ -15,5 +16,6 @@ export function buildServer(): McpServer {
   registerShell(s);
   registerNetwork(s);
   registerScreen(s);
+  registerSkills(s);
   return s;
 }
