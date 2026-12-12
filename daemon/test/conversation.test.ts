@@ -204,3 +204,21 @@ test('a reply cut short is kept: the daemon stopped mid-reply, or claude died', 
   assert.deepEqual([h2.at(-1)!.text, h2.at(-1)!.interrupted], ['une', true]);
   assert.deepEqual(c.evs.at(-1), { type: 'error', message: 'claude quit (1)' });
 });
+
+test('a set during a reply waits for its end; one that changes nothing is ignored', async () => {
+  const f = await tmp();
+  const clock = { t: 1_000_000 };
+  const c = open(f, clock);
+  c.conv.set({ model: 'claude-opus-5-5', fast: false, chatLang: 'fr' });
+  assert.equal(c.evs.filter((e) => e.type === 'config').length, 0);
+  await c.say('un');
+  c.on().delta('mot ');
+  c.conv.set({ model: 'claude-haiku-5-5' });
+  assert.deepEqual(
+    c.evs.filter((e) => e.type === 'error' || e.type === 'config'),
+    [],
+  );
+  c.reply('fin');
+  const cf = c.evs.at(-1) as { type: string; model: string };
+  assert.deepEqual([cf.type, cf.model], ['config', 'claude-haiku-5-5']);
+});

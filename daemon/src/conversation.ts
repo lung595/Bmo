@@ -29,6 +29,8 @@ export class Conversation {
   private chatLang: Lang = 'fr';
   private busy = false;
   private reply = '';
+  // a `set` that came during the reply, applied at its end
+  private deferred: Record<string, unknown> | null = null;
   // the last message sent to claude, sent again if its saved session is gone
   private pending = '';
   private firstDelta = 0;
@@ -165,6 +167,7 @@ export class Conversation {
     this.approvals.cmds = [];
     this.fresh();
     this.broadcast({ type: 'history', messages: [] });
+    this.settle();
     return this.persist(true);
   }
 
@@ -186,18 +189,23 @@ export class Conversation {
     if (running || this.history[i].session === this.session) this.forget = true;
     this.history.splice(i, end - i);
     this.broadcast({ type: 'deleted', at, busy: this.busy });
+    if (running) this.settle();
     return this.persist(true);
   }
 
-  // another model, speed or reply language: the next message resumes the same conversation with it
+  // another model, speed or reply language: the next message resumes the same conversation with it. During a
+  // reply (the model menu, or a chat that connects and says its settings) it waits for the reply's end; what
+  // changes nothing is ignored, so claude does not restart for it
   set(m: Record<string, unknown>): void {
     if (this.busy) {
-      this.broadcast({ type: 'error', message: 'Wait for the reply to finish before switching.' });
+      this.deferred = { ...this.deferred, ...m };
       return;
     }
-    if (typeof m.model === 'string' && MODELS.some((x) => x.id === m.model)) this.model = m.model;
-    if (typeof m.fast === 'boolean') this.fast = m.fast;
-    if (isReplyLang(m.chatLang)) this.chatLang = m.chatLang;
+    const model = typeof m.model === 'string' && MODELS.some((x) => x.id === m.model) ? m.model : this.model;
+    const fast = typeof m.fast === 'boolean' ? m.fast : this.fast;
+    const chatLang = isReplyLang(m.chatLang) ? m.chatLang : this.chatLang;
+    if (model === this.model && fast === this.fast && chatLang === this.chatLang) return;
+    Object.assign(this, { model, fast, chatLang });
     this.claude.stop();
     this.broadcast(this.config());
   }
@@ -239,6 +247,13 @@ export class Conversation {
     return this.writer.persist(now);
   }
 
+  // the turn is over: a set that waited applies
+  private settle(): void {
+    const d = this.deferred;
+    this.deferred = null;
+    if (d) this.set(d);
+  }
+
   // a new claude session: the next message starts it
   private fresh(): void {
     this.claude.stop();
@@ -271,6 +286,7 @@ export class Conversation {
     this.approvals.cmds = [];
     this.persist();
     this.broadcast({ type: 'error', message });
+    this.settle();
   }
 
   private onTool(name: string): void {
@@ -316,6 +332,7 @@ export class Conversation {
     this.busy = false;
     this.broadcast({ type: 'done', text, stats, cmds });
     this.approvals.cmds = [];
+    this.settle();
     this.touched();
   }
 }
