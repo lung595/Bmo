@@ -108,6 +108,8 @@ FocusScope {
             "read_file": ["description", "file"],
             "write_file": ["edit_document", "file"],
             "audio_output": ["speaker", "output"],
+            "wifi": ["wifi", "wi-fi"],
+            "bluetooth": ["bluetooth", "bluetooth"],
             "show_widget": ["widgets", "card"]
         })
 
@@ -117,14 +119,23 @@ FocusScope {
     readonly property var widgetFor: ({
             "volume": "audio",
             "media_control": "audio",
-            "audio_output": "audio"
+            "audio_output": "audio",
+            "wifi": "network",
+            "bluetooth": "network"
         })
     readonly property bool liveShown: selected >= 0 && selected === exchanges.length - 1
     readonly property var liveWidgets: liveShown ? shown?.widgets ?? [] : []
     // what the cards show, in words: an exchange keeps only what changed during it (Volume 47% → 30%)
     function snapshot() {
         const sink = AudioService.sink;
+        const on = b => b ? "on" : "off";
         return {
+            "network": {
+                "Wi-Fi": on(NetworkService.wifiEnabled),
+                "Network": NetworkService.currentWifiSSID || "none",
+                "Bluetooth": on(BluetoothService.enabled),
+                "Connected": (BluetoothService.pairedDevices ?? []).filter(d => d.connected).map(d => d.name).join(", ") || "none"
+            },
             "audio": {
                 "Volume": !sink?.audio ? "none" : sink.audio.muted ? "muted" : Math.round(sink.audio.volume * 100) + "%",
                 "Output": sink ? AudioService.displayName(sink) : "none"
@@ -1044,6 +1055,14 @@ FocusScope {
                 id: cardsCol
                 width: cards.width
                 spacing: 8
+                Loader {
+                    width: parent.width
+                    active: chat.liveWidgets.includes("network")
+                    visible: active
+                    sourceComponent: NetworkWidget {
+                        onKept: (k, v) => chat.overrode(k, v)
+                    }
+                }
                 Loader {
                     width: parent.width
                     active: chat.liveWidgets.includes("audio")
