@@ -231,6 +231,19 @@ Window {
                 f.t = 1.9;
             }
         },
+        // the freeze frame holds on the move's own clock: at 2.75 s the gag is over, as in the smooth look
+        {
+            "name": "sv-rizz-over",
+            "setup": f => {
+                f.comic = true;
+                f.poseRate = 12;
+                f.t = 5;
+                f.rizzLine = "T'es en manque hein !";
+                f.doAct("rizz", "");
+                f.clock = 2.75;
+                f.t = 7.75;
+            }
+        },
         {
             "name": "sv-fall-back",
             "setup": f => {

@@ -71,7 +71,8 @@ export const KEY_MOVES = {
 };
 
 // Spider-Verse: a big move is held a moment at its peak as a freeze frame with its word (at: seconds into the
-// move, len: the hold, bg and word as in the swap's moments)
+// move, len: the hold, bg and word as in the swap's moments; inTime: it holds on the move's own clock, so the move
+// ends no later)
 // biome-ignore format: tables of keys and data read best as rows
 export const ACT_MOMENTS = {
     "backflip": { "at": 0.75, "len": 0.8, "bg": ["#ff5fae", "#f0328c", "#c9207a", "#ffe9f4"], "word": ["FLIP !", 160, 318, 48, -0.06, "#ffe23d"] },
@@ -81,8 +82,9 @@ export const ACT_MOMENTS = {
     "jump": { "at": 0.15, "len": 0.6, "bg": ["#2a33b8", "#3d55e0", "#22d4e8", "#fffbe6"], "word": ["BOING !", 160, 318, 46, -0.07, "#ffe23d"] },
     // the mouth opens on "hey": the page turns pink and HEY ! bursts out
     "hey": { "at": 1.35, "len": 0.9, "bg": ["#ff5fae", "#f0328c", "#c9207a", "#ffe9f4"], "word": ["HEY !", 160, 318, 52, -0.07, "#ffe23d"] },
-    // the rizz face lands: a velvet page, his line in a bubble (Face.qml writes the line of the moment in)
-    "rizz": { "at": 0.75, "len": 2, "hold": 1.2, "bg": ["#5a2a9c", "#7d47d6", "#ff5fae", "#ffe9f4"], "say": [1, "T'ES EN MANQUE HEIN !", 160, 21, [174, 58]] },
+    // the rizz face lands: a velvet page, his line in a bubble (Face.qml writes the line of the moment in); held on
+    // the move's clock, so his rizz face lasts its 2 s in Spider-Verse too
+    "rizz": { "at": 0.8, "len": 2, "hold": 1.2, "inTime": true, "bg": ["#5a2a9c", "#7d47d6", "#ff5fae", "#ffe9f4"], "say": [1, "T'ES EN MANQUE HEIN !", 160, 21, [174, 58]] },
     "fart": { "at": 1.3, "len": 0.8, "bg": ["#b8f03a", "#8ad62e", "#4fae3a", "#f6ffdc"], "word": ["PFFRT !", 160, 318, 42, -0.07, "#fff27a"] },
     "surprised": { "at": 0.15, "len": 0.6, "bg": ["#3b1a6b", "#5a2a9c", "#7d47d6", "#ffd23f"], "word": ["WHOA !", 160, 318, 48, 0.06, "#fffbe6"] }
 };

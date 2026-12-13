@@ -434,13 +434,17 @@ Item {
                 return x;
             if (x < h.at + holdLen(h))
                 return h.at;
-            x -= holdLen(h);
+            x -= addedLen(h);
         }
         return x;
     }
-    // How long a moment holds on screen (SwapComic.holdTime); with none, all of them
+    // How long a moment holds on screen (SwapComic.holdTime); with none, the time all of them add to the act
     function holdLen(h) {
-        return h ? SwapComic.holdTime(h) : actHolds.reduce((a, m) => a + holdLen(m), 0);
+        return h ? SwapComic.holdTime(h) : actHolds.reduce((a, m) => a + addedLen(m), 0);
+    }
+    // The seconds a moment adds to the act: none when it holds on the move's own clock (inTime)
+    function addedLen(h) {
+        return h.inTime ? 0 : holdLen(h);
     }
     // The moment held now, or null
     function holdNow() {
@@ -450,7 +454,7 @@ Item {
                 return null;
             if (x < h.at + holdLen(h))
                 return h;
-            x -= holdLen(h);
+            x -= addedLen(h);
         }
         return null;
     }
@@ -462,13 +466,13 @@ Item {
                 return -1;
             if (x < h.at + holdLen(h))
                 return (x - h.at) * SwapComic.COMIC_PACE;
-            x -= holdLen(h);
+            x -= addedLen(h);
         }
         return -1;
     }
     // Seconds on the clock from the act's start to a moment a of the act, the held moments before it included
     function realAt(a) {
-        return a + actHolds.filter(h => h.at < a).reduce((s, h) => s + holdLen(h), 0);
+        return a + actHolds.filter(h => h.at < a).reduce((s, h) => s + addedLen(h), 0);
     }
 
     // At rest he faces the chat on his right. A drag turns him off it (yawOff about his upright
