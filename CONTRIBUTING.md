@@ -73,6 +73,10 @@ runs with `-I test/qml/fake`, a stand-in Theme (`m3e.test.ts`).
 - **QML**: qmlformat's style (`.qmlformat.ini`), `pragma ComponentBehavior: Bound` where delegates are used,
   required properties in delegates, ids for every outer access. State goes in non-visual objects (`Client`,
   `Store`); views read it and call it. Pure logic goes in `.mjs` modules, so node can test it.
+- **The chat, cards and settings' look**: Material 3 Expressive, the spec over DMS's widgets where they
+  differ. Take colours, corners, type, motion, state layers and sizes from `qml/common/M3E.qml` (BMO's screen
+  from `M3E.bmo`), and build on its parts (`M3Text`, `M3Button`, `M3Tooltip`; `MenuSurface` and `MenuItem`
+  for a menu) rather than raw numbers, alpha tints or Text with no font.
 - **The face's drawing code** keeps its ES5 style (function-scoped `var`, function expressions, exact
   constants): Biome's rules against it are off for `qml/face`, and the render tests guard its pixels.
 - **Comments**: a short header per file on its role; short English sentences that say why, not what.
