@@ -21,5 +21,8 @@ export const CONFIG_DIR = join(process.env.XDG_CONFIG_HOME || join(homedir(), '.
 export const CACHE_DIR = join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'heybmo');
 // The MCP server that gives BMO his hands, run by claude or by the daemon itself for the other brains
 export const MCP_SERVER = join(import.meta.dirname, '../../mcp/src/main.ts');
+// The built-in local AI (llama.cpp): its engine, its models and their downloads (local/); BMO_LLAMA_DIR for the tests
+export const LLAMA_DIR =
+  process.env.BMO_LLAMA_DIR || join(process.env.XDG_DATA_HOME || join(homedir(), '.local/share'), 'heybmo/llama');
 // models.dev: prices, context windows and abilities of most models
 export const MODELS_DEV_URL = process.env.BMO_MODELS_DEV_URL || 'https://models.dev/api.json';

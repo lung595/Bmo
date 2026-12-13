@@ -132,6 +132,47 @@ export type Failover = { on: boolean; chain: ModelRef[] };
 // chosen one), warm (the open chat starts bmo-pc and the claude process before the first message)
 export type Speed = { quick: boolean; profile: boolean; warm: boolean; routing: { on: boolean; small: ModelRef } };
 
+// Settings › Local AI (llama.cpp run by the daemon). keep: the model leaves the memory idleMin minutes after its last
+// use, or stays loaded (and the daemon with it)
+export type LocalKeep = 'onUse' | 'always';
+// a model on disk (bytes: its folder)
+export type LocalModel = { id: string; repo: string; bytes: number; vision: boolean; complete: boolean };
+// a suggested model, measured with BMO's prompt and tools (tools: right out of 16; french: 1 to 5; coldMs: first word
+// with nothing cached; tps: words a second; all on an RTX 5080); fits: this PC can hold it; best: the one to take
+export type LocalPick = {
+  id: string;
+  ref: string;
+  name: string;
+  about: string;
+  bytes: number;
+  needMiB: number;
+  vision: boolean;
+  tools: number;
+  french: number;
+  coldMs: number;
+  tps: number;
+  license: string;
+  role?: 'router';
+  fits: boolean;
+  best: boolean;
+};
+export type LocalState = {
+  // llama.cpp as installed: its build, its version, the backend (cuda-13, cuda-12, vulkan, cpu), the devices it sees
+  engine: { build: string; version: string; backend: string; devices: string[] } | null;
+  hardware: { gpu: string; vramMiB: number; shared: boolean; ramMiB: number; cores: number; backends: string[] };
+  models: LocalModel[];
+  picks: LocalPick[];
+  // bytes on disk: the engine, the models (downloads included)
+  disk: { engine: number; models: number };
+  memory: { keep: LocalKeep; idleMin: number };
+  // the install or the download going on (one at a time); total 0 while unknown
+  job: { kind: 'install' | 'pull'; ref: string; done: number; total: number } | null;
+  // the server runs (a model may be loaded or asleep)
+  running: boolean;
+  // the last failure, in words ('' when none)
+  error: string;
+};
+
 // What a tool asked or ran during a turn; out is what it printed (kept in the history, not sent with cmd);
 // auto: it ran without a card (read-only, always allowed, or the trust level)
 export type CmdState = 'ask' | 'running' | 'done' | 'denied';
