@@ -221,8 +221,8 @@ language. It is the only thing heard, with his recorded "Hey!": no sound effects
 short spoken version first in every reply, in a `<say mood="…">…</say>` block (`prompt.ts`; moods: excited, happy,
 sad, question, proud, sleepy, neutral). `say-block.ts` takes it out of the stream as it comes, so the screen, the
 history and a chat that reconnects never see it, even when a tag is cut between two chunks, and reads its mood.
-Its sentences go to `speech.ts` as each one is whole, before the screen's text arrives; a sentence under four
-words waits to go with the next one ("Ta-da!" alone is where the expressive voice glitches most).
+Its sentences go to `speech.ts` as each one is whole, before the screen's text arrives; a sentence under eight
+words waits to go with the next one (short sentences are where the expressive voice glitches most).
 
 `speech.ts` keeps a speech worker running, which returns each sentence's sound and mouth timings. It writes the
 sound to one `pw-play` per utterance and sends the face each sentence's mouth shapes (`visemes.ts`) with the
@@ -232,20 +232,28 @@ with the rate, a `chunk` per sentence, `done`), so another engine is one more wo
 
 - **Light**: `speech-worker.py`, Piper in the venv `scripts/install-voice.sh` makes; its chunks carry espeak
   phonemes. It ignores the mood.
-- **Expressive**: `speech-expressive.py`, Chatterbox with its exaggeration and cfg set by the mood, on the GPU.
-  Interjections are respelled ("Tah-dah"), each take is checked (a wav2vec2 CTC transcript against the text, and
-  the voice lab's acoustic checks: noise bursts, pitch jumps, length, long gaps) and generated again while it fails,
-  within a retry count and a time budget; a sentence that still fails is said by the light voice, never glitched.
-  RVC (`speech-rvc.py`, a child in its own venv, the voice lab's bmo-light model) turns it back to bmo.onnx's
-  timbre. Its chunks carry letter timings from the same CTC pass (`marks: "letters"`), which `visemes.ts` maps
-  onto the same mouth shapes. It is ready at once: until Chatterbox has loaded (about 15 s), a Piper child says
-  everything. Its files live in `~/.local/share/heybmo/expressive` (`BMO_EXPRESSIVE`): `venv/`, `hf/` (the
-  weights), `ref.wav` (the voice prompt), `rvc/` (optional), symlinks into the voice lab for now.
+- **Expressive**: `speech-expressive.py`, on the GPU, with one of three voices (Settings › Expressive voice):
+  M3, Chatterbox multilingual v3 in English with its exaggeration and cfg set by the mood (the default), or
+  fish-speech 1.5 (`speech-fish.py`, a child in its own venv, which reads the mood from the words) cloning the
+  Fish Audio BMO voice's sample or bmo.onnx's own voice. The safeguards are the same for all three: interjections
+  are respelled ("Tah-dah"); each take is checked (a wav2vec2 CTC transcript against the text, and the voice lab's
+  acoustic checks: noise bursts, pitch jumps, length, long gaps) and generated again while it fails, within a retry
+  count and a time budget; a sentence that still fails is said by the light voice, never glitched. A bare
+  interjection ("Ta-da!", "Whoa!", "Uh-oh!"…) is said once at the head of a carrier sentence and cut there, kept
+  when whisper.cpp hears it (`cache/<voice>/`, three takes each, made at the first load), then replayed, alone or
+  at the head of a sentence. RVC (`speech-rvc.py`, the voice lab's bmo-light model) can turn it back to
+  bmo.onnx's timbre (`BMO_VOICE_RVC=1`; off: on M3 it lost interjections and brought the timbre no closer). Its
+  chunks carry letter timings from the same CTC pass (`marks: "letters"`), which `visemes.ts` maps onto the same
+  mouth shapes. It is ready at once: until the voice has loaded (11 to 13 s, plus about a minute and a half the
+  first time, for the interjections), a Piper child says everything. Its files live in
+  `~/.local/share/heybmo/expressive` (`BMO_EXPRESSIVE`): `venv/`, `hf/` (the weights), `ref.wav` (M3's voice
+  prompt), `fish/` and `rvc/` (optional), symlinks into the voice lab for now.
 - **Which one** (Settings › Voice engine): Light; Expressive when its files, a CUDA GPU and AC power are there;
   Auto (the default) the same with at least 6 GB of free VRAM. It is picked when a worker starts; anything
   missing, or an expressive worker that cannot start, gives the light voice silently.
 - **Load on use**: a worker starts when BMO shows with his voice on (the chat's `warm`), when Space is held, or
-  at his first words, and stops after 10 minutes without a word (the expressive one frees about 4.5 GB of VRAM).
+  at his first words, and stops after 10 minutes without a word (the expressive one frees about 4.4 GB of VRAM
+  with M3, 3 GB with fish-speech).
   It is swapped while he is quiet when the setting changes or the PC goes on battery.
 
 - **When he speaks** (Settings › Voice): Off, Dictation (the reply to a dictated message, the default) or

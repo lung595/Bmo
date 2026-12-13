@@ -22,7 +22,7 @@ const MODEL = process.env.BMO_VOICE_MODEL || join(import.meta.dirname, '../../as
 // lab for now, an installer later
 export const EXPRESSIVE = process.env.BMO_EXPRESSIVE || join(homedir(), '.local/share/heybmo/expressive');
 const EXPRESSIVE_WORKER = join(import.meta.dirname, 'speech-expressive.py');
-// A voice not used this long is unloaded (the expressive one holds about 4.5 GB of VRAM)
+// A voice not used this long is unloaded (the expressive one holds 3 to 4.4 GB of VRAM)
 const IDLE_MS = Number(process.env.BMO_VOICE_IDLE_MS) || 10 * 60_000;
 // Auto leaves the GPU alone below this much free VRAM: a game or a model already uses it
 export const AUTO_FREE_MB = 6000;
