@@ -98,6 +98,20 @@ test('the lines boil with the drawings, not with the motion', () => {
     }
 });
 
+test("from the front his corners are his front's round ones", () => {
+  // a side seen by its edge adds nothing to the outline (its ends would square the corners under his front):
+  // the outline reaches as far as his front and his top do, whichever way one measures, and no farther
+  const ways = Array.from({ length: 64 }, (_, i) => [Math.cos((i * Math.PI) / 32), Math.sin((i * Math.PI) / 32)]);
+  const reach = (pts: number[][]) => ways.map((d) => Math.max(...pts.map((p) => p[0] * d[0] + p[1] * d[1])));
+  for (const size of ['island', 'big'] as const) {
+    const m = shot({ ...idleAt(0.5), turn: 0.45 }, { size });
+    const round = reach([...m.faces.front, ...m.faces.top]);
+    reach(m.body).forEach((x, i) => {
+      assert.ok(Math.abs(x - round[i]) < 1e-6, "the outline is not his front's and his top's, " + size);
+    });
+  }
+});
+
 test('in profile the buttons sink flush: none shows past his edge from behind, none can be clicked', () => {
   const at = (turn: number) => shot({ ...idleAt(0.5), turn }, { size: 'island' });
   assert.equal(at(0.45).buttons, 7);

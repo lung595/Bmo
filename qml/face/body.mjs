@@ -32,8 +32,8 @@ import { C, CA_C, CA_R, dots, limbTone, line, MONO, poly, ribbon, setMono, strok
 import { legK } from "./motion.mjs";
 import { bodyXf, view } from "./projection.mjs";
 
-// A face has turned to us once its normal leans this much our way (about 5 degrees): the buttons come out of
-// his front over that much
+// A face has turned to us once its normal leans this much our way (about 5 degrees): the box's faces and the
+// buttons come in from their edge over that much
 var SEEN = 0.09;
 
 // Where the last full drawing put him on the canvas, for the mouse: the box's outline and
@@ -697,11 +697,14 @@ function draw(ctx, o) {
             return up(f.n);
         }),
         all = [];
-    // the silhouette is the whole box's, the faces turned away too: the rounding between two faces belongs to
-    // both, so a face that turns into view finds its corners already there and the outline never jumps
+    // the silhouette is the whole box's, the faces turned away too, so no face pops into the outline. A face
+    // seen by its edge is smaller by its corners' rounding and grows to its size as it turns to us: at full
+    // size its ends would stand past its neighbours' round corners and square them (his bottom, from the front)
     faces.forEach(function (f) {
-        f.pts = rrect(0, 0, 2 * f.hu, 2 * f.hv, RND).map(function (q) {
-            return L(onFace(f, q[0], q[1]));
+        var e = 2 * RND * (1 - seen(f.n)),
+            full = rrect(0, 0, 2 * f.hu, 2 * f.hv, RND);
+        f.pts = rrect(0, 0, 2 * f.hu - e, 2 * f.hv - e, RND).map(function (q, i) {
+            return named(onFace(f, q[0], q[1]), onFace(f, full[i][0], full[i][1]));
         });
         all = all.concat(f.pts);
     });
