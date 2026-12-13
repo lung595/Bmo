@@ -1,0 +1,195 @@
+// How each of BMO's own items gets into his folder (~/.local/share/heybmo), with no root: uv (his private copy,
+// pinned), the light voice (a Python venv with Piper, checked by saying a line never played), whisper.cpp (built
+// here, for the GPU with Vulkan or for the processor; or the official build when one exists for this PC), the
+// hearing model and the silence detector, and the expressive voice (its venv, Chatterbox's weights, the
+// interjection takes heyBMO ships). Every download is pinned to its sha256 (catalog.ts). The engine of the local AI
+// is local/engine.ts's (installer.ts calls it). Each step runs again from where it stopped: a download resumes its
+// .part, a venv or a clone already there is kept.
+import { cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { arch } from 'node:os';
+import { join } from 'node:path';
+import { unpack } from '../local/engine.ts';
+import type { Hardware } from '../local/hardware.ts';
+import { FILES, type Pinned } from './catalog.ts';
+
+export type Ctx = {
+  data: string;
+  cache: string;
+  // heyBMO's folder (speech-worker.py, the shipped takes)
+  root: string;
+  hw: Hardware;
+  // build dictation for the processor, even with Vulkan (after a failed GPU build)
+  cpu: boolean;
+  signal: AbortSignal;
+  progress: (pct: number, phase: string) => void;
+  // runs a command (throws with its output's end when it fails); pct reads a line's progress
+  run: (
+    argv: string[],
+    o?: { env?: Record<string, string>; cwd?: string; input?: string; pct?: (line: string) => number | null },
+  ) => Promise<string>;
+  // a pinned file, resumed and checked; [from, to]: the part of the step's bar it fills
+  download: (f: Pinned, file: string, span: [number, number]) => Promise<void>;
+  // the uv to run: BMO's own copy, else the system's
+  uv: string;
+  // the step's own error: the build failed (dictation offers the processor's build)
+  BuildError: new (
+    message: string,
+  ) => Error;
+};
+
+export const paths = (data: string) => ({
+  uv: join(data, 'uv', 'uv'),
+  piper: join(data, 'piper', 'bin', 'python'),
+  whisper: join(data, 'whisper', 'build', 'bin', 'whisper-cli'),
+  models: join(data, 'models'),
+  expressive: join(data, 'expressive'),
+});
+
+// the Pythons uv fetches and its cache stay in BMO's folders, so Remove everything takes them too
+const uvEnv = (c: Ctx) => ({ UV_PYTHON_INSTALL_DIR: join(c.data, 'python'), UV_CACHE_DIR: join(c.cache, 'uv') });
+
+async function uv(c: Ctx): Promise<void> {
+  const f = FILES.uv[arch() === 'arm64' ? 'arm64' : 'x64'];
+  const tar = join(c.data, 'downloads', 'uv.tar.gz');
+  c.progress(0, 'Downloading uv');
+  await c.download(f, tar, [0, 90]);
+  await unpack(tar, join(c.data, 'uv'));
+  await rm(tar, { force: true });
+}
+
+async function piper(c: Ctx): Promise<void> {
+  const venv = join(c.data, 'piper');
+  const py = join(venv, 'bin', 'python');
+  c.progress(5, 'Getting Python 3.12');
+  await c.run([c.uv, 'venv', '--python', '3.12', '--allow-existing', venv], { env: uvEnv(c) });
+  c.progress(30, 'Installing Piper');
+  await c.run([c.uv, 'pip', 'install', '--python', py, 'piper-tts[alignment]==1.9.1'], { env: uvEnv(c) });
+  // a short line, synthesized and never played: the venv, the voice and its phoneme timings together
+  c.progress(90, 'Checking his voice');
+  const out = await c.run([py, join(c.root, 'daemon', 'src', 'speech-worker.py')], {
+    input: '{"type":"say","id":"check","text":"Beemo can talk."}\n',
+  });
+  if (!out.includes('"phonemes": [["')) throw new Error('Piper installed, but the voice check failed');
+}
+
+async function whisper(c: Ctx): Promise<void> {
+  const dir = join(c.data, 'whisper');
+  const vulkan = c.hw.vulkan && c.hw.gpus.length > 0 && !c.cpu;
+  const binary = FILES.whisper[vulkan ? 'vulkan' : 'cpu'];
+  if (binary) {
+    const tar = join(c.data, 'downloads', 'whisper.tar.gz');
+    await c.download(binary, tar, [0, 95]);
+    await unpack(tar, join(dir, 'build'));
+    await rm(tar, { force: true });
+    return;
+  }
+  const src = join(dir, 'src');
+  const build = join(dir, 'build');
+  const have = await readdir(join(src, '.git')).then(
+    () => true,
+    () => false,
+  );
+  if (!have) {
+    c.progress(0, 'Fetching whisper.cpp');
+    await rm(src, { recursive: true, force: true });
+    await c.run(['git', 'clone', '--depth', '1', '--branch', FILES.whisperGit.tag, FILES.whisperGit.url, src]);
+  }
+  c.progress(8, vulkan ? 'Preparing the build for your graphics card' : 'Preparing the build for the processor');
+  const flags = [`-DGGML_VULKAN=${vulkan ? 'ON' : 'OFF'}`, '-DCMAKE_BUILD_TYPE=Release', '-DWHISPER_BUILD_TESTS=OFF'];
+  try {
+    await c.run(['cmake', '-S', src, '-B', build, ...flags]);
+    c.progress(12, 'Building whisper.cpp');
+    await c.run(
+      ['cmake', '--build', build, '--config', 'Release', '--target', 'whisper-cli', '-j', String(c.hw.cores)],
+      {
+        // "[ 42%] Building CXX object …"
+        pct: (l) => {
+          const m = /^\[\s*(\d+)%\]/.exec(l);
+          return m ? 12 + Math.round(Number(m[1]) * 0.88) : null;
+        },
+      },
+    );
+  } catch (e) {
+    if (c.signal.aborted || !vulkan) throw e;
+    throw new c.BuildError((e as Error).message);
+  }
+}
+
+async function wmodel(c: Ctx): Promise<void> {
+  const m = c.hw.vulkan && c.hw.gpus.length > 0 ? FILES.model.large : FILES.model.small;
+  const dir = join(c.data, 'models');
+  const split = Math.round((100 * m.mb) / (m.mb + FILES.vad.mb));
+  c.progress(0, `Downloading ${m.name}`);
+  await c.download(m, join(dir, m.name), [0, split]);
+  c.progress(split, 'Downloading the silence detector');
+  await c.download(FILES.vad, join(dir, FILES.vad.name), [split, 100]);
+}
+
+// The expressive voice: Python 3.11 with torch for CUDA 12.8, Chatterbox at the voice lab's commit and what its checks
+// use, Chatterbox multilingual v3's weights and wav2vec2 (for the transcript check), then the Fish voice hybrid's
+// takes and voice sample, shipped in assets/voice/expressive (CC-BY-NC-SA-4.0), so fish-speech never runs here.
+// shortcut: the venv's pins are the voice lab's (2026-12, an RTX 5080); not installed from scratch on a second PC yet.
+export const TORCH = ['torch==2.11.0+cu128', 'torchaudio==2.11.0+cu128'];
+export const TORCH_INDEX = 'https://download.pytorch.org/whl/cu128';
+export const CHATTERBOX_FILES = [
+  've.pt',
+  't3_mtl23ls_v3.safetensors',
+  's3gen.pt',
+  'grapheme_mtl_merged_expanded_v1.json',
+  'conds.pt',
+  'Cangjie5_TC.json',
+];
+async function expressive(c: Ctx): Promise<void> {
+  const home = join(c.data, 'expressive');
+  const py = join(home, 'venv', 'bin', 'python');
+  const env = { ...uvEnv(c), HF_HOME: join(home, 'hf') };
+  c.progress(2, 'Getting Python 3.11');
+  await c.run([c.uv, 'venv', '--python', '3.11', '--allow-existing', join(home, 'venv')], { env });
+  // Chatterbox asks for torch 2.6, which does not run on the newest cards: the override keeps 2.11
+  const overrides = join(home, 'overrides.txt');
+  await mkdir(home, { recursive: true });
+  await writeFile(overrides, `${TORCH.join('\n')}\n`);
+  c.progress(5, 'Installing PyTorch and Chatterbox (the big part)');
+  await c.run(
+    [
+      c.uv,
+      'pip',
+      'install',
+      '--python',
+      py,
+      '--index-strategy',
+      'unsafe-best-match',
+      '--extra-index-url',
+      TORCH_INDEX,
+      '--override',
+      overrides,
+      ...TORCH,
+      `chatterbox-tts @ ${FILES.chatterbox}`,
+      'praat-parselmouth==0.4.7',
+      'jiwer==4.0.0',
+    ],
+    { env },
+  );
+  c.progress(60, 'Downloading his voice’s weights');
+  const hf = join(home, 'venv', 'bin', 'hf');
+  await c.run([hf, 'download', 'ResembleAI/chatterbox', ...CHATTERBOX_FILES], { env });
+  c.progress(92, 'Downloading the speech checker');
+  await c.run([hf, 'download', 'facebook/wav2vec2-base-960h'], { env });
+  c.progress(98, 'Unpacking his interjections');
+  await shipTakes(c.root, home);
+}
+
+// heyBMO's own takes (assets/voice/expressive) into the expressive voice's folder: the voice sample M3 clones, and the
+// interjections, with "done" so the voice never makes them again
+export async function shipTakes(root: string, home: string): Promise<void> {
+  const from = join(root, 'assets', 'voice', 'expressive');
+  await mkdir(join(home, 'fish'), { recursive: true });
+  await cp(join(from, 'fish.wav'), join(home, 'fish', 'fish.wav'));
+  await cp(join(from, 'fish.txt'), join(home, 'fish', 'fish.txt'));
+  const takes = join(home, 'cache', 'hybrid-fish');
+  await mkdir(takes, { recursive: true });
+  for (const f of await readdir(join(from, 'hybrid-fish'))) await cp(join(from, 'hybrid-fish', f), join(takes, f));
+  await writeFile(join(takes, 'done'), '');
+}
+
+export const STEPS: Record<string, (c: Ctx) => Promise<void>> = { uv, piper, whisper, wmodel, expressive };

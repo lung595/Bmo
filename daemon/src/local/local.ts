@@ -2,9 +2,11 @@
 // use), the memory setting, this PC's hardware and the picks that fit it, and the router that serves the models to the
 // `llama` brain (runner.ts). One job at a time (an install or a download), which can be stopped; its state goes to the
 // chats as a `local` event after each change, a few times a second while a download runs.
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { LocalState, ModelInfo, ServerEvent } from '../../../shared/protocol.ts';
 import { LLAMA_DIR } from '../config.ts';
+import type { EngineHooks } from '../install/installer.ts';
 import { BrainError } from '../providers/types.ts';
 import { type Engine, install, installed, uninstall } from './engine.ts';
 import { detect, type Hardware, pickBackends } from './hardware.ts';
@@ -130,9 +132,36 @@ export class LocalAI {
     };
   }
 
-  private hardware(): Promise<Hardware> {
+  hardware(): Promise<Hardware> {
     this.hw ??= detect();
     return this.hw;
+  }
+
+  // Settings › System › Dependencies: the same engine as Local AI's Install button, its progress to the installer
+  // (which runs one job at a time too), and Remove everything BMO downloaded (the engine and its models)
+  installHooks(): EngineHooks {
+    return {
+      installed: () => !!this.engine,
+      install: async (signal, progress) => {
+        if (this.job) throw new Error('Local AI is downloading something: wait for it to end.');
+        this.engine = await install(this.dir, await this.hardware(), { progress, signal });
+        this.runner.stop();
+        await this.changed(true);
+      },
+      remove: () => this.handle({ action: 'remove' }),
+      removeAll: async () => {
+        this.stopJob?.abort();
+        this.runner.stop();
+        await rm(this.dir, { recursive: true, force: true });
+        this.engine = null;
+        this.list = [];
+        await this.changed(true);
+      },
+      bytes: async () => {
+        const s = await this.state();
+        return s.disk;
+      },
+    };
   }
 
   async state(): Promise<LocalState> {

@@ -204,6 +204,139 @@ export type LocalState = {
   error: string;
 };
 
+// ── The installer (daemon/src/install/) ──
+
+export type InstallCap = 'voice' | 'dictation' | 'tools' | 'local' | 'core';
+// an item as it is: there, missing, waiting in the queue (wait: for what it needs), running, stopped with its
+// download kept (paused), failed, waiting for the charger (sched), or not for this PC (na, with why)
+export type InstallStatus = 'ok' | 'missing' | 'queued' | 'wait' | 'running' | 'paused' | 'failed' | 'sched' | 'na';
+// why a step failed: the password dialog closed (auth), no password dialog can show (noagent), the package manager
+// busy (lock), a package it does not know (pkg), the connection (net), a file not as published (sum; twice: sum2), the
+// build (build), the disk (disk), offline, the battery under 20 % (battery), what it needs did not come (needs), else other
+export type InstallErrorKind =
+  | 'auth'
+  | 'noagent'
+  | 'lock'
+  | 'pkg'
+  | 'net'
+  | 'sum'
+  | 'sum2'
+  | 'build'
+  | 'disk'
+  | 'offline'
+  | 'battery'
+  | 'needs'
+  | 'other';
+export type InstallError = {
+  kind: InstallErrorKind;
+  // the package the manager did not know, the program that busies it, the % kept, what it waits for, the log's end
+  pkg?: string;
+  bin?: string;
+  pct?: number;
+  need?: string;
+  detail?: string;
+};
+export type InstallRow = {
+  id: string;
+  cap: InstallCap;
+  // a system package (root), a download into BMO's folder, or a program BMO only looks for (claude)
+  kind: 'sys' | 'user' | 'ext';
+  name: string;
+  mono: string;
+  use: string;
+  lost?: string;
+  needs: string[];
+  status: InstallStatus;
+  // 0 to 100 while it runs or once paused, -1 unknown
+  pct: number;
+  na: string;
+  err: InstallError | null;
+  dl: number;
+  disk: number;
+  secs: number;
+  big: boolean;
+  version: string;
+  // its packages, named for this PC's package manager
+  pkgs: string[];
+  // Remove: BMO's own files (user), packages BMO installed (sys: cmd is the exact command), or not (no)
+  remove: 'user' | 'sys' | 'no';
+  removeCmd: string;
+};
+export type InstallSetup = {
+  // never seen, going on (step), skipped (the Finish setup chip, unless hidden), or done
+  state: 'new' | 'on' | 'skipped' | 'done';
+  step: string;
+  voice: 'light' | 'expressive' | 'none' | '';
+  dictation: 'yes' | 'no' | '';
+  brain: 'claude' | 'key' | 'local' | '';
+  local: 'yes' | 'no' | '';
+  tools: boolean;
+  hidden: boolean;
+};
+export type InstallState = {
+  rows: InstallRow[];
+  env: {
+    os: string;
+    // the package manager BMO runs; atomic: rpm-ostree, BMO shows its line; '' and not atomic: none BMO knows
+    manager: string;
+    atomic: boolean;
+    pkexec: boolean;
+    gpu: string;
+    vulkan: boolean;
+    nvidia: boolean;
+    battery: number | null;
+    onBattery: boolean;
+    online: boolean;
+    metered: boolean;
+    freeMB: number;
+  };
+  // the job going on (sys: the root step, which cannot be stopped), i of n in this batch, and its log's last lines
+  run: { id: string; title: string; i: number; n: number; phase: string; pct: number; sys: boolean } | null;
+  log: string[];
+  // the system batch that failed: its error, the items in it, its command
+  sysErr: (InstallError & { ids: string[]; cmd: string; others: string[] }) | null;
+  // the line to copy where BMO runs nothing as root (atomic, unknown manager), for what is missing
+  copy: string;
+  sched: string[];
+  // MB in BMO's folder, by part; partial: unfinished downloads
+  disk: { voice: number; dictation: number; engine: number; models: number; other: number; partial: number };
+  setup: InstallSetup;
+  claudeUrl: string;
+  checked: number;
+};
+// A batch, said before it runs (plan.ts): every item with what it needs, the system ones in one pkexec command (or
+// the line to copy), the totals in MB and seconds, the battery (low: under 20 %, warn: heavy on battery or a metered
+// network), tight: not enough room, ask: show it first
+export type InstallThing = {
+  id: string;
+  name: string;
+  ids: string[];
+  big: boolean;
+  dl: number;
+  disk: number;
+  secs: number;
+  parts: string;
+  tight: boolean;
+};
+export type InstallPlan = {
+  ids: string[];
+  sys: string[];
+  user: string[];
+  names: string[];
+  argv: string[];
+  cmd: string;
+  copy: string;
+  dl: number;
+  disk: number;
+  secs: number;
+  battery: 'ok' | 'warn' | 'low';
+  tight: boolean;
+  ask: boolean;
+  offline?: boolean;
+  freeMB?: number;
+  things?: InstallThing[];
+};
+
 // What a tool asked or ran during a turn; out is what it printed (kept in the history, not sent with cmd);
 // auto: it ran without a card (read-only, always allowed, or the trust level)
 export type CmdState = 'ask' | 'running' | 'done' | 'denied';
@@ -313,6 +446,40 @@ export type ClientMessage =
       keep?: LocalKeep;
       idleMin?: number;
     }
+  // Settings › System › Dependencies, BMO's first run and the chat's offers (install.ts): the state (answered with
+  // `install`, which every client also gets after each change), a batch's plan (answered with `installPlan`), start
+  // it (now, or once the charger is in: schedule), stop the job going on (cancel; its download is kept, resume
+  // goes on from it) or everything waiting (cancelAll), try a failed step again (retry; others: without the package
+  // the package manager did not know; cpu: build dictation for the processor), remove items (BMO's own files, or
+  // system packages BMO installed, with the exact command first), remove everything BMO downloaded, clear the
+  // unfinished downloads, the first run's answers (setup), and an offer's answer (Do not ask again: never)
+  | {
+      type: 'install';
+      action:
+        | 'status'
+        | 'check'
+        | 'plan'
+        | 'start'
+        | 'schedule'
+        | 'unschedule'
+        | 'cancel'
+        | 'cancelAll'
+        | 'retry'
+        | 'remove'
+        | 'removeAll'
+        | 'clearPartial'
+        | 'setup'
+        | 'offer';
+      ids?: string[];
+      force?: boolean;
+      others?: boolean;
+      cpu?: boolean;
+      setup?: Partial<InstallSetup>;
+      feature?: string;
+      answer?: 'later' | 'never';
+    }
+  // bmo-pc: a command a tool needed is not on this PC (the chat may offer its package)
+  | { type: 'missing'; program: string }
   // Space held in the chat: start (lang: the Dictation language), stop and transcribe, or cancel
   | { type: 'listen'; on: true; lang?: Lang }
   | { type: 'listen'; on: false }
@@ -399,6 +566,11 @@ export type ServerEvent =
   | { type: 'models'; provider: ProviderId; models: ModelInfo[]; error?: string }
   | { type: 'tested'; provider: ProviderId; ok: boolean; message: string }
   | { type: 'local'; local: LocalState }
+  // the installer's state (on `status` and after each change), a batch's plan (to the client that asked), and an
+  // offer to install what a feature the user just asked for needs (once per feature, never after "Do not ask again")
+  | { type: 'install'; install: InstallState }
+  | { type: 'installPlan'; plan: InstallPlan }
+  | { type: 'offer'; feature: string; name: string; plan: InstallPlan }
   // a turn: the message as shown, the words as they come, each tool used, then the end
   | { type: 'user'; text: string; at: number; session: string }
   | { type: 'delta'; text: string }

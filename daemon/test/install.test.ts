@@ -1,0 +1,782 @@
+// The dependency installer with fakes only (no pkexec, no package installed, nothing big downloaded): the command
+// lines per package manager, the detection (managers, atomic systems, battery, network), the plans and their
+// thresholds, the steps' commands, and every edge case of the queue: wrong password, no password dialog, package
+// not found (and the others installed), package manager busy (tried again by itself), network cut (resumed), bad
+// checksum (twice: stop), stop (kept, resumed; the root step cannot be stopped), offline, battery (When I plug in),
+// failed build (the processor's), no Vulkan, no NVIDIA, disk full, item dependencies, no automatic updates, removing.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import type { InstallState, ServerEvent } from '../../shared/protocol.ts';
+import { copyLine, effective, ITEMS, installArgv, nameFor, removeArgv, sudoLine } from '../src/install/catalog.ts';
+import { found, net, osName, type Power, type Probe, power, probe } from '../src/install/detect.ts';
+import { Installer, type Runner, stepError, sysError } from '../src/install/installer.ts';
+import { closure, plan, things, type View } from '../src/install/plan.ts';
+import { CHATTERBOX_FILES, shipTakes } from '../src/install/steps.ts';
+import type { Hardware } from '../src/local/hardware.ts';
+
+const ROOT = join(import.meta.dirname, '../..');
+const tmp = () => mkdtemp(join(tmpdir(), 'bmo-install-'));
+const GPU: Hardware = {
+  gpus: [{ vendor: 'nvidia', name: 'NVIDIA GeForce RTX 5080', vramMiB: 16303, shared: false }],
+  ramMiB: 64000,
+  cores: 16,
+  glibc: '2.42',
+  vulkan: true,
+  nvidia: { driver: 580, cap: 12 },
+};
+const AMD: Hardware = {
+  ...GPU,
+  gpus: [{ vendor: 'amd', name: 'Radeon 780M', vramMiB: 4096, shared: true }],
+  nvidia: null,
+};
+const NONE: Hardware = { ...GPU, gpus: [], vulkan: false, nvidia: null };
+
+// ── Command lines ──
+
+test('one pkexec command per batch, each package once, named for its manager', () => {
+  assert.deepEqual(installArgv('dnf', ['cmake', 'git', 'cmake']), ['pkexec', 'dnf', 'install', '-y', 'cmake', 'git']);
+  assert.equal(installArgv('pacman', ['a']).join(' '), 'pkexec pacman -S --needed --noconfirm a');
+  assert.equal(installArgv('apt-get', ['a']).join(' '), 'pkexec apt-get install -y a');
+  assert.equal(installArgv('zypper', ['a']).join(' '), 'pkexec zypper --non-interactive install a');
+  assert.equal(removeArgv('dnf', ['playerctl']).join(' '), 'pkexec dnf remove -y playerctl');
+  assert.equal(removeArgv('pacman', ['playerctl']).join(' '), 'pkexec pacman -R --noconfirm playerctl');
+  assert.equal(nameFor('apt-get', 'gcc-c++'), 'g++');
+  assert.equal(nameFor('pacman', 'cups-client'), 'cups');
+  assert.equal(nameFor('pacman', 'pipewire-utils'), 'pipewire');
+  assert.equal(nameFor('zypper', 'nodejs'), '/usr/bin/node');
+  assert.equal(nameFor('rpm-ostree', 'gcc-c++'), 'gcc-c++');
+  assert.equal(nameFor('dnf', 'lm_sensors'), 'lm_sensors');
+  // an atomic system: the line to copy, never run; no known manager: the names
+  assert.equal(copyLine('rpm-ostree', ['cmake', 'git']), 'rpm-ostree install --idempotent cmake git');
+  assert.equal(copyLine('', ['cmake']), 'cmake');
+  assert.equal(sudoLine(['pkexec', 'dnf', 'install', '-y', 'x']), 'sudo dnf install -y x');
+});
+
+test('the items follow the PC: no Vulkan builds for the processor with a smaller model, no NVIDIA no expressive voice', () => {
+  const o = { worker: true, whisperBinary: false };
+  assert.deepEqual(effective('build', GPU, o).pkgs, [
+    'cmake',
+    'make',
+    'gcc-c++',
+    'glslc',
+    'vulkan-loader-devel',
+    'vulkan-tools',
+  ]);
+  assert.deepEqual(effective('build', NONE, o).pkgs, ['cmake', 'make', 'gcc-c++']);
+  assert.equal(effective('wmodel', NONE, o).mono, 'ggml-small-q5_1');
+  assert.match(effective('whisper', NONE, o).use, /about 2 s a sentence/);
+  assert.equal(effective('expressive', GPU, o).na, '');
+  assert.match(effective('expressive', AMD, o).na, /NVIDIA/);
+  assert.match(effective('expressive', GPU, { ...o, worker: false }).na, /update/);
+  assert.deepEqual(
+    [effective('engine', GPU, o).dl, effective('engine', AMD, o).dl, effective('engine', NONE, o).dl],
+    [678, 96, 38],
+  );
+  // an official whisper.cpp build for this PC: no build tools needed
+  assert.deepEqual(effective('whisper', GPU, { ...o, whisperBinary: true }).needs, []);
+  assert.deepEqual(effective('whisper', GPU, o).needs, ['build', 'git']);
+});
+
+// ── Detection ──
+
+test('the probe finds commands and files, with sbin, and nothing else', async () => {
+  const f = await found(['sh', 'surely-not-a-bmo-command', '/etc/hostname', '/surely/not/here']);
+  assert.ok(f.has('sh'));
+  assert.ok(!f.has('surely-not-a-bmo-command'));
+  assert.ok(!f.has('/surely/not/here'));
+  assert.equal(osName('NAME="Fedora Linux"\nVERSION_ID=45\nID=fedora\n'), 'Fedora Linux 45');
+  assert.equal(osName(''), 'Linux');
+  assert.deepEqual(net('full\n', 'no\nno\n'), { online: true, metered: false });
+  assert.deepEqual(net('none\n', ''), { online: false, metered: false });
+  assert.deepEqual(net('full', 'yes (guessed)\n'), { online: true, metered: true });
+});
+
+test('the battery: its level, on battery when it discharges, none on a desktop', async () => {
+  const sys = await tmp();
+  const put = async (d: string, kv: Record<string, string>) => {
+    await mkdir(join(sys, d), { recursive: true });
+    for (const [k, v] of Object.entries(kv)) await writeFile(join(sys, d, k), `${v}\n`);
+  };
+  assert.deepEqual(await power(sys), { battery: null, onBattery: false });
+  await put('AC', { type: 'Mains', online: '0' });
+  await put('BAT1', { type: 'Battery', capacity: '17', status: 'Discharging' });
+  // a mouse's battery does not count
+  await put('hidpp_battery_0', { type: 'Battery', capacity: '90', scope: 'Device', status: 'Discharging' });
+  assert.deepEqual(await power(sys), { battery: 17, onBattery: true });
+  await put('AC', { type: 'Mains', online: '1' });
+  await put('BAT1', { type: 'Battery', capacity: '17', status: 'Charging' });
+  assert.deepEqual(await power(sys), { battery: 17, onBattery: false });
+});
+
+test('the package manager is the first found; an atomic system runs none', async () => {
+  const etc = await tmp();
+  await writeFile(join(etc, 'os-release'), 'NAME="Bazzite"\nVERSION_ID=43\n');
+  const run = (have: string[]) => async (cmd: string, args: string[]) =>
+    cmd === 'sh'
+      ? args
+          .slice(3)
+          .filter((a) => have.includes(a))
+          .join('\n')
+      : cmd === 'nmcli'
+        ? args.includes('general')
+          ? 'full'
+          : 'no'
+        : '';
+  const base = {
+    names: ['git'],
+    dataDir: etc,
+    hardware: async () => GPU,
+    sys: join(etc, 'none'),
+    osRelease: join(etc, 'os-release'),
+  };
+  const a = await probe({ ...base, run: run(['apt-get', 'zypper', 'git', 'nmcli']), ostree: join(etc, 'no') });
+  assert.equal(a.manager, 'zypper');
+  assert.equal(a.atomic, false);
+  assert.equal(a.os, 'Bazzite 43');
+  assert.ok(a.found.has('git'));
+  assert.ok(a.freeMB > 0);
+  await writeFile(join(etc, 'ostree-booted'), '');
+  const b = await probe({ ...base, run: run(['dnf', 'rpm-ostree', 'nmcli']), ostree: join(etc, 'ostree-booted') });
+  assert.equal(b.manager, '');
+  assert.equal(b.atomic, true);
+  const c = await probe({ ...base, run: run([]), ostree: join(etc, 'no') });
+  assert.equal(c.manager, '');
+  // no NetworkManager: taken as online
+  assert.equal(c.net.online, true);
+});
+
+// ── Plans ──
+
+const view = (o: Partial<View> & { ok?: string[]; hw?: Hardware } = {}): View => ({
+  item: (id) => effective(id, o.hw ?? GPU, { worker: true, whisperBinary: false }),
+  status: (id) => ((o.ok ?? ['git', 'node', 'pw', 'secret', 'uv', 'claude']).includes(id) ? 'ok' : 'missing'),
+  manager: 'dnf',
+  atomic: false,
+  power: { battery: null, onBattery: false },
+  online: true,
+  metered: false,
+  freeMB: 500000,
+  ...o,
+});
+
+test('a plan: what each item needs first, the system packages in one command, the totals', () => {
+  const v = view();
+  assert.deepEqual(closure(['whisper'], v), ['build', 'whisper']);
+  const p = plan(['whisper', 'wmodel', 'playerctl'], v);
+  assert.deepEqual(p.sys, ['build', 'playerctl']);
+  assert.deepEqual(p.user, ['whisper', 'wmodel']);
+  assert.equal(p.cmd, 'pkexec dnf install -y cmake make gcc-c++ glslc vulkan-loader-devel vulkan-tools playerctl');
+  assert.equal(p.dl, 96 + 12 + 549 + 2);
+  assert.equal(p.ask, true);
+  // no root, small: it starts at once
+  const q = plan(['piper'], v);
+  assert.deepEqual([q.ids, q.cmd, q.ask], [['piper'], '', false]);
+  // what is there is not asked for again; git missing comes with the build
+  assert.deepEqual(closure(['whisper'], view({ ok: ['uv'] })), ['build', 'git', 'whisper']);
+});
+
+test('thresholds: above 2 GB a plan, on battery a warning from 500 MB or a build, nothing under 20 %', () => {
+  assert.equal(plan(['expressive'], view()).ask, true);
+  assert.equal(plan(['wmodel'], view()).ask, false);
+  const bat = (battery: number) => view({ power: { battery, onBattery: true } });
+  assert.equal(plan(['wmodel'], bat(60)).battery, 'warn');
+  assert.equal(plan(['wmodel'], bat(60)).ask, true);
+  assert.equal(plan(['piper'], bat(60)).battery, 'ok');
+  assert.equal(
+    plan(['whisper'], view({ ok: ['git', 'build'], power: { battery: 60, onBattery: true } })).battery,
+    'warn',
+  );
+  assert.equal(plan(['piper'], bat(19)).battery, 'low');
+  assert.equal(plan(['piper'], view({ power: { battery: 19, onBattery: false } })).battery, 'ok');
+  assert.equal(plan(['wmodel'], view({ metered: true })).battery, 'warn');
+  // the room: what it takes on the disk and 2 GB to spare
+  assert.equal(plan(['wmodel'], view({ freeMB: 2500 })).tight, true);
+  assert.equal(plan(['wmodel'], view({ freeMB: 3000 })).tight, false);
+});
+
+test('an atomic system or an unknown manager: the line to copy, nothing run as root', () => {
+  const a = plan(['playerctl', 'piper'], view({ manager: '', atomic: true }));
+  assert.deepEqual(a.argv, []);
+  assert.equal(a.copy, 'rpm-ostree install --idempotent playerctl');
+  assert.deepEqual(a.user, ['piper']);
+  assert.equal(plan(['playerctl'], view({ manager: '' })).copy, 'playerctl');
+  // pacman's names in its command
+  assert.match(plan(['cups'], view({ manager: 'pacman' })).cmd, /pacman -S --needed --noconfirm cups$/);
+});
+
+test("the plan's lines are what the user knows: Light voice, Dictation, PC tools; the expressive voice its own", () => {
+  const v = view();
+  const all = ITEMS.map((i) => i.id);
+  const t = things(['piper', 'whisper', 'wmodel', 'playerctl', 'cups', 'expressive'], all, v);
+  assert.deepEqual(
+    t.map((x) => x.id),
+    ['piper', 'dictation', 'tools', 'expressive'],
+  );
+  assert.equal(t[1].parts, 'Build tools + whisper.cpp + Hearing model');
+  assert.equal(t[2].parts, 'playerctl, cups-client');
+  assert.equal(t[3].big, true);
+});
+
+// ── The installer, with fakes ──
+
+type Fake = {
+  inst: Installer;
+  data: string;
+  ran: string[][];
+  found: Set<string>;
+  pc: { power: Power; online: boolean; freeMB: number; hw: Hardware; manager: Probe['manager']; atomic: boolean };
+  states: InstallState[];
+  engine: { ok: boolean };
+  // what the next root command does: 0 installs the packages, else its exit code and output
+  sys: { code: number; out: string }[];
+  dl: (
+    url: string,
+    file: string,
+    o: { signal?: AbortSignal; progress?: (d: number, t: number) => void },
+  ) => Promise<void>;
+  build: { code: number };
+};
+
+const BASE = ['git', 'node', 'pw-play', 'pw-record', 'secret-tool', 'claude', 'pkexec', 'nmcli', 'uv'];
+
+async function fake(o: { found?: string[]; hw?: Hardware; data?: string } = {}): Promise<Fake> {
+  const data = o.data ?? (await tmp());
+  const f = {
+    data,
+    ran: [] as string[][],
+    found: new Set(o.found ?? BASE),
+    pc: {
+      power: { battery: null, onBattery: false } as Power,
+      online: true,
+      freeMB: 500000,
+      hw: o.hw ?? GPU,
+      manager: 'dnf' as Probe['manager'],
+      atomic: false,
+    },
+    states: [] as InstallState[],
+    engine: { ok: false },
+    sys: [] as { code: number; out: string }[],
+    dl: async (_url: string, file: string) => {
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, 'x');
+    },
+    build: { code: 0 },
+  } as unknown as Fake;
+  const run: Runner = async (argv, ro) => {
+    f.ran.push(argv);
+    const touch = async (p: string) => {
+      await mkdir(dirname(p), { recursive: true });
+      await writeFile(p, '');
+    };
+    if (argv[0] === 'pkexec') {
+      const r = f.sys.shift() ?? { code: 0, out: '' };
+      ro.line?.('Installing…');
+      if (r.code === 0 && argv[2] === 'install')
+        for (const i of ITEMS) {
+          const e = effective(i.id, f.pc.hw, { worker: true, whisperBinary: false });
+          if (e.kind === 'sys' && (e.pkgs ?? []).some((p) => argv.includes(nameFor('dnf', p))))
+            for (const b of [...(e.bins ?? []), ...(e.files ?? [])]) f.found.add(b);
+        }
+      if (r.code === 0 && argv[2] === 'remove') for (const b of ['playerctl']) f.found.delete(b);
+      return r;
+    }
+    if (argv[1] === 'venv') await touch(join(argv.at(-1) ?? '', 'bin', 'python'));
+    if (argv[0] === 'git') await mkdir(join(argv.at(-1) ?? '', '.git'), { recursive: true });
+    if (argv[0] === 'cmake' && argv[1] === '--build') {
+      ro.line?.('[ 42%] Building CXX object');
+      if (f.build.code) return { code: f.build.code, out: 'ggml-vulkan.cpp: error: vulkan/vulkan.hpp: No such file' };
+      await touch(join(argv[2], 'bin', 'whisper-cli'));
+    }
+    if (argv[0].endsWith('/hf')) await mkdir(join(data, 'expressive', 'hf'), { recursive: true });
+    if (argv[1]?.endsWith('speech-worker.py'))
+      return { code: 0, out: '{"type": "chunk", "phonemes": [["b", 0, 0.1]]}' };
+    return { code: 0, out: '' };
+  };
+  f.inst = new Installer({
+    data,
+    cache: join(data, 'cache'),
+    root: ROOT,
+    run,
+    download: (url, file, d) => f.dl(url, file, d ?? {}),
+    legacyWhisper: join(data, 'no-legacy'),
+    retryMs: 20,
+    worker: join(ROOT, 'daemon', 'src', 'speech-worker.py'),
+    probe: async () => ({
+      found: new Set(f.found),
+      manager: f.pc.manager,
+      atomic: f.pc.atomic,
+      os: 'Fedora Linux 45',
+      hw: f.pc.hw,
+      power: f.pc.power,
+      net: { online: f.pc.online, metered: false },
+      freeMB: f.pc.freeMB,
+    }),
+    power: async () => f.pc.power,
+    engine: {
+      installed: () => f.engine.ok,
+      install: async (_s, progress) => {
+        progress(50, 100);
+        f.engine.ok = true;
+      },
+      remove: async () => {
+        f.engine.ok = false;
+      },
+      removeAll: async () => {
+        f.engine.ok = false;
+      },
+      bytes: async () => ({ engine: 0, models: 0 }),
+    },
+  });
+  f.inst.emit = (ev: ServerEvent) => {
+    if (ev.type === 'install') f.states.push(ev.install);
+  };
+  return f;
+}
+
+const settle = async (f: Fake) => {
+  for (let i = 0; i < 200 && f.inst.awake() && !f.states.at(-1)?.sched.length; i++)
+    await new Promise((r) => setTimeout(r, 5));
+  return f.inst.state();
+};
+const row = (s: InstallState, id: string) => s.rows.find((r) => r.id === id) ?? assert.fail(id);
+const roots = (f: Fake) => f.ran.filter((a) => a[0] === 'pkexec').map((a) => a.join(' '));
+
+test('dictation: the build tools as root first, then whisper.cpp built for the GPU, then its model', async () => {
+  const f = await fake();
+  await f.inst.start(['whisper', 'wmodel']);
+  const s = await settle(f);
+  assert.deepEqual(roots(f), ['pkexec dnf install -y cmake make gcc-c++ glslc vulkan-loader-devel vulkan-tools']);
+  assert.equal(row(s, 'build').status, 'ok');
+  assert.equal(row(s, 'whisper').status, 'ok');
+  assert.equal(row(s, 'wmodel').status, 'ok');
+  const cmake = f.ran.find((a) => a[0] === 'cmake' && a[1] === '-S');
+  assert.ok(cmake?.includes('-DGGML_VULKAN=ON'));
+  assert.ok(
+    f.ran.some((a) =>
+      a.join(' ').startsWith('git clone --depth 1 --branch v1.8.3 https://github.com/ggml-org/whisper.cpp'),
+    ),
+  );
+  // the system packages BMO installed are his to remove, with the exact command
+  assert.equal(row(s, 'build').remove, 'sys');
+  assert.equal(
+    row(s, 'build').removeCmd,
+    'pkexec dnf remove -y cmake make gcc-c++ glslc vulkan-loader-devel vulkan-tools',
+  );
+  assert.equal(row(s, 'git').remove, 'no');
+  assert.ok(existsSync(join(f.data, 'models', 'ggml-large-v3-turbo-q5_0.bin')));
+  assert.ok(existsSync(join(f.data, 'models', 'ggml-silero-v5.1.2.bin')));
+});
+
+test('no Vulkan: the build is for the processor, the model the small one', async () => {
+  const f = await fake({ hw: NONE });
+  await f.inst.start(['whisper', 'wmodel']);
+  await settle(f);
+  assert.deepEqual(roots(f), ['pkexec dnf install -y cmake make gcc-c++']);
+  assert.ok(f.ran.find((a) => a[1] === '-S')?.includes('-DGGML_VULKAN=OFF'));
+  assert.ok(existsSync(join(f.data, 'models', 'ggml-small-q5_1.bin')));
+});
+
+test('the light voice: BMO fetches his own uv, a venv with Piper, checked by a line never played', async () => {
+  const f = await fake({ found: BASE.filter((b) => b !== 'uv') });
+  // uv's release as published: a folder holding uv and uvx
+  const src = await tmp();
+  await mkdir(join(src, 'uv-x86_64-unknown-linux-gnu'));
+  for (const b of ['uv', 'uvx']) await writeFile(join(src, 'uv-x86_64-unknown-linux-gnu', b), '#!/bin/sh\n');
+  execFileSync('tar', ['-czf', join(src, 'uv.tar.gz'), '-C', src, 'uv-x86_64-unknown-linux-gnu']);
+  const urls: string[] = [];
+  f.dl = async (url, file) => {
+    urls.push(url);
+    await mkdir(dirname(file), { recursive: true });
+    await copyFile(join(src, 'uv.tar.gz'), file);
+  };
+  await f.inst.start(['piper']);
+  const s = await settle(f);
+  assert.deepEqual(roots(f), []);
+  assert.match(
+    urls[0],
+    /astral-sh\/uv\/releases\/download\/0\.13\.15\/uv-(x86_64|aarch64)-unknown-linux-gnu\.tar\.gz$/,
+  );
+  const uv = join(f.data, 'uv', 'uv');
+  assert.ok(existsSync(uv));
+  assert.equal(row(s, 'uv').status, 'ok');
+  assert.equal(row(s, 'piper').status, 'ok');
+  assert.deepEqual(f.ran[0], [uv, 'venv', '--python', '3.12', '--allow-existing', join(f.data, 'piper')]);
+  assert.deepEqual(f.ran[1], [
+    uv,
+    'pip',
+    'install',
+    '--python',
+    join(f.data, 'piper', 'bin', 'python'),
+    'piper-tts[alignment]==1.9.1',
+  ]);
+  assert.ok(f.ran[2][1].endsWith('daemon/src/speech-worker.py'));
+  // a voice check that fails is a failure, not a voice
+  const g = await fake();
+  (g.inst as unknown as { run: Runner }).run = async (argv) => {
+    if (argv[1] === 'venv') {
+      await mkdir(join(argv[5], 'bin'), { recursive: true });
+      await writeFile(join(argv[5], 'bin', 'python'), '');
+    }
+    return { code: 0, out: '' };
+  };
+  await g.inst.start(['piper']);
+  assert.match(row(await settle(g), 'piper').err?.detail ?? '', /voice check failed/);
+});
+
+test('wrong password: nothing changed, the root step can be tried again', async () => {
+  const f = await fake();
+  f.sys.push({ code: 126, out: 'Error executing command as another user: Request dismissed' });
+  await f.inst.start(['playerctl', 'cups']);
+  let s = await settle(f);
+  assert.equal(s.sysErr?.kind, 'auth');
+  assert.equal(row(s, 'playerctl').status, 'failed');
+  assert.equal(row(s, 'playerctl').err?.kind, 'auth');
+  await f.inst.retry({});
+  s = await settle(f);
+  assert.equal(s.sysErr, null);
+  assert.equal(row(s, 'playerctl').status, 'ok');
+  assert.equal(roots(f).length, 2);
+});
+
+test('no password dialog: the command to run with sudo', async () => {
+  const f = await fake();
+  f.sys.push({ code: 127, out: 'Error executing command as another user: No authentication agent found.' });
+  await f.inst.start(['playerctl']);
+  const s = await settle(f);
+  assert.equal(s.sysErr?.kind, 'noagent');
+  assert.equal(s.sysErr?.cmd, 'sudo dnf install -y playerctl');
+});
+
+test('a package the manager does not know: all or nothing, then the others alone', async () => {
+  const f = await fake();
+  f.sys.push({ code: 1, out: 'Failed to resolve the transaction:\nNo match for argument: cups-client\n' });
+  await f.inst.start(['playerctl', 'cups', 'rsync']);
+  let s = await settle(f);
+  assert.equal(s.sysErr?.kind, 'pkg');
+  assert.equal(s.sysErr?.pkg, 'cups-client');
+  assert.deepEqual(s.sysErr?.others, ['playerctl', 'rsync']);
+  await f.inst.retry({ others: true });
+  s = await settle(f);
+  assert.equal(roots(f)[1], 'pkexec dnf install -y playerctl rsync');
+  assert.equal(row(s, 'playerctl').status, 'ok');
+  assert.equal(row(s, 'cups').status, 'missing');
+});
+
+test('the package manager is busy: BMO tries again by himself, once', async () => {
+  const f = await fake();
+  f.sys.push({ code: 1, out: 'Waiting for process with pid 4242 to finish.\nFailed to obtain the transaction lock' });
+  await f.inst.start(['playerctl']);
+  let s = await settle(f);
+  assert.equal(s.sysErr?.kind, 'lock');
+  assert.equal(s.sysErr?.bin, 'dnf');
+  await new Promise((r) => setTimeout(r, 60));
+  s = await settle(f);
+  assert.equal(roots(f).length, 2);
+  assert.equal(row(s, 'playerctl').status, 'ok');
+});
+
+test('the classifier knows every manager', () => {
+  assert.equal(sysError(100, 'E: Unable to locate package lm-sensors', 'apt-get').pkg, 'lm-sensors');
+  assert.equal(sysError(1, 'error: target not found: shaderc', 'pacman').pkg, 'shaderc');
+  assert.equal(sysError(104, "No provider of 'sensors' found.", 'zypper').pkg, 'sensors');
+  assert.equal(sysError(100, 'E: Could not get lock /var/lib/dpkg/lock-frontend', 'apt-get').kind, 'lock');
+  assert.equal(sysError(1, 'error: failed to init transaction (unable to lock database)', 'pacman').kind, 'lock');
+  assert.equal(
+    sysError(7, 'System management is locked by the application with pid 1 (zypper).', 'zypper').kind,
+    'lock',
+  );
+  assert.equal(sysError(1, 'Curl error (6): Could not resolve host', 'dnf').kind, 'net');
+  assert.equal(sysError(1, 'Error: No space left on device', 'dnf').kind, 'disk');
+  assert.equal(sysError(1, 'something else', 'dnf').kind, 'other');
+  const signal = new AbortController().signal;
+  assert.equal(stepError(new Error('x.bin does not match its published checksum'), signal)?.kind, 'sum');
+  assert.equal(stepError(new TypeError('fetch failed'), signal)?.kind, 'net');
+  assert.equal(stepError(Object.assign(new Error('write'), { code: 'ENOSPC' }), signal)?.kind, 'disk');
+  const stopped = new AbortController();
+  stopped.abort();
+  assert.equal(stepError(new Error('anything'), stopped.signal), null);
+});
+
+test('the network cuts: paused with what arrived, resumed from there', async () => {
+  const f = await fake();
+  let calls = 0;
+  f.dl = async (_url, file, o) => {
+    calls++;
+    await mkdir(dirname(file), { recursive: true });
+    if (calls === 1) {
+      o.progress?.(40, 100);
+      await writeFile(`${file}.part`, 'half');
+      throw new TypeError('fetch failed');
+    }
+    await writeFile(file, 'x');
+  };
+  await f.inst.start(['wmodel']);
+  let s = await settle(f);
+  const r = row(s, 'wmodel');
+  assert.equal(r.status, 'paused');
+  assert.equal(r.err?.kind, 'net');
+  assert.ok(r.pct > 0);
+  assert.ok(existsSync(join(f.data, 'models', 'ggml-large-v3-turbo-q5_0.bin.part')));
+  assert.ok(s.disk.partial >= 0);
+  await f.inst.start(['wmodel']);
+  s = await settle(f);
+  assert.equal(row(s, 'wmodel').status, 'ok');
+});
+
+test('a bad checksum: deleted and offered again; twice: BMO stops', async () => {
+  const f = await fake();
+  f.dl = async () => {
+    throw new Error('ggml-silero-v5.1.2.bin does not match its published checksum');
+  };
+  await f.inst.start(['wmodel']);
+  let s = await settle(f);
+  assert.equal(row(s, 'wmodel').err?.kind, 'sum');
+  await f.inst.start(['wmodel']);
+  s = await settle(f);
+  assert.equal(row(s, 'wmodel').err?.kind, 'sum2');
+});
+
+test('stop: the download is kept and Resume goes on; the root step cannot be stopped', async () => {
+  const f = await fake();
+  let release = () => {};
+  f.dl = (_url, file, o) =>
+    new Promise((ok, fail) => {
+      o.progress?.(30, 100);
+      o.signal?.addEventListener('abort', () => fail(new Error('This operation was aborted')));
+      release = () => writeFile(file, 'x').then(() => ok());
+    });
+  await f.inst.start(['wmodel', 'engine']);
+  await new Promise((r) => setTimeout(r, 20));
+  f.inst.cancel(true);
+  let s = await settle(f);
+  assert.equal(row(s, 'wmodel').status, 'paused');
+  assert.equal(row(s, 'wmodel').err, null);
+  assert.equal(row(s, 'engine').status, 'missing', 'what waited is dropped');
+  f.dl = async (_u, file) => {
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, 'x');
+  };
+  await f.inst.start(['wmodel']);
+  s = await settle(f);
+  assert.equal(row(s, 'wmodel').status, 'ok');
+  release();
+  // a root step: cancel leaves it, drops what waits after it
+  const g = await fake();
+  let done = () => {};
+  const slow: Runner = () => new Promise((ok) => (done = () => ok({ code: 0, out: '' })));
+  (g.inst as unknown as { run: Runner }).run = slow;
+  await g.inst.start(['playerctl', 'piper']);
+  await new Promise((r) => setTimeout(r, 10));
+  g.inst.cancel(true);
+  const mid = await g.inst.state();
+  assert.equal(mid.run?.sys, true);
+  done();
+  await settle(g);
+});
+
+test('offline, the battery under 20 % and a full disk: nothing starts, each says why', async () => {
+  const f = await fake();
+  f.pc.online = false;
+  await f.inst.start(['wmodel']);
+  let s = await f.inst.state();
+  assert.equal(row(s, 'wmodel').err?.kind, 'offline');
+  f.pc.online = true;
+  f.pc.power = { battery: 12, onBattery: true };
+  await f.inst.start(['wmodel']);
+  s = await f.inst.state();
+  assert.equal(row(s, 'wmodel').err?.kind, 'battery');
+  f.pc.power = { battery: 80, onBattery: false };
+  f.pc.freeMB = 1000;
+  await f.inst.start(['wmodel']);
+  s = await f.inst.state();
+  assert.equal(row(s, 'wmodel').err?.kind, 'disk');
+  assert.equal(f.ran.length, 0);
+  // a disk that fills during the download
+  f.pc.freeMB = 500000;
+  f.dl = async () => {
+    throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+  };
+  await f.inst.start(['wmodel']);
+  s = await settle(f);
+  assert.equal(row(s, 'wmodel').err?.kind, 'disk');
+});
+
+test('When I plug in: kept for the charger, started when it is in', async () => {
+  const f = await fake();
+  f.pc.power = { battery: 15, onBattery: true };
+  await f.inst.schedule(['wmodel']);
+  let s = await f.inst.state();
+  assert.deepEqual(s.sched, ['wmodel']);
+  assert.equal(row(s, 'wmodel').status, 'sched');
+  assert.ok(f.inst.awake());
+  await f.inst.plugged();
+  assert.deepEqual((await f.inst.state()).sched, ['wmodel']);
+  f.pc.power = { battery: 15, onBattery: false };
+  await f.inst.plugged();
+  s = await settle(f);
+  assert.deepEqual(s.sched, []);
+  assert.equal(row(s, 'wmodel').status, 'ok');
+  // kept across a restart
+  const saved = JSON.parse(await readFile(join(f.data, 'install.json'), 'utf8'));
+  assert.deepEqual(saved.sched, []);
+  f.inst.close();
+});
+
+test('a failed GPU build: the processor build is offered, and works', async () => {
+  const f = await fake({ found: [...BASE, 'cmake', 'make', 'g++', 'glslc', '/usr/include/vulkan/vulkan.h'] });
+  f.build.code = 2;
+  await f.inst.start(['whisper']);
+  let s = await settle(f);
+  assert.equal(row(s, 'whisper').err?.kind, 'build');
+  f.build.code = 0;
+  await f.inst.retry({ cpu: true });
+  s = await settle(f);
+  assert.equal(row(s, 'whisper').status, 'ok');
+  assert.ok(
+    f.ran
+      .filter((a) => a[1] === '-S')
+      .at(-1)
+      ?.includes('-DGGML_VULKAN=OFF'),
+  );
+});
+
+test('item dependencies: whisper waits for the build tools, and says so when they do not come', async () => {
+  const f = await fake();
+  let open = () => {};
+  const gate = new Promise<void>((r) => (open = r));
+  const run = (f.inst as unknown as { run: Runner }).run;
+  (f.inst as unknown as { run: Runner }).run = async (argv, o) => {
+    if (argv[0] === 'pkexec') await gate;
+    return run(argv, o);
+  };
+  f.sys.push({ code: 126, out: '' });
+  await f.inst.start(['whisper']);
+  await new Promise((r) => setTimeout(r, 10));
+  const mid = await f.inst.state();
+  assert.equal(row(mid, 'whisper').status, 'wait');
+  open();
+  const s = await settle(f);
+  assert.equal(row(s, 'whisper').err?.kind, 'needs');
+  assert.equal(row(s, 'whisper').err?.need, 'build');
+  // trying the root step again takes whisper with it
+  await f.inst.retry({});
+  const t = await settle(f);
+  assert.equal(row(t, 'whisper').status, 'ok');
+});
+
+test('an atomic system: BMO runs nothing as root and gives the line to copy', async () => {
+  const f = await fake();
+  f.pc.manager = '';
+  f.pc.atomic = true;
+  await f.inst.start(['playerctl']);
+  const s = await settle(f);
+  assert.deepEqual(roots(f), []);
+  assert.match(s.copy, /^rpm-ostree install --idempotent .*playerctl/);
+  assert.equal(s.env.manager, 'rpm-ostree');
+});
+
+test('no automatic updates: reading the state never starts anything', async () => {
+  const f = await fake();
+  for (let i = 0; i < 3; i++) await f.inst.state();
+  await f.inst.handle({ action: 'check' });
+  assert.deepEqual(f.ran, []);
+  assert.equal(f.inst.awake(), false);
+});
+
+test('removing: the light voice takes the expressive one; packages only when BMO installed them; everything', async () => {
+  const f = await fake();
+  await f.inst.start(['piper', 'playerctl', 'wmodel', 'engine']);
+  await settle(f);
+  await mkdir(join(f.data, 'expressive', 'venv'), { recursive: true });
+  await writeFile(join(f.data, 'history.json'), '[]');
+  let s = await f.inst.state();
+  assert.equal(row(s, 'piper').remove, 'user');
+  assert.equal(row(s, 'playerctl').removeCmd, 'pkexec dnf remove -y playerctl');
+  assert.equal(row(s, 'node').remove, 'no', 'the basics are never removed');
+  await f.inst.remove(['piper', 'playerctl']);
+  s = await f.inst.state();
+  assert.equal(row(s, 'piper').status, 'missing');
+  assert.ok(!existsSync(join(f.data, 'expressive')));
+  assert.equal(roots(f).at(-1), 'pkexec dnf remove -y playerctl');
+  assert.equal(row(s, 'playerctl').status, 'missing');
+  await f.inst.removeAll();
+  s = await f.inst.state();
+  assert.equal(row(s, 'wmodel').status, 'missing');
+  assert.equal(row(s, 'engine').status, 'missing');
+  assert.ok(existsSync(join(f.data, 'history.json')), 'his conversations stay');
+  assert.ok(existsSync(join(f.data, 'install.json')), 'and his settings');
+});
+
+test('the expressive voice: its venv, its weights, and the takes heyBMO ships', async () => {
+  const f = await fake();
+  await f.inst.start(['expressive']);
+  const s = await settle(f);
+  assert.equal(row(s, 'expressive').status, 'ok');
+  const pip = f.ran.find((a) => a[1] === 'pip' && a.some((x) => x.includes('chatterbox')));
+  assert.ok(pip?.includes('torch==2.11.0+cu128'));
+  assert.ok(pip?.includes('--override'));
+  assert.ok(
+    f.ran.some(
+      (a) => a[0].endsWith('/hf') && a[2] === 'ResembleAI/chatterbox' && CHATTERBOX_FILES.every((x) => a.includes(x)),
+    ),
+  );
+  const takes = await readdir(join(f.data, 'expressive', 'cache', 'hybrid-fish'));
+  assert.equal(takes.filter((t) => t.endsWith('.wav')).length, 43);
+  assert.ok(takes.includes('done'));
+  assert.ok(existsSync(join(f.data, 'expressive', 'fish', 'fish.wav')));
+});
+
+test('the shipped takes: six of each interjection, under their own license', async () => {
+  const dir = join(ROOT, 'assets', 'voice', 'expressive');
+  const takes = (await readdir(join(dir, 'hybrid-fish'))).filter((t) => t.endsWith('.wav'));
+  for (const w of ['boing', 'hmm', 'oops', 'tada', 'uhoh', 'whoa', 'yay'])
+    assert.equal(takes.filter((t) => t.startsWith(`${w}_`)).length, 6, w);
+  const license = await readFile(join(dir, 'LICENSE'), 'utf8');
+  assert.match(license, /CC-BY-NC-SA-4\.0/);
+  assert.match(license, /fish-speech 1\.5/);
+  assert.match(license, /Attribution-NonCommercial-ShareAlike 4\.0 International/);
+  const home = await tmp();
+  await shipTakes(ROOT, home);
+  assert.ok(existsSync(join(home, 'cache', 'hybrid-fish', 'tada_0.wav')));
+});
+
+test('offers: once per feature, never after Do not ask again', async () => {
+  const f = await fake();
+  const a = await f.inst.offer('dictation');
+  assert.equal(a?.type, 'offer');
+  if (a?.type === 'offer') assert.deepEqual(a.plan.ids, ['build', 'whisper', 'wmodel']);
+  assert.equal(await f.inst.offer('dictation'), null);
+  const b = await f.inst.offer('voice');
+  assert.equal(b?.type, 'offer');
+  await f.inst.handle({ action: 'offer', feature: 'tool:playerctl', answer: 'never' });
+  assert.equal(await f.inst.offer('tool:playerctl'), null);
+  assert.equal(f.inst.toolFor('wl-copy'), 'wlclip');
+  assert.equal(f.inst.toolFor('ls'), '');
+  // a new daemon: "Not now" is forgotten, "Do not ask again" is not
+  const g = await fake({ data: f.data });
+  assert.equal((await g.inst.offer('dictation'))?.type, 'offer');
+  assert.equal(await g.inst.offer('tool:playerctl'), null);
+});
+
+test('the first run: shown to a PC without his voice or ears, done by itself on one that has them', async () => {
+  const f = await fake();
+  let s = await f.inst.state();
+  assert.equal(s.setup.state, 'new');
+  await f.inst.handle({ action: 'setup', setup: { state: 'on', step: 'voice', voice: 'light' } });
+  s = await f.inst.state();
+  assert.deepEqual([s.setup.state, s.setup.step, s.setup.voice], ['on', 'voice', 'light']);
+  const g = await fake();
+  await mkdir(join(g.data, 'piper', 'bin'), { recursive: true });
+  await writeFile(join(g.data, 'piper', 'bin', 'python'), '');
+  await mkdir(join(g.data, 'whisper', 'build', 'bin'), { recursive: true });
+  await writeFile(join(g.data, 'whisper', 'build', 'bin', 'whisper-cli'), '');
+  await mkdir(join(g.data, 'models'), { recursive: true });
+  for (const m of ['ggml-small-q5_1.bin', 'ggml-silero-v5.1.2.bin']) await writeFile(join(g.data, 'models', m), '');
+  s = await g.inst.state();
+  assert.equal(s.setup.state, 'done');
+});
