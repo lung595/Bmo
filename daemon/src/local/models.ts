@@ -49,11 +49,8 @@ export function choose(files: HfFile[], ref: Ref): { model: HfFile[]; mmproj: Hf
   const weights = ggufs.filter((f) => isWeights(f.path));
   let main: HfFile | undefined;
   if (ref.file) main = weights.find((f) => f.path === ref.file);
-  else if (ref.quant) {
-    const q = ref.quant;
-    main = weights.filter((f) => hasQuant(f.path, q)).sort((a, b) => a.path.localeCompare(b.path))[0];
-  } else
-    for (const q of QUANTS) {
+  else
+    for (const q of ref.quant ? [ref.quant] : QUANTS) {
       main = weights.filter((f) => hasQuant(f.path, q)).sort((a, b) => a.path.localeCompare(b.path))[0];
       if (main) break;
     }
