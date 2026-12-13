@@ -98,8 +98,8 @@ export function splitSay(text: string): SayParts {
 }
 
 // Cuts spoken text into sentences as it streams: a sentence is whole once its end mark is followed by a space
-// or a line break; flush() gives the rest. With minWords, a shorter sentence waits to go with the next one
-// ("Ta-da!" alone is where the expressive voice glitches most)
+// or a line break; flush() gives the rest. With minWords, a shorter sentence waits to go with the next one (short
+// sentences are where the expressive voice glitches most)
 export class Sentences {
   private buf = '';
   private short = '';

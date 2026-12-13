@@ -171,7 +171,12 @@ test('delete the reply that streams on an AI SDK brain: it stops and the brain n
 });
 
 test('Stop silences him: the reply and his voice stop together', async () => {
-  ai.script([{ text: ['<say>Step one is done. ', 'Step two is done. ', 'Step three is done. '], hang: true }]);
+  ai.script([
+    {
+      text: ['<say>Step one of the big plan is done. ', 'Step two of the big plan is done. ', 'Step three is here. '],
+      hang: true,
+    },
+  ]);
   const { d, c, lines } = await onOpenAI();
   try {
     c.send({ type: 'say', text: 'count', dictated: true });
