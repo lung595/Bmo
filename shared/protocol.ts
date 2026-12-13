@@ -141,8 +141,15 @@ export type ModelRef = { provider: ProviderId; model: string };
 export type Failover = { on: boolean; chain: ModelRef[] };
 // Settings › Brain › Speed: quick (a plain command like "coupe le bluetooth" is done without a model), profile (what
 // BMO knows of this PC goes into his prompt), routing (a simple message goes to the small model, the rest to the
-// chosen one), warm (the open chat starts bmo-pc and the claude process before the first message)
-export type Speed = { quick: boolean; profile: boolean; warm: boolean; routing: { on: boolean; small: ModelRef } };
+// chosen one; with a local brain, Local AI, Ollama or LM Studio, its own small one, local: none by default, so the
+// brain answers everything and nothing leaves the PC), warm (the open chat starts bmo-pc and the claude process before
+// the first message)
+export type Speed = {
+  quick: boolean;
+  profile: boolean;
+  warm: boolean;
+  routing: { on: boolean; small: ModelRef; local: ModelRef | null };
+};
 
 // Settings › Local AI (llama.cpp run by the daemon). keep: the model is loaded while the chat shows (the Island or
 // the window) and released when it closes (island, the default); or it leaves the memory idleMin minutes after its
@@ -151,8 +158,8 @@ export type LocalKeep = 'island' | 'onUse' | 'always';
 // a model on disk (bytes: its folder)
 export type LocalModel = { id: string; repo: string; bytes: number; vision: boolean; complete: boolean };
 // a suggested model, measured with BMO's prompt and tools (tools: right out of 16; french: 1 to 5; coldMs: first word
-// with nothing cached; tps: words a second; all on an RTX 5080); router: the model the automatic routing uses when the
-// brain is local; fits: this PC can hold it; best: the one to take
+// with nothing cached; tps: words a second; all on an RTX 5080); router: suggested as the automatic model's small one
+// with a local brain, on a card with room for both; fits: this PC can hold it; best: the one to take
 export type LocalPick = {
   id: string;
   ref: string;
@@ -270,7 +277,12 @@ export type ClientMessage =
   | { type: 'pin'; provider: ProviderId; model: string; on: boolean }
   | { type: 'toolsOverride'; provider: ProviderId; model: string; value: ToolsOverride }
   | { type: 'failover'; on?: boolean; chain?: ModelRef[] }
-  | { type: 'speed'; quick?: boolean; profile?: boolean; routing?: { on?: boolean; small?: ModelRef } }
+  | {
+      type: 'speed';
+      quick?: boolean;
+      profile?: boolean;
+      routing?: { on?: boolean; small?: ModelRef; local?: ModelRef | null };
+    }
   // Settings › Local AI: its state (answered with `local`, which also comes to every chat after each change), install or
   // update llama.cpp (only from its Install button, never on its own), remove it, fetch a model by repo or URL (ref),
   // delete one, stop the job, the memory setting

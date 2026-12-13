@@ -38,7 +38,8 @@ export const defaults = (): BrainSettings => ({
     quick: true,
     profile: true,
     warm: true,
-    routing: { on: true, small: { provider: 'claude', model: 'claude-haiku-5-5' } },
+    // a local brain answers everything itself unless the user picks its small one: nothing leaves the PC
+    routing: { on: true, small: { provider: 'claude', model: 'claude-haiku-5-5' }, local: null },
   },
   masks: {},
   local: { keep: 'island', idleMin: 5 },
@@ -85,6 +86,7 @@ export async function loadSettings(file = SETTINGS_FILE): Promise<BrainSettings>
       routing: {
         on: typeof s.routing?.on === 'boolean' ? s.routing.on : d.speed.routing.on,
         small: isRef(s.routing?.small) ? s.routing.small : d.speed.routing.small,
+        local: isRef(s.routing?.local) ? s.routing.local : null,
       },
     },
     masks,

@@ -58,9 +58,9 @@ export class Brains {
       // the main model, and the routing one when the automatic model is on (Conversation.small)
       inUse: () => {
         if (this.settings.provider !== 'llama') return [];
-        const small = this.settings.speed.routing.on ? this.local.router() : null;
-        return small && small.model !== this.settings.model
-          ? [this.settings.model, small.model]
+        const r = this.settings.speed.routing;
+        return r.on && r.local?.provider === 'llama' && r.local.model !== this.settings.model
+          ? [this.settings.model, r.local.model]
           : [this.settings.model];
       },
     });
@@ -282,9 +282,10 @@ export class Brains {
     if (typeof o.quick === 'boolean') s.quick = o.quick;
     if (typeof o.profile === 'boolean') s.profile = o.profile;
     if (typeof o.warm === 'boolean') s.warm = o.warm;
-    const r = (o.routing ?? {}) as { on?: unknown; small?: unknown };
+    const r = (o.routing ?? {}) as { on?: unknown; small?: unknown; local?: unknown };
     if (typeof r.on === 'boolean') s.routing.on = r.on;
     if (isRef(r.small)) s.routing.small = r.small;
+    if (r.local === null || isRef(r.local)) s.routing.local = r.local;
     this.save();
   }
 

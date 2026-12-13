@@ -14,7 +14,10 @@ import { download } from '../src/local/download.ts';
 import { cudaNotice, install, installed, listDevices, unpack } from '../src/local/engine.ts';
 import { detect, type Hardware, parseNvidia, pickBackends } from '../src/local/hardware.ts';
 import { choose, type HfFile, list, parseRef, pull, remove } from '../src/local/models.ts';
-import { picks, ROUTER } from '../src/local/picks.ts';
+import { picks } from '../src/local/picks.ts';
+
+const ROUTER = 'Qwen3.5-4B-Q4_K_M';
+
 import { Runner, serverArgs } from '../src/local/runner.ts';
 import { startDaemon } from './fakes.ts';
 
@@ -440,14 +443,13 @@ test('the picks fit the PC: Gemma 4 12B on 12-16 GB cards, Qwen 3.5 4B on a lapt
   };
   assert.equal(best(laptop), 'Qwen 3.5 4B');
   assert.equal(best({ ...laptop, gpus: [], ramMiB: 8000 }), 'Qwen 3.5 2B');
-  // the routing model when the brain is local: the user's choice
+  // suggested as the small model with a local brain, never downloaded on its own
   assert.deepEqual(
     picks(NVIDIA)
       .filter((p) => p.router)
       .map((p) => p.id),
     [ROUTER],
   );
-  assert.equal(ROUTER, 'Qwen3.5-4B-Q4_K_M');
 });
 
 // ── The brain, end to end ──
@@ -492,22 +494,27 @@ test('the llama brain answers through llama-server, loaded while the chat shows'
     c.send({ type: 'setUrl', provider: 'llama', url: 'http://x' });
     c.send({ type: 'set', provider: 'llama', model: 'tiny-q4' });
     await c.next('config');
-    // the chat opens: the model in use and the routing one load and read the prompt, before the first message
+    // the chat opens: the model in use loads and reads the prompt, before the first message
     c.send({ type: 'warm', on: true });
     assert.deepEqual(
-      (await lines('loads', 2)).map((l) => JSON.parse(l).model),
-      ['tiny-q4', ROUTER],
+      (await lines('loads', 1)).map((l) => JSON.parse(l).model),
+      ['tiny-q4'],
     );
-    assert.deepEqual((await lines('chats', 2)).sort(), [ROUTER, 'tiny-q4']);
-    // a plain request: the local small model, never the subscription's; a why: the one picked
+    assert.deepEqual(await lines('chats', 1), ['tiny-q4']);
+    // a plain request: with a local brain, no small model unless one is picked: never the subscription's
     c.send({ type: 'say', text: 'salut' });
     const done = await c.next('done');
     assert.match(JSON.stringify(c.evs.filter((e) => e.type === 'delta')), /Salut !/);
     assert.equal(done.stats.cost, 0);
     assert.equal(done.stats.window, 16384);
+    // the routing model picked in Settings › Speed: plain requests to it, a why to the one picked
+    c.send({ type: 'speed', routing: { local: { provider: 'llama', model: ROUTER } } });
+    await c.next('config');
+    c.send({ type: 'say', text: 'salut' });
+    await c.next('done');
     c.send({ type: 'say', text: 'pourquoi mon PC est lent ?' });
     await c.next('done');
-    assert.deepEqual((await lines('chats', 4)).slice(2), [ROUTER, 'tiny-q4']);
+    assert.deepEqual((await lines('chats', 4)).slice(1), ['tiny-q4', ROUTER, 'tiny-q4']);
     c.send({ type: 'local', action: 'status' });
     const st = (await c.next('local')).local;
     assert.equal(st.engine.build, 'b100');

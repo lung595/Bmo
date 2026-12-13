@@ -613,8 +613,8 @@ export class Conversation {
       this.brains.warm(cur.provider, { model: cur.model, instructions, fast: this.fast });
   }
 
-  // the system prompt a brain gets: tools or not, the skills' index, what he knows of this PC and of the user; the
-  // built-in local AI's is shorter (it reads it on this PC)
+  // the system prompt a brain gets: tools or not, the skills' index, what he knows of this PC and of the user; a local
+  // brain's (Local AI, Ollama, LM Studio) is shorter: it reads it on this PC
   private async instructions(tools: boolean, p: ProviderId): Promise<string> {
     const known = readKnowledge();
     return systemPrompt(this.chatLang, {
@@ -622,18 +622,16 @@ export class Conversation {
       skills: tools ? await loadSkills() : [],
       profile: this.brains.settings.speed.profile ? known.profile : '',
       prefs: known.prefs,
-      short: PROVIDER_DEFS[p].managed === true,
+      short: PROVIDER_DEFS[p].kind === 'local',
     });
   }
 
-  // The automatic model's small one, null when it is off. The brain is the built-in local AI: its own small model
-  // (Qwen 3.5 4B, once on disk), so nothing leaves the PC, unless the user picked a local one there
+  // The automatic model's small one, null when it is off. A local brain (Local AI, Ollama, LM Studio) has its own,
+  // none unless the user picks one: it answers everything and nothing leaves the PC
   private small(first: ModelRef): ModelRef | null {
     const routing = this.brains.settings.speed.routing;
     if (!routing.on) return null;
-    if (PROVIDER_DEFS[first.provider].managed && !PROVIDER_DEFS[routing.small.provider].managed)
-      return this.brains.local.router();
-    return routing.small;
+    return PROVIDER_DEFS[first.provider].kind === 'local' ? routing.local : routing.small;
   }
 
   // A quick command's turn: its tools show and are kept as a model's would be, its words pass through onDelta (the

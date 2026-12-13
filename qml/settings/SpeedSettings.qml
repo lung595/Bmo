@@ -19,18 +19,21 @@ Column {
     readonly property var nameOf: p => link.providers.find(x => x.id === p)?.name ?? p
     // the small model: among the menu's models, the one set even when it is not pinned
     readonly property var smallRef: speed.routing?.small ?? null
+    // with a local brain (Local AI, Ollama, LM Studio): none by default, the brain answers everything
+    readonly property var localRef: speed.routing?.local ?? null
     readonly property var choices: {
         const list = link.models.map(m => ({
                     "provider": m.provider,
                     "id": m.id,
                     "name": m.name
                 }));
-        if (smallRef && !list.some(m => m.provider === smallRef.provider && m.id === smallRef.model))
-            list.unshift({
-                "provider": smallRef.provider,
-                "id": smallRef.model,
-                "name": smallRef.model
-            });
+        for (const ref of [smallRef, localRef])
+            if (ref && !list.some(m => m.provider === ref.provider && m.id === ref.model))
+                list.unshift({
+                    "provider": ref.provider,
+                    "id": ref.model,
+                    "name": ref.model
+                });
         return list;
     }
 
@@ -72,7 +75,7 @@ Column {
     DToggle {
         width: parent.width
         text: "Automatic model"
-        description: "A plain request goes to the small model below, the rest (why, fixing, installing, writing, pictures) to the model picked. The reply says when the small one answered, and can ask the big one. With Local AI as the brain, its own small model answers (Qwen 3.5 4B, once downloaded): nothing leaves the PC."
+        description: "A plain request goes to the small model below, the rest (why, fixing, installing, writing, pictures) to the model picked. The reply says when the small one answered, and can ask the big one."
         checked: sp.speed.routing?.on ?? true
         onToggled: on => sp.link.setSpeed({
                 "routing": {
@@ -84,7 +87,7 @@ Column {
         width: parent.width
         visible: sp.speed.routing?.on ?? true
         text: "Small model"
-        description: "Fast and cheap; a local model works too"
+        description: "With a cloud brain: fast and cheap"
         currentValue: sp.smallRef ? sp.smallRef.provider + "\n" + sp.smallRef.model : ""
         options: sp.choices.map(m => sp.nameOf(m.provider) + sp.sep + m.name)
         optionValues: sp.choices.map(m => m.provider + "\n" + m.id)
@@ -99,6 +102,26 @@ Column {
                         }
                     }
                 });
+        }
+    }
+    DDropdown {
+        width: parent.width
+        visible: sp.speed.routing?.on ?? true
+        text: "Small model with a local brain"
+        description: "Local AI, Ollama or LM Studio: none by default, so the brain answers everything and nothing leaves the PC. Qwen 3.5 4B (Local AI) if the graphics card has room for both"
+        currentValue: sp.localRef ? sp.localRef.provider + "\n" + sp.localRef.model : ""
+        options: ["None"].concat(sp.choices.map(m => sp.nameOf(m.provider) + sp.sep + m.name))
+        optionValues: [""].concat(sp.choices.map(m => m.provider + "\n" + m.id))
+        onValueChanged: value => {
+            const [provider, model] = value.split("\n");
+            sp.link.setSpeed({
+                "routing": {
+                    "local": provider && model ? {
+                        "provider": provider,
+                        "model": model
+                    } : null
+                }
+            });
         }
     }
 }

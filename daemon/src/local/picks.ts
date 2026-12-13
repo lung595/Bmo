@@ -1,7 +1,7 @@
 // The models Settings › Local AI suggests, measured with BMO's own prompt and tools on an RTX 5080 (llama.cpp b12977,
 // 2026-12-13): tool calls right out of 16, French from 1 to 5, the VRAM taken with a 16k context and one slot, the
 // first word with a cold 6-7k-token prompt and the words a second. picks() marks the ones that fit this PC and the best
-// one; ROUTER is the small model of the automatic routing when the brain is local (the user's choice).
+// one; router: suggested as the automatic model's small one with a local brain, on a card with room for both.
 import type { Hardware } from './hardware.ts';
 
 export type Entry = {
@@ -22,7 +22,6 @@ export type Entry = {
   router?: boolean;
 };
 export type Pick = Entry & { fits: boolean; best: boolean };
-export const ROUTER = 'Qwen3.5-4B-Q4_K_M';
 
 const GB = 1e9;
 export const ENTRIES: Entry[] = [

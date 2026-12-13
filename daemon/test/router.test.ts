@@ -5,7 +5,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import type { ServerEvent } from '../../shared/protocol.ts';
+import type { ModelRef, ServerEvent } from '../../shared/protocol.ts';
 import { Approvals } from '../src/approvals.ts';
 import { Conversation } from '../src/conversation.ts';
 import { ClaudeCliBrain, type CliFactory } from '../src/providers/claude-cli.ts';
@@ -44,7 +44,7 @@ test('the small model takes plain requests; why, fixing, installing, pictures, l
 const silent = { warm() {}, begin: () => 'u', add() {}, end() {}, line() {}, stop() {}, close() {} };
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
-async function open(routing: boolean) {
+async function open(routing: boolean, local?: { model: string; small: ModelRef | null }) {
   const evs: ServerEvent[] = [];
   const models: string[] = [];
   let on!: SessionHandlers;
@@ -60,14 +60,14 @@ async function open(routing: boolean) {
   };
   const brain = new ClaudeCliBrain(null, 'mcp', cli);
   const settings = {
-    provider: 'claude',
-    model: 'claude-opus-5-5',
+    provider: local ? 'ollama' : 'claude',
+    model: local?.model ?? 'claude-opus-5-5',
     pins: [],
     failover: { on: false, chain: [] },
     speed: {
       quick: true,
       profile: false,
-      routing: { on: routing, small: { provider: 'claude', model: 'claude-haiku-5-5' } },
+      routing: { on: routing, small: { provider: 'claude', model: 'claude-haiku-5-5' }, local: local?.small ?? null },
     },
   };
   const brains = {
@@ -129,4 +129,14 @@ test('routing off: the model the user picked answers everything', async () => {
   const c = await open(false);
   assert.equal(await c.ask('il reste combien de batterie ?'), undefined);
   assert.deepEqual(c.models, ['claude-opus-5-5']);
+});
+
+test('a local brain stays local: no small model unless one is picked, never the cloud one by default', async () => {
+  const alone = await open(true, { model: 'qwen3:14b', small: null });
+  assert.equal(await alone.ask('il reste combien de batterie ?'), undefined);
+  assert.deepEqual(alone.models, ['qwen3:14b']);
+  const routed = await open(true, { model: 'qwen3:14b', small: { provider: 'ollama', model: 'qwen3:1.7b' } });
+  assert.equal(await routed.ask('il reste combien de batterie ?'), 'qwen3:1.7b · auto');
+  assert.equal(await routed.ask('pourquoi elle baisse si vite ?'), undefined);
+  assert.deepEqual(routed.models, ['qwen3:1.7b', 'qwen3:14b']);
 });

@@ -53,7 +53,8 @@ Item {
                 "small": {
                     "provider": "claude",
                     "model": "claude-haiku-5-5"
-                }
+                },
+                "local": null
             }
         })
 

@@ -3,13 +3,13 @@
 // `llama` brain (runner.ts). One job at a time (an install or a download), which can be stopped; its state goes to the
 // chats as a `local` event after each change, a few times a second while a download runs.
 import { join } from 'node:path';
-import type { LocalState, ModelInfo, ModelRef, ServerEvent } from '../../../shared/protocol.ts';
+import type { LocalState, ModelInfo, ServerEvent } from '../../../shared/protocol.ts';
 import { LLAMA_DIR } from '../config.ts';
 import { BrainError } from '../providers/types.ts';
 import { type Engine, install, installed, uninstall } from './engine.ts';
 import { detect, type Hardware, pickBackends } from './hardware.ts';
 import { bytesIn, type Local, list, parseRef, pull, remove } from './models.ts';
-import { ENTRIES, picks, ROUTER } from './picks.ts';
+import { ENTRIES, picks } from './picks.ts';
 import { CONTEXT, type Memory, Runner } from './runner.ts';
 
 export class LocalAI {
@@ -68,11 +68,6 @@ export class LocalAI {
   awake(): boolean {
     const keep = this.memory().keep;
     return !!this.job || (this.runner.running() && (keep === 'always' || (keep === 'island' && this.shown)));
-  }
-
-  // the small model of the automatic routing when the brain is local: Qwen 3.5 4B, once it is on disk
-  router(): ModelRef | null {
-    return this.list.some((m) => m.id === ROUTER && m.complete) ? { provider: 'llama', model: ROUTER } : null;
   }
 
   // A chat shows, or none does any more. island: the models in use load as it opens and leave the memory once it
