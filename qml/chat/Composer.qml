@@ -189,13 +189,15 @@ Column {
                         font.pixelSize: M3E.type.bodyLarge.size
                         font.letterSpacing: M3E.type.bodyLarge.tracking
                         focus: true
-                        // typing silences him; an emptied field is no longer dictated
+                        // typing silences him, but not a song (sending or holding Space stops it); an emptied
+                        // field is no longer dictated
                         onTextChanged: {
                             if (!text) {
                                 composer.dictated = false;
                                 composer.heard = "";
                             } else {
-                                composer.client.hush();
+                                if (!composer.client.singing)
+                                    composer.client.hush();
                                 composer.spaceTap = null;
                             }
                         }

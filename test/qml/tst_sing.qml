@@ -3,7 +3,8 @@ import QtTest
 import "../../qml/chat"
 
 // He sings (the real Client on stubs of DMS and Quickshell): a sing event hands the song to the face and marks him
-// singing till its end, Voice Off too; a hush, or his voice going quiet, ends it at once. Run by qmltestrunner
+// singing till its end, Voice Off too; a hush, or his voice going quiet, ends it at once; typing in the field (a
+// recalled message too) does not. Run by qmltestrunner
 // (sing.test.ts).
 Item {
     id: root
@@ -11,6 +12,11 @@ Item {
     Client {
         id: daemon
         voice: "off"
+    }
+    Composer {
+        id: composer
+        width: 600
+        client: daemon
     }
     SignalSpy {
         id: sang
@@ -53,6 +59,14 @@ Item {
                 "type": "speaking",
                 "on": false
             }));
+            verify(!daemon.singing);
+        }
+
+        function test_typing_keeps_the_song() {
+            daemon.handle(event(5000));
+            composer.setText("what time is it");
+            verify(daemon.singing);
+            daemon.hush();
             verify(!daemon.singing);
         }
     }
