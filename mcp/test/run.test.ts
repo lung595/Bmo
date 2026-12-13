@@ -1,0 +1,51 @@
+// A command's run for a tool: Stop ends a whole pipeline, the Island gets its output in a few masked batches
+// with whole characters, and the model gets the newest end of a long output.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Island } from '../src/island.ts';
+import { ok, stream } from '../src/run.ts';
+
+const fakeIsland = () => {
+  const outs: string[] = [];
+  let stop = () => {};
+  const io: Island = {
+    ask: async () => true,
+    run: () => {},
+    out: (t) => outs.push(t),
+    done: () => {},
+    onStop: (f) => {
+      stop = f;
+    },
+    close: () => {},
+  };
+  return { io, outs, stop: () => stop() };
+};
+
+test('Stop ends every stage of a pipeline', async () => {
+  const f = fakeIsland();
+  const t0 = Date.now();
+  setTimeout(f.stop, 200);
+  await stream('bash', ['-c', 'sleep 5 | cat'], '/', f.io);
+  assert.ok(Date.now() - t0 < 2000, `took ${Date.now() - t0} ms`);
+});
+
+test('the Island gets batched, masked output with whole characters', async () => {
+  const f = fakeIsland();
+  await stream(
+    'bash',
+    ['-c', "head -c 300000 /dev/zero | tr '\\0' x | sed 's/x/é/g' | head -c 20000; echo; echo password=hunter2hunter"],
+    '/',
+    f.io,
+  );
+  const all = f.outs.join('');
+  assert.ok(!all.includes(String.fromCharCode(0xfffd)), 'a character was split');
+  assert.ok(f.outs.length < 20, `${f.outs.length} events`);
+  assert.match(all, /password=\[masked: password\]/);
+});
+
+test('a long output keeps its newest end for the model', async () => {
+  const r = await stream('bash', ['-c', 'seq 1 20000'], '/', null);
+  const t = ok(r).content[0].text;
+  assert.match(t, /^\[… cut\]\n/);
+  assert.match(t, /\n20000$/);
+});
