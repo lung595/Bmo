@@ -8,7 +8,6 @@ Item {
 
     required property Client client
     property bool windowed: false
-    property var controller: null
     signal detachRequested
     signal attachRequested
     signal settingsRequested

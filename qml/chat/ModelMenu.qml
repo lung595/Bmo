@@ -70,7 +70,6 @@ MenuSurface {
     }
     MenuRule {}
     MenuItem {
-        id: more
         icon: "tune"
         label: "More models and providers…"
         onClicked: menu.settingsRequested()

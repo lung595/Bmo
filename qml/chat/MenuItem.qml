@@ -18,7 +18,6 @@ Item {
     property bool focused: false
     property bool danger: false
     property bool emphasized: selected
-    readonly property bool hovered: area.containsMouse
     readonly property color content: danger ? M3E.color.error : selected ? M3E.color.onTertiaryContainer : M3E.color.onSurface
     readonly property color dim: danger ? M3E.color.error : selected ? M3E.color.onTertiaryContainer : M3E.color.onSurfaceVariant
     signal clicked

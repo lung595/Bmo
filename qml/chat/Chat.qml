@@ -391,7 +391,6 @@ FocusScope {
                 width: parent.width
                 client: daemon
                 windowed: chat.windowed
-                controller: chat.controller
                 onDetachRequested: chat.detachRequested()
                 onAttachRequested: chat.attachRequested()
                 onSettingsRequested: chat.openSettings()
