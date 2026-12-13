@@ -88,16 +88,9 @@ Column {
         id: card
         z: 1
         width: parent.width
-        height: cardCol.implicitHeight + 20
-        radius: 14
-        color: Theme.surfaceContainer
-        border.width: 1
-        border.color: input.activeFocus ? Qt.alpha(Theme.primary, 0.35) : Qt.alpha(Theme.outline, 0.18)
-        Behavior on border.color {
-            ColorAnimation {
-                duration: 160
-            }
-        }
+        height: cardCol.implicitHeight + 16
+        radius: M3E.shape.large
+        color: M3E.color.surfaceContainerHigh
         // a picture dropped anywhere on the composer joins the message
         DropArea {
             anchors.fill: parent
@@ -106,9 +99,9 @@ Column {
         Column {
             id: cardCol
             x: 16
-            y: 10
-            width: parent.width - 32
-            spacing: 6
+            y: 8
+            width: parent.width - 24
+            spacing: 4
 
             // the pictures that go with the message; × takes one away
             Flow {
@@ -135,9 +128,9 @@ Column {
                         Rectangle {
                             anchors.fill: parent
                             color: "transparent"
-                            radius: 8
+                            radius: M3E.shape.small
                             border.width: 1
-                            border.color: Qt.alpha(Theme.outline, 0.4)
+                            border.color: M3E.color.outlineVariant
                         }
                         Rectangle {
                             x: parent.width - 12
@@ -153,7 +146,9 @@ Column {
                                 color: Theme.surfaceText
                             }
                             MouseArea {
-                                anchors.fill: parent
+                                anchors.centerIn: parent
+                                width: M3E.size.target
+                                height: M3E.size.target
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: composer.images = composer.images.filter((_, i) => i !== thumb.index)
                             }
@@ -336,92 +331,75 @@ Column {
                         color: Theme.primary
                     }
                 }
-                Rectangle {
+                // a click talks until the next click
+                M3Button {
                     id: micBtn
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 34
-                    height: 34
-                    radius: 8
-                    color: composer.client.listening ? Theme.primary : micMouse.containsMouse ? Theme.surfaceContainerHigh : "transparent"
-                    DIcon {
-                        anchors.centerIn: parent
-                        name: composer.muted ? "mic_off" : "mic"
-                        size: 19
-                        color: composer.client.listening ? Theme.onPrimary : composer.muted ? Theme.error : Theme.surfaceVariantText
-                    }
-                    // a click talks until the next click
-                    MouseArea {
-                        id: micMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: composer.listen(!composer.client.listening)
-                    }
+                    variant: "standard"
+                    toggle: true
+                    selected: composer.client.listening
+                    icon: composer.muted ? "mic_off" : "mic"
+                    roles: composer.muted ? Object.assign({}, M3E.color, {
+                        "onSurfaceVariant": M3E.color.error
+                    }) : M3E.color
+                    Accessible.name: "Talk to BMO"
+                    onClicked: composer.listen(!composer.client.listening)
                 }
             }
 
             // the tools: attach, then the speed, the model and send
             Row {
                 id: tools
-                width: parent.width
-                height: 34
+                x: -8
+                width: parent.width + 8
+                height: M3E.size.buttonS
                 spacing: 4
-                ComposerTool {
+                M3Button {
                     id: attachTool
                     anchors.verticalCenter: parent.verticalCenter
+                    variant: "standard"
                     icon: "attach_file"
+                    Accessible.name: "Attach pictures"
                     onClicked: pick.running = true
                 }
                 Item {
                     width: parent.width - attachTool.width - fastTool.width - modelTool.width - sendTool.width - 4 * parent.spacing
                     height: 1
                 }
-                ComposerTool {
+                M3Button {
                     id: fastTool
                     anchors.verticalCenter: parent.verticalCenter
+                    variant: "tonal"
+                    size: "xs"
+                    toggle: true
+                    selected: composer.client.fast
                     icon: "bolt"
                     label: "Fast"
-                    on: composer.client.fast
                     onClicked: composer.client.setConfig({
                         "fast": !composer.client.fast
                     })
                 }
-                ComposerTool {
+                M3Button {
                     id: modelTool
                     anchors.verticalCenter: parent.verticalCenter
-                    label: (composer.client.current?.name ?? composer.client.model) + "  ▾"
-                    framed: true
+                    variant: "outlined"
+                    size: "xs"
+                    label: composer.client.current?.name ?? composer.client.model
+                    trailingIcon: "arrow_drop_down"
                     onClicked: composer.modelMenuToggled()
                 }
                 // send, or Stop while BMO answers and the field is empty
-                Rectangle {
+                M3Button {
                     id: sendTool
                     anchors.verticalCenter: parent.verticalCenter
                     readonly property bool ready: composer.client.connected && (input.text.trim().length > 0 || composer.images.length > 0)
                     readonly property bool stops: composer.client.busy && !ready
-                    width: 36
-                    height: 32
-                    radius: 8
-                    color: ready ? Theme.primary : stops ? Theme.surfaceContainerHighest : "transparent"
-                    Behavior on color {
-                        ColorAnimation {
-                            duration: 160
-                        }
-                    }
-                    DIcon {
-                        anchors.centerIn: parent
-                        name: sendTool.stops ? "stop" : "send"
-                        size: 18
-                        filled: sendTool.ready || sendTool.stops
-                        color: sendTool.ready ? Theme.onPrimary : sendTool.stops ? Theme.surfaceText : Theme.surfaceVariantText
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        enabled: sendTool.ready || sendTool.stops
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: sendTool.stops ? composer.client.abort() : composer.sendField()
-                    }
+                    variant: stops ? "tonal" : "filled"
+                    icon: stops ? "stop" : "arrow_upward"
+                    enabled: ready || stops
+                    Accessible.name: stops ? "Stop" : "Send"
+                    onClicked: stops ? composer.client.abort() : composer.sendField()
                 }
             }
         }

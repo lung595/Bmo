@@ -1,14 +1,13 @@
 import QtQuick
 import QtQuick.Shapes
-import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 import "exchanges.mjs" as Exchanges
 import "../common"
 
-// The see-through strip under the composer: the numbers of the exchange shown (speed, tokens, cost, context),
-// then the mic's warning, his voice on or off, the mic (its menu on a click) and the dictation language.
-Rectangle {
+// The strip under the composer: the numbers of the exchange shown (speed, tokens, cost, context), then the mic's
+// warning, his voice on or off, the mic (its menu on a click) and the dictation language.
+Item {
     id: strip
 
     required property Client client
@@ -19,236 +18,162 @@ Rectangle {
     signal voiceToggled
 
     height: 34 + 14
-    radius: 14
-    color: Qt.alpha(Theme.surfaceText, 0.02)
-    border.width: 1
-    border.color: Qt.alpha(Theme.outline, 0.12)
     Row {
         anchors.left: parent.left
         anchors.leftMargin: 16
         anchors.bottom: parent.bottom
         height: 34
-        spacing: 0
+        spacing: 16
         Repeater {
             model: Exchanges.statSegments(strip.client.shown, strip.client.exchanges)
             Item {
                 id: seg
                 required property var modelData
-                required property int index
                 anchors.verticalCenter: parent.verticalCenter
                 width: segRow.implicitWidth
                 height: 20
                 Row {
                     id: segRow
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 6
-                    // a hairline between segments
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: seg.index > 0
-                        width: 1
-                        height: 12
-                        color: Qt.alpha(Theme.outline, 0.3)
-                    }
-                    Item {
-                        visible: seg.index > 0
-                        width: 6
-                        height: 1
-                    }
+                    spacing: 4
                     DIcon {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: !!seg.modelData.icon
                         name: seg.modelData.icon ?? ""
-                        size: 14
-                        color: Theme.surfaceVariantText
+                        size: 18
+                        color: M3E.color.onSurfaceVariant
                     }
                     // the context as a small ring that fills
                     Shape {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: seg.modelData.ring !== undefined
-                        width: 14
-                        height: 14
+                        width: 18
+                        height: 18
                         preferredRendererType: Shape.CurveRenderer
                         ShapePath {
-                            strokeColor: Qt.alpha(Theme.outline, 0.35)
-                            strokeWidth: 2
+                            strokeColor: M3E.color.secondaryContainer
+                            strokeWidth: 2.5
                             fillColor: "transparent"
                             PathAngleArc {
-                                centerX: 7
-                                centerY: 7
-                                radiusX: 5.5
-                                radiusY: 5.5
+                                centerX: 9
+                                centerY: 9
+                                radiusX: 6.5
+                                radiusY: 6.5
                                 startAngle: 0
                                 sweepAngle: 360
                             }
                         }
                         ShapePath {
-                            strokeColor: Theme.primary
-                            strokeWidth: 2
+                            strokeColor: M3E.color.primary
+                            strokeWidth: 2.5
                             fillColor: "transparent"
                             capStyle: ShapePath.RoundCap
                             PathAngleArc {
-                                centerX: 7
-                                centerY: 7
-                                radiusX: 5.5
-                                radiusY: 5.5
+                                centerX: 9
+                                centerY: 9
+                                radiusX: 6.5
+                                radiusY: 6.5
                                 startAngle: -90
                                 sweepAngle: 360 * Math.max(0.02, seg.modelData.ring ?? 0)
                             }
                         }
                     }
                     M3Text {
-                        role: M3E.type.labelMedium
                         anchors.verticalCenter: parent.verticalCenter
+                        role: M3E.type.labelMedium
                         text: seg.modelData.value
-                        color: Theme.surfaceText
                         font.features: {
                             "tnum": 1
                         }
                     }
                     M3Text {
-                        role: M3E.type.labelMedium
                         anchors.verticalCenter: parent.verticalCenter
+                        role: M3E.type.labelMedium
                         visible: seg.modelData.unit !== ""
                         text: seg.modelData.unit
-                        color: Theme.surfaceVariantText
-                    }
-                    Item {
-                        width: 6
-                        height: 1
+                        color: M3E.color.onSurfaceVariant
                     }
                 }
                 HoverHandler {
                     id: segHover
                 }
                 // what the hover tells more, above the segment
-                Rectangle {
-                    visible: segHover.hovered
-                    z: 10
-                    y: -height - 12
-                    width: tipText.implicitWidth + 16
-                    height: 24
-                    radius: 6
-                    color: Theme.surfaceContainerHighest
-                    border.width: 1
-                    border.color: Qt.alpha(Theme.outline, 0.25)
-                    M3Text {
-                        id: tipText
-                        role: M3E.type.bodySmall
-                        anchors.centerIn: parent
-                        text: seg.modelData.tip
-                        color: Theme.surfaceText
-                    }
+                M3Tooltip {
+                    shown: segHover.hovered
+                    y: -height - 8
+                    text: seg.modelData.tip
                 }
             }
         }
     }
     Row {
         anchors.right: parent.right
-        anchors.rightMargin: 12
+        anchors.rightMargin: 4
         anchors.bottom: parent.bottom
         height: 34
-        spacing: 8
+        spacing: 4
         M3Text {
-            role: M3E.type.labelMedium
             anchors.verticalCenter: parent.verticalCenter
+            role: M3E.type.labelMedium
             visible: strip.client.warn !== ""
             text: strip.client.warn === "clip" ? "clipping: turn the mic down" : "mic too quiet: turn it up"
-            color: Theme.error
+            color: M3E.color.error
         }
         // his voice: on (Settings › Voice, Dictation or Always) or off; a click switches
-        DIcon {
+        M3Button {
+            id: voiceBtn
             anchors.verticalCenter: parent.verticalCenter
-            readonly property bool on: strip.client.voice !== "off"
-            name: on ? "record_voice_over" : "voice_over_off"
-            size: 14
-            color: !on ? Theme.surfaceVariantText : strip.client.voiceReady ? Theme.primary : Theme.error
-            HoverHandler {
-                id: voiceHover
-                cursorShape: Qt.PointingHandCursor
-            }
-            TapHandler {
-                onTapped: strip.voiceToggled()
-            }
-            Rectangle {
-                visible: voiceHover.hovered
-                z: 10
+            variant: "standard"
+            size: "xs"
+            toggle: true
+            selected: strip.client.voice !== "off"
+            icon: selected ? "record_voice_over" : "voice_over_off"
+            roles: strip.client.voiceReady ? M3E.color : Object.assign({}, M3E.color, {
+                "primary": M3E.color.error
+            })
+            Accessible.name: "BMO's voice"
+            onClicked: strip.voiceToggled()
+            M3Tooltip {
+                shown: voiceBtn.hovered
                 anchors.right: parent.right
-                y: -height - 12
-                width: voiceTip.implicitWidth + 16
-                height: 24
-                radius: 6
-                color: Theme.surfaceContainerHighest
-                border.width: 1
-                border.color: Qt.alpha(Theme.outline, 0.25)
-                M3Text {
-                    id: voiceTip
-                    role: M3E.type.bodySmall
-                    anchors.centerIn: parent
-                    text: !strip.client.voiceReady ? "Voice not installed: run scripts/install-voice.sh" : ({
-                            "off": "BMO's voice is off",
-                            "dictation": "BMO speaks when you dictate",
-                            "always": "BMO always speaks"
-                        })[strip.client.voice] ?? ""
-                    color: Theme.surfaceText
-                }
+                y: -height - 8
+                text: !strip.client.voiceReady ? "Voice not installed: run scripts/install-voice.sh" : ({
+                        "off": "BMO's voice is off",
+                        "dictation": "BMO speaks when you dictate",
+                        "always": "BMO always speaks"
+                    })[strip.client.voice] ?? ""
             }
         }
         // the mic: its name in the hover, so the numbers keep the room
-        DIcon {
+        M3Button {
+            id: micBtn
             anchors.verticalCenter: parent.verticalCenter
-            name: strip.muted ? "mic_off" : "mic"
-            size: 14
-            color: strip.muted ? Theme.error : Theme.surfaceVariantText
-            HoverHandler {
-                id: micHover
-                cursorShape: Qt.PointingHandCursor
-            }
-            TapHandler {
-                onTapped: strip.micMenuToggled()
-            }
-            Rectangle {
-                visible: micHover.hovered && !strip.micMenuOpen
-                z: 10
+            variant: "standard"
+            size: "xs"
+            icon: strip.muted ? "mic_off" : "mic"
+            roles: strip.muted ? Object.assign({}, M3E.color, {
+                "onSurfaceVariant": M3E.color.error
+            }) : M3E.color
+            Accessible.name: "Microphone"
+            onClicked: strip.micMenuToggled()
+            M3Tooltip {
+                shown: micBtn.hovered && !strip.micMenuOpen
                 anchors.right: parent.right
-                y: -height - 12
-                width: micTip.implicitWidth + 16
-                height: 24
-                radius: 6
-                color: Theme.surfaceContainerHighest
-                border.width: 1
-                border.color: Qt.alpha(Theme.outline, 0.25)
-                M3Text {
-                    id: micTip
-                    role: M3E.type.bodySmall
-                    anchors.centerIn: parent
-                    text: AudioService.displayName(AudioService.source)
-                    color: Theme.surfaceText
-                }
+                y: -height - 8
+                text: AudioService.displayName(AudioService.source)
             }
         }
-        Rectangle {
+        M3Button {
             anchors.verticalCenter: parent.verticalCenter
-            width: langText.implicitWidth + 12
-            height: 20
-            radius: 5
-            color: Theme.surfaceContainerHigh
-            M3Text {
-                id: langText
-                role: M3E.type.labelMedium
-                anchors.centerIn: parent
-                text: strip.client.lang.toUpperCase()
-                color: Theme.surfaceText
-            }
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: strip.langRequested(({
-                        "fr": "en",
-                        "en": "auto",
-                        "auto": "fr"
-                    })[strip.client.lang])
-            }
+            variant: "tonal"
+            size: "xs"
+            label: strip.client.lang.toUpperCase()
+            Accessible.name: "Dictation language: " + label
+            onClicked: strip.langRequested(({
+                    "fr": "en",
+                    "en": "auto",
+                    "auto": "fr"
+                })[strip.client.lang])
         }
     }
 }
