@@ -169,9 +169,14 @@ test('Settings › Voice engine and the battery swap the worker while he is quie
   let m = desk();
   const s = new Speaker(() => {}, { machine: () => m });
   try {
+    const before = (await lines('worker.log')).filter((l) => l.startsWith('start expressive')).length;
     s.warm();
     assert.equal(s.loaded, 'expressive');
+    await until(
+      async () => (await lines('worker.log')).filter((l) => l.startsWith('start expressive')).length > before,
+    );
     const pid = await lastPid('expressive');
+    assert.ok(alive(pid));
     s.setEngine('light');
     assert.equal(s.loaded, 'light');
     await until(() => !alive(pid));
