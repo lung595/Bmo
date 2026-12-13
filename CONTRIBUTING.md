@@ -60,7 +60,8 @@ and is skipped without it. `test/qml/blocks.test.ts` draws replies with tables, 
 (`BlocksProbe.qml`); `BMO_BLOCKS_OUT=<dir>` keeps their PNGs to look at. A chat view that imports DMS or Quickshell
 is tested in a `test/qml/tst_*.qml` run by Qt's `qmltestrunner` (`-import test/qml/stubs`: a few stand-ins for
 DMS's Theme, icons and services and for Quickshell, whose sockets keep what the chat writes): keys, clicks and
-pictures, saved in `test/qml/out/` to look at (`slash.test.ts` runs `tst_slash.qml`).
+pictures, saved in `test/qml/out/` to look at (`slash.test.ts` runs `tst_slash.qml`). A probe of a file that imports `qs.Common`
+runs with `-I test/qml/fake`, a stand-in Theme (`m3e.test.ts`).
 
 ## Conventions
 
