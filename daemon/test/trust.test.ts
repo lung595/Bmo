@@ -150,6 +150,13 @@ test('the approvals file: broken or hand-edited, only sane values come back', as
     'git a b',
     'Git',
     '',
+    // a versioned interpreter, a wrapper that runs another command, a subcommand that does
+    'python3.15',
+    'perl5.44.0',
+    'stdbuf',
+    'flock',
+    'flatpak run',
+    'busctl call',
   ])
     assert.equal(ruleOk(r), false, r);
 });

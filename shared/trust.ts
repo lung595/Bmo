@@ -102,13 +102,36 @@ export const NEVER_ALWAYS = new Set([
   'at',
   'tee',
   'secret-tool',
+  'luajit',
+  'stdbuf',
+  'taskset',
+  'chrt',
+  'setpriv',
+  'capsh',
+  'flock',
+  'bwrap',
+  'firejail',
+  'sg',
+  'newgrp',
+  'runuser',
+  'screen',
+  'tmux',
+  'npx',
+  'uvx',
+  'gdbus',
+  'dbus-send',
 ]);
+// subcommands that run anything
+const NEVER_ALWAYS_RULES = new Set(['flatpak run', 'busctl call', 'uv run']);
+
+// in the set, a versioned interpreter (python3.15, perl5.44.0) counted as its interpreter, or a mkfs
+export const neverAlways = (prog: string): boolean =>
+  NEVER_ALWAYS.has(prog.replace(/^(python|perl|ruby|lua|php|node)[\d.]+$/, '$1')) || /^mkfs/.test(prog);
 
 // A rule is a program, or a program and its subcommand: lowercase words of safe characters
 export function ruleOk(rule: unknown): rule is string {
   if (typeof rule !== 'string' || !/^[a-z0-9][a-z0-9._+-]{0,40}( [a-z0-9][a-z0-9._-]{0,40})?$/.test(rule)) return false;
-  const prog = rule.split(' ')[0];
-  return !NEVER_ALWAYS.has(prog) && !/^mkfs/.test(prog);
+  return !neverAlways(rule.split(' ')[0]) && !NEVER_ALWAYS_RULES.has(rule);
 }
 
 // What the file holds, each field checked; a missing or broken file gives the defaults
