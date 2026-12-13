@@ -256,7 +256,8 @@ test('Off, Dictation, Always; gag and fall lines; the fallback without a block',
     await b.turn({ text: 'wifi', dictated: true });
     const plays = (await b.lines('pw-play.log')).length;
     b.send({ type: 'speak', text: 'Hey!' });
-    await wait(150);
+    // (a pw-play started by mistake logs once Node has booted)
+    await wait(300);
     assert.equal((await b.lines('piper.log')).length, n);
     assert.equal((await b.lines('pw-play.log')).length, plays, 'off: the recorded hey is not played');
 
