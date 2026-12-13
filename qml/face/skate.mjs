@@ -5,10 +5,10 @@
 // rest and centred on where he stands; finish() takes it to the world once the face added his turn.
 import { FALL_MOODS, fallKeys, fallMoment, gag } from "./acts.mjs";
 import { boardLow, boardTopNear, DECK_Y } from "./board.mjs";
-import { H, LEG, W } from "./dimensions.mjs";
-import { clamp, lerp, sstep } from "./geometry.mjs";
+import { D, H, LEG, W } from "./dimensions.mjs";
+import { clamp, lerp, n3, sstep } from "./geometry.mjs";
 import { textWidth } from "./lettering.mjs";
-import { smooth, track } from "./motion.mjs";
+import { legK, smooth, track } from "./motion.mjs";
 import { keyPose, MOODS, tracksOf } from "./poses.mjs";
 import { bodyXf } from "./projection.mjs";
 import { HOME } from "./swap.mjs";
@@ -206,7 +206,7 @@ function stateAt(P, x) {
                 [0.28, 0.3],
                 [0.45, 1.7],
                 [0.92, 1.3],
-                [1.4, 0.6],
+                [1.4, 0.5],
             ],
             x,
         );
@@ -299,7 +299,7 @@ function trick(S, k, x, sg) {
             [0.34, 2.1],
             [0.6, 1.6],
             [LAND, 1.1],
-            [L, 0.55],
+            [L, 0.5],
         ],
         x,
     );
@@ -343,13 +343,14 @@ function trick(S, k, x, sg) {
                       x,
                   );
     b.p = [0, DECK_Y + lift - gap, 0];
-    // the feet: on the deck, tucked up while it turns under them, then down on it again
+    // the feet: on the deck, tucked up while it turns under them (off it before it starts to turn at 0.36: a
+    // foot still half on a deck that is no longer under it dropped at once), then down on it again
     var c = tuck
         ? tr(
               [
                   [0, 1],
-                  [0.32, 1],
-                  [0.4, 0],
+                  [0.3, 1],
+                  [0.36, 0],
                   [0.66, 0],
                   [0.76, 1],
               ],
@@ -416,7 +417,7 @@ function groundTrick(S, k, x, sg) {
                 [0.4, 1.5],
                 [0.8, 1.9],
                 [1.2, 1.4],
-                [k.len, 0.55],
+                [k.len, 0.5],
             ],
             x,
         );
@@ -426,7 +427,7 @@ function groundTrick(S, k, x, sg) {
                 [0.4, 2.0],
                 [0.8, 1.5],
                 [1.2, 1.8],
-                [k.len, 0.55],
+                [k.len, 0.5],
             ],
             x,
         );
@@ -486,7 +487,7 @@ function groundTrick(S, k, x, sg) {
                 [0.9, 1.7],
                 [1.3, 1.3],
                 [1.7, 1.6],
-                [k.len, 0.55],
+                [k.len, 0.5],
             ],
             x,
         );
@@ -497,7 +498,7 @@ function groundTrick(S, k, x, sg) {
                 [0.9, 1.5],
                 [1.3, 1.9],
                 [1.7, 1.4],
-                [k.len, 0.55],
+                [k.len, 0.5],
             ],
             x,
         );
@@ -553,7 +554,7 @@ function exit(S, x, P) {
     S.dx = nose > 0 ? [0, kick] : [kick, 0];
     S.armL = tr(
         [
-            [0, 0.55],
+            [0, 0.5],
             [0.18, 0.3],
             [0.34, 1.5],
             [0.56, 1.0],
@@ -563,7 +564,7 @@ function exit(S, x, P) {
     );
     S.armR = tr(
         [
-            [0, 0.55],
+            [0, 0.5],
             [0.18, 0.3],
             [0.34, 1.7],
             [0.56, 1.1],
@@ -662,7 +663,7 @@ function pose(o, P, x) {
         var from = B.from,
             pre = { screen: {} };
         apply(pre, from, 0);
-        o.skFeet = feetBlend(pre.skFeet, smooth(u / 0.3));
+        o.skFeet = feetBlend(pre.skFeet, smooth(u / 0.3), o);
     }
     var b0 = B.from.board,
         k = B.dir,
@@ -681,11 +682,14 @@ function pose(o, P, x) {
     o.skBoard = u < 1.4 ? b : null;
 }
 
-// the feet from where they were (body frame) to where they stand at rest, k of the way
-function feetBlend(from, k) {
-    var out = {};
+// the feet from where they were (body frame) to where the pose o has them (under the hips, or out in front
+// when he lands on his bottom, as body.mjs draws them), k of the way
+function feetBlend(from, k, o) {
+    var out = {},
+        B = LEG + (o.bob || 0);
     [-1, 1].forEach(function (sx) {
-        var r = restFoot(sx),
+        var kl = legK(o, sx),
+            r = [(sx * W) / 4, kl * B, kl * (D / 2 + LEG * 1.2)],
             q = from[sx];
         out[sx] = [lerp(q[0], r[0], k), lerp(q[1], r[1], k), lerp(q[2], r[2], k)];
     });
@@ -696,7 +700,7 @@ function feetBlend(from, k) {
 // long), and the camera comes back at its end
 function feetFrom(o, from, x, len) {
     if (!from) return;
-    if (x < 0.3) o.skFeet = feetBlend(from, smooth(x / 0.3));
+    if (x < 0.3) o.skFeet = feetBlend(from, smooth(x / 0.3), o);
     o.cam = camFor(1 - sstep((x - (len - 0.5)) / 0.5));
 }
 
@@ -736,8 +740,15 @@ function finish(o) {
     }
     if (o.skFeet) {
         var xf = bodyXf(o);
-        o.footL = { p: xf.pt(o.skFeet[-1]), f: xf.dir([0, 0, 1]), u: xf.dir([0, 1, 0]) };
-        o.footR = { p: xf.pt(o.skFeet[1]), f: xf.dir([0, 0, 1]), u: xf.dir([0, 1, 0]) };
+        // toes forward, or up with the legs out in front (a fall onto his bottom)
+        [-1, 1].forEach(function (sx) {
+            var kl = legK(o, sx);
+            o[sx > 0 ? "footR" : "footL"] = {
+                p: xf.pt(o.skFeet[sx]),
+                f: xf.dir(n3([0, kl, 1 - kl])),
+                u: xf.dir(n3([0, 1 - kl, -kl])),
+            };
+        });
     }
     if (o.skFx && o.skFx.length)
         o.fx = (o.fx || []).concat(
