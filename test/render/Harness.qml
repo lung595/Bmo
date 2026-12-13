@@ -231,7 +231,7 @@ Window {
                 f.t = 1.9;
             }
         },
-        // the freeze frame holds on the move's own clock: at 2.75 s the gag is over, as in the smooth look
+        // the freeze frame holds 1.1 s longer than the move's clock it takes up: at 3.85 s the gag is over
         {
             "name": "sv-rizz-over",
             "setup": f => {
@@ -240,7 +240,7 @@ Window {
                 f.t = 5;
                 f.rizzLine = "T'es en manque hein !";
                 f.doAct("rizz", "");
-                f.clock = 2.75;
+                f.clock = 3.85;
                 f.t = 7.75;
             }
         },

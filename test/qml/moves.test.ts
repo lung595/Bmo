@@ -2,9 +2,11 @@
 // before landed (a flip keeps turning the same way, he never snaps back to rest in between), the tracks take the
 // whole run, and the cap holds.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { track } from '../../qml/face/motion.mjs';
-import { DIZZY_FROM, KEY_MOVES, MAX_TIMES, repeatKeys } from '../../qml/face/moves.mjs';
+import { ACT_MOMENTS, DIZZY_FROM, KEY_MOVES, MAX_TIMES, repeatKeys } from '../../qml/face/moves.mjs';
 import { tracksOf } from '../../qml/face/poses.mjs';
 
 const TAU = 2 * Math.PI;
@@ -44,4 +46,19 @@ test('repeats: backflips turn backward, cartwheels roll, and the limits are 5 an
   );
   assert.equal(MAX_TIMES, 5);
   assert.equal(DIZZY_FROM, 3);
+});
+
+// The rizz line is a recording said with its bubble, 0.7 s into the gag (Chat.qml rizz()): in Spider-Verse its
+// comic panel, from `at`, stays about a second after the recording ends, so the line is never cut off
+test('rizz: the comic panel outlasts his recorded line by about a second', () => {
+  const wav = readFileSync(join(import.meta.dirname, '../../assets/voice/rizz.wav'));
+  const rate = wav.readUInt32LE(24) * wav.readUInt16LE(32);
+  const data = wav.indexOf('data');
+  const lineEnd = 0.7 + wav.readUInt32LE(data + 4) / rate;
+  const mo: any = ACT_MOMENTS.rizz;
+  assert.ok(mo.at < lineEnd);
+  const after = mo.at + mo.hold - lineEnd;
+  assert.ok(after >= 0.8 && after <= 1.3, `the panel ends ${after.toFixed(2)} s after the line`);
+  // the move goes on under the hold no further than the move lasts
+  assert.ok(mo.inTime <= KEY_MOVES.rizz.at(-1)!.t - mo.at);
 });

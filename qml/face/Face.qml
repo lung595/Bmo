@@ -442,9 +442,10 @@ Item {
     function holdLen(h) {
         return h ? SwapComic.holdTime(h) : actHolds.reduce((a, m) => a + addedLen(m), 0);
     }
-    // The seconds a moment adds to the act: none when it holds on the move's own clock (inTime)
+    // The seconds a moment adds to the act: a moment held on the move's own clock (inTime, the seconds of the move
+    // it takes up) adds only what it lasts beyond them
     function addedLen(h) {
-        return h.inTime ? 0 : holdLen(h);
+        return Math.max(0, holdLen(h) - (+h.inTime || 0));
     }
     // The moment held now, or null
     function holdNow() {
