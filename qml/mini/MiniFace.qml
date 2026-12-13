@@ -51,8 +51,13 @@ Item {
     readonly property real unit: width / 34
     readonly property bool pixel: style === "pixel"
     readonly property real dpr: Screen.devicePixelRatio > 0 ? Screen.devicePixelRatio : 1
-    // an LCD cell in whole device pixels, the nearest to a 24th of his screen
-    readonly property real cell: Math.max(1, Math.round(4 / 3 * unit * dpr)) / dpr
+    // an LCD cell: the grid fits inside his screen's border, in whole device pixels when that fits; else a fraction
+    // (a fractional scale such as 1.5), the canvas filling whole pixels with no blending between cells
+    readonly property real cellFit: 1.24 * unit
+    readonly property real cell: {
+        const dev = Math.max(1, Math.round(cellFit * dpr));
+        return dev / dpr <= cellFit * 1.04 ? dev / dpr : cellFit;
+    }
     readonly property bool stepped: comic || pixel
     // the backlight, 0 off to 1 lit: it fades off in 0.9 s, eased, and comes back in 0.2 s (always smooth, even
     // in Spider-Verse or on the LCD); his dark screen is darker asleep
@@ -298,6 +303,9 @@ Item {
         // the face asleep, in dark ink, under the lit face
         Canvas {
             id: restFace
+            // the LCD: whole cells, no blending between them, however the canvas meets the screen's pixels
+            antialiasing: !mini.pixel
+            smooth: !mini.pixel
             width: parent.width
             height: parent.height
             // waking, it goes in the first half, so his eyes do not show twice
@@ -314,6 +322,9 @@ Item {
         // the face while lit, where he looks
         Canvas {
             id: litFace
+            // the LCD: whole cells, no blending between them, however the canvas meets the screen's pixels
+            antialiasing: !mini.pixel
+            smooth: !mini.pixel
             width: parent.width
             height: parent.height
             x: mini.pixel ? Math.round(mini.lookX * 1.9 * mini.unit / mini.cell) * mini.cell : mini.lookX * 1.9 * mini.unit
@@ -354,6 +365,9 @@ Item {
         // the sign in the corner, which pops in when it changes
         Canvas {
             id: signs
+            // the LCD: whole cells, no blending between them, however the canvas meets the screen's pixels
+            antialiasing: !mini.pixel
+            smooth: !mini.pixel
             width: parent.width
             height: parent.height
             transformOrigin: Item.TopRight
