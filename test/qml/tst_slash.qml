@@ -248,6 +248,30 @@ Item {
             compare(composer.text, "");
             verify(!menu.open);
         }
+        // Tab and Shift+Tab out of the menu type nothing, and the field keeps the keyboard
+        function test_11_tab_types_nothing() {
+            composer.focusInput();
+            keyClick(Qt.Key_Tab);
+            compare(composer.text, "", "no tab character");
+            // still empty: Space held talks
+            keyPress(Qt.Key_Space);
+            wait(400);
+            keyRelease(Qt.Key_Space);
+            compare(Object(Quickshell).written.filter(m => m.type === "listen").map(m => m.on), [true, false]);
+            type("hello");
+            keyClick(Qt.Key_Tab);
+            keyClick(Qt.Key_Backtab, Qt.ShiftModifier);
+            compare(composer.text, "hello");
+            verify("cursorPosition" in root.Window.activeFocusItem, "the field keeps the keyboard");
+            composer.setText("");
+            type("/l");
+            keyClick(Qt.Key_Down);
+            keyClick(Qt.Key_Backtab, Qt.ShiftModifier);
+            verify(menu.open);
+            compare(menu.index, 1, "Shift+Tab does not move in the menu");
+            compare(composer.text, "/l");
+            verify("cursorPosition" in root.Window.activeFocusItem, "the field keeps the keyboard");
+        }
         function test_7_space_still_talks_on_an_empty_field() {
             composer.focusInput();
             keyPress(Qt.Key_Space);

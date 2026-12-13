@@ -238,6 +238,9 @@ Column {
                             } else if (composer.slash?.open && (event.key === Qt.Key_Tab || ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)))) {
                                 composer.slash.choose(event.key === Qt.Key_Tab);
                                 event.accepted = true;
+                            } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+                                // types nothing (a tab would fill the field, and Space would no longer talk) and keeps the keyboard here
+                                event.accepted = true;
                             } else if (composer.slash?.open && event.key === Qt.Key_Escape) {
                                 // the menu closes, the text stays (Enter then sends it as it is)
                                 composer.slash.dismissed = true;
