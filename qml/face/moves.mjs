@@ -56,9 +56,10 @@ export const KEY_MOVES = {
              { "t": 3.1, "lean": -0.12, "sq": 1.05, "armL": 0.9, "armR": 0.9, "mood": "proud" }, { "t": 3.7, "lean": -0.1 }],
     // the hey face: he turns to the viewer, his head tilts a little (the face itself: acts.mjs)
     "hey": [{ "t": 0.3, "turn": -0.9 }, { "t": 0.6, "roll": 0 }, { "t": 0.9, "roll": 0.09 }, { "t": 1.9, "turn": -0.9, "roll": 0.07 }],
-    // the rizz face: he turns to the viewer and leans back, cool, his head cocked (the face itself: acts.mjs)
-    "rizz": [{ "t": 0.25, "turn": -0.9 }, { "t": 0.55, "roll": 0, "lean": 0 }, { "t": 0.8, "roll": -0.07, "lean": -0.06 },
-             { "t": 2.1, "turn": -0.9, "roll": -0.06, "lean": -0.05 }],
+    // the rizz face: he turns to the viewer and leans back, cool, his top cocked to his own right, the screen's left
+    // (about 5°; the face itself: acts.mjs)
+    "rizz": [{ "t": 0.25, "turn": -0.9 }, { "t": 0.55, "roll": 0, "lean": 0 }, { "t": 0.8, "roll": 0.115, "lean": -0.06 },
+             { "t": 2.1, "turn": -0.9, "roll": 0.1, "lean": -0.05 }],
     "celebrate": [{ "t": 0.2, "sq": 0.82, "lift": 0, "armL": 0.3, "armR": 0.3, "mood": "happy" },
                   { "t": 0.4, "sq": 1.12, "lift": 0.15, "armL": 2.9, "armR": 2.9 },
                   { "t": 0.6, "sq": 1, "lift": 0.2, "turn": 3.14 },
