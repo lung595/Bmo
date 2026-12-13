@@ -305,7 +305,10 @@ with the rate, a `chunk` per sentence, `done`), so another engine is one more wo
   Always. The lines of gags and falls (in English, in a bubble) speak unless Off; they never cut a reply. As he
   hits the ground in a fall he says a short Ouch ("Ouch!", "Ow!", "Oof!", "Owie!", at random, never the
   same twice running; kept takes in the hybrids), 0.1 s early for the voice to start. The
-  rizz line is the exception on screen: written in the reply's language, said in English.
+  rizz line is the exception on screen: written in the reply's language, said in English. Two lines are
+  recordings played as they are whatever the engine (`assets/voice`, `CLIPS` in `speech.ts`): the hey gag's
+  "Hey!" and the rizz line; without its file the rizz line goes to the engine, respelled for Piper ("Feeling
+  needy... huh?": as written, Piper often says "needy health?").
 - **He goes quiet at once** when you hold Space, type, send a message, press Stop, clear the history, delete
   the exchange he is answering or turn the voice off:
   `pw-play` is killed and the rest of that reply is not said. Closing the Island does not stop him.

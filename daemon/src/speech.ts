@@ -39,7 +39,10 @@ const VOLUME = process.env.BMO_VOICE_VOLUME;
 const TARGET = process.env.BMO_VOICE_TARGET;
 // Lines BMO says from a recording instead of Piper, so they keep an intonation of their own (assets/voice)
 const CLIPS_DIR = process.env.BMO_VOICE_CLIPS || join(import.meta.dirname, '../../assets/voice');
-export const CLIPS: Record<string, string> = { 'Hey!': 'hey.wav' };
+export const CLIPS: Record<string, string> = { 'Hey!': 'hey.wav', 'Feeling needy, huh?': 'rizz.wav' };
+// What Piper is given for a line it says wrong as written, when the line's recording cannot play: run together,
+// "needy, huh?" often comes out "needy health?" (whisper heard it in 11 takes of 30; with the pause, in none of 50)
+export const PIPER_SAYS: Record<string, string> = { 'Feeling needy, huh?': 'Feeling needy... huh?' };
 
 type Worker = ChildProcessByStdio<Writable, Readable, null>;
 type Player = ChildProcessByStdio<Writable, null, null>;
@@ -216,12 +219,13 @@ export class Speaker {
   // a line of a gag or a fall, unless a reply is being said
   line(text: string): void {
     if (this.speakingReply || !voiceReady()) return;
-    if (CLIPS[text]) {
-      this.clip(join(CLIPS_DIR, CLIPS[text]));
+    const clip = CLIPS[text] && join(CLIPS_DIR, CLIPS[text]);
+    if (clip && existsSync(clip)) {
+      this.clip(clip);
       return;
     }
     const id = this.begin('line');
-    this.add(id, text);
+    this.add(id, (this.engine === 'light' && PIPER_SAYS[text]) || text);
     this.end(id);
   }
 

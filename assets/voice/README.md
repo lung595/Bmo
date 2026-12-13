@@ -24,6 +24,13 @@
 BMO's "Hey!" for the hey gag: a `bmo.onnx` take reshaped (pitch contour and length, with Praat's PSOLA) to the
 intonation of a recorded "hey", in BMO's own register. Made from the voice above; the same terms apply.
 
+## rizz.wav
+
+BMO's "Feeling needy, huh?" for the rizz gag, played with his bubble whichever voice engine is set, so the line is
+always the same take and needs no GPU. A take of the expressive voice's default (M3, Chatterbox multilingual v3,
+cloning the Fish Audio BMO voice's sample: ARCHITECTURE.md), teasing: exaggeration 0.75, cfg 0.35. Only its
+silences are trimmed (30 ms kept before the voice, 150 ms after); 1.34 s, 24 kHz.
+
 ## Fan project disclaimer
 
 heyBMO and this voice are a non-commercial fan project. "BMO" and Adventure Time are trademarks and copyrights of

@@ -66,7 +66,7 @@ const t = setInterval(() => process.stdout.write(Buffer.alloc(1280)), 40);
 process.on('SIGINT', () => { clearInterval(t); process.exit(0); });
 `;
 
-async function daemon() {
+async function daemon(extra: Record<string, string> = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-s-'));
   for (const [name, body] of [
     ['claude', CLAUDE],
@@ -88,6 +88,7 @@ async function daemon() {
     XDG_DATA_HOME: join(dir, 'data'),
     BMO_WHISPER: '/bin/false',
     LOG_DIR: dir,
+    ...extra,
   };
   const d = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], {
     env,
@@ -319,5 +320,33 @@ test('a recorded line is played from its file, and hushed like a said one', asyn
     assert.equal(alive(pid), false);
   } finally {
     b.stop();
+  }
+});
+
+// The rizz line is a recording too (assets/voice/rizz.wav), with either engine. Without its file Piper says it, from
+// the words it says right: written as shown, "needy, huh?" comes out "needy health?" (speech.ts PIPER_SAYS)
+test('the rizz line plays its recording; without it, Piper gets words it says right', async () => {
+  for (const clips of ['', '/nonexistent/clips']) {
+    const b = await daemon(clips ? { BMO_VOICE_CLIPS: clips } : {});
+    try {
+      await b.next('config');
+      b.send({ type: 'set', voice: 'always' });
+      await b.next('config');
+      b.send({ type: 'speak', text: 'Feeling needy, huh?' });
+      await b.next('speaking', (e) => e.on);
+      await b.next('speaking', (e) => !e.on);
+      const played = (await b.lines('pw-play.log')).filter((l) => l.startsWith('start'));
+      const asked = await b.lines('piper.log');
+      if (clips) {
+        assert.deepEqual(asked, ['Feeling needy... huh?']);
+        assert.ok(!played.some((l) => l.endsWith('.wav')));
+      } else {
+        assert.equal(played.length, 1);
+        assert.match(played[0], /assets\/voice\/rizz\.wav$/);
+        assert.deepEqual(asked, []);
+      }
+    } finally {
+      b.stop();
+    }
   }
 });
