@@ -23,6 +23,14 @@ Item {
     property string chatLang: load("chatLang")
     property string provider: load("provider")
     property string model: load("model")
+    property string miniStyle: load("miniStyle")
+    property bool miniIsland: load("miniIsland")
+    property string miniSide: load("miniSide")
+    property string miniScreens: load("miniScreens")
+    property string miniSleep: load("miniSleep")
+    property var miniKinds: load("miniKinds")
+    property string miniMusic: load("miniMusic")
+    property string miniReply: load("miniReply")
     readonly property bool comic: motion === "spiderverse"
 
     function load(key) {

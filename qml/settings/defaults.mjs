@@ -1,5 +1,7 @@
 // The plugin's settings and their defaults, one place for the settings page (Settings.qml) and the plugin
 // (Store.qml).
+import { DEFAULT_KINDS } from "../mini/mini.mjs";
+
 export const PLUGIN_ID = "heybmo";
 
 export const DEFAULTS = {
@@ -25,6 +27,20 @@ export const DEFAULTS = {
     provider: "claude",
     // Sonnet; plain requests go to Haiku when Automatic model is on (Settings › Brain › Speed)
     model: "claude-sonnet-5-5",
+    // BMO in the bar and the closed Island (Settings › Bar & Island): his face "smooth" (follows motion) or "pixel"
+    miniStyle: "smooth",
+    // in the closed Island too, "left" or "right" of its clock, on "all" screens or the "active" one
+    miniIsland: false,
+    miniSide: "left",
+    miniScreens: "all",
+    // asleep: "night" (DMS's night light hours), "fixed" (22:00 to 7:00) or "dnd" (DMS's do not disturb)
+    miniSleep: "night",
+    // the notification kinds he reacts to (mini.mjs KINDS)
+    miniKinds: DEFAULT_KINDS,
+    // a new song: he nods its "start" (5 s), the whole "track", or "never" notices music
+    miniMusic: "start",
+    // a reply ready shows its bubble until "click"ed or for "30s"
+    miniReply: "click",
 };
 
 export const MOTIONS = ["smooth", "spiderverse"];

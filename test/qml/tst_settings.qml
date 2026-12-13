@@ -188,7 +188,7 @@ Item {
 
         function test_6_soon_rows_are_greyed_and_do_nothing() {
             wide.open("appearance");
-            for (const key of ["islandFace", "winterOutfit", "swapClosed"]) {
+            for (const key of ["winterOutfit", "swapClosed", "swapEvery"]) {
                 const r = root.row(wide, key);
                 verify(r.soon, key);
                 const control = root.find(r, i => i.checked !== undefined && i.toggled !== undefined);
@@ -227,7 +227,7 @@ Item {
         }
 
         function test_9_the_rail_by_keyboard_one_tab_stop_arrows_and_enter() {
-            const ids = ["general", "appearance", "voice", "brain", "local", "permissions", "system"];
+            const ids = ["general", "appearance", "bar", "voice", "brain", "local", "permissions", "system"];
             const items = ids.map(id => root.railItem(wide, id));
             // the rail is one Tab stop: the section shown
             for (const it of items)
@@ -248,13 +248,13 @@ Item {
             // round: Up from the first goes to the last; Space opens
             keyClick(Qt.Key_Up);
             keyClick(Qt.Key_Up);
-            verify(items[6].activeFocus);
+            verify(items[7].activeFocus);
             keyClick(Qt.Key_Space);
             compare(wide.section, "system");
             keyClick(Qt.Key_Down);
             verify(items[0].activeFocus);
             keyClick(Qt.Key_End);
-            verify(items[6].activeFocus);
+            verify(items[7].activeFocus);
             keyClick(Qt.Key_Home);
             verify(items[0].activeFocus);
             keyClick(Qt.Key_Enter);
@@ -274,7 +274,7 @@ Item {
             keyClick(Qt.Key_Down);
             keyClick(Qt.Key_Down);
             keyClick(Qt.Key_Return);
-            compare(island.section, "voice");
+            compare(island.section, "bar");
             verify(small[2].activeFocus);
             test.shot(island, "i-rail-focus");
         }
@@ -310,7 +310,7 @@ Item {
             const stage = island.children.find(c => c.now !== undefined);
             if (stage.popped)
                 stage.toggle();
-            for (const id of ["general", "appearance", "voice", "system"]) {
+            for (const id of ["general", "appearance", "bar", "voice", "system"]) {
                 wide.open(id);
                 island.open(id);
                 wait(400);
@@ -333,6 +333,34 @@ Item {
             wait(300);
             test.shot(wide, "w-bmo-listen");
             service.savePluginData("heybmo", "voiceLang", "fr");
+        }
+
+        function test_11_bar_and_island_saves_its_choices_and_its_chips() {
+            wide.open("bar");
+            wait(200);
+            // the style
+            mouseClick(root.find(root.row(wide, "miniStyle"), i => i.text === "Pixel LCD"));
+            compare(service.data.miniStyle, "pixel");
+            compare(settings.miniStyle, "pixel");
+            service.savePluginData("heybmo", "miniStyle", "smooth");
+            // the Island's place shows only with him in the Island
+            verify(!root.row(wide, "miniSide").visible);
+            mouseClick(root.find(root.row(wide, "miniIsland"), i => i.checked !== undefined && i.toggled !== undefined));
+            compare(settings.miniIsland, true);
+            tryCompare(root.row(wide, "miniSide"), "visible", true);
+            // a filter chip: on, then off again (the search brings its row into view)
+            wide.open("bar", "miniKinds");
+            wait(400);
+            const shots = root.find(root.row(wide, "miniKinds"), i => i.toggle !== undefined && i.modelData === "screenshots");
+            verify(!shots.checked);
+            mouseClick(shots);
+            verify(service.data.miniKinds.includes("screenshots"));
+            verify(shots.checked);
+            test.shot(wide, "w-bar-island");
+            mouseClick(shots);
+            verify(!service.data.miniKinds.includes("screenshots"));
+            compare(service.data.miniKinds.length, 6);
+            service.savePluginData("heybmo", "miniIsland", false);
         }
     }
 }

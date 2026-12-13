@@ -24,6 +24,12 @@ Item {
     property bool searching: false
     // the search's results by section
     property var counts: ({})
+    // where the sections must end (BMO's page: above his seat), 0 for none: they tighten to fit above it
+    property real sectionsEnd: 0
+    readonly property real step: {
+        const own = !compact ? 56 : labels ? 68 : 48;
+        return sectionsEnd > 0 ? Math.min(own, Math.floor((sectionsEnd - items.y) / Entries.SECTIONS.length)) : own;
+    }
     signal picked(string id)
 
     // the keyboard's way into the rail: the section shown, else the first
@@ -60,7 +66,7 @@ Item {
                 readonly property color content: on ? M3E.color.onSecondaryContainer : M3E.color.onSurfaceVariant
 
                 width: rail.width
-                height: !rail.compact ? 56 : rail.labels ? 68 : 48
+                height: rail.step
                 opacity: rail.searching && !count ? 0.38 : 1
                 // from the keyboard the focus stays on the rail, so Down and Enter go on from here
                 function pick() {
@@ -96,7 +102,7 @@ Item {
                     x: rail.compact ? (parent.width - width) / 2 : rail.titled ? 20 : 0
                     y: !rail.compact ? 0 : rail.labels ? 4 : 8
                     width: rail.compact ? 56 : label.x + label.implicitWidth + (badge.visible ? badge.width + 8 : 0) + 20
-                    height: rail.compact ? 32 : 56
+                    height: rail.compact ? 32 : Math.min(56, rail.step)
                     radius: height / 2
                     color: item.on ? M3E.color.secondaryContainer : "transparent"
                     Behavior on color {

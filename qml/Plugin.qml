@@ -7,6 +7,7 @@ import qs.Common
 import qs.Services
 import qs.Widgets
 import "common/recharge.mjs" as Recharge
+import "mini"
 import "settings"
 import "settings/entries.mjs" as Entries
 import "install"
@@ -39,6 +40,9 @@ Item {
         selectedAt = Number(pluginService.loadPluginState(pluginId, "selectedAt", 0)) || 0
     onSelectedAtChanged: pluginService?.savePluginState(pluginId, "selectedAt", selectedAt)
     readonly property bool showing: island.showing
+    // for BMO in the bar and the Island (qml/mini): the settings and the state his faces show
+    readonly property var store: settings
+    readonly property var presence: miniPresence
 
     Store {
         id: settings
@@ -47,6 +51,20 @@ Item {
 
     // deleting heyBMO's folder removes what the installer downloaded (qml/install/UninstallSweep.qml)
     UninstallSweep {}
+    Presence {
+        id: miniPresence
+        settings: settings
+        chatShown: root.showing || root.windowOpen
+    }
+    // BMO in the closed Island, by its clock, when Settings › Bar & Island puts him there (off: nothing loads)
+    Loader {
+        active: settings.miniIsland
+        sourceComponent: CompactSlot {
+            plugin: root
+            side: settings.miniSide
+            screens: settings.miniScreens
+        }
+    }
 
     IslandSlot {
         id: island
@@ -117,6 +135,7 @@ Item {
     function detach() {
         hide();
         windowOpen = true;
+        miniPresence.reach();
         return "window";
     }
     // window → Island
@@ -163,7 +182,10 @@ Item {
             return "shown";
         if (!island.lent)
             chatUrl = chatFile();
-        return island.open();
+        const r = island.open();
+        // the chat starts the daemon: BMO in the bar listens to it from then on
+        miniPresence.reach();
+        return r;
     }
     function hide() {
         island.close();
@@ -203,6 +225,147 @@ Item {
             pendingAsk = "";
         }
         return "asked";
+    }
+
+    // A click on BMO in the bar or the Island: the chat opens, on his reply when one waits (or closes)
+    function openFromMini() {
+        const fresh = miniPresence.replyReady;
+        miniPresence.seen();
+        if (fresh)
+            selectedAt = 0;
+        return toggle();
+    }
+
+    // dms ipc call heybmo mini …, for tests (no notification, no model needed)
+    function miniCommand(cmd) {
+        const i = cmd.indexOf(":"), what = i < 0 ? cmd : cmd.slice(0, i), arg = i < 0 ? "" : cmd.slice(i + 1), p = miniPresence;
+        if (what === "react") {
+            if (arg === "reminder")
+                p.reminder = true;
+            if (arg === "reply")
+                p.replyReady = true;
+            p.react(arg);
+        } else if (what === "think")
+            p.thinking = arg === "on";
+        else if (what === "sleep")
+            p.forceSleep = arg === "on" ? 1 : arg === "off" ? 0 : -1;
+        else if (what === "standby")
+            p.awake = false;
+        else if (what === "hover")
+            p.hovers = Math.max(0, p.hovers + (arg === "on" ? 1 : -1));
+        else if (what === "seen")
+            p.seen();
+        else if (what === "snap")
+            return snapMinis(arg);
+        else if (what === "style" || what === "island" || what === "side" || what === "screens") {
+            const key = "mini" + what[0].toUpperCase() + what.slice(1);
+            settings.save(key, what === "island" ? arg === "on" : arg);
+        } else if (what === "pick") {
+            const xy = arg.split(",").map(Number);
+            picked = arg === "off" ? null : miniPresence.faces[0] ?? null;
+            pickAt = Qt.point(xy[0] || 0, xy[1] || 0);
+            pickOut = xy[2] === 1;
+        }
+        return JSON.stringify({
+            "faces": p.faces.length,
+            "lit": p.lit,
+            "awake": p.awake,
+            "asleep": p.asleep,
+            "face": p.shownFace,
+            "sign": p.sign,
+            "thinking": p.thinking,
+            "replyReady": p.replyReady,
+            "reminder": p.reminder,
+            "music": p.musicOn,
+            "island": settings.miniIsland,
+            "style": settings.miniStyle
+        });
+    }
+    // each face as an image in dir (face-<i>.png) and what holds it, up to the bar's section or the Island's row
+    // (ctx-<i>-<level>.png): their sizes come back, to pick and crop the one that shows him in place
+    function snapMinis(dir) {
+        const out = [];
+        miniPresence.faces.forEach((f, i) => {
+            f.grabToImage(r => r.saveToFile(dir + "/face-" + i + ".png"));
+            let q = f.parent, level = 0;
+            const chain = [];
+            while (q && level < 5 && q.width <= 900 && q.height <= 120) {
+                const n = level;
+                q.grabToImage(r => r.saveToFile(dir + "/ctx-" + i + "-" + n + ".png"));
+                const p = f.mapToItem(q, 0, 0);
+                chain.push([n, Math.round(q.width), Math.round(q.height), Math.round(p.x), Math.round(p.y)]);
+                q = q.parent;
+                level++;
+            }
+            out.push({
+                "face": i,
+                "w": f.width,
+                "h": f.height,
+                "screen": f.screen?.name ?? "",
+                "chain": chain
+            });
+        });
+        return JSON.stringify(out);
+    }
+    // The pick-up: BMO held 150 ms and dragged; dropped away from his place, his window opens where he lands
+    property var picked: null
+    property point pickAt
+    property bool pickOut: false
+    function pickUp(face) {
+        picked = face;
+        pickOut = false;
+    }
+    function pickMove(face, x, y) {
+        pickAt = Qt.point(x, y);
+        pickOut = face.out;
+    }
+    function pickBack() {
+        picked = null;
+    }
+    function pickDrop(face, x, y) {
+        picked = null;
+        detach();
+        // the window's top centre under the pointer (niri places a floating window in its output's coordinates)
+        placeWindow.target = Qt.point(Math.max(0, Math.round(x - 360)), Math.max(0, Math.round(y - 24)));
+        placeWindow.tries = 0;
+        placeWindow.restart();
+    }
+    LazyLoader {
+        active: !!root.picked
+        PickUp {
+            screen: root.picked?.screen ?? null
+            at: root.pickAt
+            out: root.pickOut
+            style: settings.miniStyle
+            comic: settings.comic
+            poseRate: root.poseRate
+        }
+    }
+    // once the window is mapped, niri moves it there
+    Timer {
+        id: placeWindow
+        property point target
+        property int tries: 0
+        interval: 150
+        onTriggered: findWindow.running = true
+    }
+    Process {
+        id: findWindow
+        command: ["niri", "msg", "-j", "windows"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let w = null;
+                try {
+                    w = JSON.parse(text).find(w => w.title === "heyBMO" && w.pid === Quickshell.processId);
+                } catch (e) {}
+                if (!w) {
+                    if (++placeWindow.tries < 12)
+                        placeWindow.restart();
+                    return;
+                }
+                Quickshell.execDetached(["niri", "msg", "action", "move-floating-window", "--id", String(w.id), "-x", String(placeWindow.target.x), "-y", String(placeWindow.target.y)]);
+            }
+        }
     }
 
     // The charger plugged in on a low battery: Bmo swaps his batteries (the rule is in recharge.mjs)
@@ -345,6 +508,12 @@ Item {
         // dms ipc call heybmo move frontflip, or frontflip:5: a named move, done that many times in a row (at most 5)
         function move(spec: string): string {
             return root.play("move:" + spec);
+        }
+        // dms ipc call heybmo mini state | react:notify|music|reminder|reply | think:on|off | sleep:on|off|auto |
+        // standby | hover:on|off | seen | snap:<dir> | style:smooth|pixel | island:on|off | side:left|right |
+        // screens:all|active | pick:x,y[,1]|off: BMO in the bar and the Island, for tests (his state as JSON)
+        function mini(cmd: string): string {
+            return root.miniCommand(cmd);
         }
         // dms ipc call heybmo dico: the voice dictionary's panel over the open chat
         function dico(): string {

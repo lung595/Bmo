@@ -1,7 +1,7 @@
 import QtQuick
 import "../common"
 
-// Settings › Appearance: his look, his dances, BMO in the closed Island, his outfit and the battery swap's scene.
+// Settings › Appearance: his look, his dances, his outfit and the battery swap's scene.
 Column {
     id: section
 
@@ -47,32 +47,6 @@ Column {
                 ]
                 value: section.store.thinkDance
                 onPicked: v => section.store.save("thinkDance", v)
-            }
-        }
-    }
-    // the island-face branch's settings move here when it lands
-    Group {
-        title: "In the closed Island"
-        SettingRow {
-            settingKey: "islandFace"
-            trailing: M3Switch {
-                checked: true
-            }
-        }
-        SettingRow {
-            settingKey: "islandInfo"
-            below: Choice {
-                options: [
-                    {
-                        "value": "face",
-                        "label": "Face only"
-                    },
-                    {
-                        "value": "info",
-                        "label": "Face + info"
-                    }
-                ]
-                value: "face"
             }
         }
     }

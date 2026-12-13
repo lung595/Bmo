@@ -2,14 +2,17 @@
   "$schema": "https://github.com/AvengeMedia/DankMaterialShell/raw/refs/heads/master/PLUGINS/plugin-schema.json",
   "id": "heybmo",
   "name": "heyBMO",
-  "description": "BMO from Adventure Time, living in your Island: talk to him, he runs your PC.",
+  "description": "BMO from Adventure Time, living in your Island: talk to him, he runs your PC. Add him to a bar to see what happens at a glance.",
   "version": "0.1.0",
   "author": "lung595",
   "license": "MIT",
   "icon": "smart_toy",
-  "type": "daemon",
-  "capabilities": ["daemon"],
-  "component": "./qml/Plugin.qml",
+  "type": "composite",
+  "capabilities": ["daemon", "dankbar-widget"],
+  "components": {
+    "daemon": "./qml/Plugin.qml",
+    "widget": "./qml/mini/Widget.qml"
+  },
   "settings": "./qml/settings/Settings.qml",
   "requires_dms": ">=2.1.0",
   "permissions": ["settings_read", "settings_write"]

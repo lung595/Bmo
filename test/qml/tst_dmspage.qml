@@ -5,7 +5,7 @@ import "../../qml/settings"
 
 // DMS's page for heyBMO (qml/settings/Settings.qml) in a pane as wide as DMS gives it (measured in DMS: 880 px at
 // most, 664 in its window's default 1100 px, 388 in its narrowest 500 px window), next to BMO's own settings page on one plugin service as in the shell:
-// the search on top, the rail on the left with BMO's page's seven sections, one section at a time, the keyboard and
+// the search on top, the rail on the left with BMO's page's eight sections, one section at a time, the keyboard and
 // the pointer on the rail, a change on either page shows on the other, the source's link at the foot (run by
 // qmltestrunner from settings.test.ts; pictures in test/qml/out). Brain, Local AI and Permissions are still DMS's
 // own widgets, which the stubs do not have: only their titles show here.
@@ -97,7 +97,7 @@ Item {
     function named(item, name) {
         return find(item, i => i.objectName === name);
     }
-    readonly property var ids: ["general", "appearance", "voice", "brain", "local", "permissions", "system"]
+    readonly property var ids: ["general", "appearance", "bar", "voice", "brain", "local", "permissions", "system"]
 
     TestCase {
         id: test
@@ -137,7 +137,7 @@ Item {
             compare(s.width, dms.width);
             compare(r.mapToItem(dms, 0, 0).x, 0);
             verify(r.mapToItem(dms, 0, 0).y > s.mapToItem(dms, 0, 0).y + s.height);
-            // BMO's page's seven sections, in its order
+            // BMO's page's eight sections, in its order
             const items = root.ids.map(id => root.railItem(dms, id));
             verify(items.every(i => i), "every section");
             for (let k = 1; k < items.length; k++)
@@ -151,11 +151,11 @@ Item {
             compare(dms.section, "appearance");
             verify(root.row(dms, "motion"));
             verify(!root.row(dms, "chatLang"));
-            mouseClick(items[2]);
+            mouseClick(items[3]);
             for (const key of ["voice", "voiceEngine", "expressiveVoice", "voiceLang", "conversation", "dictWords"])
                 verify(root.row(dms, key), key);
             // the DMS link is not on DMS's own page
-            mouseClick(items[6]);
+            mouseClick(items[7]);
             verify(!root.find(dms, i => i.label === "DMS page" && i.visible));
         }
 
@@ -234,12 +234,12 @@ Item {
             verify(items[2].activeFocus);
             compare(dms.section, "general");
             keyClick(Qt.Key_Return);
-            compare(dms.section, "voice");
+            compare(dms.section, "bar");
             verify(items[2].activeFocus);
             compare(items[2].activeFocusOnTab, true);
             compare(items[0].activeFocusOnTab, false);
             keyClick(Qt.Key_End);
-            verify(items[6].activeFocus);
+            verify(items[7].activeFocus);
             keyClick(Qt.Key_Down);
             verify(items[0].activeFocus, "round");
             keyClick(Qt.Key_End);

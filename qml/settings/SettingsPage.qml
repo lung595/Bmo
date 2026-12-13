@@ -133,6 +133,8 @@ FocusScope {
         id: rail
         height: parent.height
         compact: page.compact
+        // above BMO's seat in the window
+        sectionsEnd: page.compact ? height - 8 : stage.seat.y - 8
         current: page.searching ? "" : page.section
         searching: page.searching
         counts: page.grouped.counts

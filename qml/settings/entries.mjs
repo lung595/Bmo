@@ -1,4 +1,4 @@
-// What the settings page holds, one place for the page, the DMS page and the search (search.mjs): the seven
+// What the settings page holds, one place for the page, the DMS page and the search (search.mjs): the eight
 // sections in the rail's order, and one entry per row with the words a user may type for it that its label does not
 // say. The rows show their label and help from here (SettingRow.qml), so a search never finds a line the page does
 // not show. Pattern of Shelf's settings/SettingsIndex.js (same author). Tested by test/qml/settings-search.test.ts.
@@ -11,8 +11,9 @@ export const SECTIONS = [
         name: "Appearance",
         icon: "palette",
         shape: "flower",
-        help: "His look, his dances, the closed Island",
+        help: "His look, his dances, his outfit",
     },
+    { id: "bar", name: "Bar & Island", icon: "toolbar", shape: "pill", help: "BMO in a bar and the closed Island" },
     {
         id: "voice",
         name: "Voice",
@@ -63,11 +64,19 @@ export const ENTRIES = [
     entry("motion", "appearance", "Look", "animation", "Look", "Smooth moves BMO at the screen's rate. Spider-Verse holds each drawing for 1/12 s, like the film.", "motion look style smooth spider-verse spiderverse 60 fps 12 drawings comic halftone animation frame rate apparence"),
     entry("danceMusic", "appearance", "Dance", "music_note", "Dance to music", "While BMO shows, he dances on the beat of the song your player plays, and sits to watch a video. To learn a new song's tempo he listens once, about 6 s, only on AC: the sound is never saved or sent.", "dance music mpris player song beat tempo video tv cover danse musique"),
     entry("thinkDance", "appearance", "Dance", "hourglass_top", "Dance while thinking", "What BMO does while he works on a reply.", "dance thinking busy waiting reply loading danse réfléchir"),
-    entry("islandFace", "appearance", "In the closed Island", "smart_toy", "Show BMO in the closed Island", "His face lives in the closed Island: he blinks, reacts to a notification or a song, and dims after a while.", "island closed face show hide notch pill idle sleep blink visage île fermée", true),
-    entry("islandInfo", "appearance", "In the closed Island", "view_agenda", "What shows with him", "His face alone, or with the Island's own info (time, date, what plays).", "island face only alone info time date music compact visage seul infos heure", true),
     entry("winterOutfit", "appearance", "Outfit", "ac_unit", "Winter outfit", "From December to February BMO wears his winter sweater, in the Island and in his window.", "outfit winter clothes sweater jumper season christmas costume skin tenue hiver pull noël habit", true),
     entry("swapClosed", "appearance", "Battery swap", "battery_charging_full", "Keep the Island closed for the scene", "When you plug the charger in low, a short head-only version plays instead of opening the Island.", "battery swap charger scene plug closed batterie chargeur scène", true),
     entry("swapEvery", "appearance", "Battery swap", "replay", "Replay at every plug-in", "Once per discharge by default. Skipped in fullscreen and in Do Not Disturb.", "battery swap charger replay every time batterie rejouer", true),
+    // Bar & Island
+    entry("miniWidget", "bar", "Where he shows", "widgets", "In a bar", "Add him with DMS's Settings › Widgets › Add widget › heyBMO, on the left or the right: his screen fills the pill. Click him for the chat; hold him and drag, and his window opens where you drop him.", "bar widget dankbar add pill panel taskbar top click drag drop window barre ajouter glisser déposer"),
+    entry("miniIsland", "bar", "Where he shows", "smart_toy", "In the closed Island too", "His face in the closed Island as well, by its clock. Off, he is never in it.", "island closed notch compact clock face show hide île fermée horloge visage afficher"),
+    entry("miniSide", "bar", "Where he shows", "swap_horiz", "Place in the Island", "Left or right of the Island's clock.", "left right side clock place position island gauche droite côté horloge"),
+    entry("miniScreens", "bar", "Where he shows", "monitor", "Screens", "With several screens: BMO on each screen's bar and Island, or only on the screen you work on.", "screens monitors displays multi several active focused every all écrans moniteurs plusieurs actif tous"),
+    entry("miniStyle", "bar", "Look", "face", "Style", "Smooth draws his face as in the chat and follows Look (Smooth or Spider-Verse). Pixel LCD: the same face on a 24 × 20 grid.", "style look smooth pixel lcd grid retro face drawn apparence rétro grille"),
+    entry("miniSleep", "bar", "Standby and sleep", "bedtime", "Sleep", "Asleep, his screen stays dark with Zz; only reminders and urgent notifications wake him. Night light hours follows DMS's night light schedule (Settings › Display) as it changes; without one, 22:00 to 7:00.", "sleep night light mode hours dnd do not disturb schedule asleep sommeil dormir nuit ne pas déranger horaires"),
+    entry("miniKinds", "bar", "Reactions", "notifications_active", "Notifications", "The notifications he reacts to, with a surprised hop. DMS's Do not disturb keeps him still; reminders and urgent ones always count.", "notifications messages email mail calendar system downloads screenshots music react reaction kinds alerts réagir réactions courriels agenda téléchargements"),
+    entry("miniMusic", "bar", "Reactions", "music_note", "A new song", "A new song wakes him, happy: he nods to it for its first 5 s, the whole song, or never notices music. Its note stays in his corner while it plays.", "music song track player nod note mpris musique chanson morceau"),
+    entry("miniReply", "bar", "Reactions", "chat_bubble", "Reply ready", "A reply that ends while the chat is closed: a bubble in his corner, until you click him or for 30 s.", "reply answer ready bubble done chat closed réponse prête bulle"),
     // Voice
     entry("voice", "voice", "BMO speaks", "record_voice_over", "Speak replies", "A short spoken version of his reply, in English, in his own voice. When I dictate: only when you dictated the message. His gags and falls speak unless Off. Typing, talking or sending silences him.", "voice speak spoken tts aloud sound audio mute silence talk piper voix parler son muet"),
     entry("voiceEngine", "voice", "BMO speaks", "graphic_eq", "Voice engine", "Light: Piper, quick everywhere, on the processor. Expressive: a livelier voice that needs a CUDA GPU, AC power and 2 to 4 GB of video memory, let go after 10 minutes without a word. Auto: Expressive when the GPU has room, else Light.", "voice engine light expressive auto piper chatterbox gpu cuda vram quality moteur voix légère"),
