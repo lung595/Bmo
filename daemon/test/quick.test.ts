@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type Call, clean, matchQuick, words } from '../src/quick.ts';
 
+// the first of a reply's lines, so the expected words are fixed
+const first = () => 0;
+
 const OUT: Record<string, string> = {
   'wifi list':
     'Wi-Fi enabled\nwlp1s0:wifi:connected:Maison\n*:Maison:78:WPA2\n :Livebox-1234:64:WPA2\n:Freebox-ABCD:51:WPA2',
@@ -25,7 +28,7 @@ function pc(fail?: string, ok = false) {
   return { calls, call };
 }
 async function run(text: string, fail?: string, ok = false) {
-  const qk = matchQuick(text);
+  const qk = matchQuick(text, 'auto', first);
   if (!qk) return null;
   const p = pc(fail, ok);
   const out = await qk.run(p.call);
@@ -126,7 +129,7 @@ test('what stays for the model: questions, two orders, unknown words, an app it 
     'stop',
     'reprends',
   ])
-    assert.equal(matchQuick(text), null, text);
+    assert.equal(matchQuick(text, 'auto', first), null, text);
   assert.equal((await run('ouvre studio'))?.out, null);
   assert.equal((await run('connecte ma manette'))?.out, null);
 });
@@ -146,10 +149,10 @@ test('a refused or failed tool is said as it is, never as done', async () => {
 });
 
 test('Settings › Reply language wins over the language of the order', async () => {
-  const qk = matchQuick('coupe le bluetooth', 'en');
+  const qk = matchQuick('coupe le bluetooth', 'en', first);
   assert.equal(qk?.lang, 'en');
   assert.equal((await qk?.run(pc().call))?.screen, 'Bluetooth off.');
-  assert.equal((await matchQuick('set the volume to 30', 'fr')?.run(pc().call))?.screen, 'Son à 30 %.');
+  assert.equal((await matchQuick('set the volume to 30', 'fr', first)?.run(pc().call))?.screen, 'Son à 30 %.');
   assert.equal(matchQuick('set the volume to 30', 'auto')?.lang, 'en');
 });
 
@@ -159,4 +162,25 @@ test('the polite words around an order go; numbers are said in words', () => {
   assert.equal(words(45), 'forty-five');
   assert.equal(words(7), 'seven');
   assert.equal(words(100), 'one hundred');
+});
+
+test('a reply has a few lines in his voice, picked at random, the order done the same', async () => {
+  const seen = new Set<string>();
+  const said = new Set<string>();
+  for (const r of [0, 0.4, 0.8, 1]) {
+    const { call, calls } = pc();
+    const out = await matchQuick('coupe le bluetooth', 'fr', () => r)?.run(call);
+    assert.deepEqual(calls, [['bluetooth', { action: 'off' }]]);
+    assert.ok(out?.screen.includes('Bluetooth'), out?.screen);
+    seen.add(out?.screen ?? '');
+    said.add(out?.say ?? '');
+  }
+  assert.equal(seen.size, 3);
+  assert.equal(said.size, 3);
+  // rand() at 1 (BMO_RIZZ=off in the tests) is the first line, never past the end
+  assert.equal((await matchQuick('mets le son à 30', 'fr', () => 1)?.run(pc().call))?.screen, 'Son à 30 %.');
+  assert.equal(
+    (await matchQuick('set the volume to 30', 'en', () => 0.99)?.run(pc().call))?.say,
+    'There, thirty percent!',
+  );
 });

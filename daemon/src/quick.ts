@@ -13,10 +13,17 @@ export type Call = (tool: string, args: Record<string, unknown>) => Promise<{ ok
 export type Outcome = { screen: string; say: string };
 export type Quick = { lang: QuickLang; run: (call: Call) => Promise<Outcome | null> };
 // what a matched order does, in the language the reply is written in
-type Act = (lang: QuickLang, call: Call) => Promise<Outcome | null>;
+type Act = (lang: QuickLang, call: Call) => Promise<Said | null>;
 
-type Texts = [fr: string, en: string, say: string];
-const pick = (lang: QuickLang, t: Texts): Outcome => ({ screen: lang === 'fr' ? t[0] : t[1], say: t[2] });
+// a line, or a few to pick from at random so the same order does not always get the same words
+type Line = string | string[];
+type Texts = [fr: Line, en: Line, say: Line];
+// an outcome before its lines are picked
+type Said = { screen: Line; say: Line };
+const pick = (lang: QuickLang, t: Texts): Said => ({ screen: lang === 'fr' ? t[0] : t[1], say: t[2] });
+// rand() is in [0, 1]: 1 (a test's, or BMO_RIZZ=off) is the first line
+const choose = (l: Line, rand: () => number) =>
+  typeof l === 'string' ? l : l[Math.floor(rand() * l.length) % l.length];
 
 // Numbers said aloud in words, as his voice rules want ("thirty percent")
 const ONES =
@@ -31,9 +38,13 @@ export function words(n: number): string {
 }
 
 // The tool's own answer when it did not do it: refused on the card, the user kept their value, or an error
-function failed(lang: QuickLang, text: string): Outcome {
+function failed(lang: QuickLang, text: string): Said {
   if (/^Denied by the user/.test(text))
-    return pick(lang, ["D'accord, je n'y touche pas.", 'Okay, I left it alone.', 'Okay, BMO left it alone.']);
+    return pick(lang, [
+      ["D'accord, je n'y touche pas.", 'Pas de souci, je laisse comme ça.'],
+      ['Okay, I left it alone.', 'No problem, I left it as it is.'],
+      ['Okay, BMO left it alone.', 'No problem, BMO will not touch it.'],
+    ]);
   const kept = text.match(/kept it at (\S+?):/);
   if (kept)
     return pick(lang, [
@@ -64,66 +75,154 @@ const pct = (s: string) => Math.min(100, Number(s));
 const radio = (what: string, on: boolean): Act => {
   const tool = /blue/i.test(what) ? 'bluetooth' : 'wifi';
   const name = tool === 'bluetooth' ? 'Bluetooth' : 'Wi-Fi';
-  return one(tool, { action: on ? 'on' : 'off' }, [
-    `${name} ${on ? 'allumé' : 'coupé'}.`,
-    `${name} ${on ? 'on' : 'off'}.`,
-    `${name} is ${on ? 'on' : 'off'}!`,
-  ]);
+  return one(
+    tool,
+    { action: on ? 'on' : 'off' },
+    on
+      ? [
+          [`${name} allumé.`, `${name} allumé, prêt à causer !`, `Et hop, ${name} allumé !`],
+          [`${name} on.`, `${name} is on, ready to chat!`, `Boop, ${name} on!`],
+          [`${name} is on!`, `BMO woke up the ${name}!`, `Boop! ${name} is on.`],
+        ]
+      : [
+          [`${name} coupé.`, `${name} coupé, il fait dodo.`, `Et hop, plus de ${name} !`],
+          [`${name} off.`, `${name} is off, napping now.`, `Boop, no more ${name}!`],
+          [`${name} is off!`, `BMO put the ${name} to sleep.`, `Boop! No more ${name}.`],
+        ],
+  );
 };
 const volume = (v: number): Act =>
-  one('volume', { action: 'set', value: v }, [`Son à ${v} %.`, `Volume at ${v}%.`, `Volume at ${words(v)} percent!`]);
+  one('volume', { action: 'set', value: v }, [
+    [`Son à ${v} %.`, `Volume à ${v} %, pile poil.`, `Hop, le son est à ${v} % !`],
+    [`Volume at ${v}%.`, `Volume at ${v}%, just right.`, `There, sound at ${v}%!`],
+    [`Volume at ${words(v)} percent!`, `BMO set the sound to ${words(v)} percent.`, `There, ${words(v)} percent!`],
+  ]);
 const louder = (up: boolean): Act =>
-  one('volume', { action: up ? 'up' : 'down' }, [
-    up ? 'Son monté.' : 'Son baissé.',
-    up ? 'Volume up.' : 'Volume down.',
-    up ? 'A bit louder!' : 'A bit quieter.',
-  ]);
+  one(
+    'volume',
+    { action: up ? 'up' : 'down' },
+    up
+      ? [
+          ['Son monté.', 'Un peu plus fort !', 'Et hop, ça monte !'],
+          ['Volume up.', 'A bit louder!', 'Turning it up!'],
+          ['A bit louder!', 'Louder, louder!', 'BMO turned it up!'],
+        ]
+      : [
+          ['Son baissé.', 'Un peu moins fort.', 'Chut, ça baisse.'],
+          ['Volume down.', 'A bit quieter.', 'Shh, turning it down.'],
+          ['A bit quieter.', 'Shh, BMO turned it down.', 'Nice and soft now.'],
+        ],
+  );
 const pause = (stop: boolean): Act =>
-  one('media_control', { action: stop ? 'pause' : 'play' }, [
-    stop ? 'Pause.' : 'Lecture.',
-    stop ? 'Paused.' : 'Playing.',
-    stop ? 'Paused!' : 'Music on!',
-  ]);
+  one(
+    'media_control',
+    { action: stop ? 'pause' : 'play' },
+    stop
+      ? [
+          ['Pause.', 'Musique en pause.', 'Pause ! BMO attend.'],
+          ['Paused.', 'Music paused.', 'Paused! BMO is waiting.'],
+          ['Paused!', 'Music on hold!', 'BMO pressed pause.'],
+        ]
+      : [
+          ['Lecture.', 'La musique repart !', 'Et ça repart !'],
+          ['Playing.', 'Music back on!', 'And we are back!'],
+          ['Music on!', 'Here comes the music!', 'BMO pressed play!'],
+        ],
+  );
 const skip = (next: boolean): Act =>
-  one('media_control', { action: next ? 'next' : 'previous' }, [
-    next ? 'Morceau suivant.' : 'Morceau précédent.',
-    next ? 'Next track.' : 'Previous track.',
-    next ? 'Next song!' : 'Back one song!',
-  ]);
+  one(
+    'media_control',
+    { action: next ? 'next' : 'previous' },
+    next
+      ? [
+          ['Morceau suivant.', 'Au suivant !', 'Hop, la suivante !'],
+          ['Next track.', 'Next one!', 'Skipping ahead!'],
+          ['Next song!', 'Next one, please!', 'Skip!'],
+        ]
+      : [
+          ['Morceau précédent.', 'On revient en arrière !', 'Hop, la précédente !'],
+          ['Previous track.', 'Going back one!', 'Rewind one song!'],
+          ['Back one song!', 'Going back!', 'Rewind!'],
+        ],
+  );
 const brightness = (v: number): Act =>
   one('screen', { action: 'brightness', value: v }, [
-    `Luminosité à ${v} %.`,
-    `Brightness at ${v}%.`,
-    `Brightness at ${words(v)} percent!`,
+    [`Luminosité à ${v} %.`, `Écran à ${v} % de lumière.`, `Hop, luminosité à ${v} % !`],
+    [`Brightness at ${v}%.`, `Screen light at ${v}%.`, `There, brightness at ${v}%!`],
+    [
+      `Brightness at ${words(v)} percent!`,
+      `BMO set the light to ${words(v)} percent.`,
+      `There, ${words(v)} percent bright!`,
+    ],
   ]);
 const night = (on: boolean): Act =>
-  one('screen', { action: on ? 'night_on' : 'night_off' }, [
-    on ? 'Mode nuit activé.' : 'Mode nuit désactivé.',
-    on ? 'Night mode on.' : 'Night mode off.',
-    on ? 'Night mode on, cozy!' : 'Night mode off!',
-  ]);
-const POWER_FR: Record<string, string> = {
-  'power-saver': "Mode économie d'énergie.",
-  performance: 'Mode performance.',
-  balanced: 'Mode équilibré.',
+  one(
+    'screen',
+    { action: on ? 'night_on' : 'night_off' },
+    on
+      ? [
+          ['Mode nuit activé.', 'Mode nuit activé, tout doux pour les yeux.', 'Lumière chaude, mode nuit !'],
+          ['Night mode on.', 'Night mode on, easy on the eyes.', 'Warm light, night mode!'],
+          ['Night mode on, cozy!', 'Cozy night light!', 'BMO made the screen warm and sleepy.'],
+        ]
+      : [
+          ['Mode nuit désactivé.', 'Mode nuit coupé, retour aux vraies couleurs.', 'Fini le mode nuit !'],
+          ['Night mode off.', 'Night mode off, real colours back.', 'No more night mode!'],
+          ['Night mode off!', 'Bright colours are back!', 'Good morning, colours!'],
+        ],
+  );
+const POWER: Record<string, Texts> = {
+  'power-saver': [
+    ["Mode économie d'énergie.", "Économie d'énergie : BMO fait attention !"],
+    ['power-saver profile.', 'Power saver: BMO is saving energy!'],
+    ['Power saver mode!', 'BMO is saving energy!'],
+  ],
+  performance: [
+    ['Mode performance.', 'Mode performance, à fond !'],
+    ['performance profile.', 'Performance mode, full speed!'],
+    ['Performance mode!', 'Full speed ahead!'],
+  ],
+  balanced: [
+    ['Mode équilibré.', 'Mode équilibré, ni trop ni trop peu.'],
+    ['balanced profile.', 'Balanced mode, not too much, not too little.'],
+    ['Balanced mode!', 'Nice and balanced!'],
+  ],
 };
-const power = (p: string): Act =>
-  one('power_profile', { action: 'set', profile: p }, [POWER_FR[p], `${p} profile.`, `${p.replace('-', ' ')} mode!`]);
+const power = (p: string): Act => one('power_profile', { action: 'set', profile: p }, POWER[p]);
 const dnd = (on: boolean): Act =>
-  one('notifications', { action: 'dnd', on }, [
-    on ? 'Ne pas déranger activé.' : 'Ne pas déranger désactivé.',
-    on ? 'Do not disturb on.' : 'Do not disturb off.',
-    on ? 'Shh, do not disturb is on.' : 'Do not disturb is off.',
+  one(
+    'notifications',
+    { action: 'dnd', on },
+    on
+      ? [
+          ['Ne pas déranger activé.', 'Chut ! Plus de notifications.', 'Ne pas déranger : BMO garde la porte.'],
+          ['Do not disturb on.', 'Shh! No more notifications.', 'Do not disturb: BMO guards the door.'],
+          ['Shh, do not disturb is on.', 'BMO is guarding the door!', 'Shh! Quiet time.'],
+        ]
+      : [
+          ['Ne pas déranger désactivé.', 'Les notifications reviennent !', 'Ne pas déranger coupé.'],
+          ['Do not disturb off.', 'Notifications are back!', 'Do not disturb is off.'],
+          ['Do not disturb is off.', 'Notifications are back!', 'The door is open again!'],
+        ],
+  );
+const widget = (name: Widget): Act =>
+  one('show_widget', { name }, [
+    ['Voilà.', 'Tiens, regarde !', 'Et voilà !'],
+    ['Here it is.', 'Take a look!', 'There you go!'],
+    ['Here you go!', 'Look at this!', 'Ta-da!'],
   ]);
-const widget = (name: Widget): Act => one('show_widget', { name }, ['Voilà.', 'Here it is.', 'Here you go!']);
 const act = (move: Move, times: number): Act =>
-  one('bmo_act', times > 1 ? { move, times: Math.min(times, 5) } : { move }, ['Et voilà !', 'Ta-da!', 'Ta-da!']);
+  one('bmo_act', times > 1 ? { move, times: Math.min(times, 5) } : { move }, [
+    ['Et voilà !', 'Ta-da !', 'Tu as vu ça ?'],
+    ['Ta-da!', 'There you go!', 'Did you see that?'],
+    ['Ta-da!', 'Did you see that?', 'BMO is the best!'],
+  ]);
 // niri's workspaces and DMS's theme: a fixed command, the gate decides as for any command
 const workspace = (n: number): Act =>
   one('run_shell', { command: `niri msg action focus-workspace ${n}`, why: `Switch to workspace ${n}.` }, [
-    `Bureau ${n}.`,
-    `Workspace ${n}.`,
-    `Workspace ${words(n)}!`,
+    [`Bureau ${n}.`, `Direction bureau ${n} !`, `Hop, bureau ${n} !`],
+    [`Workspace ${n}.`, `Off to workspace ${n}!`, `Zoom, workspace ${n}!`],
+    [`Workspace ${words(n)}!`, `Zoom! Workspace ${words(n)}.`, `Off to workspace ${words(n)}!`],
   ]);
 const theme = (dark: boolean): Act =>
   one(
@@ -132,11 +231,17 @@ const theme = (dark: boolean): Act =>
       command: `dms ipc call theme ${dark ? 'dark' : 'light'}`,
       why: `Switch the theme to ${dark ? 'dark' : 'light'}.`,
     },
-    [
-      dark ? 'Thème sombre.' : 'Thème clair.',
-      dark ? 'Dark theme.' : 'Light theme.',
-      dark ? 'Dark theme, spooky!' : 'Light theme, bright!',
-    ],
+    dark
+      ? [
+          ['Thème sombre.', 'Thème sombre, ambiance grotte !', 'Lumières éteintes, thème sombre.'],
+          ['Dark theme.', 'Dark theme, cave mode!', 'Lights out, dark theme.'],
+          ['Dark theme, spooky!', 'Cave mode on!', 'Lights out!'],
+        ]
+      : [
+          ['Thème clair.', 'Thème clair, tout brille !', 'Bonjour soleil, thème clair.'],
+          ['Light theme.', 'Light theme, everything shines!', 'Hello sunshine, light theme.'],
+          ['Light theme, bright!', 'Hello sunshine!', 'Everything shines!'],
+        ],
   );
 
 // The best lines of a list for what the user named: those with the word, or those whose kind matches (casque: a
@@ -198,9 +303,9 @@ const wifi =
       ]);
     }
     return one('wifi', { action: 'connect', ssid, ...(password ? { password } : {}) }, [
-      `Connecté à ${ssid}.`,
-      `Connected to ${ssid}.`,
-      'Connected!',
+      [`Connecté à ${ssid}.`, `Et hop, connecté à ${ssid} !`, `${ssid} : c'est bon, on est connectés.`],
+      [`Connected to ${ssid}.`, `Boop, connected to ${ssid}!`, `${ssid}: we are online.`],
+      ['Connected!', 'We are online!', 'BMO found the internet!'],
     ])(lang, call);
   };
 
@@ -217,10 +322,11 @@ const device =
         `Which one: ${fit.map((d) => d.name).join(' or ')}?`,
         'Which one? They are on my screen.',
       ]);
+    const name = fit[0].name;
     return one('bluetooth', { action: 'connect', address: fit[0].address }, [
-      `${fit[0].name} connecté.`,
-      `${fit[0].name} connected.`,
-      'Connected!',
+      [`${name} connecté.`, `${name} connecté, on est copains !`, `Et hop, ${name} connecté !`],
+      [`${name} connected.`, `${name} connected, we are pals now!`, `Boop, ${name} connected!`],
+      ['Connected!', 'We are pals now!', 'Connected, friend!'],
     ])(lang, call);
   };
 
@@ -231,10 +337,11 @@ const output =
     const r = await call('audio_output', { action: 'list' });
     const fit = best(sinks(r.text), (s) => `${s.name} ${s.description}`, asked);
     if (!r.ok || fit.length !== 1) return null;
+    const to = fit[0].description;
     return one('audio_output', { action: 'set', name: fit[0].name }, [
-      `Le son sort sur ${fit[0].description}.`,
-      `Sound goes to ${fit[0].description}.`,
-      'Sound switched!',
+      [`Le son sort sur ${to}.`, `Hop, le son passe sur ${to}.`],
+      [`Sound goes to ${to}.`, `Boop, sound now plays on ${to}.`],
+      ['Sound switched!', 'The sound moved!'],
     ])(lang, call);
   };
 
@@ -248,10 +355,11 @@ const app =
     const exact = list.filter((a) => a.name.toLowerCase() === lower || a.id.toLowerCase() === lower);
     const found = exact.length === 1 ? exact[0] : list.length === 1 ? list[0] : null;
     if (!r.ok || !found) return null;
+    const n = found.name;
     return one('open_app', { id: found.id }, [
-      `J'ouvre ${found.name}.`,
-      `Opening ${found.name}.`,
-      `Opening ${found.name}!`,
+      [`J'ouvre ${n}.`, `${n}, ça arrive !`, `Et hop, ${n} !`],
+      [`Opening ${n}.`, `${n}, coming right up!`, `Boop, ${n}!`],
+      [`Opening ${n}!`, `${n}, coming right up!`, `Here comes ${n}!`],
     ])(lang, call);
   };
 
@@ -456,8 +564,8 @@ export function clean(text: string): string {
 }
 
 // The quick command a message is, or null for the model. A question ("?") is never one. reply: Settings › Reply
-// language; auto writes in the language of the order.
-export function matchQuick(text: string, reply: Lang = 'auto'): Quick | null {
+// language; auto writes in the language of the order. rand picks among a reply's lines.
+export function matchQuick(text: string, reply: Lang = 'auto', rand: () => number = Math.random): Quick | null {
   const t = clean(text);
   if (!t || t.includes('?') || t.length > 120) return null;
   for (const [said, re, make] of RULES) {
@@ -465,7 +573,13 @@ export function matchQuick(text: string, reply: Lang = 'auto'): Quick | null {
     const run = m ? make(m) : null;
     if (!run) continue;
     const lang = reply === 'auto' ? said : reply;
-    return { lang, run: (call) => run(lang, call) };
+    return {
+      lang,
+      run: async (call) => {
+        const said = await run(lang, call);
+        return said && { screen: choose(said.screen, rand), say: choose(said.say, rand) };
+      },
+    };
   }
   return null;
 }
