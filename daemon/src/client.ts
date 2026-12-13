@@ -33,6 +33,11 @@ export async function connect(): Promise<Socket> {
 
 // `heybmo "…"`: says it and prints the reply as it streams, the tools used on stderr
 export async function ask(text: string): Promise<void> {
+  // nothing to say gets no reply: it would wait forever
+  if (!text.trim()) {
+    console.error('usage: heybmo "texte"');
+    process.exit(2);
+  }
   const c = await connect();
   c.on('error', (e) => {
     console.error(`bmo: ${e.message}`);
