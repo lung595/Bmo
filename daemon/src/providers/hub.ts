@@ -135,9 +135,10 @@ export class Brains {
     return this.pc.call(name, args);
   }
 
-  reset(): void {
+  // every brain forgets at once; resolves once none writes any more to what the old conversation kept
+  async reset(): Promise<void> {
     this.saved = {};
-    for (const b of this.brains.values()) b.reset();
+    await Promise.all([...this.brains.values()].map((b) => b.reset()));
   }
 
   // the Island opened: bmo-pc (quick commands, the AI SDK brains) and the brain of the next turn start now

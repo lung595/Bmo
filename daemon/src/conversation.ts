@@ -28,6 +28,7 @@ import { loadSkills } from '../../shared/skills.ts';
 import { inputOf, resultText, withActions } from './action-log.ts';
 import type { Approvals } from './approvals.ts';
 import { SESSION_GAP_MS } from './config.ts';
+import { eraseCopies, places } from './copies.ts';
 import { heyFace } from './hey.ts';
 import { HistoryWriter, lastExchanges, type Saved } from './history.ts';
 import { readImages } from './images.ts';
@@ -121,6 +122,8 @@ export class Conversation {
   private readonly speaker: Voice;
   // called at the end of each turn: the idle clock starts again
   private readonly touched: () => void;
+  // every copy of the conversations outside the timeline goes (copies.ts; tests give a fake)
+  private readonly erase: () => Promise<void>;
 
   constructor(
     saved: Saved | null,
@@ -133,6 +136,7 @@ export class Conversation {
       historyFile?: string;
       now?: () => number;
       rand?: () => number;
+      erase?: () => Promise<void>;
     },
   ) {
     this.history = saved?.history ?? [];
@@ -147,6 +151,7 @@ export class Conversation {
     this.approvals = deps.approvals;
     this.speaker = deps.speaker;
     this.touched = deps.touch;
+    this.erase = deps.erase ?? (() => eraseCopies(places(deps.historyFile)));
     this.now = deps.now ?? Date.now;
     this.rand = deps.rand ?? (process.env.BMO_RIZZ === 'off' ? () => 1 : Math.random);
     this.writer = new HistoryWriter(
@@ -214,7 +219,9 @@ export class Conversation {
     this.stopper?.abort();
   }
 
-  // the whole timeline goes, and the conversation with it; written at once
+  // The whole timeline goes, and the conversation with it, written at once; then every other copy of them
+  // (copies.ts: claude's transcripts, the pictures pasted, the old history files...), once the brains have stopped
+  // writing them. A message sent meanwhile waits for it. What BMO knows of the user stays.
   clear(): Promise<void> {
     this.hush();
     this.stopper?.abort();
@@ -224,10 +231,15 @@ export class Conversation {
     this.reply = '';
     this.busy = false;
     this.approvals.cmds = [];
-    this.fresh();
+    const reset = this.fresh();
     this.broadcast({ type: 'history', messages: [] });
     this.settle();
-    return this.persist(true);
+    const saved = this.persist(true);
+    this.queue = this.queue
+      .then(() => reset)
+      .then(() => this.erase())
+      .catch((e) => console.error(`bmo: copies not erased: ${e?.message}`));
+    return Promise.all([saved, this.queue]).then(() => {});
   }
 
   // One exchange goes (the question asked at `at` and its reply), from the file at once; a reply still running
@@ -394,9 +406,10 @@ export class Conversation {
     if (d) this.set(d);
   }
 
-  // a new conversation: every brain forgets, the next message starts it
-  private fresh(): void {
-    this.brains.reset();
+  // a new conversation: every brain forgets, the next message starts it; resolves once the old brains wrote their
+  // last (the claude process is gone)
+  private fresh(): Promise<void> {
+    const reset = this.brains.reset();
     this.session = randomUUID();
     this.turns = 0;
     this.conv = 0;
@@ -405,6 +418,7 @@ export class Conversation {
     this.behind = false;
     this.unseen = [];
     this.lastSmall = null;
+    return reset;
   }
 
   // an exchange of this conversation went: the brain holding it drops it, or the next message starts anew
@@ -429,7 +443,7 @@ export class Conversation {
       if (!text) return;
     }
     const at = this.now();
-    if (this.forget || (this.turns > 0 && at - this.active >= SESSION_GAP_MS)) this.fresh();
+    if (this.forget || (this.turns > 0 && at - this.active >= SESSION_GAP_MS)) void this.fresh();
     this.active = at;
     const n = pictures.length;
     const shown = text + (n ? `${text ? ' ' : ''}[${n} image${n > 1 ? 's' : ''}]` : '');

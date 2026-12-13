@@ -9,7 +9,7 @@ import { type Brain, BrainError, type Turn, type TurnEnd, type TurnEvents } from
 
 export type ClaudeSaved = { session: string; turns: number };
 // What the brain needs of the claude process (tests give a fake)
-export type Cli = Pick<ClaudeSession, 'write' | 'stop'> & Partial<Pick<ClaudeSession, 'warm'>>;
+export type Cli = Pick<ClaudeSession, 'write'> & { stop(): unknown } & Partial<Pick<ClaudeSession, 'warm'>>;
 export type CliFactory = (args: () => string[], on: SessionHandlers) => Cli;
 
 // Earlier messages as a block the model reads before the new one (the replies carry their action log)
@@ -134,11 +134,13 @@ export class ClaudeCliBrain implements Brain {
     if (!this.running) this.cli.stop();
   }
 
-  reset(): void {
-    this.cli.stop();
+  // resolves once the old process is gone, so it writes no more to the old session's transcript
+  async reset(): Promise<void> {
+    const gone = this.cli.stop();
     this.session = randomUUID();
     this.turns = 0;
     this.lost = false;
+    await gone;
   }
 
   // claude keeps its own copy of the session and cannot drop one exchange of it

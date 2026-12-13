@@ -69,6 +69,8 @@ type Claude = ChildProcessByStdio<Writable, Readable, Readable>;
 
 export class ClaudeSession {
   private proc: Claude | null = null;
+  // the processes stopped and not gone yet: once they are, nothing more is written to their sessions' files
+  private exiting: Promise<unknown> = Promise.resolve();
   // the cost the CLI reports adds up from its own start
   private lastTotal = 0;
   private readonly args: () => string[];
@@ -90,10 +92,25 @@ export class ClaudeSession {
     this.proc ??= this.start();
   }
 
-  stop(): void {
+  // resolves once every process stopped is gone (killed after 3 s if it lingers)
+  stop(): Promise<unknown> {
     const p = this.proc;
     this.proc = null;
-    p?.kill();
+    if (p && p.exitCode === null && p.signalCode === null) {
+      this.exiting = Promise.all([
+        this.exiting,
+        new Promise<void>((done) => {
+          const force = setTimeout(() => p.kill('SIGKILL'), 3000).unref();
+          const gone = () => {
+            clearTimeout(force);
+            done();
+          };
+          p.once('exit', gone).once('error', gone);
+        }),
+      ]);
+      p.kill();
+    }
+    return this.exiting;
   }
 
   private start(): Claude {

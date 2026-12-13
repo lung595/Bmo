@@ -46,8 +46,8 @@ export type TurnEnd = {
 
 export interface Brain {
   run(turn: Turn, events: TurnEvents): Promise<TurnEnd>;
-  // a new conversation: forget everything
-  reset(): void;
+  // a new conversation: forget everything (resolves once nothing more is written to what the old one kept)
+  reset(): void | Promise<void>;
   // the exchange asked at `at` was deleted: true once the brain no longer holds it, false if it cannot drop one
   forget(at: number): boolean;
   // what to save so a restart resumes the conversation
