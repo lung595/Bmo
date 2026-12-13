@@ -650,6 +650,12 @@ Window {
         anchors.fill: parent
         onLoaded: harness.start(item)
     }
+    // the pointer is no part of a frame: a hover Qt sends at its last place (off his screen, before or after the
+    // paint, as the load goes) would undo the screenHover a case sets. This takes every hover over the face
+    MouseArea {
+        anchors.fill: parent
+        hoverEnabled: true
+    }
     // the threaded canvas hands its picture to the scene graph a little after it painted
     Timer {
         id: settle
