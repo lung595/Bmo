@@ -1,13 +1,15 @@
 // BMO's own settings (bmo_settings): the ones the settings page's General, Appearance, Bar & Island and Voice show,
 // read and changed through the plugin's IPC (getSettings, setSetting), which says what they are and checks every
-// value; and the model, one of the chat's menu as the daemon lists it, changed in both stores: DMS's plugin settings
-// (setModel) and the daemon's providers.json (a set message). A card asks the user before each change. The keys, the
-// permissions and the history are not among them.
+// value; the model, one of the chat's menu as the daemon lists it, changed in both stores: DMS's plugin settings
+// (setModel) and the daemon's providers.json (a set message); and his shortcut's keys in niri (shared/shortcut.ts: a
+// combo niri has is refused, the apps' ones are said on the card, niri validate checks the file). A card asks the user
+// before each change. The keys, the permissions and the history are not among them.
 import { createConnection } from 'node:net';
 import { createInterface } from 'node:readline';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { ProviderId, ServerEvent } from '../../../shared/protocol.ts';
+import { check, DEFAULT_COMBO, niri, setCombo, state as shortcutState } from '../../../shared/shortcut.ts';
 import { socketPath } from '../../../shared/socket.ts';
 import { confirm, tell } from '../island.ts';
 import { run, text } from '../run.ts';
@@ -62,10 +64,36 @@ function modelSetting(b: Brain): Setting {
   return { key: 'model', label: 'Model', section: 'Brain', value: `${b.provider}/${b.model}`, choices };
 }
 
+// His shortcut's keys as one more setting: any combo niri takes, no list
+const KEYS_CHOICES = `a niri combo, Ctrl, Alt or Super with a key, like ${DEFAULT_COMBO}`;
+async function keysSetting(): Promise<Setting> {
+  const s = await shortcutState(niri());
+  return { key: 'shortcutKeys', label: 'Shortcut', section: 'General', value: s.combo ?? 'none', choices: {} };
+}
 const choicesOf = (s: Setting) =>
-  Object.entries(s.choices)
-    .map(([v, label]) => `${v} (${label})`)
-    .join(', ');
+  s.key === 'shortcutKeys'
+    ? KEYS_CHOICES
+    : Object.entries(s.choices)
+        .map(([v, label]) => `${v} (${label})`)
+        .join(', ');
+
+// A new combo for his shortcut: refused when niri has it, the apps' shortcuts it takes said on the card
+async function setKeys(one: Setting, value: string) {
+  const n = niri();
+  const c = await check(value, n);
+  if (c.error) return text(`${c.error} Shortcut takes ${KEYS_CHOICES}.`, true);
+  if (c.clash) return text(`niri already uses ${value}: ${c.clash.action} (${c.clash.file}). Choose another.`, true);
+  if (one.value === value) return text(`Shortcut is already ${value}.`);
+  const also = c.apps.length ? `\n${value} is also ${c.apps.join(', ')}: there, it would open BMO instead.` : '';
+  if (!(await confirm('Bmo wants to change a setting', `Shortcut: ${one.value} → ${value}${also}`)))
+    return text('Denied by the user.', true);
+  const error = await setCombo(value, n);
+  if (error) return text(error, true);
+  const s = await shortcutState(n);
+  return text(
+    `ok: the shortcut is now ${value}${s.included ? '' : ". niri's config does not include heybmo.kdl yet: Settings › General › Shortcuts offers the line"}`,
+  );
+}
 const partsOf = (s: Setting, v: string) => (s.many ? (v ? v.split(',') : []) : [v]);
 // a value as the page names it
 const named = (s: Setting, v: string) =>
@@ -78,18 +106,21 @@ export function registerSettings(s: McpServer): void {
     'bmo_settings',
     {
       description:
-        'Your own settings, as the user\'s settings page shows them: the reply language, the dictation language, when you speak aloud, your voice engine and expressive voice, your look, your dances, what the shortcut opens, you in the bar and the closed Island (Bar & Island: your style there, your standby, your sleep, the notifications you react to), and the model you think with (key model, one of the user\'s pinned models, as provider/model). Without key: lists them with their values and choices. With key and value: changes one, after the user says yes on a card. Use it when the user asks to change one of these ("switch to Opus"), or asks where a setting is. Never for the keys, the permissions or the history: point to the settings page for those.',
+        "Your own settings, as the user's settings page shows them: the reply language, the dictation language, when you speak aloud, your voice engine and expressive voice, your look, your dances, your shortcut's keys (key shortcutKeys, a niri combo like Ctrl+Shift+B) and what it opens, you in the bar and the closed Island (Bar & Island: your style there, your standby, your sleep, the notifications you react to), and the model you think with (key model, one of the user's pinned models, as provider/model). Without key: lists them with their values and choices. With key and value: changes one, after the user says yes on a card. Use it when the user asks to change one of these (\"switch to Opus\"), or asks where a setting is. Never for the keys, the permissions or the history: point to the settings page for those.",
       inputSchema: {
         key: z.string().optional().describe('The setting, as the list names it (chatLang, voice…)'),
         value: z
           .string()
           .optional()
-          .describe('One of its choices, as the list names it; for a list, its choices comma-separated'),
+          .describe(
+            'One of its choices, as the list names it; for a list, its choices comma-separated; for shortcutKeys, a combo',
+          ),
       },
     },
     async ({ key, value }) => {
-      const [list, b] = await Promise.all([read(), brain()]);
+      const [list, b, keys] = await Promise.all([read(), brain(), keysSetting()]);
       if (!list) return text("BMO's settings cannot be read (is DMS running with heyBMO?).", true);
+      list.push(keys);
       if (b) list.push(modelSetting(b));
       if (!key)
         return text(
@@ -102,6 +133,7 @@ export function registerSettings(s: McpServer): void {
         );
       const one = list.find((x) => x.key === key);
       if (!one) return text(`No setting "${key}". These are: ${list.map((x) => x.key).join(', ')}.`, true);
+      if (key === 'shortcutKeys') return setKeys(one, value ?? '');
       if (value === undefined || !partsOf(one, value).every((p) => Object.hasOwn(one.choices, p)))
         return text(
           `${one.label} takes ${one.many ? 'several of, comma-separated' : 'one of'}: ${choicesOf(one)}.`,

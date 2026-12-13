@@ -69,6 +69,8 @@ async function stdioDesk(confirm: string, config?: object) {
     // Claude Code's folder, where BMO borrows two skills: the user's never reaches a test
     CLAUDE_CONFIG_DIR: dir,
     PATH: bin + ':' + process.env.PATH,
+    // niri's config is the one under XDG_CONFIG_HOME, never the user's
+    NIRI_CONFIG: '',
   };
   await c.connect(
     new StdioClientTransport({ command: process.execPath, args: [join(here, '../src/main.ts')], env: env as any }),
@@ -485,7 +487,8 @@ test('bmo_settings: lists his settings, changes one only after the card, never t
       assert.equal(
         textOf(await c.callTool({ name: 'bmo_settings', arguments: {} })),
         'voice: Speak replies (Voice) = dictation; choices: off (Off), dictation (When I dictate), always (Always)\n' +
-          'miniKinds: Notifications (Bar & Island) = messages,email; several of, comma-separated: messages (Messages), email (E-mails), screenshots (Screenshots)',
+          'miniKinds: Notifications (Bar & Island) = messages,email; several of, comma-separated: messages (Messages), email (E-mails), screenshots (Screenshots)\n' +
+          'shortcutKeys: Shortcut (General) = none; choices: a niri combo, Ctrl, Alt or Super with a key, like Ctrl+Shift+B',
       );
       const bad = await c.callTool({ name: 'bmo_settings', arguments: { key: 'voice', value: 'loud' } });
       assert.equal(bad.isError, true);
@@ -597,6 +600,49 @@ test('bmo_settings: the model, from the menu the daemon lists, changed in both s
     } finally {
       await c.close();
       srv.close();
+    }
+  }
+});
+
+test("bmo_settings: the shortcut's keys, checked against niri's binds, written after the card and validated", async () => {
+  for (const yes of [false, true]) {
+    const { c, dir, bin } = await stdioDesk(yes ? 'yes' : 'no');
+    const niriDir = join(dir, 'niri');
+    const mine = 'binds {\n    Mod+Shift+B { spawn "dms" "ipc" "call" "heybmo" "toggle"; }\n}\n';
+    await mkdir(niriDir, { recursive: true });
+    await writeFile(
+      join(niriDir, 'config.kdl'),
+      'binds {\n    Mod+A hotkey-overlay-title="Control Center" { spawn "dms"; }\n}\ninclude optional=true "heybmo.kdl"\n',
+    );
+    await writeFile(join(niriDir, 'heybmo.kdl'), mine);
+    try {
+      const list = textOf(await c.callTool({ name: 'bmo_settings', arguments: {} }));
+      assert.match(list, /\nshortcutKeys: Shortcut \(General\) = Mod\+Shift\+B; choices: a niri combo/);
+      const clash = await c.callTool({ name: 'bmo_settings', arguments: { key: 'shortcutKeys', value: 'Super+A' } });
+      assert.equal(clash.isError, true);
+      assert.equal(textOf(clash), 'niri already uses Super+A: Control Center (config.kdl). Choose another.');
+      const bad = await c.callTool({ name: 'bmo_settings', arguments: { key: 'shortcutKeys', value: 'B' } });
+      assert.equal(bad.isError, true);
+      assert.match(textOf(bad), /needs Ctrl, Alt or Super/);
+      const r = await c.callTool({ name: 'bmo_settings', arguments: { key: 'shortcutKeys', value: 'Ctrl+Shift+B' } });
+      assert.equal(textOf(r), yes ? 'ok: the shortcut is now Ctrl+Shift+B' : 'Denied by the user.');
+      const now = await readFile(join(niriDir, 'heybmo.kdl'), 'utf8');
+      if (yes) assert.match(now, /^ {4}Ctrl\+Shift\+B hotkey-overlay-title="heyBMO: Toggle"/m);
+      else assert.equal(now, mine);
+      const asked = (await logOf(bin)).filter((l) => l.startsWith('niri validate') || l.startsWith('niri msg action'));
+      assert.deepEqual(
+        asked,
+        yes
+          ? [
+              `niri validate -c ${join(niriDir, 'config.kdl')}`,
+              `niri validate -c ${join(niriDir, 'config.kdl')}`,
+              `niri validate -c ${join(niriDir, 'heybmo.kdl')}`,
+              'niri msg action load-config-file',
+            ]
+          : [],
+      );
+    } finally {
+      await c.close();
     }
   }
 });
