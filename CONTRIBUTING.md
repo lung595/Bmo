@@ -90,7 +90,8 @@ runs with `-I test/qml/fake`, a stand-in Theme (`m3e.test.ts`).
 ### Add a move or an act
 
 - A **keyframed move**: add its keys to `KEY_MOVES` in `qml/face/moves.mjs` (t, then turn, flip, roll, lift,
-  lean, legs, armL, armR, sq, mood); in Spider-Verse, give it a freeze frame in `ACT_MOMENTS`.
+  lean, legs, armL, armR, sq, mood); in Spider-Verse, give it a freeze frame in `ACT_MOMENTS` (`inTime` holds it on
+  the move's own clock, so the move takes no longer than in the smooth look).
 - A **move drawn by a formula**: add a branch to `formulaMove()` in `qml/face/acts.mjs` and its length to
   `ACT_LENGTHS`.
 - A **gag** with its own picture: draw it in `gag()` (`acts.mjs`), with an effect in `effects.mjs` if needed.
