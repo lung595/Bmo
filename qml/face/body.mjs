@@ -233,6 +233,74 @@ function draw(ctx, o) {
             layer(s3(q, m3(side2, r))),
         );
     }
+    // A limb leaves the box through its socket's face (f, as in shows: 0 and 1 the sides, 2 the bottom). Its
+    // stem is the stretch still abreast of that face: out of the box through it, and half its width (r) or more
+    // inside the face's four edges. No part of the stem is in front of the faces next to its own, yet on the sheet
+    // a limb is as wide as ever when its face is seen edge on, and half of it would lie on the face beside it:
+    // the arm would grow out of the front of the box
+    function abreast(q, f, r) {
+        var d = inBox(q);
+        for (var i = 0; i < 6; i++) if (i === f ? d[i] > 0.002 : i >> 1 !== f >> 1 && d[i] < r) return false;
+        return true;
+    }
+    // The edges the socket's face shares with the faces that show, on the canvas: [a, b, n], from a to b, n the
+    // way across the edge that leads away from the face beside. The stem is painted on that side only. (None for
+    // a socket's face turned away: its stem is behind the box, and painted before it)
+    function socketEdges(f) {
+        if (!shows[f]) return [];
+        var a = f >> 1,
+            lo = [x0, B, z0],
+            hi = [x1, B + H, z1],
+            out = [];
+        [0, 1, 2].forEach(function (u) {
+            if (u === a) return;
+            var w = 3 - a - u;
+            [0, 1].forEach(function (side) {
+                if (!shows[2 * u + side]) return;
+                var p = [0, yc, 0],
+                    c = [0, yc, 0];
+                p[a] = f & 1 ? hi[a] : lo[a];
+                p[u] = c[u] = side ? hi[u] : lo[u];
+                var q = p.slice();
+                p[w] = lo[w];
+                q[w] = hi[w];
+                var A = L(p),
+                    e = norm(sub(L(q), A)),
+                    n = [-e[1], e[0]],
+                    cA = sub(L(c), A),
+                    k = cA[0] * n[0] + cA[1] * n[1];
+                // a face beside seen edge on has no side of the edge to itself
+                if (Math.abs(k) > 1e-3 * s) out.push([A, L(q), k > 0 ? [-n[0], -n[1]] : n]);
+            });
+        });
+        return out;
+    }
+    // Paints a stretch (r, of a limb lw wide whose socket's edges are g.edges) with paint(points, first, dots). A
+    // stem that comes within its own width of an edge is painted apart, cut along that edge
+    function stemmed(r, g, lw, paint) {
+        var cut = g.edges.filter(function (e) {
+            return r.pts.slice(0, r.stem).some(function (p) {
+                return (p[0] - e[0][0]) * e[2][0] + (p[1] - e[0][1]) * e[2][1] < lw / 2 + ink + 1;
+            });
+        });
+        if (!cut.length) return paint(r.pts, true, r.pts);
+        ctx.save();
+        cut.forEach(function (e) {
+            var t = mul(norm(sub(e[1], e[0])), 1e4),
+                n = mul(e[2], 1e4);
+            ctx.beginPath();
+            ctx.moveTo(e[0][0] - t[0], e[0][1] - t[1]);
+            ctx.lineTo(e[1][0] + t[0], e[1][1] + t[1]);
+            ctx.lineTo(e[1][0] + t[0] + n[0], e[1][1] + t[1] + n[1]);
+            ctx.lineTo(e[0][0] - t[0] + n[0], e[0][1] - t[1] + n[1]);
+            ctx.closePath();
+            ctx.clip();
+        });
+        // (the two parts share a piece, so no seam shows where they meet; dots: the part without that piece)
+        paint(r.pts.slice(0, r.stem + 2), true, r.pts.slice(0, r.stem + 1));
+        ctx.restore();
+        if (r.stem + 1 < r.pts.length) paint(r.pts.slice(r.stem), false, r.pts.slice(r.stem));
+    }
 
     function bez(Q, h, u) {
         var w = 1 - u,
@@ -263,8 +331,8 @@ function draw(ctx, o) {
     // it (look). Where that changes between two points, the cut is found on the curve itself (at(x): the point x
     // points along, in the box's frame and on the canvas), so a stretch ends on the box and not at the nearest
     // point, which jumps from one to the next as the limb moves. lap: a stretch starts on the last point of the
-    // one before (a leg's round ends cover the join)
-    function stretches(pts, lab, raw, at, look, lap) {
+    // one before (a leg's round ends cover the join). stem: how many of the limb's first points are its stem
+    function stretches(pts, lab, raw, at, look, lap, stem) {
         var runs = [],
             cuts = [],
             n = pts.length,
@@ -284,10 +352,24 @@ function draw(ctx, o) {
                     cuts.push((x0 + x1) / 2);
                     tail = at((x0 + x1) / 2)[1];
                 }
-                var p = pts.slice(head ? i0 : Math.max(0, i0 - lap), tail || j === n ? j : j + 1);
+                // an arm's stretch behind the box, with no cut to end on, runs one point into its neighbours: under
+                // them, it closes the hairline that two flat ends leave where they meet
+                var under = !lap && lab[i0] === 1 ? 1 : 0,
+                    from = head ? i0 : Math.max(0, i0 - lap - under),
+                    p = pts.slice(from, tail || j === n ? j : j + 1 + under);
                 if (head) p.unshift(head);
                 if (tail) p.push(tail);
-                runs.push({ lab: lab[i0], pts: p, root: i0 === 0, end: j === n });
+                // stem: how many of its points, from its first, are of the limb's stem (the first stem points of it)
+                runs.push({
+                    lab: lab[i0],
+                    pts: p,
+                    root: i0 === 0,
+                    end: j === n,
+                    // an arm's stretch over the box that such a stretch runs on under, at its head, at its tail
+                    lapH: !lap && !head && i0 > 0,
+                    lapT: !lap && !tail && j < n,
+                    stem: from <= stem ? Math.min(p.length, stem - from + (head ? 1 : 0)) : 0,
+                });
                 head = tail;
                 i0 = j;
             }
@@ -367,6 +449,8 @@ function draw(ctx, o) {
         var N = 12,
             pts = [],
             lab = [],
+            face = sx > 0 ? 1 : 0,
+            stem = 0,
             j;
         var at = function (x) {
             var h = x <= N ? 0 : 4,
@@ -377,6 +461,7 @@ function draw(ctx, o) {
             var q3 = at(j);
             pts.push(q3[1]);
             lab.push(armLayer(j ? q3[0] : [q3[0][0] + sx * 0.012, q3[0][1], q3[0][2]]));
+            if (stem === j && abreast(q3[0], face, aw / 2 / s)) stem++;
         }
         // a stretch beside the box goes with the nearest stretch that is not
         var near = function (from, step) {
@@ -399,7 +484,10 @@ function draw(ctx, o) {
         lab = lab.map(function (l, i) {
             return l || (nl[i][0] && nl[i][1] <= nr[i][1] ? nl[i][0] : nr[i][0]) || nl[i][0] || fallback;
         });
-        var cut = stretches(pts, lab, raw, at, armLayer, 0);
+        // abreast of a face turned away, the arm is behind the box: nothing of its stem goes over it, however
+        // thin the face (a point beside the box would go with the stretch in front, half its width on the box)
+        if (!shows[face]) for (j = 0; j < stem; j++) lab[j] = 1;
+        var cut = stretches(pts, lab, raw, at, armLayer, 0, stem);
         // short: how much of the hand's length shows, 1 seen from the side. A hand that points at the viewer
         // closes into a fist, so the way it points on the sheet, which turns over there, hardly shows
         var hd2 = sub(Q2[7], Q2[6]),
@@ -408,6 +496,8 @@ function draw(ctx, o) {
             pts: pts,
             runs: cut.runs,
             cuts: cut.cuts,
+            stem: stem,
+            edges: socketEdges(face),
             lab: lab,
             raw: raw,
             given: [T, c2, q.tilt || 0],
@@ -442,10 +532,34 @@ function draw(ctx, o) {
             root = g.pts[0];
         g.runs.forEach(function (r) {
             if (r.lab !== pass) return;
-            var f = function (c) {
-                c.moveTo(r.pts[0][0], r.pts[0][1]);
-                for (var k = 1; k < r.pts.length; k++) c.lineTo(r.pts[k][0], r.pts[k][1]);
+            var f = function (pts) {
+                return function (c) {
+                    c.moveTo(pts[0][0], pts[0][1]);
+                    for (var k = 1; k < pts.length; k++) c.lineTo(pts[k][0], pts[k][1]);
+                };
             };
+            // over the box, the stem keeps to its own side of its face's edges
+            var part = function (paint, run) {
+                run = run || r;
+                if (pass === 2 && run.stem) stemmed(run, g, aw, paint);
+                else paint(run.pts, true, run.pts);
+            };
+            // where a stretch behind the box runs on under this one, the fill goes a little further than the
+            // ink: it covers the grey line that the ink's flat end leaves on the stretch below
+            var n = r.pts.length,
+                more = function (a, c) {
+                    var d = norm(sub(a, c));
+                    return [a[0] + d[0] * 1.5, a[1] + d[1] * 1.5];
+                },
+                fr = r;
+            if (pass === 2 && n > 1 && (r.lapH || r.lapT))
+                fr = {
+                    pts: (r.lapH ? [more(r.pts[0], r.pts[1])] : []).concat(
+                        r.pts,
+                        r.lapT ? [more(r.pts[n - 1], r.pts[n - 2])] : [],
+                    ),
+                    stem: r.stem && r.stem + (r.lapH ? 1 : 0),
+                };
             // what the hand holds goes under the hand
             if (r.end && !flat && !o.armOnly)
                 (o.props || []).forEach(function (pr) {
@@ -454,13 +568,20 @@ function draw(ctx, o) {
             if (r.end && comic && o.smear && o.smear[sx]) ribbon(ctx, o.smear[sx].map(v.p).concat([g.tip]), aw, ink);
             // both outlines before both fills, so the hand and the arm read as one shape;
             // a flat end on the arm, a round root in the O
-            if (r.root) poly(ctx, circle(root[0], root[1], aw / 2 + ink), C.ink, false);
-            stroke(ctx, f, aw + 2 * ink, C.ink, "butt");
+            part(function (pts, first) {
+                if (r.root && first) poly(ctx, circle(root[0], root[1], aw / 2 + ink), C.ink, false);
+                stroke(ctx, f(pts), aw + 2 * ink, C.ink, "butt");
+            });
             if (r.end) hand(ctx, "ink", g.tip, g.dir, aw, ink, g.short);
-            if (r.root) poly(ctx, circle(root[0], root[1], aw / 2), C.limb, false);
-            stroke(ctx, f, aw, C.limb, "butt");
+            part(function (pts, first) {
+                if (r.root && first) poly(ctx, circle(root[0], root[1], aw / 2), C.limb, false);
+                stroke(ctx, f(pts), aw, C.limb, "butt");
+            }, fr);
             if (r.end) hand(ctx, "fill", g.tip, g.dir, aw, ink, g.short);
-            if (comic) limbTone(ctx, r.pts, aw);
+            if (comic)
+                part(function (_pts, _first, pts) {
+                    limbTone(ctx, pts, aw);
+                });
         });
     }
     // A leg like the show's: a hose from the hip that bends into an L-shaped foot of its
@@ -523,10 +644,13 @@ function draw(ctx, o) {
         var look = function (wq) {
             return Math.min.apply(null, inBox(wq)) > -0.002 ? 1 : layer(wq) || beside(wq, r);
         };
+        // its stem: in the box, then abreast of the bottom
+        var stem = 0;
         for (j = 0; j <= N + 2; j++) {
             var w = at(j);
             pts.push(w[1]);
             raw.push(look(w[0]));
+            if (stem === j && (Math.min.apply(null, inBox(w[0])) > -0.002 || abreast(w[0], 2, r))) stem++;
         }
         // a stretch clear of the box goes with its neighbours
         var lab = raw.slice(),
@@ -535,11 +659,15 @@ function draw(ctx, o) {
         for (j = lab.length - 1; j >= 0; j--) last = lab[j] = lab[j] || last;
         // clear of the box all along: before it, as when he stands
         if (!last) lab.fill(1);
-        var cut = stretches(pts, lab, raw, at, look, 1);
+        // under a bottom turned away, the leg is behind the box
+        if (!shows[2]) for (j = 0; j < stem; j++) lab[j] = 1;
+        var cut = stretches(pts, lab, raw, at, look, 1, stem);
         return {
             pts: pts,
             runs: cut.runs,
             cuts: cut.cuts,
+            stem: stem,
+            edges: socketEdges(2),
             lab: lab,
             raw: raw,
             given: [xf.inv(A), xf.inv(toe), kl, q.knee || 0, q.out || 0],
@@ -551,13 +679,26 @@ function draw(ctx, o) {
         var g = legs[sx];
         g.runs.forEach(function (r) {
             if (r.lab !== pass) return;
-            var f = function (c) {
-                c.moveTo(r.pts[0][0], r.pts[0][1]);
-                for (var k = 1; k < r.pts.length; k++) c.lineTo(r.pts[k][0], r.pts[k][1]);
+            var f = function (pts) {
+                return function (c) {
+                    c.moveTo(pts[0][0], pts[0][1]);
+                    for (var k = 1; k < pts.length; k++) c.lineTo(pts[k][0], pts[k][1]);
+                };
             };
-            stroke(ctx, f, g.lw + 2 * ink, C.ink);
-            stroke(ctx, f, g.lw, C.limb);
-            if (comic) limbTone(ctx, r.pts, g.lw);
+            var part = function (paint) {
+                if (pass === 2 && r.stem) stemmed(r, g, g.lw, paint);
+                else paint(r.pts, true, r.pts);
+            };
+            part(function (pts) {
+                stroke(ctx, f(pts), g.lw + 2 * ink, C.ink);
+            });
+            part(function (pts) {
+                stroke(ctx, f(pts), g.lw, C.limb);
+            });
+            if (comic)
+                part(function (_pts, _first, pts) {
+                    limbTone(ctx, pts, g.lw);
+                });
         });
     }
 
@@ -569,6 +710,7 @@ function draw(ctx, o) {
     if (o.trace)
         return {
             near: up([1, 0, 0]) ? 1 : -1,
+            shows: shows,
             arms: { 1: armGeo(1), "-1": armGeo(-1) },
             legs: { 1: legGeo(1), "-1": legGeo(-1) },
         };
