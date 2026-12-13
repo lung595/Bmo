@@ -14,7 +14,7 @@ GlassMenu {
     // the composer's text; the commands this chat lacks
     property string text: ""
     property var hidden: []
-    // the settings now (chatLang, voiceLang, voice, motion): the choice in use is checked
+    // the settings now (chatLang, voiceLang, bothLangs, voice, motion): the choice in use is checked
     property var current: ({})
     // Esc closed it: it stays closed until the text changes
     property bool dismissed: false
@@ -84,7 +84,8 @@ GlassMenu {
             }
             Rectangle {
                 width: parent.width
-                height: 36
+                // 32 like the model menu's rows: /lang's seven rows and two headings fit above the field
+                height: 32
                 radius: 10
                 color: menu.index === entry.index ? Qt.alpha(entry.danger ? Theme.error : Theme.primary, 0.14) : "transparent"
                 DIcon {

@@ -55,6 +55,7 @@ Item {
         current: ({
                 "chatLang": daemon.chatLang,
                 "voiceLang": daemon.lang,
+                "bothLangs": daemon.chatLang === daemon.lang ? daemon.lang : "",
                 "voice": daemon.voice,
                 "motion": "smooth"
             })
@@ -124,7 +125,8 @@ Item {
             keyClick(Qt.Key_Tab);
             compare(composer.text, "/lang ");
             compare(menu.list.command, "lang");
-            compare(menu.items.length, 6);
+            compare(menu.items.length, 7);
+            compare(menu.items[0].label, "French for both");
             shot("lang");
             type("dict");
             compare(menu.items.map(i => i.setting + ":" + i.value), ["voiceLang:fr", "voiceLang:en", "voiceLang:auto"]);
@@ -188,12 +190,12 @@ Item {
             tryVerify(() => menu.open);
             wait(250);
             const look = menu.items.findIndex(i => i.name === "look");
-            // the rows under the title (40) are 36 high, 2 apart, the menu 8 inside
-            mouseClick(menu, 40, 8 + 40 + 2 + look * 38 + 18);
+            // the rows under the title (40) are 32 high, 2 apart, the menu 8 inside
+            mouseClick(menu, 40, 8 + 40 + 2 + look * 34 + 16);
             compare(composer.text, "/look ");
             // the second level laid out
             waitForRendering(menu);
-            mouseClick(menu, 40, 8 + 40 + 2 + 38 + 18);
+            mouseClick(menu, 40, 8 + 40 + 2 + 34 + 16);
             compare(runs(), [["look", "motion", "spiderverse"]]);
             // the field kept the keyboard
             type("x");
@@ -209,6 +211,20 @@ Item {
             ]);
             verify(daemon.newAsked);
             shot("new");
+        }
+        // the first row of /lang: French for the replies and the dictation at once; checked when both are
+        function test_9_french_for_both() {
+            composer.focusInput();
+            type("/la");
+            keyClick(Qt.Key_Tab);
+            keyClick(Qt.Key_Return);
+            compare(runs(), [["lang", "bothLangs", "fr"]]);
+            daemon.lang = "fr";
+            type("/la");
+            keyClick(Qt.Key_Tab);
+            shot("lang-both");
+            keyClick(Qt.Key_Escape);
+            daemon.lang = "auto";
         }
         function test_7_space_still_talks_on_an_empty_field() {
             composer.focusInput();

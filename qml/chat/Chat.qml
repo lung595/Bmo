@@ -152,7 +152,10 @@ FocusScope {
             openSettings();
         else if (setting === "chatLang")
             chatLangRequested(value);
-        else if (setting === "voiceLang")
+        else if (setting === "bothLangs") {
+            chatLangRequested(value);
+            langRequested(value);
+        } else if (setting === "voiceLang")
             langRequested(value);
         else if (setting === "voice")
             voiceRequested(value);
@@ -374,6 +377,7 @@ FocusScope {
         current: ({
                 "chatLang": daemon.chatLang,
                 "voiceLang": daemon.lang,
+                "bothLangs": daemon.chatLang === daemon.lang ? daemon.lang : "",
                 "voice": daemon.voice,
                 "motion": chat.comic ? "spiderverse" : "smooth"
             })

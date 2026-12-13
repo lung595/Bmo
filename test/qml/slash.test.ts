@@ -38,7 +38,8 @@ test('a text that matches no command has no menu: it is sent as it is', () => {
 
 test('a command with choices lists them after a space, filtered by each word', () => {
   assert.deepEqual(names('/voice '), ['voice:off', 'voice:dictation', 'voice:always']);
-  assert.deepEqual(names('/lang fr'), ['chatLang:fr', 'voiceLang:fr']);
+  assert.deepEqual(names('/lang fr'), ['bothLangs:fr', 'chatLang:fr', 'voiceLang:fr']);
+  assert.deepEqual(names('/lang both'), ['bothLangs:fr']);
   assert.deepEqual(names('/lang dict en'), ['voiceLang:en']);
   assert.deepEqual(names('/lang reply'), ['chatLang:fr', 'chatLang:en', 'chatLang:auto']);
   assert.deepEqual(names('/look spider'), ['motion:spiderverse']);
@@ -57,6 +58,9 @@ test('Enter runs a command or opens its choices, Tab completes, a choice runs wi
   assert.deepEqual(pick(...at('/la', 'lang')), { text: '/lang ' });
   assert.deepEqual(tab(...at('/la', 'lang')), { text: '/lang ' });
   assert.deepEqual(pick(...at('/lang ', 'en')), { run: 'lang', setting: 'chatLang', value: 'en' });
+  // the first row: French for replies and dictation at once
+  assert.equal(menuOf('/lang ')?.items[0].label, 'French for both');
+  assert.deepEqual(pick(...at('/lang ', 'fr')), { run: 'lang', setting: 'bothLangs', value: 'fr' });
   assert.deepEqual(tab(...at('/voice al', 'always')), { run: 'voice', setting: 'voice', value: 'always' });
   // /clear erases at the first Enter, with no second level
   assert.deepEqual(pick(...at('/cl', 'clear')), { run: 'clear', setting: '', value: '' });

@@ -21,7 +21,9 @@ const langs = (setting, group, auto) => [
     { setting, group, value: "auto", label: "Auto", desc: auto },
 ];
 export const CHOICES = {
-    lang: langs("chatLang", "Reply language", "your language").concat(
+    // the first row sets both languages at once (bothLangs)
+    lang: [{ setting: "bothLangs", value: "fr", label: "French for both", desc: "replies and dictation" }].concat(
+        langs("chatLang", "Reply language", "your language"),
         langs("voiceLang", "Dictation language", "whisper guesses"),
     ),
     voice: [
