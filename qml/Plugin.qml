@@ -281,6 +281,7 @@ Item {
             "island": settings.miniIsland,
             "style": settings.miniStyle,
             "paints": p.faces.reduce((n, f) => n + f.paints, 0),
+            "paintsBy": p.faces.map(f => (f.screen?.name ?? "") + ":" + Math.round(f.width) + ":" + f.paints),
             "settles": compactSlot.item?.settles ?? 0
         });
     }
