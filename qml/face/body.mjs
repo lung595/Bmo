@@ -885,6 +885,41 @@ function draw(ctx, o) {
             else if (eyes === "wide") poly(ctx, F(circle(ex, 0.275, 0.019, 0.026)), C.ink, false);
             else poly(ctx, F(circle(ex, 0.27, 0.014, 0.02)), C.ink, false);
         });
+        // the show's mouth: a band of teeth under the lip and a tongue at the bottom, both cut to the D of half
+        // width rx and depth ry under the line top
+        var inside = function (rx, ry, top) {
+            var u = ry / 0.06,
+                low = function (x) {
+                    return top - ry * Math.sqrt(Math.max(0, 1 - (x * x) / (rx * rx)));
+                },
+                th = 0.013 * u,
+                tw = rx * Math.sqrt(1 - (th * th) / (ry * ry)),
+                xr = (rx * 0.038) / 0.06,
+                yr = low(xr),
+                tg = [],
+                j,
+                x;
+            poly(
+                ctx,
+                F([
+                    [-rx, top],
+                    [rx, top],
+                    [tw, top - th],
+                    [-tw, top - th],
+                ]),
+                C.noise,
+                false,
+            );
+            for (j = 0; j <= 8; j++) {
+                x = -xr + (xr * j) / 4;
+                tg.push([x, yr + 0.012 * u * (1 - (x * x) / (xr * xr))]);
+            }
+            for (j = 8; j >= 0; j--) {
+                x = -xr + (xr * j) / 4;
+                tg.push([x, low(x)]);
+            }
+            poly(ctx, F(tg), HEY_INK.m, false);
+        };
         if (mouth === "open") {
             // a D-shaped open mouth, flat on top
             for (k = 0; k <= 12; k++) {
@@ -892,32 +927,7 @@ function draw(ctx, o) {
                 sm.push([0.06 * Math.cos(t), 0.215 + 0.06 * Math.sin(t)]);
             }
             poly(ctx, F(sm), C.mouth, false);
-            // the show's mouth: a band of teeth under the lip and a tongue at the bottom, both cut to the D
-            var th = 0.013,
-                tw = Math.sqrt(0.0036 - th * th),
-                xr = 0.038,
-                yr = 0.215 - Math.sqrt(0.0036 - xr * xr),
-                tg = [];
-            poly(
-                ctx,
-                F([
-                    [-0.06, 0.215],
-                    [0.06, 0.215],
-                    [tw, 0.215 - th],
-                    [-tw, 0.215 - th],
-                ]),
-                C.noise,
-                false,
-            );
-            for (k = 0; k <= 8; k++) {
-                t = -xr + (xr * k) / 4;
-                tg.push([t, yr + 0.012 * (1 - (t * t) / (xr * xr))]);
-            }
-            for (k = 8; k >= 0; k--) {
-                t = -xr + (xr * k) / 4;
-                tg.push([t, 0.215 - Math.sqrt(0.0036 - t * t)]);
-            }
-            poly(ctx, F(tg), HEY_INK.m, false);
+            inside(0.06, 0.06, 0.215);
             poly(ctx, F(sm), null, true, ink);
         } else if (mouth === "wide" || mouth === "fv") {
             // speaking: a wide shallow D (e, i), or a small one with the upper teeth on the lip (f, v)
@@ -929,8 +939,11 @@ function draw(ctx, o) {
                 t = Math.PI * (1 + k / 12);
                 sm.push([rx * Math.cos(t), top + ry * Math.sin(t)]);
             }
-            poly(ctx, F(sm), C.mouth, !fv, ink);
-            if (fv) {
+            poly(ctx, F(sm), C.mouth, false);
+            if (!fv) {
+                inside(rx, ry, top);
+                poly(ctx, F(sm), null, true, ink);
+            } else {
                 poly(
                     ctx,
                     F([
