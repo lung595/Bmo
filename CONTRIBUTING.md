@@ -5,7 +5,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) first: it says what lives where and how 
 ## Install
 
 You need DMS 2.1 or later on niri, Node 22.18 or later (it runs the TypeScript directly), a brain (the
-`claude` CLI signed in, an API key with `secret-tool`, or a local model server), for dictation whisper.cpp (`scripts/install-whisper.sh`), and for BMO's voice Piper (`scripts/install-voice.sh`; `BMO_PIPER` points to another venv's python). The expressive voice (optional, a CUDA GPU) reads `~/.local/share/heybmo/expressive` (`BMO_EXPRESSIVE`): `venv/` (Chatterbox, transformers, librosa, parselmouth), `hf/` (`HF_HOME` with Chatterbox's multilingual weights and wav2vec2-base-960h), `ref.wav`, and optionally `fish/` (`venv/` with fish-speech 1.5, `checkpoint/`, `fish.wav` + `fish.txt` and `bmo.wav` + `bmo.txt`: the reference voices and their transcripts) and `rvc/` (`venv/`, `applio/`, `bmo.pth`, `bmo.index`); there is no installer yet, symlinks into the voice lab do. The kept interjection takes go to `cache/<voice>/` there (delete it to make them again; a `<word>_none` file means no take was good). For the checks, Qt 6's `qmllint` and
+`claude` CLI signed in, an API key with `secret-tool`, or a local model server), for dictation whisper.cpp (`scripts/install-whisper.sh`), and for BMO's voice Piper (`scripts/install-voice.sh`; `BMO_PIPER` points to another venv's python). The expressive voice (optional, a CUDA GPU) reads `~/.local/share/heybmo/expressive` (`BMO_EXPRESSIVE`): `venv/` (Chatterbox, transformers, librosa, parselmouth), `hf/` (`HF_HOME` with Chatterbox's multilingual weights and wav2vec2-base-960h), `ref.wav` (bmo.onnx's voice), `fish/` (`venv/` with fish-speech 1.5, `checkpoint/` with its CC-BY-NC-SA-4.0 weights, `fish.wav` + `fish.txt`: the Fish Audio BMO voice's sample and its transcript) and `rvc/` (`venv/`, `applio/`, `bmo.pth`, `bmo.index`); there is no installer yet, symlinks into the voice lab do. The kept interjection takes go to `cache/<voice>/` there: `BMO_VOICE_EXPRESSIVE=<voice> <venv>/bin/python daemon/src/speech-expressive.py --takes` makes them (delete the folder to make them again; a `<word>_none` file means no take was good, `done` that all are made). For the checks, Qt 6's `qmllint` and
 `qmlformat` (on Fedora: `qt6-qtdeclarative-devel`; set `QMLLINT`, `QMLFORMAT` or `QT_ROOT_DIR` if they are
 elsewhere).
 
@@ -29,7 +29,7 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
   `stepmenu <i>` opens its step's menu (Delete exchange); `island` brings the window back to the Island.
 - `dms ipc call heybmo dico` opens the voice dictionary's panel over the open chat (the mic menu's last row does too).
 - `BMO_VOICE_VOLUME=0` (or `BMO_VOICE_TARGET=<sink>`) in the daemon's environment keeps his voice silent while you test.
-- The expressive voice's knobs: `BMO_VOICE_RVC=1` (RVC to bmo.onnx's timbre), `BMO_VOICE_RETRIES` (2),
+- The expressive voice's knobs: `BMO_VOICE_EXPRESSIVE` (`hybrid-bmo`, `hybrid-fish`, `m3`, `fish`; the daemon passes Settings' one), `BMO_VOICE_RVC=1` (RVC on M3's sentences), `BMO_VOICE_RETRIES` (2),
   `BMO_VOICE_BUDGET_S` (3 s per sentence before the light voice says it), `BMO_VOICE_IDLE_MS` (10 minutes).
 - `heybmo "texte"` talks to the daemon from a terminal; `heybmo --serve` runs it in the foreground;
   `heybmo --clear` erases the whole history.

@@ -232,28 +232,36 @@ with the rate, a `chunk` per sentence, `done`), so another engine is one more wo
 
 - **Light**: `speech-worker.py`, Piper in the venv `scripts/install-voice.sh` makes; its chunks carry espeak
   phonemes. It ignores the mood.
-- **Expressive**: `speech-expressive.py`, on the GPU, with one of three voices (Settings › Expressive voice):
-  M3, Chatterbox multilingual v3 in English with its exaggeration and cfg set by the mood (the default), or
-  fish-speech 1.5 (`speech-fish.py`, a child in its own venv, which reads the mood from the words) cloning the
-  Fish Audio BMO voice's sample or bmo.onnx's own voice. The safeguards are the same for all three: interjections
+- **Expressive**: `speech-expressive.py`, on the GPU, with one of four voices (Settings › Expressive voice). M3 is
+  Chatterbox multilingual v3 in English, with its exaggeration and cfg set by the mood; fish-speech 1.5
+  (`speech-fish.py`, a child in its own venv, which reads the mood from the words) clones the Fish Audio BMO voice's
+  sample. fish-speech is the better at interjections, M3 at sentences (more varied, better pauses), so the two
+  hybrids let M3 say the sentences and replay interjection takes fish-speech made once: in bmo.onnx's timbre (M3
+  cloning bmo.onnx, the takes through RVC; the default) or in the Fish Audio voice's (M3 cloning its sample). A
+  hybrid holds M3 alone while BMO speaks. M3 alone and fish-speech alone stay. The safeguards are the same for all: interjections
   are respelled ("Tah-dah"); each take is checked (a wav2vec2 CTC transcript against the text, and the voice lab's
   acoustic checks: noise bursts, pitch jumps, length, long gaps) and generated again while it fails, within a retry
-  count and a time budget; a sentence that still fails is said by the light voice, never glitched. A bare
-  interjection ("Ta-da!", "Whoa!", "Uh-oh!"…) is said once at the head of a carrier sentence and cut there, kept
-  when whisper.cpp hears it (`cache/<voice>/`, three takes each, made at the first load), then replayed, alone or
-  at the head of a sentence. RVC (`speech-rvc.py`, the voice lab's bmo-light model) can turn it back to
-  bmo.onnx's timbre (`BMO_VOICE_RVC=1`; off: on M3 it lost interjections and brought the timbre no closer). Its
+  count and a time budget (CTC's split "BE MO" counts as his name); a sentence that still fails is said by the
+  light voice, never glitched. A bare interjection ("Ta-da!", "Whoa!", "Uh-oh!"…) is said at the head of a carrier
+  sentence and cut there, kept when whisper.cpp hears it (`cache/<voice>/`, six takes each, made by the installer
+  with `--takes` or at the first load), then replayed at random, never the same take twice in a row, alone or at the
+  head of a sentence (before a comma too). RVC (`speech-rvc.py`, the voice lab's bmo-light model) turns the hybrid's
+  takes to bmo.onnx's timbre; on M3's sentences it is off (`BMO_VOICE_RVC=1`: it lost interjections and brought the
+  timbre no closer). A swapped word ("her phone") passes the CTC check: wav2vec2-base misspells too much to compare
+  words one by one. Its
   chunks carry letter timings from the same CTC pass (`marks: "letters"`), which `visemes.ts` maps onto the same
-  mouth shapes. It is ready at once: until the voice has loaded (11 to 13 s, plus about a minute and a half the
-  first time, for the interjections), a Piper child says everything. Its files live in
-  `~/.local/share/heybmo/expressive` (`BMO_EXPRESSIVE`): `venv/`, `hf/` (the weights), `ref.wav` (M3's voice
-  prompt), `fish/` and `rvc/` (optional), symlinks into the voice lab for now.
+  mouth shapes. It is ready at once: until the voice has loaded (10 to 12 s, plus a few minutes the first time if
+  the takes are not made yet), a Piper child says everything. Its files live in `~/.local/share/heybmo/expressive`
+  (`BMO_EXPRESSIVE`): `venv/`, `hf/` (the weights), `ref.wav` (bmo.onnx's voice, M3's prompt), `fish/` and `rvc/`,
+  symlinks into the voice lab for now. fish-speech 1.5's weights are CC-BY-NC-SA-4.0 (non-commercial): the
+  installer will download them from Hugging Face and show the license, nothing of them is in the repo.
 - **Which one** (Settings › Voice engine): Light; Expressive when its files, a CUDA GPU and AC power are there;
-  Auto (the default) the same with at least 6 GB of free VRAM. It is picked when a worker starts; anything
+  Auto (the default) the same with enough free VRAM for the voice and a margin (4.5 GB for M3 and the hybrids, 3 GB
+  for fish-speech alone). It is picked when a worker starts; anything
   missing, or an expressive worker that cannot start, gives the light voice silently.
 - **Load on use**: a worker starts when BMO shows with his voice on (the chat's `warm`), when Space is held, or
   at his first words, and stops after 10 minutes without a word (the expressive one frees about 4.4 GB of VRAM
-  with M3, 3 GB with fish-speech).
+  with M3 or a hybrid, 3 GB with fish-speech).
   It is swapped while he is quiet when the setting changes or the PC goes on battery.
 
 - **When he speaks** (Settings › Voice): Off, Dictation (the reply to a dictated message, the default) or
