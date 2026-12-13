@@ -100,6 +100,7 @@ test('the lasagnes: start with the label, never add; the reply reads the state S
   assert.deepEqual(strip(r?.calls), [['dms_ipc', ipc('start', ['30 min lasagnes'])]]);
   assert.equal(r?.out?.screen, "C'est parti : 30 min pour les lasagnes.");
   assert.equal(r?.out?.say, 'Timer set! thirty minutes.');
+  assert.equal(r?.out?.mood, 'proud');
   // the call says why, for the row and the card
   assert.equal(r?.calls[0][1].why, 'Start a 30 min timer for lasagnes.');
 });
@@ -155,6 +156,7 @@ test('how long is left: a question it answers itself, about a timer or a named o
   assert.deepEqual(strip(r?.calls), [['dms_ipc', ipc('status')]]);
   assert.equal(r?.out?.screen, 'Il reste 20:34 pour Lasagnes ; il reste 1:00 pour Thé (en pause).');
   assert.equal(r?.out?.say, 'twenty-one minutes left on the timer.');
+  assert.equal(r?.out?.mood, 'neutral');
   r = await run('il reste combien pour les lasagnes ?', { status: two });
   assert.equal(r?.out?.screen, 'Il reste 20:34 pour Lasagnes.');
   r = await run('how much time is left on the timer?', { status: two });
@@ -210,6 +212,7 @@ test('the alarm: stopped when it rings, nothing stopped when nothing rings; snoo
   assert.equal(r?.out?.screen, 'Nothing is ringing.');
   r = await run('snooze 10 minutes', { snooze: { ok: true, text: '{"snoozed":true,"minutes":10}' } });
   assert.equal(r?.out?.screen, 'Snoozed for 10 min.');
+  assert.equal(r?.out?.mood, 'sleepy');
   r = await run('snooze', { snooze: { ok: false, text: 'FAILED: {"snoozed":false,"reason":"nothing is ringing"}' } });
   assert.equal(r?.out?.screen, 'Nothing is ringing.');
   // stop while a timer runs: it can come back for 5 s
@@ -367,6 +370,7 @@ test('Sands installed or turned on while the reminder waits: the timer moves int
       'Sands est installé et ton minuteur y est passé : il reste 28 min pour les lasagnes. Le rappel de secours est annulé.',
     );
     assert.equal(out?.say, 'Sands is here! twenty-eight minutes left in the hourglass.');
+    assert.equal(out?.mood, 'proud');
     // Sands refuses the start, or does not show it read back, or the reminder will not stop: it stays, said why
     p = pc({ refuse: 'Too many timers' });
     out = await onPc('set a timer for 10 minutes for the tea', p);

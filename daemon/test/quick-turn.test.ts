@@ -12,10 +12,19 @@ import { ClaudeCliBrain, type CliFactory } from '../src/providers/claude-cli.ts'
 import type { Brains } from '../src/providers/hub.ts';
 import type { SessionHandlers } from '../src/session.ts';
 
-const silent = { warm() {}, begin: () => 'u', add() {}, end() {}, line() {}, stop() {}, close() {}, setEngine() {} };
+const silent = {
+  warm() {},
+  begin: () => 'u',
+  add(_id: string, _s: string, _mood?: string) {},
+  end() {},
+  line() {},
+  stop() {},
+  close() {},
+  setEngine() {},
+};
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
-async function open(quick: boolean) {
+async function open(quick: boolean, speaker = silent) {
   const evs: ServerEvent[] = [];
   const lines: string[] = [];
   const calls: [string, Record<string, unknown>][] = [];
@@ -54,7 +63,9 @@ async function open(quick: boolean) {
   const conv = new Conversation(null, {
     broadcast: (e) => evs.push(e),
     approvals: new Approvals(() => {}),
-    speaker: silent,
+    speaker,
+    // the first of a reply's lines, never an opener (BMO_RIZZ=off)
+    rand: () => 1,
     touch: () => {},
     historyFile: file,
     now: () => Date.now(),
@@ -106,6 +117,18 @@ test('a plain order is done without the model; the next model turn reads what it
   await c.say('merci');
   assert.doesNotMatch(JSON.parse(c.lines[1]).message.content, /Meanwhile/);
   await c.reply('De rien !');
+});
+
+test('a quick reply is said with its mood', async () => {
+  const said: [string, string | undefined][] = [];
+  const c = await open(true, { ...silent, add: (_id: string, s: string, mood?: string) => void said.push([s, mood]) });
+  // dictated: said aloud (Settings › Voice, dictation)
+  c.conv.say('coupe le bluetooth', [], undefined, true);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(said, [['Bluetooth is off!', 'neutral']]);
+  c.conv.say('mets le son à 30', [], undefined, true);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(said[1], ['Volume at thirty percent!', 'happy']);
 });
 
 test('quick commands off in Settings: the model gets the order', async () => {

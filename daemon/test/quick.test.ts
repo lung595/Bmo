@@ -1,8 +1,10 @@
 // Quick commands: which orders are done without a model and with which tool call, what stays for the model, the
 // questions BMO asks when something is missing, and the honest words when a tool refuses.
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { type Call, clean, matchQuick, words } from '../src/quick.ts';
+import { type Call, clean, matchQuick, OPENERS, opened, words } from '../src/quick.ts';
 
 // the first of a reply's lines, so the expected words are fixed
 const first = () => 0;
@@ -146,6 +148,75 @@ test('a refused or failed tool is said as it is, never as done', async () => {
     (await run('coupe le bluetooth', 'No default controller available'))?.out?.screen,
     "Je n'ai pas pu : No default controller available",
   );
+});
+
+test('each reply has a mood for the expressive voice: done, a question, a refusal, a failure', async () => {
+  const mood = async (text: string, fail?: string) => (await run(text, fail))?.out?.mood;
+  for (const [text, m] of [
+    ['mets le son à 30', 'happy'],
+    ['monte le son', 'excited'],
+    ['baisse le son', 'neutral'],
+    ['allume le bluetooth', 'happy'],
+    ['coupe le bluetooth', 'neutral'],
+    ['active le mode nuit', 'sleepy'],
+    ['mode performance', 'excited'],
+    ['fais un salto', 'excited'],
+  ])
+    assert.equal(await mood(text), m, text);
+  // two headsets: which one?
+  const two: Call = async () => ({
+    ok: true,
+    text: 'AA:BB:CC:DD:EE:01\tSony WH-1000XM5\tnot connected\nAA:BB:CC:DD:EE:02\tSony WF-1000XM4\tnot connected',
+  });
+  assert.equal((await matchQuick('connecte mon casque', 'fr', first)?.run(two))?.mood, 'question');
+  assert.equal(await mood('coupe le bluetooth', 'Denied by the user.'), 'neutral');
+  assert.equal(await mood('coupe le bluetooth', 'No default controller available'), 'sad');
+});
+
+test('now and then a cached opener ahead of a line that went well, as fits its mood', async () => {
+  const at = async (r: number) => (await matchQuick('set the volume to 30', 'en', () => r)?.run(pc().call))?.say;
+  assert.equal(await at(0.1), 'Okay! Volume at thirty percent!');
+  assert.equal(await at(0.3), 'Done! Volume at thirty percent!');
+  assert.equal(await at(0.5), 'BMO set the sound to thirty percent.', 'two times in three, none');
+  // a test's 0 or 1 (BMO_RIZZ=off), a mood without openers, a line with its own interjection: none
+  assert.equal(opened('Timer set!', ['Done!'], 0), 'Timer set!');
+  assert.equal(opened('Timer set!', ['Done!'], 1), 'Timer set!');
+  assert.equal(opened('Timer set!', [], 0.1), 'Timer set!');
+  assert.equal(opened('Boop! Bluetooth is on.', ['Okay!'], 0.1), 'Boop! Bluetooth is on.');
+  assert.equal(opened('Timer set!', ['Done!', 'All done!'], 0.2), 'All done! Timer set!');
+  assert.equal((await matchQuick('coupe le bluetooth', 'en', () => 0.1)?.run(pc().call))?.say, 'Bluetooth is off!');
+  assert.equal(
+    (await matchQuick('coupe le bluetooth', 'en', () => 0.1)?.run(pc('Nope').call))?.say,
+    'Oh no, BMO could not do it. It is on my screen.',
+  );
+});
+
+test("the openers are the voice's cached takes, shipped (speech-expressive.py's BARE)", () => {
+  const py = readFileSync(join(import.meta.dirname, '../src/speech-expressive.py'), 'utf8');
+  const bare = new Map([...py.matchAll(/^\s+"(\w+)": \("([^"]+)", "\w+"/gm)].map((m) => [m[2], m[1]]));
+  for (const o of [...Object.values(OPENERS).flat(), 'Good news!']) {
+    const tok = bare.get(o);
+    assert.ok(tok, o);
+    assert.ok(existsSync(join(import.meta.dirname, `../../assets/voice/expressive/hybrid-fish/${tok}_0.wav`)), o);
+  }
+});
+
+test('the time, from the clock, with no tool', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 13, 14, 5).getTime() });
+  const fr = await run('quelle heure est-il ?');
+  assert.deepEqual(fr?.calls, []);
+  assert.deepEqual(fr?.out, { screen: 'Il est 14 h 05.', say: 'It is two oh five!', mood: 'happy' });
+  assert.equal((await run('What time is it?'))?.out?.screen, 'It is 2:05 pm.');
+  assert.equal(
+    (await matchQuick('il est quelle heure', 'fr', () => 0.1)?.run(pc().call))?.say,
+    'Beep boop! It is two oh five!',
+  );
+  t.mock.timers.setTime(new Date(2026, 11, 13, 0, 0).getTime());
+  assert.deepEqual((await run("what's the time"))?.out, {
+    screen: 'It is 12:00 am.',
+    say: "It is twelve o'clock!",
+    mood: 'happy',
+  });
 });
 
 test('Settings › Reply language wins over the language of the order', async () => {

@@ -766,7 +766,7 @@ export class Conversation {
     }
     if (this.stopper !== stopper) return true;
     if (!out) return false;
-    this.onDelta(`<say>${out.say}</say>${out.screen}`);
+    this.onDelta(`<say mood="${out.mood}">${out.say}</say>${out.screen}`);
     this.finish(stopper, { text: '', tokensIn: 0, tokensOut: 0, cost: 0, window: 0 }, null, 'quick command', []);
     return true;
   }
