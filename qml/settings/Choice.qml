@@ -7,17 +7,28 @@ import "../common"
 // A connected button group (m3.material.io/components/button-groups), M3E's pick for two to four short choices:
 // small buttons 2 px apart, the outer corners round and the inner ones 8 px, the one chosen round all over in the
 // secondary colour. options: [{ value, label, icon }]; `picked` asks for a choice, `value` follows the setting.
-Row {
+// Wider than its room (a narrow page; its row sets it), the buttons go on as many lines as they need.
+Flow {
     id: group
 
     property var options: []
     property var value
+    property real room: Infinity
     signal picked(var value)
+    // its width on one line
+    readonly property real full: {
+        let w = (segs.count - 1) * spacing;
+        for (let i = 0; i < segs.count; i++)
+            w += segs.itemAt(i)?.width ?? 0;
+        return Math.ceil(w);
+    }
 
+    width: Math.min(full, room)
     spacing: 2
     Accessible.role: Accessible.Grouping
 
     Repeater {
+        id: segs
         model: group.options
         Item {
             id: seg

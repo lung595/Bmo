@@ -7,7 +7,7 @@ import "entries.mjs" as Entries
 
 // One row of a group, a segmented list item as M3E draws them (m3.material.io/components/lists): its icon, label and
 // help from entries.mjs by settingKey (what the search reads is what shows), its control on the right (trailing) or
-// under the text (below). Corners: 16 px at the ends of its group, 4 px between rows (Group sets first and last).
+// under the text (below); a control too wide for the row's right (DMS's page, narrow) goes under the text too. Corners: 16 px at the ends of its group, 4 px between rows (Group sets first and last).
 // A setting not built yet is greyed with a Soon badge and its control disabled. light() flashes it when the search
 // brings you to it.
 Item {
@@ -23,13 +23,21 @@ Item {
     property alias below: belowBox.data
     property bool first: true
     property bool last: true
+    // too narrow to keep the text readable beside the control
+    readonly property bool tight: trailingBox.width > 0 && width - 72 - trailingBox.width - 16 < 120
 
     function light() {
         flash.restart();
     }
+    // the controls of a box that can wrap (Choice) get their room
+    function fit(box, room) {
+        for (const c of box.children)
+            if (c.room !== undefined)
+                c.room = Qt.binding(room);
+    }
 
     width: parent?.width ?? 0
-    implicitHeight: Math.max(72, texts.height + 24, trailingBox.height + 24)
+    implicitHeight: tight ? texts.height + trailingBox.height + 36 : Math.max(72, texts.height + 24, trailingBox.height + 24)
     Accessible.role: Accessible.ListItem
     Accessible.name: (entry?.label ?? "") + (soon ? ", soon" : "")
     Accessible.description: help
@@ -85,8 +93,8 @@ Item {
     Column {
         id: texts
         x: 56
-        y: Math.max(12, (row.height - height) / 2)
-        width: row.width - x - 16 - (trailingBox.width ? trailingBox.width + 16 : 0)
+        y: row.tight ? 12 : Math.max(12, (row.height - height) / 2)
+        width: row.width - x - 16 - (trailingBox.width && !row.tight ? trailingBox.width + 16 : 0)
         spacing: 2
         Row {
             spacing: 8
@@ -132,15 +140,19 @@ Item {
             width: parent.width
             height: childrenRect.height
             enabled: !row.soon
+            // a button group there keeps to the text's width
+            Component.onCompleted: row.fit(this, () => belowBox.width)
         }
     }
     Item {
         id: trailingBox
-        anchors.right: parent.right
-        anchors.rightMargin: 16
-        anchors.verticalCenter: parent.verticalCenter
+        // under the text when tight: in line with it, or from the row's edge when it is wider still
+        x: !row.tight ? row.width - width - 16 : row.width - width - 16 >= texts.x ? texts.x : 16
+        y: row.tight ? texts.y + texts.height + 12 : (row.height - height) / 2
         width: childrenRect.width
         height: childrenRect.height
         enabled: !row.soon
+        // a button group there keeps to the row's width, under the text when tight
+        Component.onCompleted: row.fit(this, () => row.width - 32)
     }
 }
