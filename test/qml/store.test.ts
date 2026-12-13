@@ -13,7 +13,7 @@ const QML = [process.env.QML_BIN, '/usr/lib64/qt6/bin/qml', '/usr/lib/qt6/bin/qm
   (p) => p && existsSync(p),
 );
 
-test('an old saved Sounds setting breaks nothing', { skip: !QML }, () => {
+test('an old saved Sounds setting breaks nothing; /lang and /voice save only known values', { skip: !QML }, () => {
   assert.equal('fartSound' in DEFAULTS, false);
   const run = spawnSync(
     QML!,
@@ -28,4 +28,5 @@ test('an old saved Sounds setting breaks nothing', { skip: !QML }, () => {
   assert.doesNotMatch(run.stderr, /Error|TypeError|ReferenceError/, run.stderr);
   const got = JSON.parse(run.stderr.match(/STORE (.*)/)?.[1] ?? 'null');
   assert.deepEqual(got, { motion: 'spiderverse', comic: true, voice: 'dictation', fartSound: false });
+  assert.deepEqual(JSON.parse(run.stderr.match(/SAVED (.*)/)?.[1] ?? 'null'), { chatLang: 'en', voice: 'always' });
 });

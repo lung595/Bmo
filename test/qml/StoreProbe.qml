@@ -1,7 +1,8 @@
 import QtQuick
 
 // Loads the plugin's Store (its URL after `--`) on a fake plugin service that still holds the old Sounds
-// setting, reloads it as a settings change would, and prints what it read (store.test.ts).
+// setting, reloads it as a settings change would, and prints what it read (store.test.ts); then saves what the
+// chat's /lang and /voice ask, a wrong value too, and prints what was saved.
 Window {
     id: probe
 
@@ -36,6 +37,14 @@ Window {
                 "comic": probe.store.comic,
                 "voice": probe.store.voice,
                 "fartSound": "fartSound" in probe.store
+            }));
+            probe.store.setChatLang("en");
+            probe.store.setChatLang("de");
+            probe.store.setVoice("always");
+            probe.store.setVoice("loud");
+            console.info("SAVED " + JSON.stringify({
+                "chatLang": service.data.chatLang,
+                "voice": service.data.voice
             }));
             Qt.callLater(Qt.quit);
         }

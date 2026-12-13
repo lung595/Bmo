@@ -199,6 +199,17 @@ Item {
             type("x");
             compare(composer.text, "x");
         }
+        // the field says so (a message clears it: Client's "user", which needs DMS's services)
+        function test_8_new_says_so() {
+            verify(daemon.newConversation());
+            compare(Object(Quickshell).written, [
+                {
+                    "type": "new"
+                }
+            ]);
+            verify(daemon.newAsked);
+            shot("new");
+        }
         function test_7_space_still_talks_on_an_empty_field() {
             composer.focusInput();
             keyPress(Qt.Key_Space);
