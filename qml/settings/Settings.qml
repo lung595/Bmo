@@ -101,6 +101,11 @@ PluginSettings {
         defaultValue: Defaults.DEFAULTS.voiceLang
     }
 
+    // Settings › Dictionary: the words whisper should know, its replacements, the learned ones (through the daemon)
+    DictionarySettings {
+        link: daemonLink
+    }
+
     SelectionSetting {
         settingKey: "chatLang"
         label: "Reply language"

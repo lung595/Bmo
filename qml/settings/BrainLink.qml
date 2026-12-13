@@ -36,6 +36,12 @@ Item {
             "windows": "ask"
         })
     property var allowed: []
+    // Settings › Dictionary (daemon/src/dictionary.ts): the words given to whisper, the replacements ({heard, written,
+    // learned})
+    property var dictionary: ({
+            "words": [],
+            "rules": []
+        })
 
     function send(message) {
         if (!socket.connected)
@@ -118,6 +124,12 @@ Item {
             "type": "trust"
         }, o));
     }
+    // {addWord}, {removeWord}, {addRule: {heard, written}} or {removeRule}
+    function editDictionary(change) {
+        send(Object.assign({
+            "type": "dictionary"
+        }, change));
+    }
     function toolsOf(provider, model) {
         return overrides[provider + "/" + model] ?? "auto";
     }
@@ -161,6 +173,11 @@ Item {
                     a[k] = ev[k];
             access = a;
             allowed = ev.allow ?? [];
+        } else if (ev.type === "dictionary") {
+            dictionary = {
+                "words": ev.words ?? [],
+                "rules": ev.rules ?? []
+            };
         } else if (ev.type === "tested") {
             const t = Object.assign({}, tests);
             t[ev.provider] = {
