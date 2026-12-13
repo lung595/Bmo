@@ -153,6 +153,8 @@ Item {
         schedule();
         if (!used)
             return;
+        // a boundary may have passed with no face and no timer: read the clock again
+        clockTick++;
         lastNotif = newestNotif();
         reach();
         wake();
