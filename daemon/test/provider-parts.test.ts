@@ -176,6 +176,7 @@ test('settings: a broken or odd file gives safe values', async () => {
     speed: {
       quick: true,
       profile: true,
+      warm: true,
       routing: { on: false, small: { provider: 'claude', model: 'claude-haiku-5-5' } },
     },
     masks: { openai: '•••• 1a2b' },

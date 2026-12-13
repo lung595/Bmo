@@ -35,6 +35,7 @@ export const defaults = (): BrainSettings => ({
   speed: {
     quick: true,
     profile: true,
+    warm: true,
     routing: { on: true, small: { provider: 'claude', model: 'claude-haiku-5-5' } },
   },
   masks: {},
@@ -75,6 +76,7 @@ export async function loadSettings(file = SETTINGS_FILE): Promise<BrainSettings>
     speed: {
       quick: typeof s.quick === 'boolean' ? s.quick : d.speed.quick,
       profile: typeof s.profile === 'boolean' ? s.profile : d.speed.profile,
+      warm: typeof s.warm === 'boolean' ? s.warm : d.speed.warm,
       routing: {
         on: typeof s.routing?.on === 'boolean' ? s.routing.on : d.speed.routing.on,
         small: isRef(s.routing?.small) ? s.routing.small : d.speed.routing.small,

@@ -24,6 +24,10 @@ Scope {
     property bool speaking: false
 
     readonly property bool connected: socket.connected
+    // the chat is open (the Island or the window): the daemon starts bmo-pc and the claude process for the first
+    // message, and stops them once it closes (shared/protocol.ts, type warm)
+    property bool chatOpen: false
+    onChatOpenChanged: warm()
     // One exchange per question (exchanges.mjs), and the one on screen
     property var exchanges: []
     property int selected: -1
@@ -112,6 +116,13 @@ Scope {
             });
     }
 
+    function warm() {
+        if (socket.connected)
+            write({
+                "type": "warm",
+                "on": chatOpen
+            });
+    }
     function write(message) {
         socket.write(JSON.stringify(message) + "\n");
         socket.flush();
@@ -455,6 +466,8 @@ Scope {
                 // the daemon may quit later (idle, restart): then it is started again, and reloads its history
                 retry.tries = 0;
                 client.startTried = false;
+                if (client.chatOpen)
+                    client.warm();
             } else {
                 client.speaking = false;
                 retry.start();

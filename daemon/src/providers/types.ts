@@ -53,6 +53,9 @@ export interface Brain {
   // what to save so a restart resumes the conversation
   snapshot(): unknown;
   close(): void;
+  // the Island opened: start what the next turn needs (the claude process); closed: stop it between turns
+  warm?(turn: Pick<Turn, 'model' | 'instructions' | 'fast'>): void;
+  cool?(): void;
 }
 
 // Why a turn failed, in words for the user. kind: auth (key refused or missing), quota (429), down (nothing

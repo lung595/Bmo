@@ -47,6 +47,7 @@ Item {
     property var speed: ({
             "quick": true,
             "profile": true,
+            "warm": true,
             "routing": {
                 "on": true,
                 "small": {

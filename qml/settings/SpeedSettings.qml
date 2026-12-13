@@ -62,6 +62,15 @@ Column {
     }
     DToggle {
         width: parent.width
+        text: "Ready when open"
+        description: "When the chat opens, his brain and his PC tools start before your first message: about 0.3 s sooner to his first word, 0.9 s sooner to the end of a reply. About 390 MB of memory while it is open, freed when it closes."
+        checked: sp.speed.warm ?? true
+        onToggled: on => sp.link.setSpeed({
+                "warm": on
+            })
+    }
+    DToggle {
+        width: parent.width
         text: "Automatic model"
         description: "A plain request goes to the small model below, the rest (why, fixing, installing, writing, pictures) to the model picked. The reply says when the small one answered, and can ask the big one."
         checked: sp.speed.routing?.on ?? true

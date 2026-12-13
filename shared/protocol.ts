@@ -129,8 +129,8 @@ export type ModelRef = { provider: ProviderId; model: string };
 export type Failover = { on: boolean; chain: ModelRef[] };
 // Settings › Brain › Speed: quick (a plain command like "coupe le bluetooth" is done without a model), profile (what
 // BMO knows of this PC goes into his prompt), routing (a simple message goes to the small model, the rest to the
-// chosen one)
-export type Speed = { quick: boolean; profile: boolean; routing: { on: boolean; small: ModelRef } };
+// chosen one), warm (the open chat starts bmo-pc and the claude process before the first message)
+export type Speed = { quick: boolean; profile: boolean; warm: boolean; routing: { on: boolean; small: ModelRef } };
 
 // What a tool asked or ran during a turn; out is what it printed (kept in the history, not sent with cmd);
 // auto: it ran without a card (read-only, always allowed, or the trust level)
@@ -201,6 +201,8 @@ export type ClientMessage =
   // BMO says a line of a gag or a fall aloud (English), unless Voice is off; hush: he goes quiet at once
   | { type: 'speak'; text: string }
   | { type: 'hush' }
+  // the chat is open (the Island or the window): the daemon starts bmo-pc and the claude process; closed: stops them
+  | { type: 'warm'; on: boolean }
   // Settings › Provider: a key goes to the keyring (never back out), a local server's URL, a check of both
   | { type: 'setKey'; provider: ProviderId; key: string }
   | { type: 'clearKey'; provider: ProviderId }

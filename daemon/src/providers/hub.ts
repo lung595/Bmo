@@ -19,7 +19,7 @@ import { ModelsDev, type Price } from './models-dev.ts';
 import { PcTools } from './pc-tools.ts';
 import { PROVIDER_DEFS } from './registry.ts';
 import { type BrainSettings, isModelId, isRef, loadSettings, saveSettings } from './settings.ts';
-import type { Brain } from './types.ts';
+import type { Brain, Turn } from './types.ts';
 
 const refKey = (p: ProviderId, model: string) => `${p}/${model}`;
 
@@ -114,6 +114,18 @@ export class Brains {
   reset(): void {
     this.saved = {};
     for (const b of this.brains.values()) b.reset();
+  }
+
+  // the Island opened: bmo-pc (quick commands, the AI SDK brains) and the brain of the next turn start now
+  warm(p: ProviderId, turn: Pick<Turn, 'model' | 'instructions' | 'fast'>): void {
+    this.pc.tools().catch(() => {});
+    this.brain(p).warm?.(turn);
+  }
+
+  // the Island closed: what warm started stops; the next message starts it again
+  cool(): void {
+    for (const b of this.brains.values()) b.cool?.();
+    this.pc.close();
   }
 
   close(): void {
@@ -237,10 +249,11 @@ export class Brains {
     this.save();
   }
 
-  speed(o: { quick?: unknown; profile?: unknown; routing?: unknown }): void {
+  speed(o: { quick?: unknown; profile?: unknown; warm?: unknown; routing?: unknown }): void {
     const s = this.settings.speed;
     if (typeof o.quick === 'boolean') s.quick = o.quick;
     if (typeof o.profile === 'boolean') s.profile = o.profile;
+    if (typeof o.warm === 'boolean') s.warm = o.warm;
     const r = (o.routing ?? {}) as { on?: unknown; small?: unknown };
     if (typeof r.on === 'boolean') s.routing.on = r.on;
     if (isRef(r.small)) s.routing.small = r.small;

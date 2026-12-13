@@ -9,7 +9,7 @@ import { type Brain, BrainError, type Turn, type TurnEnd, type TurnEvents } from
 
 export type ClaudeSaved = { session: string; turns: number };
 // What the brain needs of the claude process (tests give a fake)
-export type Cli = Pick<ClaudeSession, 'write' | 'stop'>;
+export type Cli = Pick<ClaudeSession, 'write' | 'stop'> & Partial<Pick<ClaudeSession, 'warm'>>;
 export type CliFactory = (args: () => string[], on: SessionHandlers) => Cli;
 
 // Earlier messages as a block the model reads before the new one (the replies carry their action log)
@@ -20,6 +20,9 @@ export function transcript(carry: Message[]): string {
     .map((m) => `${m.role === 'user' ? 'User' : 'BMO'}: ${m.text}`);
   return lines.length ? `(Our conversation so far:\n${lines.join('\n')})\n\n` : '';
 }
+
+// the same session going on (--session-id then --resume) keeps the process; anything else restarts it
+const key = (a: string[]) => JSON.stringify(a.map((x) => (x === '--resume' ? '--session-id' : x)));
 
 type Running = {
   events: TurnEvents;
@@ -76,8 +79,6 @@ export class ClaudeCliBrain implements Brain {
     }
     this.lastTurn = turn;
     const args = this.argsFor(turn);
-    // the same session going on (--session-id then --resume) keeps the process; anything else restarts it
-    const key = (a: string[]) => JSON.stringify(a.map((x) => (x === '--resume' ? '--session-id' : x)));
     if (key(args) !== key(this.args)) this.cli.stop();
     this.args = args;
     const text = (turn.carry ? transcript(turn.carry) : '') + turn.text;
@@ -107,6 +108,21 @@ export class ClaudeCliBrain implements Brain {
     });
   }
 
+  // the Island opened: the process starts with what the next turn will send, so that turn finds it running (its
+  // MCP servers up); a turn that runs is left alone
+  warm(turn: Pick<Turn, 'model' | 'instructions' | 'fast'>): void {
+    if (this.running) return;
+    const args = this.argsFor(turn);
+    if (key(args) !== key(this.args)) this.cli.stop();
+    this.args = args;
+    this.cli.warm?.();
+  }
+
+  // the Island closed: the process stops between turns; the session resumes at the next message
+  cool(): void {
+    if (!this.running) this.cli.stop();
+  }
+
   reset(): void {
     this.cli.stop();
     this.session = randomUUID();
@@ -126,7 +142,7 @@ export class ClaudeCliBrain implements Brain {
     this.cli.stop();
   }
 
-  private argsFor(turn: Turn | null): string[] {
+  private argsFor(turn: Pick<Turn, 'model' | 'instructions' | 'fast'> | null): string[] {
     return claudeArgs(turn?.model ?? '', this.mcpServer, {
       session: this.session,
       resume: this.turns > 0,

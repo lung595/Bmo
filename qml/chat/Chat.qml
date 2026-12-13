@@ -236,6 +236,7 @@ FocusScope {
     Client {
         id: daemon
         comic: chat.comic
+        chatOpen: chat.shown
         onHeard: text => composer.addHeard(text)
         onActed: (move, mood, keys, tricks, times) => chat.doAct(move, mood, keys, {
                 "tricks": tricks

@@ -85,6 +85,11 @@ export class ClaudeSession {
     this.proc.stdin.write(line);
   }
 
+  // the process starts now with the current arguments, before any message: it starts its MCP servers and waits
+  warm(): void {
+    this.proc ??= this.start();
+  }
+
   stop(): void {
     const p = this.proc;
     this.proc = null;

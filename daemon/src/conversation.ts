@@ -489,8 +489,6 @@ export class Conversation {
         const tools = await this.brains.tools(p, model);
         // a local model just asked whether it takes tools: the menu's badge follows
         if (shownTools === null && ref === first) this.broadcast(this.config());
-        const skills = tools ? await loadSkills() : [];
-        const known = readKnowledge();
         const sees = this.brains.vision(p, model) !== false;
         const carry = this.behind || (this.lastBrain && this.lastBrain !== p) ? withActions(context) : null;
         this.answering = p;
@@ -506,12 +504,7 @@ export class Conversation {
               this.chatLang,
             ),
             pictures: sees ? pictures : [],
-            instructions: systemPrompt(this.chatLang, {
-              tools,
-              skills,
-              profile: this.brains.settings.speed.profile ? known.profile : '',
-              prefs: known.prefs,
-            }),
+            instructions: await this.instructions(tools),
             tools,
             fast: this.fast,
             carry,
@@ -587,6 +580,41 @@ export class Conversation {
     });
     this.settle();
     this.touched();
+  }
+
+  // The Island opened or closed (Client.qml). Open: bmo-pc and the claude process of the next turn start before the
+  // first message (on the brain bench, its first word ~0.3 s and its end ~0.9 s sooner). Closed: they stop between
+  // turns, the session resumed at the next message. The daemon's idle quit still ends everything.
+  async warm(on: boolean): Promise<void> {
+    if (!on) {
+      if (!this.busy) this.brains.cool();
+      return;
+    }
+    if (!this.brains.settings.speed.warm) return;
+    const routing = this.brains.settings.speed.routing;
+    // most messages go to the small model when Automatic model is on
+    const ref = routing.on && this.brains.ready(routing.small.provider) ? routing.small : this.brains.current();
+    // a conversation that went on with another brain starts a new session from its text at the next turn
+    if (
+      this.busy ||
+      !this.brains.ready(ref.provider) ||
+      this.behind ||
+      (this.lastBrain && this.lastBrain !== ref.provider)
+    )
+      return;
+    const instructions = await this.instructions(await this.brains.tools(ref.provider, ref.model));
+    this.brains.warm(ref.provider, { model: ref.model, instructions, fast: this.fast });
+  }
+
+  // the system prompt a brain gets: tools or not, the skills' index, what he knows of this PC and of the user
+  private async instructions(tools: boolean): Promise<string> {
+    const known = readKnowledge();
+    return systemPrompt(this.chatLang, {
+      tools,
+      skills: tools ? await loadSkills() : [],
+      profile: this.brains.settings.speed.profile ? known.profile : '',
+      prefs: known.prefs,
+    });
   }
 
   // A quick command's turn: its tools show and are kept as a model's would be, its words pass through onDelta (the

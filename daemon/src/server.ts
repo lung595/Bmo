@@ -116,6 +116,11 @@ export async function serve(): Promise<void> {
       case 'speak':
         if (typeof m.text === 'string') conversation.speakLine(m.text);
         break;
+      // the Island opened (on) or closed: what the first message needs starts now, or stops
+      case 'warm':
+        if (m.on === true) touch();
+        void conversation.warm(m.on === true);
+        break;
       case 'hush':
         conversation.hush();
         break;
