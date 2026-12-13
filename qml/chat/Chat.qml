@@ -283,6 +283,11 @@ FocusScope {
         onSpoke: talkHold.restart()
         onMouth: (at, shapes, len) => box.face.speak(at, shapes, len)
         onSang: song => box.face.sing(song.at, song)
+        // stopped (a click, Escape): the face stops too, with Voice Off as well
+        onSingingChanged: {
+            if (!singing)
+                box.face.hush();
+        }
         onSpeakingChanged: if (!speaking)
             box.face.hush()
     }

@@ -437,7 +437,10 @@ Scope {
             if (!ev.on)
                 singing = false;
         } else if (ev.type === "sing") {
-            singing = speaking;
+            // till its end (with Voice Off no speaking event ends it)
+            singing = true;
+            singEnd.interval = Math.max(1, ev.at + ev.len - Date.now());
+            singEnd.restart();
             sang(ev);
         } else if (ev.type === "mouth") {
             mouth(ev.at, ev.shapes, ev.len);
@@ -514,6 +517,10 @@ Scope {
             }
         }
         onError: retry.start()
+    }
+    Timer {
+        id: singEnd
+        onTriggered: client.singing = false
     }
     // Nothing answers: start the daemon once (detached, it outlives DMS), then try again
     Timer {
