@@ -308,10 +308,15 @@ history and a chat that reconnects never see it, even when a tag is cut between 
 Its sentences go to `speech.ts` as each one is whole, before the screen's text arrives; a sentence under eight
 words waits to go with the next one (short sentences are where the expressive voice glitches most).
 
-`speech.ts` keeps a speech worker running, which returns each sentence's sound and mouth timings. It writes the
-sound to one `pw-play` per utterance and sends the face each sentence's mouth shapes (`visemes.ts`) with the
-time its sound starts. The face (`lipsync.mjs`) draws them on BMO's screen, at the held drawing's time in
-Spider-Verse. Two workers speak the same JSON-lines protocol (`say` with its text and mood, `cancel`; `ready`
+`speech.ts` keeps a speech worker running, which returns each sentence's sound and its phonemes with their times.
+It writes the sound to one `pw-play` per utterance and sends the face each sentence's mouth: `visemes.ts` turns
+the phonemes and the sound's loudness into ten shapes timed as an animator would (lips shut on m, b, p for two
+drawings at least, the tongue on l, n, th, a weak consonant taking its vowel's shape, rest in the silences), with
+the sentence's mood and the time its sound will be heard: now, plus what `pw-play` and the output hold (`latency.ts`
+asks PipeWire for the default sink's latency each time he starts to speak, so Bluetooth earphones are followed).
+The face (`lipsync.mjs`, drawn by `mouth.mjs`) plays them 75 ms ahead of the sound, turning from shape to shape;
+in Spider-Verse one shape per held drawing, 50 ms ahead. The bar's and the Island's faces get the same events from
+the plugin's `Presence`. A recorded line's phonemes are in `<clip>.json` beside it. Two workers speak the same JSON-lines protocol (`say` with its text and mood, `cancel`; `ready`
 with the rate, a `chunk` per sentence, `done`), so another engine is one more worker:
 
 - **Light**: `speech-worker.py`, Piper in the venv `scripts/install-voice.sh` makes; its chunks carry espeak
@@ -341,8 +346,10 @@ with the rate, a `chunk` per sentence, `done`), so another engine is one more wo
   takes to bmo.onnx's timbre; on M3's sentences it is off (`BMO_VOICE_RVC=1`: it lost interjections and brought the
   timbre no closer). A swapped word ("her phone") passes the CTC check: wav2vec2-base misspells too much to compare
   words one by one. Its
-  chunks carry letter timings from the same CTC pass (`marks: "letters"`), which `visemes.ts` maps onto the same
-  mouth shapes. It is ready at once: until the voice has loaded (10 to 12 s, plus a few minutes the first time if
+  chunks carry phonemes too: the letter timings of the same CTC pass joined to the light voice's phonemizer
+  (`speech_marks.py`), and for a kept take its own marks, timed on the recording by a phoneme aligner
+  (`speech_align.py`: shipped beside heyBMO's takes, made in the background for the ones a PC made, its model kept
+  in `aligner/`). It is ready at once: until the voice has loaded (10 to 12 s, plus a few minutes the first time if
   the takes are not made yet), a Piper child says everything. Its files live in `~/.local/share/heybmo/expressive`
   (`BMO_EXPRESSIVE`): `venv/`, `hf/` (the weights), `ref.wav` (bmo.onnx's voice, M3's prompt), `fish/` and `rvc/`,
   symlinks into the voice lab for now. fish-speech 1.5's weights are CC-BY-NC-SA-4.0 (non-commercial): the
