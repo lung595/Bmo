@@ -38,6 +38,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.environ.get("BMO_EXPRESSIVE") or os.path.expanduser("~/.local/share/heybmo/expressive")
 os.environ.setdefault("HF_HOME", os.path.join(HOME, "hf"))
 os.environ.setdefault("HF_HUB_OFFLINE", "1")  # the weights are installed: never download while BMO talks
+os.environ.setdefault("TQDM_DISABLE", "1")  # Chatterbox's progress bars would fill the daemon's log
 RVC = os.path.join(HOME, "rvc")
 USE_RVC = os.environ.get("BMO_VOICE_RVC", "1") != "0" and os.path.exists(os.path.join(RVC, "bmo.pth"))
 SR = 24000  # Chatterbox's rate; RVC's and Piper's sound is resampled to it
