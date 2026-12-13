@@ -21,8 +21,6 @@ FocusScope {
     property bool compact: false
     // the section shown
     property string section: "general"
-    // another Dependencies component for System (null: SystemSection's own, qml/install)
-    property Component dependencies: null
     // the plugin's Wardrobe, in the chat (DMS's page has none): his sweater's scene played here counts as played
     property var wardrobe: null
     readonly property alias query: search.text
@@ -58,8 +56,6 @@ FocusScope {
             "store": store,
             "link": daemonLink
         };
-        if (section === "system" && dependencies)
-            props.dependencies = dependencies;
         body.setSource(Qt.resolvedUrl(section.charAt(0).toUpperCase() + section.slice(1) + "Section.qml"), props);
     }
     onSectionChanged: load()

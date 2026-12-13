@@ -2,20 +2,15 @@ import QtQuick
 import Quickshell
 import "../common"
 import "../install"
-import "entries.mjs" as Entries
 
-// Settings › System: the dependencies (a slot: the installer's own component, qml/install, goes in it), the logs,
-// and about heyBMO (its version, where BMO keeps things, the DMS page, the source).
+// Settings › System: the dependencies (the installer's own page, qml/install), the logs, and about heyBMO (its
+// version, where BMO keeps things, the DMS page, the source).
 Column {
     id: section
 
     required property Store store
     // every section gets the store and the daemon's line (SettingsPage.load)
     required property BrainLink link
-    // the installer's own page (qml/install); a Soon row stands in when it is set to null
-    property Component dependencies: Component {
-        Dependencies {}
-    }
     // false on the DMS page itself
     property bool dmsLink: true
 
@@ -26,17 +21,7 @@ Column {
 
     Group {
         title: "Dependencies"
-        Loader {
-            width: parent.width
-            active: section.dependencies !== null
-            sourceComponent: section.dependencies
-        }
-        SettingRow {
-            settingKey: "dependencies"
-            visible: section.dependencies === null
-            help: (Entries.BY_ID.dependencies?.help ?? "") + " For now: scripts/install-voice.sh and scripts/install-whisper.sh."
-            soon: true
-        }
+        Dependencies {}
     }
     Group {
         title: "Logs"
