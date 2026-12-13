@@ -304,6 +304,16 @@ Item {
             compare(runs()[1], ["lang", "chatLang", "fr"]);
             compare(said(), [], "nothing went to BMO");
         }
+        function test_13_ctrl_n_and_ctrl_p_move() {
+            composer.focusInput();
+            type("/");
+            keyClick(Qt.Key_N, Qt.ControlModifier);
+            compare(menu.index, 1);
+            keyClick(Qt.Key_P, Qt.ControlModifier);
+            keyClick(Qt.Key_P, Qt.ControlModifier);
+            compare(menu.index, menu.items.length - 1, "Ctrl+P wraps round");
+            compare(composer.text, "/");
+        }
         function test_7_space_still_talks_on_an_empty_field() {
             composer.focusInput();
             keyPress(Qt.Key_Space);

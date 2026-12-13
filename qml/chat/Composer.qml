@@ -232,8 +232,9 @@ Column {
                                 // a copied picture (or picture files) joins the message; text pastes as usual
                                 paste.running = true;
                                 event.accepted = true;
-                            } else if (composer.slash?.open && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
-                                composer.slash.move(event.key === Qt.Key_Up ? -1 : 1);
+                            } else if (composer.slash?.open && (event.key === Qt.Key_Up || event.key === Qt.Key_Down || ((event.key === Qt.Key_P || event.key === Qt.Key_N) && (event.modifiers & Qt.ControlModifier)))) {
+                                // Ctrl+P and Ctrl+N too, as in Claude Code
+                                composer.slash.move(event.key === Qt.Key_Up || event.key === Qt.Key_P ? -1 : 1);
                                 event.accepted = true;
                             } else if (composer.slash?.open && (event.key === Qt.Key_Tab || ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)))) {
                                 composer.slash.choose(event.key === Qt.Key_Tab);
