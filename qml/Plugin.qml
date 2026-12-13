@@ -25,6 +25,8 @@ Item {
     // The chat once loaded (in the Island or the window), and a scene waiting for it
     property var chat: null
     property string pendingScene: ""
+    // words from DMS's settings page for BMO, waiting for the chat to open
+    property string pendingAsk: ""
     // Settings › Motion in Spider-Verse holds each drawing for 1/12 s
     readonly property real poseRate: settings.motion === "spiderverse" ? 12 : 0
     // Bmo in his own window (never at the same time as the Island)
@@ -88,6 +90,10 @@ Item {
         if (pendingScene) {
             item.play(pendingScene);
             pendingScene = "";
+        }
+        if (pendingAsk) {
+            item.askAboutSettings(pendingAsk);
+            pendingAsk = "";
         }
     }
     // The chat in the window: it can go back to the Island, and takes the keyboard at once
@@ -174,6 +180,25 @@ Item {
             pendingScene = "";
         }
         return "playing " + name;
+    }
+
+    // DMS's settings page found nothing and asks BMO: the words go to him in the chat, the window's when it is open,
+    // else the Island's (opened first; a chat not yet linked to the daemon keeps them in its field)
+    function askSettings(words) {
+        if (windowOpen && chat) {
+            chat.askAboutSettings(words);
+            focusWindow.running = true;
+            return "asked";
+        }
+        pendingAsk = words;
+        const r = show();
+        if (r !== "shown")
+            return r;
+        if (chat) {
+            chat.askAboutSettings(words);
+            pendingAsk = "";
+        }
+        return "asked";
     }
 
     // The charger plugged in on a low battery: Bmo swaps his batteries (the rule is in recharge.mjs)

@@ -7,6 +7,7 @@ import "entries.mjs" as Entries
 
 // The settings' navigation rail (m3.material.io/components/navigation-rail): expanded in the window (220 px, each
 // section's name beside its icon in a 56 px pill), collapsed in the Island (96 px, the name under a 56 × 32 pill).
+// DMS's page has it untitled (180 px expanded), and icons only when narrow (64 px, the name beside on hover or focus).
 // While a search shows, each section counts its results in a badge, and a section with none dims. The keyboard: the
 // rail is one Tab stop (the section shown, else the first); Up and Down move between sections (round), Home and End
 // go to the ends, Enter or Space opens one.
@@ -14,6 +15,10 @@ Item {
     id: rail
 
     property bool compact: false
+    // "Settings" above the sections (expanded); DMS's page has its own title
+    property bool titled: true
+    // collapsed: each name under its icon, else beside it on hover or focus only
+    property bool labels: true
     // the section shown, "" while the search's results show
     property string current: ""
     property bool searching: false
@@ -29,10 +34,11 @@ Item {
         sections.itemAt(((i % n) + n) % n).forceActiveFocus(Qt.TabFocusReason);
     }
 
-    width: compact ? 96 : 220
+    width: compact ? (labels ? 96 : 64) : (titled ? 220 : 180)
+    implicitHeight: items.y + items.height
 
     M3Text {
-        visible: !rail.compact
+        visible: !rail.compact && rail.titled
         x: 28
         y: 30
         text: "Settings"
@@ -40,7 +46,7 @@ Item {
     }
     Column {
         id: items
-        y: rail.compact ? 10 : 76
+        y: !rail.titled ? 0 : rail.compact ? 10 : 76
         width: parent.width
         Repeater {
             id: sections
@@ -54,7 +60,7 @@ Item {
                 readonly property color content: on ? M3E.color.onSecondaryContainer : M3E.color.onSurfaceVariant
 
                 width: rail.width
-                height: rail.compact ? 68 : 56
+                height: !rail.compact ? 56 : rail.labels ? 68 : 48
                 opacity: rail.searching && !count ? 0.38 : 1
                 // from the keyboard the focus stays on the rail, so Down and Enter go on from here
                 function pick() {
@@ -62,7 +68,8 @@ Item {
                     forceActiveFocus(Qt.TabFocusReason);
                 }
 
-                activeFocusOnTab: modelData.id === rail.tabStop
+                // the item with the focus keeps its stop until the focus goes (Qt cannot take it away before)
+                activeFocusOnTab: modelData.id === rail.tabStop || activeFocus
                 Keys.onSpacePressed: pick()
                 Keys.onReturnPressed: pick()
                 Keys.onEnterPressed: pick()
@@ -86,8 +93,8 @@ Item {
                 // the active indicator: a pill round the icon (and the name, expanded), the state layer on it
                 Rectangle {
                     id: pill
-                    x: rail.compact ? (parent.width - width) / 2 : 20
-                    y: rail.compact ? 4 : 0
+                    x: rail.compact ? (parent.width - width) / 2 : rail.titled ? 20 : 0
+                    y: !rail.compact ? 0 : rail.labels ? 4 : 8
                     width: rail.compact ? 56 : label.x + label.implicitWidth + (badge.visible ? badge.width + 8 : 0) + 20
                     height: rail.compact ? 32 : 56
                     radius: height / 2
@@ -143,7 +150,7 @@ Item {
                     }
                 }
                 M3Text {
-                    visible: rail.compact
+                    visible: rail.compact && rail.labels
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: 40
                     text: item.modelData.name
@@ -163,6 +170,24 @@ Item {
                     border.width: M3E.state.focusRing
                     border.color: M3E.color.secondary
                     visible: item.activeFocus
+                }
+                // icons only: the name beside the pill on hover or focus, over the page
+                Rectangle {
+                    objectName: "tip"
+                    visible: rail.compact && !rail.labels && (hover.hovered || item.activeFocus)
+                    x: pill.x + pill.width + 8
+                    anchors.verticalCenter: pill.verticalCenter
+                    width: tipText.implicitWidth + 16
+                    height: 28
+                    radius: M3E.shape.extraSmall
+                    color: M3E.color.inverseSurface
+                    M3Text {
+                        id: tipText
+                        anchors.centerIn: parent
+                        text: item.modelData.name
+                        role: M3E.type.bodySmall
+                        color: M3E.color.inverseOnSurface
+                    }
                 }
                 HoverHandler {
                     id: hover

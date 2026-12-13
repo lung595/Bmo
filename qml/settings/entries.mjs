@@ -32,6 +32,15 @@ export const SECTIONS = [
     { id: "system", name: "System", icon: "build", shape: "cookie6", help: "Dependencies, logs, about" },
 ];
 
+// The heading while the search's results show, in a section's place
+export const SEARCHING = {
+    id: "",
+    name: "Search",
+    icon: "search",
+    shape: "sunny",
+    help: "By meaning, in French or English",
+};
+
 // The source code, at the foot of every settings page
 export const REPO = "https://github.com/lung595/heyBMO";
 

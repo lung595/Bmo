@@ -28,12 +28,7 @@ FocusScope {
     readonly property var index: Search.prepare(Entries.ENTRIES)
     readonly property var results: searching ? Search.search(index, query) : []
     readonly property var grouped: Search.group(results, Entries.BY_ID)
-    readonly property var current: searching ? {
-        "name": "Search",
-        "help": "By meaning, in French or English",
-        "icon": "search",
-        "shape": "sunny"
-    } : Entries.section(section)
+    readonly property var current: searching ? Entries.SEARCHING : Entries.section(section)
     // the setting the search brought you to, lit once its section has loaded
     property string pending: ""
     signal closed
