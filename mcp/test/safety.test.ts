@@ -256,6 +256,8 @@ const STRICT = [
   'head ~/.ss?/id_*',
   'cat ~/.bash[[:punct:]]history',
   'cat ~/.[[:alpha:]]sh/config',
+  'cat ~/.bash_histor[]y]',
+  'cat ~/.ss[!]x]/*',
   'cat ~/docs/innocent/id_ed25519',
   'ls ~/docs/innocent',
   'cat ~/docs/readme.txt',

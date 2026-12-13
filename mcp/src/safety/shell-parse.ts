@@ -212,8 +212,8 @@ export function parseShell(line: string, home: string, cwd: string): Parsed {
         continue;
       }
       if (!argv.length) return fail('a glob as the program');
-      // POSIX classes, equivalence classes and collating symbols: the glob's regex cannot follow them
-      if (/\[[:=.]/.test(w.glob)) return fail('a character class in a glob');
+      // POSIX classes, equivalence classes, collating symbols and a set opening on ]: the glob's regex cannot follow them
+      if (/\[([:=.]|[!^]?\])/.test(w.glob)) return fail('a character class in a glob');
       const hits = expandGlob(w.glob, cwd);
       if (!hits) return fail('a glob with too many matches');
       argv.push(...hits);
