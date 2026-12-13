@@ -254,7 +254,8 @@ Column {
                             } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.ShiftModifier)) {
                                 input.insert(input.cursorPosition, "\n");
                                 event.accepted = true;
-                            } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && client.asks.length && input.text === "") {
+                            } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && client.asks.length && input.text === "" && !event.isAutoRepeat) {
+                                // a held Enter never allows a card that just showed
                                 client.answer(true);
                                 event.accepted = true;
                             } else if (event.key === Qt.Key_Escape && client.asks.length) {
