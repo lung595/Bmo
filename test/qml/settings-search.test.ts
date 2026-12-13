@@ -119,6 +119,8 @@ test('BMO plays every setting the page changes, and the brain and trust from the
     ['danceMusic', [true, false]],
     ['thinkDance', ['off', 'busy', 'new']],
     ['voice', ['off', 'dictation', 'always']],
+    ['voiceEngine', ['light', 'expressive', 'auto']],
+    ['expressiveVoice', ['hybrid-bmo', 'hybrid-fish', 'm3', 'fish']],
     ['chatLang', ['fr', 'en', 'auto']],
     ['voiceLang', ['fr', 'en', 'auto']],
     ['shortcut', ['last', 'island']],

@@ -1,0 +1,250 @@
+import QtQuick
+import QtTest
+import "../../qml/settings"
+
+// The settings page (qml/settings/SettingsPage.qml) with the real store, rail, search, sections and BMO, on stubs of
+// DMS and Quickshell (test/qml/stubs): run by qmltestrunner (settings.test.ts), which also saves the page's pictures
+// in test/qml/out. Two pages share one store, as the window, the Island and the DMS page do.
+Item {
+    id: root
+
+    width: 960 + 720
+    height: 640
+
+    // DMS's plugin service: the settings as DMS keeps them, and the signal it sends when one changes
+    QtObject {
+        id: service
+        property var data: ({})
+        property int saves: 0
+        signal pluginDataChanged(string pluginId)
+        function loadPluginData(id, key, fallback) {
+            return key in data ? data[key] : fallback;
+        }
+        function savePluginData(id, key, value) {
+            const d = Object.assign({}, data);
+            d[key] = value;
+            data = d;
+            saves++;
+            pluginDataChanged(id);
+        }
+    }
+    Store {
+        id: settings
+        pluginService: service
+    }
+    SettingsPage {
+        id: wide
+        width: 960
+        height: 640
+        store: settings
+        property string asked: ""
+        onAskBmo: q => asked = q
+    }
+    SettingsPage {
+        id: island
+        x: 960
+        width: 720
+        height: 528
+        compact: true
+        store: settings
+    }
+
+    function find(item, test) {
+        if (!item)
+            return null;
+        if (test(item))
+            return item;
+        for (const c of item.children) {
+            const f = find(c, test);
+            if (f)
+                return f;
+        }
+        return null;
+    }
+    function row(page, key) {
+        return find(page, i => i.settingKey === key && i.light !== undefined);
+    }
+    function text(page, t) {
+        return find(page, i => i.text === t && i.visible);
+    }
+
+    TestCase {
+        id: test
+        name: "Settings"
+        when: windowShown
+
+        function shot(page, name) {
+            // the pointer leaves what the test clicked, so no hover stays drawn
+            mouseMove(root, root.width - 2, root.height - 2);
+            mouseMove(page, page.width - 3, 3);
+            wait(60);
+            page.grabToImage(r => r.saveToFile(Qt.resolvedUrl("out/settings-" + name + ".png").toString().replace("file://", "")));
+            wait(60);
+        }
+        function init() {
+            wide.find("");
+            island.find("");
+            wide.open("general");
+            island.open("general");
+            wide.asking = false;
+            wait(50);
+        }
+
+        function test_1_rail_opens_each_section_and_the_header_follows() {
+            for (const id of ["appearance", "voice", "general"]) {
+                const item = root.find(wide, i => i.modelData?.id === id && i.count !== undefined);
+                verify(item, id);
+                mouseClick(item);
+                compare(wide.section, id);
+                tryCompare(wide.current, "name", item.modelData.name);
+            }
+            verify(root.row(wide, "chatLang"));
+            mouseClick(root.find(island, i => i.modelData?.id === "voice" && i.count !== undefined));
+            compare(island.section, "voice");
+            verify(root.row(island, "voiceLang"));
+        }
+
+        function test_2_search_reads_accents_french_and_typos() {
+            wide.find("MÉMOIRE vidéo");
+            compare(wide.results[0].id, "localMemory");
+            wide.find("presse-papiers");
+            compare(wide.results[0].id, "clipboard");
+            verify(wide.results[0].how.includes("presse papiers → clipboard"));
+            wide.find("dicsionnaire");
+            compare(wide.results[0].id, "dictWords");
+            wide.find("voix");
+            compare(wide.results[0].id, "voice");
+            compare(wide.current.name, "Search");
+            // the rail counts each section's results, a section without dims
+            const voice = root.find(wide, i => i.modelData?.id === "voice" && i.count !== undefined);
+            const appearance = root.find(wide, i => i.modelData?.id === "appearance" && i.count !== undefined);
+            verify(voice.count > 0);
+            compare(appearance.count, 0);
+            tryCompare(appearance, "opacity", 0.38);
+            verify(root.text(wide, "voix → speak"), "the chip says how it was understood");
+            test.shot(wide, "w-search");
+            island.find("voix");
+            test.shot(island, "i-search");
+        }
+
+        function test_3_enter_opens_the_section_scrolls_and_lights_the_row() {
+            wide.focusSearch();
+            keyClick("h");
+            keyClick("i");
+            keyClick("v");
+            keyClick("e");
+            keyClick("r");
+            compare(wide.query, "hiver");
+            keyClick(Qt.Key_Return);
+            compare(wide.section, "appearance");
+            compare(wide.query, "");
+            const r = root.row(wide, "winterOutfit");
+            verify(r);
+            tryVerify(() => root.find(wide, i => i.contentY !== undefined && i.contentHeight !== undefined).contentY > 100, 2000, "scrolled to the row");
+            tryVerify(() => root.find(r, i => i.color !== undefined && i.opacity > 0.5 && i.color.toString() === "#495731") !== null, 1000, "the row lights");
+            test.shot(wide, "w-lit");
+        }
+
+        function test_4_nothing_found_asks_bmo() {
+            wide.find("zzzqqq");
+            compare(wide.results.length, 0);
+            verify(root.text(wide, "No setting for “zzzqqq”"));
+            test.shot(wide, "w-empty");
+            mouseClick(root.find(wide, i => i.label === "Ask BMO" && i.visible));
+            verify(wide.asking);
+            verify(root.text(wide, "BMO wants to change a setting"));
+            test.shot(wide, "w-ask");
+            mouseClick(root.find(wide, i => i.label === "Open the chat with it" && i.visible));
+            compare(wide.asked, "zzzqqq");
+        }
+
+        function test_5_a_choice_saves_to_the_store_and_every_page_follows() {
+            const before = service.saves;
+            const r = root.row(wide, "chatLang");
+            mouseClick(root.find(r, i => i.text === "English"));
+            compare(service.saves, before + 1);
+            compare(service.data.chatLang, "en");
+            compare(settings.chatLang, "en");
+            compare(root.find(root.row(island, "chatLang"), i => i.options !== undefined).value, "en");
+            // a change made elsewhere (the chat's /lang, the DMS page) shows here
+            service.savePluginData("heybmo", "chatLang", "auto");
+            compare(root.find(r, i => i.options !== undefined).value, "auto");
+            // BMO plays it: a hello in the reply language
+            compare(wide.children.find(c => c.now !== undefined).now.bubble, "Salut ! Hi!");
+            service.savePluginData("heybmo", "chatLang", "fr");
+            // a switch
+            wide.open("appearance");
+            const dance = root.row(wide, "danceMusic");
+            mouseClick(root.find(dance, i => i.checked !== undefined && i.toggled !== undefined));
+            compare(service.data.danceMusic, false);
+            compare(settings.danceMusic, false);
+            service.savePluginData("heybmo", "danceMusic", true);
+        }
+
+        function test_6_soon_rows_are_greyed_and_do_nothing() {
+            wide.open("appearance");
+            for (const key of ["islandFace", "winterOutfit", "swapClosed"]) {
+                const r = root.row(wide, key);
+                verify(r.soon, key);
+                const control = root.find(r, i => i.checked !== undefined && i.toggled !== undefined);
+                verify(!control.enabled, key + " is disabled");
+                const saves = service.saves;
+                mouseClick(control);
+                compare(service.saves, saves, key + " saved nothing");
+                verify(root.find(r, i => i.text === "Soon" && i.visible), key + " says Soon");
+            }
+            verify(!root.row(wide, "danceMusic").soon);
+        }
+
+        function test_7_bmo_pops_out_in_the_island_and_back() {
+            const stage = island.children.find(c => c.now !== undefined);
+            // the earlier tests' changes popped him out: a click puts him back
+            if (stage.popped)
+                mouseClick(stage);
+            verify(!stage.popped);
+            tryCompare(stage, "width", 44);
+            island.open("appearance", "thinkDance");
+            wait(900);
+            mouseClick(root.find(root.row(island, "thinkDance"), i => i.text === "New dance"));
+            verify(stage.popped);
+            tryCompare(stage, "width", 200);
+            compare(stage.now.think, "new");
+            test.shot(island, "i-bmo");
+            // a click puts him back, another pops him out
+            mouseClick(stage);
+            verify(!stage.popped);
+            tryCompare(stage, "width", 44);
+            mouseClick(stage);
+            verify(stage.popped);
+            mouseClick(stage);
+            verify(!stage.popped);
+            service.savePluginData("heybmo", "thinkDance", "busy");
+        }
+
+        function test_8_every_section_at_both_sizes() {
+            for (const id of ["general", "appearance", "voice", "system"]) {
+                wide.open(id);
+                island.open(id);
+                wait(400);
+                test.shot(wide, "w-" + id);
+                test.shot(island, "i-" + id);
+            }
+            wide.open("voice");
+            wait(300);
+            const f = root.find(wide, i => i.contentY !== undefined && i.contentHeight !== undefined);
+            f.contentY = f.contentHeight - f.height;
+            wait(700);
+            test.shot(wide, "w-voice-end");
+            wide.open("appearance");
+            service.savePluginData("heybmo", "motion", "spiderverse");
+            wait(300);
+            test.shot(wide, "w-bmo-look");
+            service.savePluginData("heybmo", "motion", "smooth");
+            wide.open("voice");
+            service.savePluginData("heybmo", "voiceLang", "en");
+            wait(300);
+            test.shot(wide, "w-bmo-listen");
+            service.savePluginData("heybmo", "voiceLang", "fr");
+        }
+    }
+}

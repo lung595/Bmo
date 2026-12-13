@@ -11,6 +11,13 @@ export const IDLE = { title: "BMO is awake", sub: "He shows what you change" };
 
 const LANG = { fr: "French", en: "English", auto: "your language" };
 const HELLO = { fr: "Salut !", en: "Hi!", auto: "Salut ! Hi!" };
+const ENGINE = { light: "Light voice", expressive: "Expressive voice", auto: "Voice: Auto" };
+const EXPRESSIVE = {
+    "hybrid-bmo": "Hybrid, bmo.onnx",
+    "hybrid-fish": "Hybrid, Fish voice",
+    m3: "M3 voice",
+    fish: "Fish voice",
+};
 const SIGN_TEXT = { pill: "A mic pill under him", glow: "A glow on his screen", both: "A mic pill and a glow" };
 const TRUST = {
     ask: { act: "nod", mood: "content", title: "Always asks", sub: "A card for every command" },
@@ -65,6 +72,14 @@ export function reaction(key, value, ctx) {
                 title: "Hears " + (LANG[value] ?? value),
                 sub: "whisper, on this PC",
             };
+        case "voiceEngine":
+            return {
+                talk: true,
+                title: ENGINE[value] ?? value,
+                sub: value === "light" ? "Piper, on the processor" : "When the GPU has room",
+            };
+        case "expressiveVoice":
+            return { talk: true, act: "wave", title: EXPRESSIVE[value] ?? value, sub: "His expressive voice" };
         case "listenSign":
             return { listen: true, sign: value, title: "Listening sign", sub: SIGN_TEXT[value] ?? "" };
         case "shortcut":

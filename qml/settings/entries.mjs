@@ -61,7 +61,8 @@ export const ENTRIES = [
     entry("swapEvery", "appearance", "Battery swap", "replay", "Replay at every plug-in", "Once per discharge by default. Skipped in fullscreen and in Do Not Disturb.", "battery swap charger replay every time batterie rejouer", true),
     // Voice
     entry("voice", "voice", "BMO speaks", "record_voice_over", "Speak replies", "A short spoken version of his reply, in English, in his own voice. When I dictate: only when you dictated the message. His gags and falls speak unless Off. Typing, talking or sending silences him.", "voice speak spoken tts aloud sound audio mute silence talk piper voix parler son muet"),
-    entry("voiceEngine", "voice", "BMO speaks", "graphic_eq", "Voice engine", "Light: quick everywhere, on the processor. Expressive: a livelier voice that needs a graphics card with room and AC power. Auto: Expressive when the card has room, else Light.", "voice engine light expressive auto piper gpu cuda vram quality moteur voix légère", true),
+    entry("voiceEngine", "voice", "BMO speaks", "graphic_eq", "Voice engine", "Light: Piper, quick everywhere, on the processor. Expressive: a livelier voice that needs a CUDA GPU, AC power and 2 to 4 GB of video memory, let go after 10 minutes without a word. Auto: Expressive when the GPU has room, else Light.", "voice engine light expressive auto piper chatterbox gpu cuda vram quality moteur voix légère"),
+    entry("expressiveVoice", "voice", "BMO speaks", "theater_comedy", "Expressive voice", "What the expressive engine speaks with. Hybrids: M3 says the sentences and fish-speech's takes the interjections (Ta-da!, Whoa!), in bmo.onnx's timbre or the Fish voice's. M3 alone is the quickest; Fish alone is best at interjections.", "expressive voice hybrid fish speech m3 chatterbox timbre interjection voix expressive"),
     entry("voiceLang", "voice", "You speak", "hearing", "Dictation language", "The language whisper hears when you hold Space. Auto guesses it, but short words can come out in the wrong language.", "language lang dictation whisper speech hear french english auto microphone langue dictée"),
     entry("dictTarget", "voice", "You speak", "keyboard_voice", "Dictation shortcut sends your words to", "Hold the dictation shortcut anywhere. BMO: he gets the message. Where the cursor is: the text is typed in the app you are in, and BMO stays out of it.", "dictation shortcut target cursor type typed anywhere app push talk keyboard dictée raccourci curseur taper écrire", true),
     entry("holdSpace", "voice", "You speak", "space_bar", "In the open Island", "Hold Space or click the mic. whisper.cpp writes it in the field, on your graphics card. Nothing leaves the PC.", "space hold mic microphone whisper dictation local espace micro"),
@@ -96,7 +97,10 @@ export const ENTRIES = [
     entry("about", "system", "About", "info", "About", "heyBMO's version, where BMO keeps things, the DMS page and the source code.", "about version folders files github source code update dms page à propos dossiers"),
 ];
 
-export const BY_ID = Object.fromEntries(ENTRIES.map((e) => [e.id, e]));
+// (QML's engine has no Object.fromEntries)
+/** @type {Record<string, ReturnType<typeof entry>>} */
+export const BY_ID = {};
+for (const e of ENTRIES) BY_ID[e.id] = e;
 
 export function section(id) {
     return SECTIONS.find((s) => s.id === id) ?? null;
