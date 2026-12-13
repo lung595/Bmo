@@ -40,7 +40,10 @@ test('the Island gets batched, masked output with whole characters', async () =>
   const f = fakeIsland();
   await stream(
     'bash',
-    ['-c', "head -c 300000 /dev/zero | tr '\\0' x | sed 's/x/é/g' | head -c 20000; echo; echo password=hunter2hunter"],
+    [
+      '-c',
+      "head -c 300000 /dev/zero | tr '\\0' x | sed '1s/^/a/;s/x/é/g' | head -c 200001; echo; echo password=hunter2hunter",
+    ],
     '/',
     f.io,
   );
