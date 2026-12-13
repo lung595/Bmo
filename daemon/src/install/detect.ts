@@ -7,7 +7,7 @@
 import { execFile } from 'node:child_process';
 import { access, readdir, readFile, statfs } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import type { Hardware } from '../local/hardware.ts';
+import { type Hardware, read } from '../local/hardware.ts';
 import { MANAGERS, type Manager } from './catalog.ts';
 
 export type Power = { battery: number | null; onBattery: boolean };
@@ -43,11 +43,6 @@ export function osName(text: string): string {
 
 // A battery that discharges, or batteries and no charger online: on battery; its level the batteries' mean
 export async function power(sys = '/sys/class/power_supply'): Promise<Power> {
-  const read = (f: string) =>
-    readFile(f, 'utf8').then(
-      (s) => s.trim(),
-      () => '',
-    );
   let mains = false;
   let discharging = false;
   const levels: number[] = [];

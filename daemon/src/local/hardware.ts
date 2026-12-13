@@ -62,7 +62,8 @@ function run(cmd: string, args: string[]): Promise<string> {
   return new Promise((done) => execFile(cmd, args, { timeout: 5000 }, (e, out) => done(e ? '' : String(out))));
 }
 
-const read = (f: string) =>
+// a small file's text, trimmed; '' when it cannot be read
+export const read = (f: string) =>
   readFile(f, 'utf8').then(
     (s) => s.trim(),
     () => '',
