@@ -67,6 +67,12 @@ Spider-Verse) with Qt's offscreen platform and compare each frame with its refer
 on purpose, look at `test/render/out/`, then `node test/render/run.ts --update` and commit the new references
 with the change. They depend on the machine's fonts, so CI does not run them.
 
+`node test/render/sweep-moves.ts` runs the face through every move, fall, trick, dance, seat and scene and the
+ways one follows or cuts another (60 frames a second, both looks, no drawing) and lists the frames where a point
+of him jumps on the sheet; `--only <regex>` narrows it, `--render <scenario> --out <dir> --from <s> --to <s>`
+draws a stretch to look at. `npm test` runs it (`test/qml/moves-continuity.test.ts`): a new move or scenario must
+come out with no jump.
+
 Every test file runs with `test/tmp.ts` loaded: the temp folders it makes go in one folder removed at its end, so a
 run leaves nothing in `/tmp`. The daemon's tests also get a home and a runtime folder of their own
 (`daemon/test/isolate.ts`): none can reach the running daemon or erase your files.
@@ -121,6 +127,10 @@ runs with `-I test/qml/fake`, a stand-in Theme (`m3e.test.ts`).
 - To let the model ask for it by name, add it to `MOVES` in `shared/protocol.ts` (the daemon and the
   `bmo_act` tool both read it), and say when to use it in the tool's description (`mcp/src/tools/bmo.ts`).
 - Add a render case to `test/render/Harness.qml`, run `npm run test:render`, check the new frame, `--update`.
+- A move may start from any pose and be cut at any time: `Face.qml` carries him from the pose he was in
+  (`carry()`, `qml/face/blend.mjs`), so its keys start at rest and need no way in. Whatever else changes what he
+  does at once must call `carry()` with the pose from just before. Add the move to the sweep's scenarios
+  (`test/render/sweep-moves.ts`) when it is not a named one.
 
 ### Add a widget
 
