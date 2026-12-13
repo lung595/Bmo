@@ -420,6 +420,12 @@ test('everything but admin: runs all but admin, private places and wiping home',
     'rm -rf ~/.config',
     'ls; rm -rf ~',
     'cat /etc/shadow',
+    'echo x > ~/.config/heybmo/approvals.json',
+    'echo x > $HOME/.config/heybmo/approvals.json',
+    'cat ~/.config/gh/hosts.yml; true',
+    'cd /tmp; mv ~ /tmp/x',
+    'true; find ~ -delete',
+    'true; chmod -R 000 ~',
   ])
     assert.equal(shell(c, t).auto, false, c);
   assert.equal(shell('ls', t, { admin: true }).auto, false);

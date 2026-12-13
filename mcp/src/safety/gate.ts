@@ -50,9 +50,17 @@ export function decideShell(
     if (o.trust.level !== 'all') return ask(`it has ${parsed.why}`);
     if (ADMIN.test(command)) return ask('admin');
     // its targets cannot be told apart: a destructive program in it asks
-    if (/(^|[^\w-])(rm|rmdir|shred|dd|mkfs[.\w]*|wipefs|fdisk|sfdisk|parted|truncate)(\s|$)/.test(command))
-      return ask(`it has ${parsed.why} and deletes`);
-    const words = command.split(/[\s;&|()<>`$"']+/).filter(Boolean);
+    if (
+      /(^|[^\w-])(rm|rmdir|shred|dd|mkfs[.\w]*|wipefs|fdisk|sfdisk|parted|truncate|mv|cp|chmod|chown|chgrp|find|rsync)(\s|$)/.test(
+        command,
+      )
+    )
+      return ask(`it has ${parsed.why} and a destructive program`);
+    // ~ and $HOME as bash would expand them, so the places under home are told apart
+    const words = command
+      .replace(/\$\{?HOME\}?|(?<![\w~])~(?=\/|$|[\s;&|)])/g, () => o.home)
+      .split(/[\s;&|()<>`$"']+/)
+      .filter(Boolean);
     const hit =
       words.map(sensitiveText).find(Boolean) ?? words.map((w) => sensitivePath(w, o.home, o.cwd)).find(Boolean);
     return hit ? ask(`it touches ${hit}`) : go('Settings › Approvals: everything but admin');
