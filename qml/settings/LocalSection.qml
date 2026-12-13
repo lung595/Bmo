@@ -17,7 +17,6 @@ Column {
         title: "Local AI"
         text: "Free, private, and it works offline. Pick a model to think with; Brain shows the same."
         Rectangle {
-            readonly property bool first: true
             width: parent.width
             height: local.height + 32
             radius: M3E.shape.large
