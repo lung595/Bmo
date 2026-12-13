@@ -37,11 +37,12 @@ interjection ("Done!", "Beep boop!") plays it at once while the rest is generate
 Files: BMO_EXPRESSIVE (default ~/.local/share/heybmo/expressive): venv/ (this python), hf/ (HF_HOME: Chatterbox,
 wav2vec2), ref.wav (M3's voice prompt, bmo.onnx's own voice), fish/ (venv/, checkpoint/: fish-speech 1.5, whose
 weights are CC-BY-NC-SA-4.0; fish.wav + fish.txt: the Fish Audio BMO voice's sample and its transcript), rvc/ (venv/,
-applio/, bmo.pth, bmo.index).
+applio/, bmo.pth, bmo.index), aligner/ (speech_align.py's model, only where a take was made here).
 """
 
 import base64
 import ctypes
+import filecmp
 import json
 import os
 import queue
@@ -610,11 +611,11 @@ class Expressive:
         for f in sorted(os.listdir(shipped)) if os.path.isdir(shipped) else []:
             if f.endswith(".wav") and not any(m.startswith(f.rsplit("_", 1)[0] + "_") for m in made):
                 shutil.copy(os.path.join(shipped, f), self.cache)
-        # a shipped take's mouth marks go with it: the same take is the same size
+        # a shipped take's mouth marks go with it (a take made here has the same name, and often the same length)
         for f in sorted(os.listdir(shipped)) if os.path.isdir(shipped) else []:
             wav = os.path.join(self.cache, f[:-5] + ".wav")
             if f.endswith(".json") and not os.path.exists(os.path.join(self.cache, f)) and os.path.exists(wav):
-                if os.path.getsize(wav) == os.path.getsize(os.path.join(shipped, f[:-5] + ".wav")):
+                if filecmp.cmp(wav, os.path.join(shipped, f[:-5] + ".wav"), shallow=False):
                     shutil.copy(os.path.join(shipped, f), self.cache)
         made = os.listdir(self.cache)
         if all(any(f.startswith(tok + "_") for f in made) for tok in BARE):
@@ -882,6 +883,21 @@ def mood_of(job):
     return {"mood": job["mood"]} if job.get("mood") else {}
 
 
+# The takes made here have no mouth marks of their own yet (the shipped ones come with theirs): speech_align.py times
+# their sounds on the recordings, apart from the voice, at the lowest priority. take_marks reads what it wrote at the
+# next use of a take; until then, and without its model, a take has the letter timings
+def mark_takes(wait=False):
+    cache = os.path.join(HOME, "cache", TAKES)
+    files = os.listdir(cache) if os.path.isdir(cache) else []
+    if all(f[:-4] + ".json" in files for f in files if f.endswith(".wav")):
+        return
+    p = subprocess.Popen(
+        [sys.executable, os.path.join(HERE, "speech_align.py"), cache], stdout=sys.stderr, preexec_fn=_with_parent
+    )
+    if wait:
+        p.wait()
+
+
 def main():
     global light
     light = Light()
@@ -889,11 +905,15 @@ def main():
     threading.Thread(target=load, daemon=True).start()
     emit({"type": "ready", "sr": SR})
     busy, opened = True, None  # the voice has work of its own between replies; the reply whose first piece went
+    marked = False  # the takes' mouth marks, looked at once, when the voice first has nothing to do
     while True:
         try:
             job = jobs.get(timeout=0.5 if busy else None)
         except queue.Empty:
             busy = engine.idle() if engine else True
+            if not busy and not marked:
+                marked = True
+                mark_takes()
             continue
         if job is None:
             break
@@ -919,8 +939,9 @@ def main():
 
 
 if __name__ == "__main__":
-    if "--takes" in sys.argv:  # the installer: make the interjection takes now, then quit
+    if "--takes" in sys.argv:  # the installer: make the interjection takes and their mouth marks now, then quit
         Expressive(speak=not HYBRID)
+        mark_takes(wait=True)
     elif "--load" in sys.argv:  # a load alone, then quit: it fills CUDA's cache (install/prefill.ts)
         Expressive()
     else:
