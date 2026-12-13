@@ -18,16 +18,28 @@ export class PcTools {
   // the tools by name (run_shell, volume...); a server that died is started again at the next call
   tools(): Promise<ToolSet> {
     this.listed ??= (async () => {
-      this.client ??= createMCPClient({
-        transport: new StdioMCPTransport({
+      if (!this.client) {
+        const transport = new StdioMCPTransport({
           command: process.execPath,
           args: [this.server],
           // all of it: the tools need XDG_RUNTIME_DIR (the socket), WAYLAND_DISPLAY, NIRI_SOCKET...
           env: Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined)),
           stderr: 'ignore',
-        }),
-        onUncaughtError: () => this.drop(),
-      });
+        });
+        // only this client's end drops it: an old one closing late leaves a newer one be
+        const gone = () => {
+          if (this.client === mine) this.drop();
+        };
+        const mine = createMCPClient({ transport, onUncaughtError: gone });
+        this.client = mine;
+        await mine;
+        // the client only marks itself closed when the server exits: drop it, so the next call starts one again
+        const was = transport.onclose;
+        transport.onclose = () => {
+          was?.();
+          gone();
+        };
+      }
       return (await this.client).tools() as Promise<ToolSet>;
     })().catch((e) => {
       this.drop();
