@@ -23,8 +23,8 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
 - `dms ipc call heybmo toggle` opens BMO in the Island; `window`, `show`, `hide` too.
 - `dms ipc call heybmo swap | fart | hey | rizz | fall <kind>` plays a scene or a gag; `move frontflip:5` a named move
   (times in a row, at most 5); `skate kickflip|random|combo|bail`
-  (or a list, `kickflip,manual:bail`) rides the skateboard; `snap /path.png` saves the open
-  sheet as an image.
+  (or a list, `kickflip,manual:bail`) rides the skateboard; `sing jingle-bells|we-wish-you|random` sings a song
+  (aloud unless Voice is Off: test it with the volume at 0); `snap /path.png` saves the open sheet as an image.
 - `dms ipc call heybmo timeline` prints the open chat's timeline as JSON; `select <i>` shows exchange i,
   `stepmenu <i>` opens its step's menu (Delete exchange); `island` brings the window back to the Island.
 - `dms ipc call heybmo dico` opens the voice dictionary's panel over the open chat (the mic menu's last row does too).
