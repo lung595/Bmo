@@ -370,7 +370,11 @@ Item {
                         placeWindow.restart();
                     return;
                 }
-                Quickshell.execDetached(["niri", "msg", "action", "move-floating-window", "--id", String(w.id), "-x", String(placeWindow.target.x), "-y", String(placeWindow.target.y)]);
+                // niri's absolute place counts from the working area (under the bar): move by the difference from
+                // where the window is on its screen instead
+                const p = w.layout?.tile_pos_in_workspace_view, by = v => (v < 0 ? "" : "+") + v;
+                const to = p ? [by(Math.round(placeWindow.target.x - p[0])), by(Math.round(placeWindow.target.y - p[1]))] : [placeWindow.target.x, placeWindow.target.y];
+                Quickshell.execDetached(["niri", "msg", "action", "move-floating-window", "--id", String(w.id), "--x=" + to[0], "--y=" + to[1]]);
             }
         }
     }
