@@ -280,6 +280,11 @@ export class Conversation {
   // another brain, speed or reply language: the next message goes on with it. During a reply (the model menu, or
   // a chat that connects and says its settings) it waits for the reply's end; what changes nothing is ignored.
   // The voice changes at once, even during a reply, and the conversation goes on as it was.
+  // Settings › Voice would say this turn's reply aloud (a dictated one, or always)
+  wouldSpeak(dictated: boolean): boolean {
+    return this.voice === 'always' || (this.voice === 'dictation' && dictated);
+  }
+
   set(m: Record<string, unknown>): void {
     const { voice, voiceEngine, expressiveVoice, ...rest } = m;
     if (VOICE_MODES.includes(voice as VoiceMode) && voice !== this.voice) {

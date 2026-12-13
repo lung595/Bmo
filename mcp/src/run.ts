@@ -1,6 +1,6 @@
 // Running a command for a tool, and turning what it gave into the tool's answer (secrets masked).
 import { execFile, spawn } from 'node:child_process';
-import type { Island } from './island.ts';
+import { type Island, tell } from './island.ts';
 import { maskSecrets } from './safety/mask.ts';
 
 // characters of command output handed back to the model
@@ -19,6 +19,9 @@ export function run(
       args,
       { timeout: opts.timeout ?? 15000, cwd: opts.cwd, maxBuffer: 8 << 20 },
       (err, stdout, stderr) => {
+        // a command this PC does not have: the chat may offer the package it comes in
+        if ((err as NodeJS.ErrnoException | null)?.code === 'ENOENT' && !cmd.includes('/'))
+          tell({ type: 'missing', program: cmd }).catch(() => {});
         const out = (stdout + (stderr ? (stdout ? '\n' : '') + stderr : '')).trim();
         done({
           code: err ? (typeof err.code === 'number' ? err.code : 1) : 0,
@@ -44,8 +47,9 @@ export function stream(cmd: string, args: string[], cwd: string, io: Island | nu
     p.stderr.on('data', take);
     const t = setTimeout(() => p.kill('SIGTERM'), ms);
     io?.onStop(() => p.kill('SIGTERM'));
-    p.on('error', (e) => {
+    p.on('error', (e: NodeJS.ErrnoException) => {
       out += String(e.message);
+      if (e.code === 'ENOENT' && !cmd.includes('/')) tell({ type: 'missing', program: cmd }).catch(() => {});
     });
     p.on('close', (code) => {
       clearTimeout(t);

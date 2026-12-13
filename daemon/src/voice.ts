@@ -1,7 +1,7 @@
 // Bmo's ears: records the default microphone with pw-record --raw (16 kHz mono, 16-bit samples; without
 // --raw it writes an encoded file to stdout, which reads as full-scale noise), reports the level
 // every 40 ms, warns when the mic is too quiet or clips, and turns the recording into text with
-// whisper.cpp (built with Vulkan by scripts/install-whisper.sh).
+// whisper.cpp (built by the installer, Settings › System › Dependencies, or by scripts/install-whisper.sh).
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
@@ -9,14 +9,27 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { LANGS } from '../../shared/protocol.ts';
+import { DATA_DIR } from './config.ts';
 
 const RATE = 16000;
 const FRAME = 640 * 2; // 40 ms of 16-bit samples
-const WHISPER = process.env.BMO_WHISPER || join(homedir(), '.local/src/whisper.cpp/build/bin/whisper-cli');
-const MODEL =
-  process.env.BMO_WHISPER_MODEL || join(homedir(), '.local/share/heybmo/models/ggml-large-v3-turbo-q5_0.bin');
+// Read at each use, so what the installer just put there is used without a restart: its build, else the one
+// scripts/install-whisper.sh made; the large model, else the small one (a PC without Vulkan)
+const first = (paths: string[]) => paths.find((p) => existsSync(p)) ?? paths[0];
+const whisper = () =>
+  process.env.BMO_WHISPER ||
+  first([
+    join(DATA_DIR, 'whisper/build/bin/whisper-cli'),
+    join(homedir(), '.local/src/whisper.cpp/build/bin/whisper-cli'),
+  ]);
+const model = () =>
+  process.env.BMO_WHISPER_MODEL ||
+  first([join(DATA_DIR, 'models/ggml-large-v3-turbo-q5_0.bin'), join(DATA_DIR, 'models/ggml-small-q5_1.bin')]);
 // Silero voice detection: without it whisper invents a phrase on silence ("Merci d'avoir regardé cette vidéo !")
-const VAD = join(homedir(), '.local/share/heybmo/models/ggml-silero-v5.1.2.bin');
+const VAD = join(DATA_DIR, 'models/ggml-silero-v5.1.2.bin');
+// whisper and a model are there (else holding Space offers to install them)
+// (a whisper given by BMO_WHISPER is the developer's own, taken as ready)
+export const dictationReady = () => !!process.env.BMO_WHISPER || (existsSync(whisper()) && existsSync(model()));
 
 export type Level = { rms: number; peak: number };
 export type Warn = 'low' | 'clip' | null;
@@ -170,7 +183,7 @@ export async function transcribe(pcm: Buffer, lang: string, prompt = ''): Promis
   return new Promise<string>((done, fail) => {
     const args = [
       '-m',
-      MODEL,
+      model(),
       '-f',
       file,
       '-l',
@@ -180,7 +193,7 @@ export async function transcribe(pcm: Buffer, lang: string, prompt = ''): Promis
     ];
     if (existsSync(VAD)) args.push('--vad', '-vm', VAD);
     if (prompt) args.push('--prompt', prompt);
-    const p = spawn(WHISPER, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(whisper(), args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '',
       err = '';
     p.stdout.on('data', (d) => {

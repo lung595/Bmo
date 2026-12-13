@@ -3,23 +3,28 @@
 // the dictation, sends their events to every client, and quits after a while with nothing to do.
 import { mkdir, rm } from 'node:fs/promises';
 import { createConnection, createServer, type Socket } from 'node:net';
+import { join } from 'node:path';
 import { type ServerEvent, WIDGETS, type Widget } from '../../shared/protocol.ts';
 import { seedSkills } from '../../shared/skills.ts';
 import { actEvent } from './act.ts';
 import { Approvals } from './approvals.ts';
 import { Beat } from './beat.ts';
-import { BRAIN_DIR, IDLE_MS, SOCKET_PATH, TEMPO_FILE } from './config.ts';
+import { BRAIN_DIR, CACHE_DIR, DATA_DIR, IDLE_MS, SOCKET_PATH, TEMPO_FILE } from './config.ts';
 import { Conversation } from './conversation.ts';
 import { Dictation } from './dictation.ts';
 import { Dictionary } from './dictionary.ts';
 import { loadHistory } from './history.ts';
+import { ITEMS } from './install/catalog.ts';
+import { power, probe } from './install/detect.ts';
+import { Installer } from './install/installer.ts';
 import { readLines, writeLine } from './json-lines.ts';
 import { refreshProfile } from './knowledge.ts';
 import { logged } from './log.ts';
 import { Brains } from './providers/hub.ts';
 import { isProvider } from './providers/registry.ts';
-import { Speaker } from './speech.ts';
+import { Speaker, voiceReady } from './speech.ts';
 import { TempoCache } from './tempo-cache.ts';
+import { dictationReady } from './voice.ts';
 
 const isWidget = (name: unknown): name is Widget => WIDGETS.includes(name as Widget);
 
@@ -47,10 +52,10 @@ export async function serve(): Promise<void> {
     for (const c of clients) if (c !== except) writeLine(c, ev);
   };
   let idle: ReturnType<typeof setTimeout> | undefined;
-  // a download going on or a local model kept loaded keeps the daemon up
+  // a download going on, an install (or one waiting for the charger) or a local model kept loaded keeps it up
   const touch = () => {
     clearTimeout(idle);
-    idle = setTimeout(() => (brains.local.awake() ? touch() : quit()), IDLE_MS);
+    idle = setTimeout(() => (brains.local.awake() || installer.awake() ? touch() : quit()), IDLE_MS);
   };
   const approvals = new Approvals(broadcast);
   const dictionary = new Dictionary(broadcast);
@@ -62,6 +67,28 @@ export async function serve(): Promise<void> {
   const conversation = new Conversation(saved, { broadcast, approvals, speaker, touch, brains });
   brains.local.emit = (ev) => broadcast(ev);
   brains.local.busy = () => conversation.busy;
+  // Settings › System › Dependencies: what it finds is read when first asked, never at start
+  const names = [...new Set(ITEMS.flatMap((i) => [...(i.bins ?? []), ...(i.files ?? [])]))];
+  const installer = new Installer({
+    data: DATA_DIR,
+    cache: CACHE_DIR,
+    root: join(import.meta.dirname, '../..'),
+    probe: () =>
+      probe({
+        names: [...names, 'pkexec', 'uv', '/usr/include/vulkan/vulkan.h'],
+        dataDir: DATA_DIR,
+        hardware: () => brains.local.hardware(),
+      }),
+    power: () => power(),
+    engine: brains.local.installHooks(),
+  });
+  installer.emit = (ev) => broadcast(ev);
+  // what a feature just asked for needs: offered to the chats, once
+  const offer = (feature: string) =>
+    installer
+      .offer(feature)
+      .then((ev) => ev && broadcast(ev))
+      .catch((e) => console.error(`bmo: offer ${feature} failed: ${e?.message}`));
   const config = () => broadcast(conversation.config());
 
   // Settings › Provider and Model: the answer goes to the client that asked; what changes goes to every chat
@@ -116,6 +143,8 @@ export async function serve(): Promise<void> {
         if (typeof m.text === 'string') {
           // a dictated text the user edited: the dictionary learns the corrections
           if (m.dictated === true && typeof m.heard === 'string') dictionary.learn(m.heard, m.text);
+          // a reply Settings › Voice would say aloud, and no voice to say it: his voice is offered
+          if (conversation.wouldSpeak(m.dictated === true) && !voiceReady()) offer('voice');
           conversation.say(m.text, m.images, m.look, m.dictated === true, m.big === true);
         }
         break;
@@ -170,6 +199,11 @@ export async function serve(): Promise<void> {
         // the user starts talking: BMO stops, and his voice loads for the reply
         if (m.on === true) {
           conversation.hush();
+          // Space held with no whisper.cpp: dictation is offered instead
+          if (!dictationReady()) {
+            offer('dictation');
+            break;
+          }
           conversation.warmVoice();
         }
         dictation.handle(m);
@@ -219,6 +253,19 @@ export async function serve(): Promise<void> {
         touch();
         brains.local.handle(m).catch((e) => console.error(`bmo: local ${m.action} failed: ${e?.message}`));
         break;
+      case 'install':
+        touch();
+        installer
+          .handle(m)
+          .then((ev) => ev && writeLine(from, ev))
+          .catch((e) => console.error(`bmo: install ${m.action} failed: ${e?.message}`));
+        break;
+      // bmo-pc found no such command: the PC tool it belongs to is offered
+      case 'missing': {
+        const id = installer.toolFor(String(m.program));
+        if (id) offer(`tool:${id}`);
+        break;
+      }
     }
   }
 
@@ -247,6 +294,7 @@ export async function serve(): Promise<void> {
 
   function quit() {
     dictation.cancel();
+    installer.close();
     server.close();
     conversation
       .close()

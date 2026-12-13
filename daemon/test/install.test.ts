@@ -18,6 +18,7 @@ import { Installer, type Runner, stepError, sysError } from '../src/install/inst
 import { closure, plan, things, type View } from '../src/install/plan.ts';
 import { CHATTERBOX_FILES, shipTakes } from '../src/install/steps.ts';
 import type { Hardware } from '../src/local/hardware.ts';
+import { startDaemon } from './fakes.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
 const tmp = () => mkdtemp(join(tmpdir(), 'bmo-install-'));
@@ -779,4 +780,30 @@ test('the first run: shown to a PC without his voice or ears, done by itself on 
   for (const m of ['ggml-small-q5_1.bin', 'ggml-silero-v5.1.2.bin']) await writeFile(join(g.data, 'models', m), '');
   s = await g.inst.state();
   assert.equal(s.setup.state, 'done');
+});
+
+test('in the daemon: Space without whisper.cpp offers dictation, once; a plan goes to the asker', async () => {
+  const d = await startDaemon({ extra: { BMO_WHISPER: '' } });
+  try {
+    const c = await d.client();
+    await c.next('history');
+    c.send({ type: 'listen', on: true });
+    const o = await c.next('offer');
+    assert.equal(o.feature, 'dictation');
+    assert.ok(o.plan.ids.includes('whisper') && o.plan.ids.includes('wmodel'));
+    assert.ok(!c.evs.some((e) => e.type === 'listen' && e.on), 'the mic does not start');
+    c.send({ type: 'listen', on: false });
+    c.send({ type: 'listen', on: true });
+    c.send({ type: 'install', action: 'plan', ids: ['wmodel'] });
+    const p = await c.next('installPlan');
+    assert.deepEqual(p.plan.ids, ['wmodel']);
+    assert.equal(p.plan.cmd, '');
+    c.send({ type: 'install', action: 'status' });
+    const s = await c.next('install');
+    assert.equal(s.install.rows.length, ITEMS.length);
+    assert.equal(c.evs.filter((e) => e.type === 'offer').length, 1);
+    c.end();
+  } finally {
+    await d.stop();
+  }
 });
