@@ -39,6 +39,9 @@ esac`,
   'notify-send': ':',
   // an app keeps gtk-launch's output open while it runs
   'gtk-launch': 'sleep 30 &',
+  nmcli: `case "$*" in
+  *' device') echo 'wlan0:wifi:connected' ;;
+esac`,
 };
 async function fakeBin() {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-bin-'));
@@ -169,6 +172,18 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
       textOf(await c.callTool({ name: 'open_app', arguments: { id: 'nope-not-an-app' } })),
       /unknown app id/,
     );
+  } finally {
+    await c.close();
+  }
+});
+
+test('Wi-Fi off and disconnect ask first: a no leaves the network alone', async () => {
+  const { c, bin } = await stdioDesk('no');
+  try {
+    for (const action of ['off', 'disconnect'])
+      assert.match(textOf(await c.callTool({ name: 'wifi', arguments: { action } })), /Denied/);
+    const log = (await logOf(bin)).join('\n');
+    assert.doesNotMatch(log, /radio wifi off|device disconnect/);
   } finally {
     await c.close();
   }
