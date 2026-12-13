@@ -16,7 +16,8 @@ VOICE = os.path.join(HERE, "../assets/voice")
 sys.path.insert(0, os.path.join(HERE, "../daemon/src"))
 from speech_align import mark  # noqa: E402
 
-CLIPS = {"hey.wav": "Hey!", "rizz.wav": "Feeling needy, huh?"}  # speech.ts's CLIPS
+# speech.ts's CLIPS, as he says them ("BMO" would be spelled out)
+CLIPS = {"hey.wav": "Hey!", "rizz.wav": "Feeling needy, huh?", "warm.wav": "Beemo is so warm!"}
 
 if __name__ == "__main__":
     jobs = [(os.path.join(VOICE, f), t) for f, t in CLIPS.items()]
