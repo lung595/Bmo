@@ -1,5 +1,6 @@
-// Pictures sent with a message (pasted or dropped in the chat), read into the content blocks claude takes.
+// Pictures sent with a message (pasted or dropped in the chat), read in base64 for the brains.
 import { readFile, stat } from 'node:fs/promises';
+import type { Picture } from './providers/types.ts';
 
 const IMAGE_TYPES: Record<string, string> = {
   png: 'image/png',
@@ -11,11 +12,9 @@ const IMAGE_TYPES: Record<string, string> = {
 // The API's limit for one image
 const IMAGE_MAX = 5 << 20;
 
-export type ImageBlock = { type: 'image'; source: { type: 'base64'; media_type: string; data: string } };
-
 // Absolute paths of known picture types under the limit; skipped: what was refused
-export async function readImages(paths: unknown): Promise<{ blocks: ImageBlock[]; skipped: string[] }> {
-  const blocks: ImageBlock[] = [];
+export async function readImages(paths: unknown): Promise<{ pictures: Picture[]; skipped: string[] }> {
+  const pictures: Picture[] = [];
   const skipped: string[] = [];
   for (const p of Array.isArray(paths) ? paths : []) {
     const type = typeof p === 'string' ? IMAGE_TYPES[p.split('.').pop()?.toLowerCase() ?? ''] : undefined;
@@ -26,7 +25,7 @@ export async function readImages(paths: unknown): Promise<{ blocks: ImageBlock[]
       skipped.push(String(p));
       continue;
     }
-    blocks.push({ type: 'image', source: { type: 'base64', media_type: type, data: data.toString('base64') } });
+    pictures.push({ mediaType: type, data: data.toString('base64') });
   }
-  return { blocks, skipped };
+  return { pictures, skipped };
 }

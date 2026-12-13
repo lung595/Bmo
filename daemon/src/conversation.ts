@@ -40,7 +40,7 @@ import { CLAUDE_MODELS } from './providers/catalog.ts';
 import type { Brains } from './providers/hub.ts';
 import { priceOf } from './providers/models-dev.ts';
 import { isProvider, label, PROVIDER_DEFS } from './providers/registry.ts';
-import { BrainError, type Picture, type TurnEnd } from './providers/types.ts';
+import { BrainError, type TurnEnd } from './providers/types.ts';
 import { type Call, matchQuick, type Outcome, type Quick } from './quick.ts';
 import { firstSaid, ownLine, RIZZ_NOTE, RIZZ_SAID, rizzGag } from './rizz.ts';
 import { route } from './router.ts';
@@ -470,11 +470,11 @@ export class Conversation {
 
   private async turn(raw: string, images: unknown, look: unknown, dictated: boolean, big: boolean): Promise<void> {
     const text = raw.trim();
-    const { blocks, skipped } = await readImages(images);
-    for (const p of skipped) this.broadcast({ type: 'error', message: `Picture skipped: ${p}` });
-    if (!text && !blocks.length) return;
+    const read = await readImages(images);
+    for (const p of read.skipped) this.broadcast({ type: 'error', message: `Picture skipped: ${p}` });
+    if (!text && !read.pictures.length) return;
     const first = this.brains.current();
-    let pictures: Picture[] = blocks.map((b) => ({ mediaType: b.source.media_type, data: b.source.data }));
+    let pictures = read.pictures;
     // a model that reads text only gets the text, and the user knows why
     if (pictures.length && this.brains.vision(first.provider, first.model) === false) {
       this.broadcast({
