@@ -135,6 +135,8 @@ Window {
                 f.sweater = true;
                 f.t = 0.5;
                 f.yawOff = 2.4;
+                // his feet came round with him, as they do under a real drag (realism.mjs)
+                f.grabS.fy = [2.4, 2.4];
             }
         },
         {

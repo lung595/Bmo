@@ -357,7 +357,8 @@ export function idle(o, t, base, A, G, yaw, T) {
         lift: G ? G.lift : 0,
         vx: 0,
         vz: 0,
-        footA: G ? [G.fy[0] - yaw, G.fy[1] - yaw] : [0, 0],
+        // a turn set from outside his clock (a still picture) finds his feet no further behind than they reach
+        footA: G ? [clamp(G.fy[0] - yaw, -FOOT_LAG, FOOT_LAG), clamp(G.fy[1] - yaw, -FOOT_LAG, FOOT_LAG)] : [0, 0],
         footH: [(G ? G.fh[0] : 0) + tap + hop, (G ? G.fh[1] : 0) + hop],
     });
 }
