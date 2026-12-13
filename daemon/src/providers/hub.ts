@@ -55,7 +55,14 @@ export class Brains {
         this.settings.local = m;
         this.save();
       },
-      inUse: () => (this.settings.provider === 'llama' ? [this.settings.model] : []),
+      // the main model, and the routing one when the automatic model is on (Conversation.small)
+      inUse: () => {
+        if (this.settings.provider !== 'llama') return [];
+        const small = this.settings.speed.routing.on ? this.local.router() : null;
+        return small && small.model !== this.settings.model
+          ? [this.settings.model, small.model]
+          : [this.settings.model];
+      },
     });
   }
 

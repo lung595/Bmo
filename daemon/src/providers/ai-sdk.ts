@@ -109,6 +109,28 @@ export class AiSdkBrain implements Brain {
     this.exchanges = fromSaved(saved);
   }
 
+  // The Island opened (Hub.warm): the built-in local AI reads the prompt, the tools and the conversation so far into
+  // its server's cache now, so the first message waits only for its own words (one word asked, dropped, no tool run)
+  warm(turn: Pick<Turn, 'model' | 'instructions' | 'fast'>): void {
+    if (!this.def.managed) return;
+    (async () => {
+      const { key, url } = await this.endpoint();
+      const tools = await this.tools().catch(() => undefined);
+      const r = streamText({
+        model: languageModel(this.def.id, turn.model, key, url),
+        instructions: turn.instructions,
+        messages: [...this.exchanges.flatMap((x) => x.messages), { role: 'user', content: '.' }],
+        ...(tools
+          ? { tools: Object.fromEntries(Object.entries(tools).map(([k, t]) => [k, { ...t, execute: undefined }])) }
+          : {}),
+        maxOutputTokens: 1,
+        maxRetries: 0,
+        onError: () => {},
+      });
+      for await (const _ of r.stream);
+    })().catch(() => {});
+  }
+
   async run(turn: Turn, events: TurnEvents): Promise<TurnEnd> {
     const { key, url } = await this.endpoint();
     const name = this.def.name;

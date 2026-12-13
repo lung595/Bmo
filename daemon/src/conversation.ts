@@ -12,6 +12,7 @@ import {
   type Lang,
   type Message,
   type ModelRef,
+  type ProviderId,
   type ServerEvent,
   type Stats,
   type ToolUse,
@@ -460,13 +461,13 @@ export class Conversation {
     const quick = this.brains.settings.speed.quick && !n && !big ? matchQuick(text, this.chatLang, this.rand) : null;
     if (quick && (await this.quickTurn(quick, stopper))) return;
     // automatic model: the small one leads for a plain request (router.ts), the one picked behind it if it fails
-    const routing = this.brains.settings.speed.routing;
+    const small = this.small(first);
     const routed =
-      routing.on && !big && !sameRef(routing.small, first) && this.brains.ready(routing.small.provider)
+      small && !big && !sameRef(small, first) && this.brains.ready(small.provider)
         ? route(text, n, this.lastSmall).small
         : null;
     const f = this.brains.settings.failover;
-    const chain: ModelRef[] = routed ? [routing.small, first] : [first];
+    const chain: ModelRef[] = routed && small ? [small, first] : [first];
     if (f.on)
       for (const r of f.chain) if (!chain.some((c) => c.provider === r.provider && c.model === r.model)) chain.push(r);
     const failed: string[] = [];
@@ -506,7 +507,7 @@ export class Conversation {
               this.chatLang,
             ),
             pictures: sees ? pictures : [],
-            instructions: await this.instructions(tools),
+            instructions: await this.instructions(tools, p),
             tools,
             fast: this.fast,
             carry,
@@ -528,8 +529,8 @@ export class Conversation {
             },
           },
         );
-        if (routed !== null) this.lastSmall = ref === routing.small;
-        const auto = ref === routing.small && routed;
+        if (routed !== null) this.lastSmall = ref === small;
+        const auto = ref === small && routed;
         this.finish(
           stopper,
           end,
@@ -593,9 +594,10 @@ export class Conversation {
       return;
     }
     if (!this.brains.settings.speed.warm) return;
-    const routing = this.brains.settings.speed.routing;
     // most messages go to the small model when Automatic model is on
-    const ref = routing.on && this.brains.ready(routing.small.provider) ? routing.small : this.brains.current();
+    const cur = this.brains.current();
+    const small = this.small(cur);
+    const ref = small && this.brains.ready(small.provider) ? small : cur;
     // a conversation that went on with another brain starts a new session from its text at the next turn
     if (
       this.busy ||
@@ -604,19 +606,34 @@ export class Conversation {
       (this.lastBrain && this.lastBrain !== ref.provider)
     )
       return;
-    const instructions = await this.instructions(await this.brains.tools(ref.provider, ref.model));
+    const instructions = await this.instructions(await this.brains.tools(ref.provider, ref.model), ref.provider);
     this.brains.warm(ref.provider, { model: ref.model, instructions, fast: this.fast });
+    // the built-in local AI keeps a cache per model: the one picked reads the prompt too (a why: 1.6 to 0.4 s)
+    if (PROVIDER_DEFS[cur.provider].managed && !sameRef(ref, cur))
+      this.brains.warm(cur.provider, { model: cur.model, instructions, fast: this.fast });
   }
 
-  // the system prompt a brain gets: tools or not, the skills' index, what he knows of this PC and of the user
-  private async instructions(tools: boolean): Promise<string> {
+  // the system prompt a brain gets: tools or not, the skills' index, what he knows of this PC and of the user; the
+  // built-in local AI's is shorter (it reads it on this PC)
+  private async instructions(tools: boolean, p: ProviderId): Promise<string> {
     const known = readKnowledge();
     return systemPrompt(this.chatLang, {
       tools,
       skills: tools ? await loadSkills() : [],
       profile: this.brains.settings.speed.profile ? known.profile : '',
       prefs: known.prefs,
+      short: PROVIDER_DEFS[p].managed === true,
     });
+  }
+
+  // The automatic model's small one, null when it is off. The brain is the built-in local AI: its own small model
+  // (Qwen 3.5 4B, once on disk), so nothing leaves the PC, unless the user picked a local one there
+  private small(first: ModelRef): ModelRef | null {
+    const routing = this.brains.settings.speed.routing;
+    if (!routing.on) return null;
+    if (PROVIDER_DEFS[first.provider].managed && !PROVIDER_DEFS[routing.small.provider].managed)
+      return this.brains.local.router();
+    return routing.small;
   }
 
   // A quick command's turn: its tools show and are kept as a model's would be, its words pass through onDelta (the

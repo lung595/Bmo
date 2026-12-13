@@ -22,6 +22,13 @@ const HANDS_ON = `What you can do:
 - Memory is rare: only when the user states something clearly lasting about themselves or how they want things (a preference, a habit, the name they give a device), offer to keep it with memory remember, one short English line. Never for a one-off request, a mood, what the PC already shows, or a secret; unsure means no.
 - Something is missing to do what was asked (which network, which disk, a gateway): ask one short question rather than guess.`;
 
+// A local model (short) reads the whole prompt on this PC: it skips the lines on his moves, which bmo_act's own
+// description and schema carry (the named moves, times, skate tricks, the looks)
+const MOVE_LINES = ['- For a move bmo_act', '- Asked for a move several', '- You have a skateboard', '- bmo_act also'];
+const HANDS_SHORT = HANDS_ON.split('\n')
+  .filter((l) => !MOVE_LINES.some((s) => l.startsWith(s)))
+  .join('\n');
+
 // A brain with no tools: BMO says so rather than pretending
 const HANDS_OFF = `What you can do:
 - Right now your hands are asleep: you cannot touch the PC, run commands, show cards or move your body. If the user asks for that, say so kindly in character, and tell them that another model in the menu, one without the "no tools" mark, wakes your hands up.
@@ -82,8 +89,11 @@ export function isReplyLang(lang: unknown): lang is Lang {
 // The skills' index: the model reads one with load_skill when it needs it. caveman is for his thinking and what he
 // writes to tools only: his replies and his voice stay BMO's. Its gist is here, so no turn waits on loading it: that
 // load cost a round trip and ~1.2k tokens per conversation (the brain bench).
-function skillIndex(skills: Skill[]): string {
+function skillIndex(skills: Skill[], short = false): string {
   if (!skills.length) return '';
+  // a local model: the names only, it reads the one it needs
+  if (short)
+    return `\n\nYour skills, by name (call load_skill with the name to read one before doing what it covers): ${skills.map((s) => s.name).join(', ')}.`;
   const lines = skills.map((s) => `- ${s.name}: ${s.description || '(no description)'}`);
   const caveman = skills.some((s) => s.name === 'caveman')
     ? "\nThink the caveman way, and write what you hand to tools (a command's why) the same way: terse fragments, no filler, every fact kept. You know it well: never load caveman before acting. Never in your replies or your <say> block: they stay BMO's own voice."
@@ -100,18 +110,20 @@ function knowledge(profile = '', prefs = ''): string {
   );
 }
 
-// tools: the brain can use the bmo-pc tools; without them the skills cannot be read either
+// tools: the brain can use the bmo-pc tools; without them the skills cannot be read either. short: a local model,
+// whose prompt is read on this PC (its first word waits for it): the same BMO, the same profile and where to look
+// first, without his moves' details and with the skills by name; he looks the rest up when he needs it
 export function systemPrompt(
   lang?: string,
-  o: { tools?: boolean; skills?: Skill[]; profile?: string; prefs?: string } = {},
+  o: { tools?: boolean; skills?: Skill[]; profile?: string; prefs?: string; short?: boolean } = {},
 ): string {
   const tools = o.tools ?? true;
   return (
-    PROMPT.replace('{{HANDS}}', tools ? HANDS_ON : HANDS_OFF).replace(
+    PROMPT.replace('{{HANDS}}', tools ? (o.short ? HANDS_SHORT : HANDS_ON) : HANDS_OFF).replace(
       LANG_RULES.auto,
       isReplyLang(lang) ? LANG_RULES[lang] : LANG_RULES.auto,
     ) +
-    (tools ? skillIndex(o.skills ?? []) : '') +
+    (tools ? skillIndex(o.skills ?? [], o.short) : '') +
     knowledge(o.profile, o.prefs)
   );
 }

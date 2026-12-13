@@ -72,7 +72,7 @@ Column {
     DToggle {
         width: parent.width
         text: "Automatic model"
-        description: "A plain request goes to the small model below, the rest (why, fixing, installing, writing, pictures) to the model picked. The reply says when the small one answered, and can ask the big one."
+        description: "A plain request goes to the small model below, the rest (why, fixing, installing, writing, pictures) to the model picked. The reply says when the small one answered, and can ask the big one. With Local AI as the brain, its own small model answers (Qwen 3.5 4B, once downloaded): nothing leaves the PC."
         checked: sp.speed.routing?.on ?? true
         onToggled: on => sp.link.setSpeed({
                 "routing": {

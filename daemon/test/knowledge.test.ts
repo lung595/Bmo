@@ -87,3 +87,16 @@ test('the prompt ends with the profile and the memories, and says nothing of the
   assert.doesNotMatch(systemPrompt('fr'), /This PC \(|asked you to remember/);
   assert.match(systemPrompt('fr'), /Where to look first: the PC's state, system_info/);
 });
+
+test("a local model's prompt is shorter: the same profile and where to look first, its skills by name", () => {
+  const skills = [{ name: 'niri', description: 'Workspaces, windows and screens: niri msg actions', body: '' }];
+  const o = { profile: '- System: Fedora Linux 45', prefs: '- Calls the user Nico', skills };
+  const full = systemPrompt('fr', o);
+  const short = systemPrompt('fr', { ...o, short: true });
+  assert.ok(short.length < full.length - 800, `${short.length} vs ${full.length}`);
+  for (const p of [/Where to look first: the PC's state/, /needs no tool/, /Fedora Linux 45/, /Nico/, /<say>/])
+    assert.match(short, p);
+  assert.match(short, /Your skills, by name \(call load_skill[^\n]*: niri\.$/m);
+  assert.doesNotMatch(short, /skateboard|Workspaces, windows/);
+  assert.match(full, /skateboard/);
+});

@@ -462,14 +462,25 @@ test('the llama brain answers through llama-server, loaded while the chat shows'
     join(llama, 'engine.json'),
     JSON.stringify({ build: 'b100', version: 'v1', backend: 'cpu', dir: engineDir, devices: [], at: 0 }),
   );
-  await mkdir(join(llama, 'models', 'tiny-q4'), { recursive: true });
-  await writeFile(join(llama, 'models', 'tiny-q4', 'tiny-q4.gguf'), 'GGUF');
-  await writeFile(join(llama, 'models', 'tiny-q4', 'model.json'), '{"repo":"a/tiny-GGUF"}');
-  const d = await startDaemon({ extra: { BMO_LLAMA_DIR: llama } });
+  for (const m of ['tiny-q4', ROUTER]) {
+    await mkdir(join(llama, 'models', m), { recursive: true });
+    await writeFile(join(llama, 'models', m, `${m}.gguf`), 'GGUF');
+    await writeFile(join(llama, 'models', m, 'model.json'), '{"repo":"a/tiny-GGUF"}');
+  }
+  // the speed settings as they come: quick commands and the automatic model on
+  const d = await startDaemon({ extra: { BMO_LLAMA_DIR: llama }, speed: true });
   const gone = async () => {
     const pid = Number(await readFile(join(llama, 'server.pid'), 'utf8'));
     await new Promise((done) => setTimeout(done, 300));
     assert.throws(() => process.kill(pid, 0));
+  };
+  const lines = async (f: string, n: number) => {
+    for (let i = 0; i < 50; i++) {
+      const got = (await readFile(join(engineDir, f), 'utf8').catch(() => '')).split('\n').filter(Boolean);
+      if (got.length >= n) return got;
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    assert.fail(`${f}: fewer than ${n} lines`);
   };
   try {
     const c = await d.client();
@@ -481,25 +492,27 @@ test('the llama brain answers through llama-server, loaded while the chat shows'
     c.send({ type: 'setUrl', provider: 'llama', url: 'http://x' });
     c.send({ type: 'set', provider: 'llama', model: 'tiny-q4' });
     await c.next('config');
-    // the chat opens: the model in use loads before the first message
+    // the chat opens: the model in use and the routing one load and read the prompt, before the first message
     c.send({ type: 'warm', on: true });
-    for (let i = 0; i < 50 && !(await stat(join(engineDir, 'loads')).catch(() => null)); i++)
-      await new Promise((done) => setTimeout(done, 100));
-    assert.deepEqual(JSON.parse(await readFile(join(engineDir, 'loads'), 'utf8')), { model: 'tiny-q4' });
+    assert.deepEqual(
+      (await lines('loads', 2)).map((l) => JSON.parse(l).model),
+      ['tiny-q4', ROUTER],
+    );
+    assert.deepEqual((await lines('chats', 2)).sort(), [ROUTER, 'tiny-q4']);
+    // a plain request: the local small model, never the subscription's; a why: the one picked
     c.send({ type: 'say', text: 'salut' });
     const done = await c.next('done');
     assert.match(JSON.stringify(c.evs.filter((e) => e.type === 'delta')), /Salut !/);
     assert.equal(done.stats.cost, 0);
     assert.equal(done.stats.window, 16384);
-    assert.equal((await readFile(join(engineDir, 'chats'), 'utf8')).trim(), 'tiny-q4');
+    c.send({ type: 'say', text: 'pourquoi mon PC est lent ?' });
+    await c.next('done');
+    assert.deepEqual((await lines('chats', 4)).slice(2), [ROUTER, 'tiny-q4']);
     c.send({ type: 'local', action: 'status' });
     const st = (await c.next('local')).local;
     assert.equal(st.engine.build, 'b100');
     assert.equal(st.engine.notice, '');
-    assert.deepEqual(
-      st.models.map((m: { id: string }) => m.id),
-      ['tiny-q4'],
-    );
+    assert.deepEqual(st.models.map((m: { id: string }) => m.id).sort(), [ROUTER, 'tiny-q4']);
     assert.equal(st.running, true);
     assert.deepEqual(st.memory, { keep: 'island', idleMin: 5 });
     // the chat closes: the server stops, the memory comes back
