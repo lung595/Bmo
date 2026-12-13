@@ -4,14 +4,14 @@
 // face goes back to rest. Two workers speak the same protocol: Piper (speech-worker.py, light) and the expressive
 // voice (speech-expressive.py, Chatterbox), picked by Settings › Voice engine and the PC each time one starts. A
 // worker loads on use and is unloaded after 10 minutes without a word, which frees the expressive one's VRAM.
-import { type ChildProcessByStdio, execFileSync, spawn } from 'node:child_process';
+import { type ChildProcessByStdio, spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import type { ExpressiveVoice, ServerEvent, VoiceEngine } from '../../shared/protocol.ts';
 import { DATA_DIR } from './config.ts';
-import { cudaEnv } from './install/prefill.ts';
+import { cudaEnv, gpuNow } from './install/prefill.ts';
 import { measure } from './latency.ts';
 import { type SpokenMood, speakable } from './say-block.ts';
 import { type Song, singEvent, sungShapes } from './sing.ts';
@@ -131,17 +131,7 @@ export function machine(voice: ExpressiveVoice = 'hybrid-fish'): Machine {
     installed: has(run) && (has([`cache/${voice === 'fast' ? 'hybrid-fish' : voice}/done`]) || has(make)),
     cuda: existsSync('/proc/driver/nvidia/gpus'),
     battery: onBattery(),
-    freeMb: () => {
-      try {
-        const out = execFileSync('nvidia-smi', ['--query-gpu=memory.free', '--format=csv,noheader,nounits'], {
-          encoding: 'utf8',
-          timeout: 3000,
-        });
-        return Number(out.split('\n')[0]) || 0;
-      } catch {
-        return 0;
-      }
-    },
+    freeMb: () => gpuNow().freeMb,
   };
 }
 
