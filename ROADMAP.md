@@ -19,6 +19,7 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] Two looks for everything: Smooth, or Spider-Verse (12 drawings a second, halftone, smears) where the big moves get a comic freeze frame with English lettering. Switch in Settings › Motion or by asking BMO.
 - [x] Gags: a fart (asked, or rarely on his own, with a spoken excuse) and a "hey" face for a bare greeting in Spider-Verse (1 in 5).
   - [x] The "hey" face redrawn from the user's own mockup, with a "HEY!" comic panel in Spider-Verse.
+- [x] The Spider-Verse panels printed like a comic: one layout for every panel (BMO whole in the middle, his feet in the panel), a balloon drawn and lettered by hand, the words in the same hand, Ben-Day dots that stay put with a plate out of register, heavier ink at the lower right, a white gutter.
 - [x] Knocked over by a hard grab while he moves: seven falls, he gets up by himself with a line he says aloud.
 - [x] Skateboarding: the board rolls in, BMO jumps on and does a trick on the spot when asked (ollie, kickflip, heelflip, shove-it, 360 flip, 180, manual, pivot) or a combo, and bails now and then (1 in 6).
 - [x] A dance when music plays: MPRIS says what plays (no listening for that), the beat of each song is heard once (about 6 s, on AC only) and kept; nine moves from the show's clip in sets of 8 or 16 beats, mirrored, front or three-quarters, with the song's energy; a video gets him sitting with its thumbnail on his screen, a new song shows its cover. A living GROOVE! panel in Spider-Verse.
