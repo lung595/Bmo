@@ -14,3 +14,5 @@ process.env.CLAUDE_CONFIG_DIR = join(root, 'claude');
 process.env.BMO_HISTORY ??= join(root, 'history.json');
 // the brains get the exact text (conversation.test.ts checks the time line on its own)
 process.env.BMO_NOW_LINE ??= 'off';
+// the replies stay exactly the model's: the rizz gag's dice never roll (rizz.test.ts gives its own)
+process.env.BMO_RIZZ ??= 'off';

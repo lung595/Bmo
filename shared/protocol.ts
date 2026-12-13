@@ -301,6 +301,9 @@ export type ServerEvent =
   | { type: 'mouth'; at: number; shapes: [number, Viseme][]; len: number }
   // a bare greeting in Spider-Verse, now and then: BMO's hey face
   | { type: 'hey' }
+  // after an update request, a compliment, a flirt or "rizz", now and then: his rizz face and his line, for his
+  // bubble (the reply's language; '' none), with what he says aloud (English; '' when his reply says it)
+  | { type: 'rizz'; line: string; said: string }
   // tricks: with move skate only, the ones asked for in order (none: he picks one); times: a named move done
   // that many times in a row (2 to MAX_TIMES; absent: once)
   | { type: 'act'; move: Move | ''; mood: Mood | ''; keys?: Key[]; look?: Look; tricks?: Trick[]; times?: number }

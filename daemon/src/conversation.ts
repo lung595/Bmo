@@ -32,6 +32,7 @@ import type { Brains } from './providers/hub.ts';
 import { priceOf } from './providers/models-dev.ts';
 import { isProvider, label, PROVIDER_DEFS } from './providers/registry.ts';
 import { BrainError, type Picture, type TurnEnd } from './providers/types.ts';
+import { firstSaid, ownLine, RIZZ_NOTE, RIZZ_SAID, rizzGag } from './rizz.ts';
 import { fallbackLine, SayFilter, Sentences, splitSay } from './say-block.ts';
 import { type Speaker, voiceReady } from './speech.ts';
 
@@ -82,6 +83,11 @@ export class Conversation {
   private sentAt = 0;
   // the previous greeting got the hey face
   private heyed = false;
+  // this turn's rizz gag (rizz.ts): its line, already at the start of the reply, or the model's own awaited
+  private lead = '';
+  private ownRizz = false;
+  // the rizz gag's dice (tests give their own; BMO_RIZZ=off: never)
+  private readonly rand: () => number;
   // the provider that answered last in this conversation: another one starts from the conversation's text
   private lastBrain: string | null;
   private stopper: AbortController | null = null;
@@ -106,6 +112,7 @@ export class Conversation {
       brains: Brains;
       historyFile?: string;
       now?: () => number;
+      rand?: () => number;
     },
   ) {
     this.history = saved?.history ?? [];
@@ -121,6 +128,7 @@ export class Conversation {
     this.speaker = deps.speaker;
     this.touched = deps.touch;
     this.now = deps.now ?? Date.now;
+    this.rand = deps.rand ?? (process.env.BMO_RIZZ === 'off' ? () => 1 : Math.random);
     this.writer = new HistoryWriter(
       () => ({
         session: this.session,
@@ -417,6 +425,15 @@ export class Conversation {
     this.utterance = '';
     this.sentAt = Date.now();
     this.firstDelta = 0;
+    // the rizz gag: his line starts the reply at once, or the model is asked for a line of its own
+    const rizz = hey?.face ? null : rizzGag(text, this.chatLang, this.rand);
+    this.lead = rizz?.line ? `${rizz.line}\n\n` : '';
+    this.ownRizz = !!rizz && !rizz.line;
+    if (rizz?.line) {
+      this.broadcast({ type: 'rizz', line: rizz.line, said: RIZZ_SAID });
+      this.reply = this.lead;
+      this.broadcast({ type: 'delta', text: this.lead });
+    }
     const stopper = new AbortController();
     this.stopper = stopper;
     // at once: killed before the first word, the question still comes back, marked interrupted
@@ -455,7 +472,7 @@ export class Conversation {
             at,
             model,
             // the time rides with the message, not in the prompt, which stays the same and cached
-            text: withNow(text, at),
+            text: withNow(this.ownRizz ? `${RIZZ_NOTE}\n${text}` : text, at),
             pictures: sees ? pictures : [],
             instructions: systemPrompt(this.chatLang, { tools, skills }),
             tools,
@@ -495,7 +512,7 @@ export class Conversation {
         }
         failed.push(chain.length > 1 ? `${label(p, model)}: ${last.message}` : last.message);
         // words already shown or said, or the PC already touched: it is not asked again elsewhere
-        if (this.reply || this.block.said || this.acted) break;
+        if (this.reply !== this.lead || this.block.said || this.acted) break;
       }
     }
     if (this.stopper !== stopper) return;
@@ -548,6 +565,16 @@ export class Conversation {
     this.reply += shown;
     this.persist();
     this.broadcast({ type: 'delta', text: shown });
+    if (this.ownRizz) this.rizzOwn(this.block.shown, this.block.said, false);
+  }
+
+  // the model's own rizz line, once whole: the face plays it, and says it unless the reply is said aloud (its
+  // <say> block starts with the line)
+  private rizzOwn(shown: string, said: string, end: boolean): void {
+    const line = ownLine(shown, end);
+    if (line === null) return;
+    this.ownRizz = false;
+    this.broadcast({ type: 'rizz', line, said: this.speakTurn ? '' : firstSaid(said) });
   }
 
   // the block's words, said sentence by sentence as each one is whole; closed: the block ended, so the last
@@ -590,17 +617,22 @@ export class Conversation {
     const rest = this.block.end();
     this.speak(rest.said, true);
     this.reply += rest.shown;
-    let text = this.reply.trim();
+    // the model's words only (the rizz gag's line is not theirs), the line put back in front at the end
+    let text = this.reply.slice(this.lead.length).trim();
+    let said = this.block.said;
     // a reply that came in one piece, not streamed: its block is taken out the same way
     if (!this.block.found && !text && end.text) {
       const whole = splitSay(end.text);
       text = whole.shown;
+      said = whole.said;
       this.speak(whole.said ? `${whole.said} ` : '', true);
     }
     // only a block (or one never closed): the screen shows what he said rather than nothing
     if (!text && this.block.said.trim()) text = this.block.said.trim();
     // no block at all: a short first English sentence is said, else nothing (fallbackLine)
     if (this.speakTurn && !this.utterance && !this.block.found) this.speak(fallbackLine(text), true);
+    if (this.ownRizz) this.rizzOwn(text, said, true);
+    text = `${this.lead}${text}`.trim();
     if (this.utterance) this.speaker.end(this.utterance);
     this.utterance = '';
     const estimated = end.tokensIn === null || end.tokensOut === null;
