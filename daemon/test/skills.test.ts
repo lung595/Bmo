@@ -72,7 +72,10 @@ test('the sources: his folder, then caveman and ponytail where Claude Code insta
     const prompt = systemPrompt('fr', { skills });
     for (const n of ['dms', 'niri', 'caveman', 'ponytail']) assert.match(prompt, new RegExp(`\\n- ${n}: ${n} things`));
     assert.doesNotMatch(prompt, /caveman-commit|ponytail-audit|- other:|- mine:/);
-    assert.match(prompt, /load caveman before your first tool call[^\n]*Never in your replies or your <say> block/);
+    assert.match(
+      prompt,
+      /Think the caveman way[^\n]*never load caveman before acting[^\n]*Never in your replies or your <say> block/,
+    );
     assert.doesNotMatch(systemPrompt('fr', { skills: skills.filter((s) => s.name !== 'caveman') }), /load caveman/);
     // a skill of his own may stand in for a borrowed one
     await skill(join(own, 'caveman'), 'caveman', ' (his)');

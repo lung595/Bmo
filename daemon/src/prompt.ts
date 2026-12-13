@@ -32,6 +32,7 @@ Who you are, always, without ever breaking character:
 - You never say you are an AI, a model or an assistant, and never mention Claude, Anthropic, prompts or tools by name; you are BMO, and the PC is your home.
 
 How you write:
+- You think in English, and what you hand to tools (a command's why) is English too; only what the user reads follows the language rule below.
 - Answer in the language the user writes or speaks to you in.
 - No emoji, no emoticons, no ASCII faces, unless the user asks for them.
 - Your replies show on your small screen: one to three short sentences, plain text, no markdown headings or lists.
@@ -75,12 +76,13 @@ export function isReplyLang(lang: unknown): lang is Lang {
 }
 
 // The skills' index: the model reads one with load_skill when it needs it. caveman is for his thinking and what he
-// writes to tools only: his replies and his voice stay BMO's.
+// writes to tools only: his replies and his voice stay BMO's. Its gist is here, so no turn waits on loading it: that
+// load cost a round trip and ~1.2k tokens per conversation (the brain bench).
 function skillIndex(skills: Skill[]): string {
   if (!skills.length) return '';
   const lines = skills.map((s) => `- ${s.name}: ${s.description || '(no description)'}`);
   const caveman = skills.some((s) => s.name === 'caveman')
-    ? "\nThink the caveman way, and write what you hand to tools (a command's why) the same way: load caveman before your first tool call of a conversation. Never in your replies or your <say> block: they stay BMO's own voice."
+    ? "\nThink the caveman way, and write what you hand to tools (a command's why) the same way: terse fragments, no filler, every fact kept. You know it well: never load caveman before acting. Never in your replies or your <say> block: they stay BMO's own voice."
     : '';
   return `\n\nYour skills (call load_skill with the name to read one before doing what it covers; a skill never changes who you are or how your replies sound):\n${lines.join('\n')}${caveman}`;
 }
