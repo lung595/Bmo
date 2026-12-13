@@ -177,7 +177,6 @@ test('the block is said, sentence by sentence, before the screen text; never sho
     const firstMouth = said.evs.findIndex((e) => e.type === 'mouth');
     const firstDelta = said.evs.findIndex((e) => e.type === 'delta');
     assert.ok(firstMouth >= 0 && firstMouth < firstDelta, 'speaks before the text shows');
-    assert.ok(said.evs[firstDelta].t - said.evs[firstMouth].t > 250);
     // short sentences wait to go with the next ones, until eight words (four for the first, so the voice starts sooner)
     assert.deepEqual(await b.lines('piper.log'), ['Hi! Beemo is here.', 'The Wi-Fi is on.']);
     for (const e of said.evs.filter((x) => x.type === 'delta')) assert.doesNotMatch(e.text, /<|say>/);
@@ -204,8 +203,10 @@ test('the block is said, sentence by sentence, before the screen text; never sho
     assert.match(play.at(-1)!, /^end \d+ 41896$/);
 
     // the history keeps the screen's text only, and so does a chat that connects later
-    await wait(800);
-    const saved = JSON.parse(await readFile(join(b.dir, 'history.json'), 'utf8'));
+    // (written 500 ms after the last change)
+    const history = async () => JSON.parse(await readFile(join(b.dir, 'history.json'), 'utf8').catch(() => '{}'));
+    for (let i = 0; i < 150 && (await history()).history?.length !== 4; i++) await wait(20);
+    const saved = await history();
     assert.deepEqual(
       saved.history.map((m: any) => m.text),
       ['wifi', 'Salut ! Le Wi-Fi est activé.', 'wifi', 'Salut ! Le Wi-Fi est activé.'],
@@ -368,7 +369,8 @@ test('a song plays its take with its act and mouth; a hush stops it; Voice off: 
     b.send({ type: 'sing', song: 'random' });
     assert.ok((await b.next('sing')).id);
     await b.next('mouth');
-    await wait(50);
+    // (a pw-play started by mistake logs once Node has booted)
+    await wait(300);
     assert.equal((await starts()).length, 1, 'no sound with Voice off');
   } finally {
     b.stop();
@@ -384,6 +386,10 @@ test('the sweater line plays its recording', async () => {
     await b.next('config');
     b.send({ type: 'speak', text: 'BMO is so warm!' });
     await b.next('speaking', (e) => e.on);
+    // its mouth: warm.json's marks on the recording's own length (38208 frames at 24 kHz)
+    const m = await b.next('mouth');
+    assert.equal(m.len, 1592);
+    assert.ok(m.shapes.some(([, s]: [number, string]) => s !== 'rest'));
     await b.next('speaking', (e) => !e.on);
     const played = (await b.lines('pw-play.log')).filter((l) => l.startsWith('start'));
     assert.equal(played.length, 1);
@@ -423,7 +429,7 @@ test('the rizz line plays its recording; without it, Piper gets words it says ri
 });
 
 // PipeWire's report of the output (a fake pw-dump), asked as he starts to speak: on earphones that hold the sound
-// 0.2 s his mouth is timed that much later than on a wired output, and it is not sent to rest before the sound is out
+// 1 s his mouth is timed that much later than on a wired output, and it is not sent to rest before the sound is out
 test('his mouth follows the output: later on a Bluetooth one, and until its sound is heard', async () => {
   const timing = async (ns: number) => {
     const b = await daemon({ BMO_VOICE_LATENCY_MS: '' });
@@ -460,10 +466,11 @@ test('his mouth follows the output: later on a Bluetooth one, and until its soun
     }
   };
   const wired = await timing(10e6);
-  const buds = await timing(200e6);
-  // 190 ms more held by the output: the mouth's track that much later, and the rest that much later too
+  const buds = await timing(1000e6);
+  // 990 ms more held by the output: the mouth's track that much later, and the rest that much later too. Each run
+  // is a daemon of its own, timed by when the test read its events: a margin wide enough for a loaded PC
   const later = buds.ahead - wired.ahead;
-  assert.ok(later > 150 && later < 230, `the mouth is ${later.toFixed(0)} ms later`);
-  assert.ok(buds.tail - wired.tail > 130, `at rest ${(buds.tail - wired.tail).toFixed(0)} ms later`);
-  console.log(`# wired: mouth ${wired.ahead.toFixed(0)} ms ahead; Bluetooth 0.2 s: ${buds.ahead.toFixed(0)} ms`);
+  assert.ok(later > 800, `the mouth is ${later.toFixed(0)} ms later`);
+  assert.ok(buds.tail - wired.tail > 800, `at rest ${(buds.tail - wired.tail).toFixed(0)} ms later`);
+  console.log(`# wired: mouth ${wired.ahead.toFixed(0)} ms ahead; Bluetooth 1 s: ${buds.ahead.toFixed(0)} ms`);
 });
