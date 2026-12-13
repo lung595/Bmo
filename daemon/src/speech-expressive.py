@@ -88,6 +88,9 @@ MOODS = {
 RETRIES = int(os.environ.get("BMO_VOICE_RETRIES", "2"))
 # a sentence is not generated again once this much time went into it: the light voice says it instead
 BUDGET_S = float(os.environ.get("BMO_VOICE_BUDGET_S", "3"))
+# a reply that comes while the voice still loads (about 10 s from the Island opening) waits for it, at most this
+# long: the light voice would say it at once, but it is another voice, and the user hears it as a worse one
+LOAD_WAIT_S = float(os.environ.get("BMO_VOICE_LOAD_WAIT_S", "40"))
 MAX_CER = 0.35
 # S3Gen's flow steps (Chatterbox: 10): the voice lab heard no difference at 5, and it halves the flow's time
 FLOW_STEPS = 5
@@ -785,6 +788,7 @@ lock = threading.Lock()
 jobs = queue.Queue()
 generation = 0  # a cancel bumps it: a job from an older generation stops
 engine = None
+loaded = threading.Event()  # the load ended: engine is the voice, or None if it failed
 
 
 def reader():
@@ -810,6 +814,8 @@ def load():
         print("bmo voice: expressive voice ready", file=sys.stderr)
     except Exception as e:  # no GPU, no weights, out of memory: the light voice goes on saying everything
         print(f"bmo voice: expressive voice failed to load ({e})", file=sys.stderr)
+    finally:
+        loaded.set()
 
 
 # A reply's first sentence that starts with a kept interjection ("Done! Beemo turned it off."): the take plays at once,
@@ -842,6 +848,8 @@ def main():
             continue
         if job is None:
             break
+        if not job.get("now"):  # a line of a fall or a gag is said at once, by the light voice if need be
+            loaded.wait(LOAD_WAIT_S)
         for text in pieces(job["text"]):
             if job["gen"] != generation:
                 break

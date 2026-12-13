@@ -222,7 +222,8 @@ export class Speaker {
     const text = speakable(sentence);
     if (!u || u.id !== id || !text || !this.worker) return;
     u.waiting++;
-    this.send({ type: 'say', id, text, ...(mood ? { mood } : {}) });
+    // a reply waits for the expressive voice still loading; a line (a fall, a gag) goes at once
+    this.send({ type: 'say', id, text, ...(mood ? { mood } : {}), ...(u.kind === 'line' ? { now: true } : {}) });
   }
 
   // no more sentences: the player ends once it played what it has

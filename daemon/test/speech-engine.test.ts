@@ -9,7 +9,8 @@ import { test } from 'node:test';
 import type { ExpressiveVoice, ServerEvent } from '../../shared/protocol.ts';
 import type { Machine } from '../src/speech.ts';
 
-// a worker: its pid (and the expressive voice it was given) on start, each say it gets (with its mood), one chunk
+// a worker: its pid (and the expressive voice it was given) on start, each say it gets (with its mood, and [now] for
+// a line that must not wait for the voice to load), one chunk
 // per say; a file "crash": the expressive one dies before it is ready
 const LETTERS = "[['b', 0, 0.06], ['o', 0.06, 0.1], [' ', 0.16, 0.2], ['m', 0.36, 0.06], ['e', 0.42, 0.08]]";
 const PHONEMES = "[['^', 0, 0.04], ['m', 0.04, 0.06], ['a', 0.1, 0.1], ['.', 0.2, 0.1]]";
@@ -22,7 +23,7 @@ out({ type: 'ready', sr: ${sr} });
 require('readline').createInterface({ input: process.stdin }).on('line', (l) => {
   const m = JSON.parse(l);
   if (m.type !== 'say') return;
-  log('${name} ' + m.text + (m.mood ? ' [' + m.mood + ']' : ''));
+  log('${name} ' + m.text + (m.mood ? ' [' + m.mood + ']' : '') + (m.now ? ' [now]' : ''));
   const ph = ${marks ? LETTERS : PHONEMES};
   out({ type: 'chunk', id: m.id, pcm: Buffer.alloc(${sr} * 2 * 0.2).toString('base64'), phonemes: ph, marks: '${marks}' });
   out({ type: 'done', id: m.id });
@@ -153,7 +154,7 @@ test('the expressive worker: its sentences with their mood, mouth shapes from le
     assert.equal(s.loaded, null);
     s.line('Again!');
     assert.equal(s.loaded, 'expressive');
-    await until(async () => (await lines('worker.log')).includes('expressive Again!'));
+    await until(async () => (await lines('worker.log')).includes('expressive Again! [now]'));
     assert.notEqual(await lastPid('expressive'), pid);
   } finally {
     s.close();
@@ -178,7 +179,7 @@ test('Settings › Voice engine and the battery swap the worker while he is quie
     assert.equal(s.loaded, 'light');
     s.add(id, 'On battery now.');
     s.end(id);
-    await until(async () => (await lines('worker.log')).includes('light On battery now.'));
+    await until(async () => (await lines('worker.log')).includes('light On battery now. [now]'));
   } finally {
     s.close();
   }
