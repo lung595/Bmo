@@ -38,8 +38,9 @@ var TOUCH = { body: [], buttons: [] };
 
 // The hand, as the user drew it: the arm keeps its width to the end and its tip
 // splits into three round lobes, the middle one a little higher, with short lines
-// down from the notches. Its base sits on the arm's flat end at w, along dir.
-function hand(ctx, phase, w, dir, aw, ink) {
+// down from the notches. Its base sits on the arm's flat end at w, along dir; show: how much of its
+// length shows (1: seen from the side).
+function hand(ctx, phase, w, dir, aw, ink, show) {
     var n = [-dir[1], dir[0]],
         hw = aw / 2,
         r = aw / 6,
@@ -47,7 +48,7 @@ function hand(ctx, phase, w, dir, aw, ink) {
         i,
         k;
     var at = function (u, v) {
-        return add(add(w, mul(dir, u)), mul(n, v));
+        return add(add(w, mul(dir, u * show)), mul(n, v));
     };
     // the base starts a little inside the arm, so no seam shows where they meet
     var pts = [at(-aw * 0.15, -hw), at(us, -hw)];
@@ -138,7 +139,8 @@ function draw(ctx, o) {
     var sc = o.screen || {},
         hatch = o.hatch || 0,
         slots = o.slots || [],
-        arms = {};
+        arms = {},
+        legs = {};
     // his face alone on a flat screen (BMO in the bar and the Island): o.flat maps the screen's points to the canvas
     if (o.flat) return screenFace(o.flat);
     // comic: flat while a colour plate is drawn (the outline and the limbs alone), else the halftone
@@ -185,6 +187,40 @@ function draw(ctx, o) {
             return up([0, 0, -1]) ? 2 : 1;
         return hitsBox(q, dq) ? 1 : hitsBox(q, nq) ? 2 : 0;
     }
+    // How far inside the box each of its faces a point is (below 0: outside that face)
+    function inBox(q) {
+        return [q[0] - x0, x1 - q[0], q[1] - B, B + H - q[1], q[2] - z0, z1 - q[2]];
+    }
+    // An arm's point. In the box within half the arm's width of a face that shows, half the arm still shows
+    // out of that face: it lies on it, over it (an arm pulled round an edge dips a hair into the box, and painted
+    // under it the arm would be cut in two). Deeper, or under a face turned away, the box hides it
+    var shows = [up([-1, 0, 0]), up([1, 0, 0]), up([0, -1, 0]), up([0, 1, 0]), up([0, 0, -1]), up([0, 0, 1])];
+    function armLayer(q) {
+        var d = inBox(q);
+        if (Math.min.apply(null, d) > -0.002) for (var i = 0; i < 6; i++) if (shows[i] && d[i] < aw / 2 / s) return 2;
+        return layer(q);
+    }
+    // A limb's middle beside the box, the limb r thick: 2 when one of its sides lies over the box, 1 when the box
+    // hides one, else 0 (a leg out in front along the box's bottom edge lies over that edge)
+    var sideA = Math.abs(dq[1]) < 0.9 * Math.hypot(dq[0], dq[1], dq[2]) ? [0, 1, 0] : [1, 0, 0],
+        side1 = n3([
+            dq[1] * sideA[2] - dq[2] * sideA[1],
+            dq[2] * sideA[0] - dq[0] * sideA[2],
+            dq[0] * sideA[1] - dq[1] * sideA[0],
+        ]),
+        side2 = n3([
+            dq[1] * side1[2] - dq[2] * side1[1],
+            dq[2] * side1[0] - dq[0] * side1[2],
+            dq[0] * side1[1] - dq[1] * side1[0],
+        ]);
+    function beside(q, r) {
+        return Math.max(
+            layer(a3(q, m3(side1, r))),
+            layer(s3(q, m3(side1, r))),
+            layer(a3(q, m3(side2, r))),
+            layer(s3(q, m3(side2, r))),
+        );
+    }
 
     function bez(Q, h, u) {
         var w = 1 - u,
@@ -210,6 +246,40 @@ function draw(ctx, o) {
             bcd = m(bc, cd),
             mid = m(abc, bcd);
         return [Q[0], ab, abc, mid, mid, bcd, cd, Q[3]];
+    }
+    // A limb's points cut into the stretches each pass draws. lab: the pass of each point; raw: what the box does to
+    // it (look). Where that changes between two points, the cut is found on the curve itself (at(x): the point x
+    // points along, in the box's frame and on the canvas), so a stretch ends on the box and not at the nearest
+    // point, which jumps from one to the next as the limb moves. lap: a stretch starts on the last point of the
+    // one before (a leg's round ends cover the join)
+    function stretches(pts, lab, raw, at, look, lap) {
+        var runs = [],
+            cuts = [],
+            n = pts.length,
+            i0 = 0,
+            head = null;
+        for (var j = 1; j <= n; j++)
+            if (j === n || lab[j] !== lab[i0]) {
+                var tail = null;
+                if (j < n && raw[j - 1] !== raw[j]) {
+                    var x0 = j - 1,
+                        x1 = j;
+                    for (var k = 0; k < 6; k++) {
+                        var xm = (x0 + x1) / 2;
+                        if (look(at(xm)[0]) === raw[j - 1]) x0 = xm;
+                        else x1 = xm;
+                    }
+                    cuts.push((x0 + x1) / 2);
+                    tail = at((x0 + x1) / 2)[1];
+                }
+                var p = pts.slice(head ? i0 : Math.max(0, i0 - lap), tail || j === n ? j : j + 1);
+                if (head) p.unshift(head);
+                if (tail) p.push(tail);
+                runs.push({ lab: lab[i0], pts: p, root: i0 === 0, end: j === n });
+                head = tail;
+                i0 = j;
+            }
+        return { runs: runs, cuts: cuts };
     }
     // An arm: a hose from the middle of its O to the wrist. The pose gives the wrist in
     // one of three forms: a, bend, tilt (swing in the side plane, for the idle); wr and hd
@@ -255,7 +325,9 @@ function draw(ctx, o) {
                 lam = Math.min(1, zf / T[2]),
                 pen = lam * (W / 2 + m - sx * T[0]),
                 ye = S[1] + lam * (T[1] - S[1]);
-            var wgt = sstep(pen / 0.08) * sstep(Math.min(ye - B + m, B + H + m - ye) / 0.08);
+            // past: how far the wrist is beyond where the pull starts, so the pull comes in as it crosses, never at once
+            var past = zf > 0 ? T[2] - z1 : z0 + 0.09 - T[2],
+                wgt = sstep(pen / 0.08) * sstep(Math.min(ye - B + m, B + H + m - ye) / 0.08) * sstep(past / m);
             if (wgt > 0) {
                 var E = [sx * (W / 2 + m), clamp(ye, B + 0.04, B + H - 0.04), zp];
                 var tE = n3(a3(n3(s3(E, S)), n3(s3(T, E)))),
@@ -268,7 +340,8 @@ function draw(ctx, o) {
                     E,
                     E,
                     a3(E, m3(tE, l2 * 0.33)),
-                    c2,
+                    // a hand that points away from the box would pull the forearm back into it
+                    [c2[0], c2[1], zf > 0 ? Math.max(c2[2], zp) : Math.min(c2[2], zp)],
                     T,
                 ];
                 Q3 = Q3.map(function (p, i) {
@@ -282,15 +355,16 @@ function draw(ctx, o) {
         var N = 12,
             pts = [],
             lab = [],
-            j,
-            u,
-            h;
+            j;
+        var at = function (x) {
+            var h = x <= N ? 0 : 4,
+                u = x <= N ? x / N : (x - N) / N;
+            return [bez(Q3, h, u), bez(Q2, h, u)];
+        };
         for (j = 0; j <= 2 * N; j++) {
-            h = j <= N ? 0 : 4;
-            u = j <= N ? j / N : (j - N) / N;
-            pts.push(bez(Q2, h, u));
-            var q3 = bez(Q3, h, u);
-            lab.push(layer(j ? q3 : [q3[0] + sx * 0.012, q3[1], q3[2]]));
+            var q3 = at(j);
+            pts.push(q3[1]);
+            lab.push(armLayer(j ? q3[0] : [q3[0][0] + sx * 0.012, q3[0][1], q3[0][2]]));
         }
         // a stretch beside the box goes with the nearest stretch that is not
         var near = function (from, step) {
@@ -308,18 +382,28 @@ function draw(ctx, o) {
         };
         var nl = near(0, 1),
             nr = near(2 * N, -1),
-            fallback = v.depth(xf.pt(T)) >= bodyDepth ? 2 : 1;
+            fallback = v.depth(xf.pt(T)) >= bodyDepth ? 2 : 1,
+            raw = lab;
         lab = lab.map(function (l, i) {
             return l || (nl[i][0] && nl[i][1] <= nr[i][1] ? nl[i][0] : nr[i][0]) || nl[i][0] || fallback;
         });
-        var runs = [],
-            i0 = 0;
-        for (j = 1; j <= 2 * N + 1; j++)
-            if (j > 2 * N || lab[j] !== lab[i0]) {
-                runs.push({ lab: lab[i0], i0: i0, i1: Math.min(j, 2 * N), root: i0 === 0, end: j > 2 * N });
-                i0 = j;
-            }
-        return { pts: pts, runs: runs, tip: Q2[7], dir: norm(sub(Q2[7], Q2[6])), tipW: xf.pt(T) };
+        var cut = stretches(pts, lab, raw, at, armLayer, 0);
+        // short: how much of the hand's length shows, 1 seen from the side. A hand that points at the viewer
+        // closes into a fist, so the way it points on the sheet, which turns over there, hardly shows
+        var hd2 = sub(Q2[7], Q2[6]),
+            short = Math.hypot(hd2[0], hd2[1]) / (s * dist3(xf.pt(Q3[6]), xf.pt(Q3[7])) || 1);
+        return {
+            pts: pts,
+            runs: cut.runs,
+            cuts: cut.cuts,
+            lab: lab,
+            raw: raw,
+            given: [T, c2, q.tilt || 0],
+            tip: Q2[7],
+            dir: norm(hd2),
+            short: clamp(short / 0.5, 0.15, 1),
+            tipW: xf.pt(T),
+        };
     }
     function drawProp(pr) {
         // comic: its colour plates, further apart the further it is out of focus
@@ -347,8 +431,8 @@ function draw(ctx, o) {
         g.runs.forEach(function (r) {
             if (r.lab !== pass) return;
             var f = function (c) {
-                c.moveTo(g.pts[r.i0][0], g.pts[r.i0][1]);
-                for (var k = r.i0 + 1; k <= r.i1; k++) c.lineTo(g.pts[k][0], g.pts[k][1]);
+                c.moveTo(r.pts[0][0], r.pts[0][1]);
+                for (var k = 1; k < r.pts.length; k++) c.lineTo(r.pts[k][0], r.pts[k][1]);
             };
             // what the hand holds goes under the hand
             if (r.end && !flat && !o.armOnly)
@@ -360,18 +444,19 @@ function draw(ctx, o) {
             // a flat end on the arm, a round root in the O
             if (r.root) poly(ctx, circle(root[0], root[1], aw / 2 + ink), C.ink, false);
             stroke(ctx, f, aw + 2 * ink, C.ink, "butt");
-            if (r.end) hand(ctx, "ink", g.tip, g.dir, aw, ink);
+            if (r.end) hand(ctx, "ink", g.tip, g.dir, aw, ink, g.short);
             if (r.root) poly(ctx, circle(root[0], root[1], aw / 2), C.limb, false);
             stroke(ctx, f, aw, C.limb, "butt");
-            if (r.end) hand(ctx, "fill", g.tip, g.dir, aw, ink);
-            if (comic) limbTone(ctx, g.pts.slice(r.i0, r.i1 + 1), aw);
+            if (r.end) hand(ctx, "fill", g.tip, g.dir, aw, ink, g.short);
+            if (comic) limbTone(ctx, r.pts, aw);
         });
     }
     // A leg like the show's: a hose from the hip that bends into an L-shaped foot of its
     // own thickness, round at the toe. The foot is given in the world (p under the ankle,
     // f toward the toe, u up through the ankle), so a planted foot stays where it is
-    // while the box moves; without one it stands under its hip.
-    function drawLeg(sx, over) {
+    // while the box moves; without one it stands under its hip. Its points are sampled in the world and
+    // sorted like an arm's: the stretches the box hides go before it, the ones in front of it after
+    function legGeo(sx) {
         // legs (0 to 1): the legs swing out straight in front, toes up, as when he sits on the ground
         var kl = legK(o, sx);
         var q = (sx > 0 ? o.footR : o.footL) || {
@@ -379,10 +464,11 @@ function draw(ctx, o) {
             f: xf.dir(n3([0, kl, 1 - kl])),
             u: xf.dir(n3([0, 1 - kl, -kl])),
         };
-        // sitting, the hips move to the front edge so the legs clear the box
+        // the hip is a little inside the box, which hides it; sitting, the hips move to the front edge so the
+        // legs clear the box
         var lw = aw * 1.05,
             r = lw / 2 / s,
-            Hw = xf.pt([(sx * W) / 4, B + (over ? 0 : 0.05) * (1 - kl), kl * (D / 2 - 0.04)]);
+            Hw = xf.pt([(sx * W) / 4, B + 0.05 * (1 - kl), kl * (D / 2 - 0.04)]);
         var A = a3(q.p, m3(q.u, r)),
             toe = a3(A, m3(q.f, r * 4.2));
         // down: the way the leg leaves the hip (forward when the legs are out); fw: the way the knee bends
@@ -394,88 +480,86 @@ function draw(ctx, o) {
         var k1 = a3(a3(Hw, m3(down, len * 0.5)), m3(fw, slack * 1.5 - 0.025));
         var k2 = a3(a3(A, m3(q.u, len * 0.22)), m3(fw, slack * 0.8));
         if (q.knee) {
-            // a knee lifted (q.knee, 0 to 1): two bones of a fixed length, the knee forward, then the leg is
-            // cut where the box hides it, like an arm, so a knee up in front of the box shows over it
-            // the knee goes forward, and out to the side by q.out (a knee seen from the front)
+            // a knee lifted (q.knee, 0 to 1): two bones of a fixed length, the knee forward, and out to the side
+            // by q.out (a knee seen from the front). What bends the knee is the part of forward that lies across
+            // the leg (kp). It shrinks to nothing when the leg points along forward and comes back on the other
+            // side, and a knee at its full bend whichever side would turn over there at once (the dance, as the
+            // hips come forward over a planted foot): under 0.4 the bend shrinks with it, so the leg goes
+            // straight through the line and bends again beyond
             var ax = n3(s3(A, Hw)),
                 kw = a3(fw, m3(xf.dir([sx, 0, 0]), q.out || 0)),
-                kn = n3(s3(kw, m3(ax, kw[0] * ax[0] + kw[1] * ax[1] + kw[2] * ax[2]))),
+                kp = s3(kw, m3(ax, kw[0] * ax[0] + kw[1] * ax[1] + kw[2] * ax[2])),
+                kn = m3(kp, 1 / Math.max(Math.hypot(kp[0], kp[1], kp[2]), 0.4)),
                 bone = 0.14,
                 bulge = Math.sqrt(Math.max(0, bone * bone - (len * len) / 4)),
                 Kd = a3(mix3(Hw, A, 0.5), m3(kn, bulge)),
                 Kc = m3(s3(Kd, m3(a3(Hw, A), 0.125)), 1 / 0.75);
             k1 = mix3(k1, Kc, q.knee);
             k2 = mix3(k2, Kc, q.knee);
-            kneeLeg(sx, [Hw, k1, k2, A], toe, lw);
-            return;
         }
-        var a = v.p(Hw),
-            c1 = v.p(k1),
-            c2 = v.p(k2),
-            b = v.p(A),
-            t = v.p(toe);
-        var f = function (g) {
-            g.moveTo(a[0], a[1]);
-            g.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], b[0], b[1]);
-            g.lineTo(t[0], t[1]);
-        };
-        stroke(ctx, f, lw + 2 * ink, C.ink);
-        stroke(ctx, f, lw, C.limb);
-        if (comic)
-            limbTone(
-                ctx,
-                [0, 1, 2, 3, 4, 5, 6]
-                    .map(function (j) {
-                        return bez([a, c1, c2, b], 0, j / 6);
-                    })
-                    .concat([t]),
-                lw,
-            );
-    }
-
-    // A leg with its knee up, sampled in the world and sorted like an arm: the stretches the box hides go
-    // before it, the ones in front of it after; a stretch beside the box goes with its neighbours
-    var kneeLegs = {};
-    function kneeLeg(sx, Q, toe, lw) {
-        var N = 14,
+        var Q = [Hw, k1, k2, A],
+            N = 14,
             pts = [],
-            lab = [],
+            raw = [],
             j;
+        var at = function (x) {
+            var w = x <= N ? bez(Q, 0, x / N) : mix3(A, toe, (x - N) / 2);
+            return [xf.inv(w), v.p(w)];
+        };
+        // the hip is in the box, which hides it whichever way he turns: the leg shows from the box's surface on
+        // (a hip on the bottom's own plane, as when he sits, counts as in)
+        var look = function (wq) {
+            return Math.min.apply(null, inBox(wq)) > -0.002 ? 1 : layer(wq) || beside(wq, r);
+        };
         for (j = 0; j <= N + 2; j++) {
-            var w = j <= N ? bez(Q, 0, j / N) : mix3(Q[3], toe, (j - N) / 2);
-            pts.push(v.p(w));
-            lab.push(layer(xf.inv(w)));
+            var w = at(j);
+            pts.push(w[1]);
+            raw.push(look(w[0]));
         }
-        var last = 0;
+        // a stretch clear of the box goes with its neighbours
+        var lab = raw.slice(),
+            last = 0;
         for (j = 0; j < lab.length; j++) last = lab[j] = lab[j] || last;
         for (j = lab.length - 1; j >= 0; j--) last = lab[j] = lab[j] || last;
-        var runs = [],
-            i0 = 0;
-        for (j = 1; j <= lab.length; j++)
-            if (j === lab.length || lab[j] !== lab[i0]) {
-                runs.push({ lab: lab[i0] || 1, i0: Math.max(0, i0 - 1), i1: Math.min(j, lab.length - 1) });
-                i0 = j;
-            }
-        kneeLegs[sx] = { pts: pts, runs: runs, lw: lw };
-        drawKneeLeg(sx, 1);
+        // clear of the box all along: before it, as when he stands
+        if (!last) lab.fill(1);
+        var cut = stretches(pts, lab, raw, at, look, 1);
+        return {
+            pts: pts,
+            runs: cut.runs,
+            cuts: cut.cuts,
+            lab: lab,
+            raw: raw,
+            given: [xf.inv(A), xf.inv(toe), kl, q.knee || 0, q.out || 0],
+            lw: lw,
+        };
     }
-    function drawKneeLeg(sx, pass) {
-        var g = kneeLegs[sx];
-        if (!g) return;
+    // The stretches of a leg that belong to a pass (1 before the box, 2 after it)
+    function drawLeg(sx, pass) {
+        var g = legs[sx];
         g.runs.forEach(function (r) {
             if (r.lab !== pass) return;
             var f = function (c) {
-                c.moveTo(g.pts[r.i0][0], g.pts[r.i0][1]);
-                for (var k = r.i0 + 1; k <= r.i1; k++) c.lineTo(g.pts[k][0], g.pts[k][1]);
+                c.moveTo(r.pts[0][0], r.pts[0][1]);
+                for (var k = 1; k < r.pts.length; k++) c.lineTo(r.pts[k][0], r.pts[k][1]);
             };
             stroke(ctx, f, g.lw + 2 * ink, C.ink);
             stroke(ctx, f, g.lw, C.limb);
-            if (comic) limbTone(ctx, g.pts.slice(r.i0, r.i1 + 1), g.lw);
+            if (comic) limbTone(ctx, r.pts, g.lw);
         });
     }
 
     // comic: only where the hands are, for the smears
     if (o.probe) return { 1: armGeo(1).tipW, "-1": armGeo(-1).tipW };
+    // the limbs alone, not painted, for the continuity sweep (test/render/sweep-limbs.ts): each one's points on
+    // the canvas, the pass that draws each (lab), what the box does to each (raw), and what the pose gave it
+    // (given: the wrist and the forearm's control point, the ankle and the toe, in the box's frame)
+    if (o.trace)
+        return {
+            near: up([1, 0, 0]) ? 1 : -1,
+            arms: { 1: armGeo(1), "-1": armGeo(-1) },
+            legs: { 1: legGeo(1), "-1": legGeo(-1) },
+        };
     // comic: one arm alone, a ghost copy behind a fast hand
     if (o.armOnly) {
         arms[o.armOnly] = armGeo(o.armOnly);
@@ -570,17 +654,15 @@ function draw(ctx, o) {
     });
 
     // Far limbs first; the box hides the root of an arm whose O faces away
-    // the legs go over the box when the way they point faces us: down, or out in front (legs)
-    var nearSide = up([1, 0, 0]) ? 1 : -1,
-        legsOver = up(n3([0, -(1 - (o.legs || 0)), o.legs || 0]));
+    var nearSide = up([1, 0, 0]) ? 1 : -1;
     arms[1] = armGeo(1);
     arms[-1] = armGeo(-1);
+    legs[1] = legGeo(1);
+    legs[-1] = legGeo(-1);
     drawArm(-nearSide, 1);
     drawArm(nearSide, 1);
-    if (!legsOver) {
-        drawLeg(-nearSide, false);
-        drawLeg(nearSide, false);
-    }
+    drawLeg(-nearSide, 1);
+    drawLeg(nearSide, 1);
 
     // The box: a rounded box, each visible face with its own flat tone
     var faces = [
@@ -1231,12 +1313,8 @@ function draw(ctx, o) {
             });
     }
 
-    if (legsOver) {
-        drawLeg(-nearSide, true);
-        drawLeg(nearSide, true);
-    }
-    drawKneeLeg(-nearSide, 2);
-    drawKneeLeg(nearSide, 2);
+    drawLeg(-nearSide, 2);
+    drawLeg(nearSide, 2);
     drawArm(-nearSide, 2);
     drawArm(nearSide, 2);
     loose.forEach(function (pr) {
