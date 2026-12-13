@@ -64,27 +64,33 @@ export function idleAt(t) {
         bend = 0,
         tilt = 0;
     if (w < 0.25) {
-        // anticipation: the arm and the body dip first
-        a = 0.45 - 0.15 * Math.sin((Math.PI * w) / 0.25);
+        // anticipation: the arm and the body dip first, and the arm stays down for the swing
+        a = 0.45 - 0.15 * Math.sin((Math.PI * w) / 0.5);
         o.bob -= 0.012 * Math.sin((Math.PI * w) / 0.25);
     } else if (w < 0.6) {
-        // up with an overshoot, the forearm trailing
+        // up with an overshoot, the forearm trailing: it bends back as the arm leaves, then catches up
+        // (the swing itself starts from rest: backOut alone leaves at full speed)
         const u = (w - 0.25) / 0.35;
-        a = 0.3 + 2.0 * backOut(u);
-        bend = -0.7 * (1 - u);
+        a = 0.3 + 2.0 * backOut(u * u * (2 - u));
+        bend = -0.7 * (1 - u) * Math.min(1, u / 0.2);
     } else if (w < 2.3) {
-        // the wave: the hand swings at the wrist, the forearm follows late
-        const k = 2 * Math.PI * 2.4 * (w - 0.6);
-        a = 2.3 + 0.06 * Math.sin(k - 0.5);
-        bend = 0.22 * Math.sin(k - 0.9);
-        tilt = 0.45 * Math.sin(k);
+        // the wave: the hand swings at the wrist, the forearm follows late; it swells from the raised arm and dies
+        // back into it, so each part joins the next with no jump
+        const k = 2 * Math.PI * 2.4 * (w - 0.6),
+            swell = smooth(Math.min(1, (w - 0.6) / 0.2, (2.3 - w) / 0.2));
+        a = 2.3 + 0.06 * swell * Math.sin(k - 0.5);
+        bend = 0.22 * swell * Math.sin(k - 0.9);
+        tilt = 0.45 * swell * Math.sin(k);
     } else {
         // down, settling past the rest pose
         const u = (w - 2.3) / 0.6;
         a = 2.3 - 1.85 * smooth(Math.min(1, u * 1.15)) + 0.05 * Math.sin(Math.PI * u);
         bend = 0.4 * Math.sin(Math.PI * u);
     }
-    o.armR = { a: a, bend: bend, tilt: tilt };
+    // out of the breathing arm and back into it
+    const k = smooth(Math.min(1, w / 0.25, (2.9 - w) / 0.3)),
+        rest = o.armR;
+    o.armR = { a: rest.a + (a - rest.a) * k, bend: rest.bend + (bend - rest.bend) * k, tilt: tilt };
     o.screen.mouth = w > 0.3 && w < 2.5 ? "open" : "smile";
     o.turn -= 0.12 * Math.sin((Math.PI * w) / 2.9);
     return o;
