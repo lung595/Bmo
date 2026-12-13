@@ -11,6 +11,7 @@ import { Beat } from './beat.ts';
 import { BRAIN_DIR, IDLE_MS, SOCKET_PATH, TEMPO_FILE } from './config.ts';
 import { Conversation } from './conversation.ts';
 import { Dictation } from './dictation.ts';
+import { Dictionary } from './dictionary.ts';
 import { loadHistory } from './history.ts';
 import { readLines, writeLine } from './json-lines.ts';
 import { Brains } from './providers/hub.ts';
@@ -47,7 +48,8 @@ export async function serve(): Promise<void> {
     idle = setTimeout(quit, IDLE_MS);
   };
   const approvals = new Approvals(broadcast);
-  const dictation = new Dictation(broadcast);
+  const dictionary = new Dictionary(broadcast);
+  const dictation = new Dictation(broadcast, dictionary);
   const saved = await loadHistory();
   const brains = await Brains.open(Conversation.savedBrains(saved));
   const speaker = new Speaker(broadcast);
@@ -100,7 +102,11 @@ export async function serve(): Promise<void> {
     const id = typeof m.id === 'string' ? m.id : null;
     switch (m.type) {
       case 'say':
-        if (typeof m.text === 'string') conversation.say(m.text, m.images, m.look, m.dictated === true);
+        if (typeof m.text === 'string') {
+          // a dictated text the user edited: the dictionary learns the corrections
+          if (m.dictated === true && typeof m.heard === 'string') dictionary.learn(m.heard, m.text);
+          conversation.say(m.text, m.images, m.look, m.dictated === true);
+        }
         break;
       case 'speak':
         if (typeof m.text === 'string') conversation.speakLine(m.text);
@@ -142,6 +148,9 @@ export async function serve(): Promise<void> {
         // the user starts talking: BMO stops
         if (m.on === true) conversation.hush();
         dictation.handle(m);
+        break;
+      case 'dictionary':
+        dictionary.edit(m);
         break;
       case 'ask':
         if (id) approvals.ask(m, from);
@@ -193,6 +202,7 @@ export async function serve(): Promise<void> {
     for (const ev of conversation.welcome()) writeLine(c, ev);
     for (const ev of approvals.pending()) writeLine(c, ev);
     writeLine(c, approvals.trust());
+    writeLine(c, dictionary.event());
     const gone = () => {
       clients.delete(c);
       approvals.drop(c);

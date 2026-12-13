@@ -1,5 +1,7 @@
-// Space held in the chat: record, stream the level and the mic warnings, then hand back the text for review.
+// Space held in the chat: record, stream the level and the mic warnings, then hand back the text for review, with
+// the voice dictionary's words given to whisper and its replacements applied.
 import type { ServerEvent } from '../../shared/protocol.ts';
+import type { Dictionary } from './dictionary.ts';
 import { Mic, transcribe, type Warn } from './voice.ts';
 
 export class Dictation {
@@ -7,9 +9,11 @@ export class Dictation {
   private lang = 'fr';
   private warned: Warn = null;
   private readonly broadcast: (ev: ServerEvent) => void;
+  private readonly dictionary: Dictionary;
 
-  constructor(broadcast: (ev: ServerEvent) => void) {
+  constructor(broadcast: (ev: ServerEvent) => void, dictionary: Dictionary) {
     this.broadcast = broadcast;
+    this.dictionary = dictionary;
   }
 
   handle(m: Record<string, unknown>): void {
@@ -49,10 +53,10 @@ export class Dictation {
       .then((pcm) => {
         this.broadcast({ type: 'listen', on: false });
         this.warn(this.mic.judge.end());
-        return transcribe(pcm, this.lang);
+        return transcribe(pcm, this.lang, this.dictionary.prompt());
       })
       .then(
-        (text) => this.broadcast({ type: 'heard', text }),
+        (text) => this.broadcast({ type: 'heard', text: text && this.dictionary.heard(text) }),
         (e) => this.broadcast({ type: 'error', message: e.message }),
       );
   }

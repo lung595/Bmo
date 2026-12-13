@@ -143,6 +143,10 @@ export type Cmd = {
   auto?: boolean;
 };
 
+// A replacement of the voice dictionary: what whisper heard becomes what is written; learned: from the user's
+// corrections (removable like the others)
+export type DictRule = { heard: string; written: string; learned?: boolean };
+
 // A tool BMO called during a turn: its name, its input (short JSON), whether it worked (missing: no result came,
 // the turn was cut) and the start of what it answered
 export type ToolUse = { name: string; input?: string; ok?: boolean; result?: string };
@@ -174,8 +178,9 @@ export type Message = {
 
 export type ClientMessage =
   // the chat or `heybmo "…"`: a message; images are absolute paths; look is the chat's Motion; dictated: it came
-  // from the mic (Voice › Dictation speaks the reply)
-  | { type: 'say'; text: string; images?: string[]; look?: Look; dictated?: boolean }
+  // from the mic (Voice › Dictation speaks the reply); heard: what the mic put in the field, which the dictionary
+  // compares with the text to learn the user's corrections
+  | { type: 'say'; text: string; images?: string[]; look?: Look; dictated?: boolean; heard?: string }
   // erase the whole timeline (reset: the same, its old name), or one exchange by its question's at
   | { type: 'clear' }
   | { type: 'reset' }
@@ -204,6 +209,15 @@ export type ClientMessage =
   | { type: 'listen'; on: true; lang?: Lang }
   | { type: 'listen'; on: false }
   | { type: 'listen'; cancel: true }
+  // Settings › Dictionary and the chat's panel: a word whisper should know, a replacement (a new one for the same
+  // heard words takes its place), or one of them removed (a replacement by its heard words)
+  | {
+      type: 'dictionary';
+      addWord?: string;
+      removeWord?: string;
+      addRule?: { heard: string; written: string };
+      removeRule?: string;
+    }
   // bmo_act: relayed to every client, checked
   | {
       type: 'act';
@@ -295,6 +309,9 @@ export type ServerEvent =
   | { type: 'level'; rms: number; peak: number }
   | { type: 'warn'; warn: 'low' | 'clip' | null }
   | { type: 'heard'; text: string }
+  // the voice dictionary (on connect and at each change): the words given to whisper, newest first, and the
+  // replacements applied to what it hears
+  | { type: 'dictionary'; words: string[]; rules: DictRule[] }
   // an ask relayed to the chat (and to a chat that connects later) until it is answered
   | { type: 'ask'; id: string; title: string; detail: string; why: string; admin: boolean; kind: string; rule: string }
   | { type: 'answered'; id: string }

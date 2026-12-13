@@ -152,7 +152,17 @@ export function madeUp(t: string): boolean {
     .trim();
   return MADE_UP.some((re) => re.test(s));
 }
-export async function transcribe(pcm: Buffer, lang: string): Promise<string> {
+// whisper on silence can say its prompt back: a transcript that is the whole word list (3 words or more) is dropped
+const bare = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+export const echoed = (t: string, prompt: string): boolean =>
+  prompt.split(', ').length >= 3 && bare(t) === bare(prompt);
+
+// prompt: the voice dictionary's words (dictionary.ts), so whisper spells them right
+export async function transcribe(pcm: Buffer, lang: string, prompt = ''): Promise<string> {
   if (pcm.length < RATE * 2 * 0.3) return ''; // under 0.3 s: a slip of the key
   const file = join(process.env.XDG_RUNTIME_DIR || '/tmp', 'bmo-voice.wav');
   await writeFile(file, wav(pcm));
@@ -168,6 +178,7 @@ export async function transcribe(pcm: Buffer, lang: string): Promise<string> {
       '-np',
     ];
     if (existsSync(VAD)) args.push('--vad', '-vm', VAD);
+    if (prompt) args.push('--prompt', prompt);
     const p = spawn(WHISPER, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '',
       err = '';
@@ -181,7 +192,7 @@ export async function transcribe(pcm: Buffer, lang: string): Promise<string> {
     p.on('exit', (code) =>
       code
         ? fail(new Error('whisper quit (' + code + ') ' + err.trim().split('\n').pop()))
-        : done(((t) => (madeUp(t) ? '' : t))(out.replace(/\s+/g, ' ').trim())),
+        : done(((t) => (madeUp(t) || echoed(t, prompt) ? '' : t))(out.replace(/\s+/g, ' ').trim())),
     );
   });
 }
