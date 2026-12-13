@@ -68,6 +68,12 @@ export function menuOf(text, hidden = []) {
     return items.length ? { command: "", items } : null;
 }
 
+// The row the keyboard starts on: the choice in use (current: the settings now, as SlashMenu has them), else the first
+export function startOf(menu, current = {}) {
+    const i = menu ? menu.items.findIndex((c) => c.setting !== undefined && current[c.setting] === c.value) : -1;
+    return Math.max(0, i);
+}
+
 // Enter or a click: a command with choices opens them (text: the field's new text), the rest runs
 export function pick(menu, item) {
     if (!menu.command && CHOICES[item.name]) return { text: "/" + item.name + " " };

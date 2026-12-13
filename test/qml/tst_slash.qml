@@ -137,10 +137,12 @@ Item {
             compare(menu.list.command, "lang");
             compare(menu.items.length, 7);
             compare(menu.items[0].label, "French for both");
+            compare(menu.index, 1, "on the reply language in use");
             shot("lang");
             type("dict");
             compare(menu.items.map(i => i.setting + ":" + i.value), ["voiceLang:fr", "voiceLang:en", "voiceLang:auto"]);
-            keyClick(Qt.Key_Down);
+            compare(menu.index, 2, "on the dictation language in use");
+            keyClick(Qt.Key_Up);
             keyClick(Qt.Key_Return);
             compare(runs(), [["lang", "voiceLang", "en"]]);
             compare(composer.text, "");
@@ -154,8 +156,9 @@ Item {
             type("/voice");
             keyClick(Qt.Key_Enter);
             compare(composer.text, "/voice ");
+            compare(menu.index, 1, "on Dictation, in use");
             shot("voice");
-            keyClick(Qt.Key_Up);
+            keyClick(Qt.Key_Down);
             keyClick(Qt.Key_Return);
             compare(runs()[1], ["voice", "voice", "always"]);
             // /clear erases at the first Enter
@@ -227,11 +230,13 @@ Item {
             composer.focusInput();
             type("/la");
             keyClick(Qt.Key_Tab);
+            keyClick(Qt.Key_Up);
             keyClick(Qt.Key_Return);
             compare(runs(), [["lang", "bothLangs", "fr"]]);
             daemon.lang = "fr";
             type("/la");
             keyClick(Qt.Key_Tab);
+            compare(menu.index, 0, "both in French: the menu starts on it");
             shot("lang-both");
             keyClick(Qt.Key_Escape);
             daemon.lang = "auto";
@@ -293,10 +298,10 @@ Item {
             type("/la");
             keyClick(Qt.Key_Tab);
             keyClick(Qt.Key_Tab);
-            compare(composer.text, "/lang both fr");
+            compare(composer.text, "/lang reply fr", "the row in use, written");
             compare(ran.count, 1, "Tab twice ran nothing");
             keyClick(Qt.Key_Return);
-            compare(runs()[1], ["lang", "bothLangs", "fr"]);
+            compare(runs()[1], ["lang", "chatLang", "fr"]);
             compare(said(), [], "nothing went to BMO");
         }
         function test_7_space_still_talks_on_an_empty_field() {

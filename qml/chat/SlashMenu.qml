@@ -36,10 +36,9 @@ MenuSurface {
     }
 
     open: !!list && !dismissed
-    onTextChanged: {
-        dismissed = false;
-        index = 0;
-    }
+    onTextChanged: dismissed = false
+    // the choice in use, else the first row (as Claude Code's model picker)
+    onListChanged: index = Slash.startOf(list, current)
     transformOrigin: Item.BottomLeft
     width: 360
 

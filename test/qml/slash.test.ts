@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CHOICES, COMMANDS, menuOf, pick, tab } from '../../qml/chat/slash.mjs';
+import { CHOICES, COMMANDS, menuOf, pick, startOf, tab } from '../../qml/chat/slash.mjs';
 
 const here = import.meta.dirname;
 const RUNNER = [
@@ -80,6 +80,17 @@ test('Tab on a choice writes a text that lists that choice alone, and Enter on i
     }
   }
   assert.equal(tab(menuOf('/lang ')!, menuOf('/lang ')!.items[0]).text, '/lang both fr');
+});
+
+test('the menu starts on the choice in use, else on the first row', () => {
+  const now = { chatLang: 'fr', voiceLang: 'auto', bothLangs: '', voice: 'always', motion: 'nope' };
+  assert.equal(startOf(menuOf('/lang '), now), 1, 'Reply language: Français');
+  assert.equal(startOf(menuOf('/lang '), { ...now, voiceLang: 'fr', bothLangs: 'fr' }), 0, 'French for both');
+  assert.equal(startOf(menuOf('/lang dict'), now), 2, 'Dictation language: Auto');
+  assert.equal(startOf(menuOf('/voice '), now), 2);
+  assert.equal(startOf(menuOf('/look '), now), 0, 'none in use: the first');
+  assert.equal(startOf(menuOf('/'), now), 0, 'the commands: the first');
+  assert.equal(startOf(null, now), 0);
 });
 
 test('/dico shows in the chat: Chat.qml has openDictionary(), which its menu looks for', () => {
