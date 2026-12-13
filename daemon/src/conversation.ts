@@ -477,9 +477,11 @@ export class Conversation {
         const d = PROVIDER_DEFS[p];
         last = new BrainError(
           'auth',
-          d.needsKey
-            ? `No ${d.name} key yet. Add it in Settings › Provider.`
-            : `Set the ${d.name} URL in Settings › Provider.`,
+          d.managed
+            ? 'Set up the local AI in Settings › Local AI first.'
+            : d.needsKey
+              ? `No ${d.name} key yet. Add it in Settings › Provider.`
+              : `Set the ${d.name} URL in Settings › Provider.`,
         );
         failed.push(chain.length > 1 ? `${label(p, model)}: ${last.message}` : last.message);
         continue;

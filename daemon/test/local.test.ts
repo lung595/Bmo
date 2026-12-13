@@ -1,7 +1,7 @@
 // The built-in local AI with no network: the hardware read and the builds it picks, a download resumed and checked,
 // llama.cpp installed from a fake GitHub (a build that sees no GPU, a bad checksum and an unsafe archive refused),
 // models fetched from a fake Hugging Face (quant, projector, shards), llama-server run and stopped, the picks per
-// tier.
+// tier, and the `llama` brain answering through a fake llama-server in a sandboxed daemon.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { chmod, mkdir, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises';
@@ -16,6 +16,7 @@ import { detect, type Hardware, parseNvidia, pickBackends } from '../src/local/h
 import { choose, type HfFile, list, parseRef, pull, remove } from '../src/local/models.ts';
 import { picks } from '../src/local/picks.ts';
 import { Runner, serverArgs } from '../src/local/runner.ts';
+import { startDaemon } from './fakes.ts';
 
 const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
 const tmp = () => mkdtemp(join(tmpdir(), 'bmo-llama-'));
@@ -416,4 +417,59 @@ test('the picks fit the PC: Gemma 4 12B on 12-16 GB cards, Qwen 3.5 4B on a lapt
   assert.equal(best({ ...laptop, gpus: [], ramMiB: 8000 }), 'Qwen 3.5 2B');
   // the routing model is never the main pick
   assert.ok(picks(NVIDIA).every((p) => !(p.role && p.best)));
+});
+
+// ── The brain, end to end ──
+
+test('the llama brain answers through llama-server, and the daemon stops it', async () => {
+  const llama = await tmp();
+  const engineDir = join(llama, 'engine', 'b100-cpu');
+  await mkdir(engineDir, { recursive: true });
+  await writeFile(join(engineDir, 'llama-server'), fakeServer(''));
+  await chmod(join(engineDir, 'llama-server'), 0o755);
+  await writeFile(
+    join(llama, 'engine.json'),
+    JSON.stringify({ build: 'b100', version: 'v1', backend: 'cpu', dir: engineDir, devices: [], at: 0 }),
+  );
+  await mkdir(join(llama, 'models', 'tiny-q4'), { recursive: true });
+  await writeFile(join(llama, 'models', 'tiny-q4', 'tiny-q4.gguf'), 'GGUF');
+  await writeFile(join(llama, 'models', 'tiny-q4', 'model.json'), '{"repo":"a/tiny-GGUF"}');
+  const d = await startDaemon({ extra: { BMO_LLAMA_DIR: llama } });
+  try {
+    const c = await d.client();
+    const cf = await c.next('config');
+    const p = cf.providers.find((x: { id: string }) => x.id === 'llama');
+    assert.equal(p.managed, true);
+    assert.equal(p.ready, true);
+    // no key and no URL for it
+    c.send({ type: 'setUrl', provider: 'llama', url: 'http://x' });
+    c.send({ type: 'set', provider: 'llama', model: 'tiny-q4' });
+    await c.next('config');
+    c.send({ type: 'say', text: 'salut' });
+    const done = await c.next('done');
+    assert.match(JSON.stringify(c.evs.filter((e) => e.type === 'delta')), /Salut !/);
+    assert.equal(done.stats.cost, 0);
+    assert.equal((await readFile(join(engineDir, 'chats'), 'utf8')).trim(), 'tiny-q4');
+    c.send({ type: 'local', action: 'status' });
+    const st = (await c.next('local')).local;
+    assert.equal(st.engine.build, 'b100');
+    assert.deepEqual(
+      st.models.map((m: { id: string }) => m.id),
+      ['tiny-q4'],
+    );
+    assert.equal(st.running, true);
+    assert.deepEqual(st.memory, { keep: 'onUse', idleMin: 5 });
+    c.send({ type: 'local', action: 'memory', keep: 'always', idleMin: 999 });
+    assert.deepEqual((await c.next('local')).local.memory, { keep: 'always', idleMin: 120 });
+    const saved = JSON.parse(await readFile(join(d.dir, 'config/heybmo/providers.json'), 'utf8'));
+    assert.deepEqual(saved.local, { keep: 'always', idleMin: 120 });
+    assert.equal(saved.urls?.llama, undefined);
+    c.send({ type: 'local', action: 'pull', ref: 'not a repo' });
+    assert.match((await c.next('local')).local.error, /owner\/name/);
+  } finally {
+    await d.stop();
+  }
+  const pid = Number(await readFile(join(llama, 'server.pid'), 'utf8'));
+  await new Promise((done) => setTimeout(done, 300));
+  assert.throws(() => process.kill(pid, 0));
 });

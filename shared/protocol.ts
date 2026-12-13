@@ -94,12 +94,23 @@ export type Stats = {
 
 // ── Brains ──
 
-// The backends BMO can think with: the `claude` CLI on the user's subscription, three APIs with a key, and
-// OpenAI-compatible servers on the PC (Ollama, LM Studio, any other URL: llama.cpp, vLLM...)
-export const PROVIDERS = ['claude', 'anthropic', 'openai', 'openrouter', 'ollama', 'lmstudio', 'custom'] as const;
+// The backends BMO can think with: the `claude` CLI on the user's subscription, three APIs with a key, the built-in
+// local AI (llama, llama.cpp run by the daemon) and OpenAI-compatible servers on the PC (Ollama, LM Studio, any other
+// URL: llama.cpp, vLLM...)
+export const PROVIDERS = [
+  'claude',
+  'anthropic',
+  'openai',
+  'openrouter',
+  'llama',
+  'ollama',
+  'lmstudio',
+  'custom',
+] as const;
 export type ProviderId = (typeof PROVIDERS)[number];
 // A provider as the settings show it. key: the mask of its saved key ("•••• 1a2b"), '' without one;
-// url: its base URL (the local ones); ready: it has what it needs to answer (a key, a URL)
+// url: its base URL (the local ones); ready: it has what it needs to answer (a key, a URL); managed: the daemon runs
+// its server itself (the built-in local AI: no key, no URL, set up in Settings › Local AI)
 export type ProviderInfo = {
   id: ProviderId;
   name: string;
@@ -109,6 +120,7 @@ export type ProviderInfo = {
   url: string;
   defaultUrl: string;
   ready: boolean;
+  managed: boolean;
 };
 // A model of a provider. tools and vision: true, false, or null while unknown; window: its context in tokens
 // (0: unknown); price: $ per million tokens in and out, null when unknown (0 for local models)
@@ -255,6 +267,16 @@ export type ClientMessage =
   | { type: 'toolsOverride'; provider: ProviderId; model: string; value: ToolsOverride }
   | { type: 'failover'; on?: boolean; chain?: ModelRef[] }
   | { type: 'speed'; quick?: boolean; profile?: boolean; routing?: { on?: boolean; small?: ModelRef } }
+  // Settings › Local AI: its state (answered with `local`, which also comes to every chat after each change), install or
+  // update llama.cpp, remove it, fetch a model by repo or URL (ref), delete one, stop the job, the memory setting
+  | {
+      type: 'local';
+      action: 'status' | 'install' | 'remove' | 'pull' | 'delete' | 'cancel' | 'memory';
+      ref?: string;
+      model?: string;
+      keep?: LocalKeep;
+      idleMin?: number;
+    }
   // Space held in the chat: start (lang: the Dictation language), stop and transcribe, or cancel
   | { type: 'listen'; on: true; lang?: Lang }
   | { type: 'listen'; on: false }
@@ -337,6 +359,7 @@ export type ServerEvent =
   // and the result of a test
   | { type: 'models'; provider: ProviderId; models: ModelInfo[]; error?: string }
   | { type: 'tested'; provider: ProviderId; ok: boolean; message: string }
+  | { type: 'local'; local: LocalState }
   // a turn: the message as shown, the words as they come, each tool used, then the end
   | { type: 'user'; text: string; at: number; session: string }
   | { type: 'delta'; text: string }

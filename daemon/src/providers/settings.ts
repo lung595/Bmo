@@ -3,7 +3,7 @@
 // Never a key: those live in the keyring (keys.ts).
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Failover, ModelRef, ProviderId, Speed, ToolsOverride } from '../../../shared/protocol.ts';
+import type { Failover, LocalKeep, ModelRef, ProviderId, Speed, ToolsOverride } from '../../../shared/protocol.ts';
 import { CONFIG_DIR } from '../config.ts';
 import { CLAUDE_MODELS } from './catalog.ts';
 import { isProvider } from './registry.ts';
@@ -19,6 +19,8 @@ export type BrainSettings = {
   speed: Speed;
   // what the settings show of each key ("•••• 1a2b"), so the keyring is only opened when a key is used
   masks: Partial<Record<ProviderId, string>>;
+  // Settings › Local AI › Memory
+  local: { keep: LocalKeep; idleMin: number };
 };
 
 export const SETTINGS_FILE = join(CONFIG_DIR, 'providers.json');
@@ -39,6 +41,7 @@ export const defaults = (): BrainSettings => ({
     routing: { on: true, small: { provider: 'claude', model: 'claude-haiku-5-5' } },
   },
   masks: {},
+  local: { keep: 'onUse', idleMin: 5 },
 });
 
 // A model id as a provider may name it: no control characters, a sane length
@@ -66,6 +69,8 @@ export async function loadSettings(file = SETTINGS_FILE): Promise<BrainSettings>
     if (isProvider(p) && typeof m === 'string' && /^•••• [\x21-\x7e]{0,4}$/.test(m)) masks[p] = m;
   const f = (j.failover ?? {}) as Partial<Failover>;
   const s = (j.speed ?? {}) as Partial<Speed>;
+  const l = (j.local ?? {}) as Partial<BrainSettings['local']>;
+  const idle = Number(l.idleMin);
   return {
     provider: isProvider(j.provider) ? j.provider : d.provider,
     model: isModelId(j.model) ? j.model : d.model,
@@ -83,6 +88,10 @@ export async function loadSettings(file = SETTINGS_FILE): Promise<BrainSettings>
       },
     },
     masks,
+    local: {
+      keep: l.keep === 'always' ? 'always' : 'onUse',
+      idleMin: Number.isInteger(idle) && idle >= 1 && idle <= 120 ? idle : d.local.idleMin,
+    },
   };
 }
 

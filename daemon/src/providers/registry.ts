@@ -12,6 +12,8 @@ export type ProviderDef = {
   // a key is required (the local ones take one if the server wants it)
   needsKey: boolean;
   defaultUrl: string;
+  // the daemon runs its server (local/): no key, no URL
+  managed?: boolean;
 };
 
 export const PROVIDER_DEFS: Record<ProviderId, ProviderDef> = {
@@ -31,6 +33,7 @@ export const PROVIDER_DEFS: Record<ProviderId, ProviderDef> = {
     needsKey: true,
     defaultUrl: 'https://openrouter.ai/api/v1',
   },
+  llama: { id: 'llama', name: 'Local AI', kind: 'local', needsKey: false, defaultUrl: '', managed: true },
   ollama: { id: 'ollama', name: 'Ollama', kind: 'local', needsKey: false, defaultUrl: 'http://localhost:11434/v1' },
   lmstudio: {
     id: 'lmstudio',

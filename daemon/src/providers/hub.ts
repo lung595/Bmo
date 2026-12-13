@@ -12,6 +12,7 @@ import {
   type ToolsOverride,
 } from '../../../shared/protocol.ts';
 import { Keys, maskKey } from '../keys.ts';
+import { LocalAI } from '../local/local.ts';
 import { AiSdkBrain } from './ai-sdk.ts';
 import { Catalog } from './catalog.ts';
 import { ClaudeCliBrain, type ClaudeSaved } from './claude-cli.ts';
@@ -25,6 +26,8 @@ const refKey = (p: ProviderId, model: string) => `${p}/${model}`;
 
 export class Brains {
   settings: BrainSettings;
+  // the built-in local AI (llama.cpp), the `llama` provider
+  readonly local: LocalAI;
   private readonly brains = new Map<ProviderId, Brain>();
   private saved: Record<string, unknown>;
   private readonly keys: Keys;
@@ -46,6 +49,13 @@ export class Brains {
     this.catalog = o.catalog;
     this.pc = o.pc;
     this.file = o.file;
+    this.local = new LocalAI({
+      memory: () => ({ ...this.settings.local }),
+      setMemory: (m) => {
+        this.settings.local = m;
+        this.save();
+      },
+    });
   }
 
   // saved: what each brain kept in the history (the CLI's session and turns for an old file)
@@ -61,6 +71,8 @@ export class Brains {
     });
     await dev.load();
     await catalog.warm([...PROVIDERS]);
+    await b.local.load();
+    if (b.settings.provider === 'llama') b.local.warm(b.settings.model);
     return b;
   }
 
@@ -76,6 +88,7 @@ export class Brains {
   ready(p: ProviderId): boolean {
     const def = PROVIDER_DEFS[p];
     if (def.kind === 'cli') return true;
+    if (def.managed) return this.local.ready();
     return (!def.needsKey || !!this.settings.masks[p]) && !!this.url(p);
   }
 
@@ -89,7 +102,10 @@ export class Brains {
           : new AiSdkBrain(
               PROVIDER_DEFS[p],
               {
-                endpoint: async () => ({ key: await this.keys.get(p), url: this.url(p) }),
+                endpoint: async () =>
+                  PROVIDER_DEFS[p].managed
+                    ? { key: '', url: await this.local.url() }
+                    : { key: await this.keys.get(p), url: this.url(p) },
                 tools: () => this.pc.tools(),
               },
               saved,
@@ -131,6 +147,7 @@ export class Brains {
   close(): void {
     for (const b of this.brains.values()) b.close();
     this.pc.close();
+    this.local.close();
   }
 
   // ── What the chat and the settings see ──
@@ -147,12 +164,13 @@ export class Brains {
         url: d.kind === 'cli' ? '' : this.url(id),
         defaultUrl: d.defaultUrl,
         ready: this.ready(id),
+        managed: !!d.managed,
       };
     });
   }
 
   info(p: ProviderId, model: string): ModelInfo {
-    const m = this.catalog.info(p, model);
+    const m = PROVIDER_DEFS[p].managed ? this.local.info(model) : this.catalog.info(p, model);
     const o = this.settings.overrides[refKey(p, model)];
     return o ? { ...m, tools: o === 'on' } : m;
   }
@@ -204,7 +222,7 @@ export class Brains {
 
   // false: no key (the error says nothing of what was typed)
   async setKey(p: ProviderId, raw: string): Promise<boolean> {
-    if (PROVIDER_DEFS[p].kind === 'cli' || !(await this.keys.set(p, raw))) return false;
+    if (PROVIDER_DEFS[p].kind === 'cli' || PROVIDER_DEFS[p].managed || !(await this.keys.set(p, raw))) return false;
     this.settings.masks[p] = maskKey(await this.keys.get(p));
     this.save();
     return true;
@@ -218,7 +236,7 @@ export class Brains {
 
   // an http(s) URL, without its trailing slash; '' brings the default back
   setUrl(p: ProviderId, raw: string): boolean {
-    if (PROVIDER_DEFS[p].kind === 'cli') return false;
+    if (PROVIDER_DEFS[p].kind === 'cli' || PROVIDER_DEFS[p].managed) return false;
     const url = raw.trim().replace(/\/+$/, '');
     if (!url) delete this.settings.urls[p];
     else {
@@ -268,7 +286,9 @@ export class Brains {
   }
 
   async models(p: ProviderId, refresh = false): Promise<{ models: ModelInfo[]; error?: string }> {
-    const r = await this.catalog.list(p, await this.keys.get(p), this.url(p), refresh);
+    const r = PROVIDER_DEFS[p].managed
+      ? { models: this.local.models() }
+      : await this.catalog.list(p, await this.keys.get(p), this.url(p), refresh);
     const o = this.settings.overrides;
     return {
       ...r,
@@ -280,6 +300,7 @@ export class Brains {
   async test(p: ProviderId): Promise<{ ok: boolean; message: string }> {
     const d = PROVIDER_DEFS[p];
     if (d.kind === 'cli') return claudeVersion();
+    if (d.managed) return this.local.test();
     const r = await this.catalog.list(p, await this.keys.get(p), this.url(p), true);
     if (r.error) return { ok: false, message: r.error };
     const n = r.models.length;

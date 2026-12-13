@@ -44,9 +44,10 @@ export async function serve(): Promise<void> {
     for (const c of clients) if (c !== except) writeLine(c, ev);
   };
   let idle: ReturnType<typeof setTimeout> | undefined;
+  // a download going on or a local model kept loaded keeps the daemon up
   const touch = () => {
     clearTimeout(idle);
-    idle = setTimeout(quit, IDLE_MS);
+    idle = setTimeout(() => (brains.local.awake() ? touch() : quit()), IDLE_MS);
   };
   const approvals = new Approvals(broadcast);
   const dictionary = new Dictionary(broadcast);
@@ -56,6 +57,7 @@ export async function serve(): Promise<void> {
   const speaker = new Speaker(broadcast);
   const beat = new Beat(broadcast, new TempoCache(TEMPO_FILE));
   const conversation = new Conversation(saved, { broadcast, approvals, speaker, touch, brains });
+  brains.local.emit = (ev) => broadcast(ev);
   const config = () => broadcast(conversation.config());
 
   // Settings › Provider and Model: the answer goes to the client that asked; what changes goes to every chat
@@ -200,6 +202,10 @@ export async function serve(): Promise<void> {
         break;
       case 'tempo':
         beat.handle(m).catch((e) => console.error(`bmo: tempo failed: ${e?.message}`));
+        break;
+      case 'local':
+        touch();
+        brains.local.handle(m).catch((e) => console.error(`bmo: local ${m.action} failed: ${e?.message}`));
         break;
     }
   }

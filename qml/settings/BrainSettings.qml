@@ -115,7 +115,7 @@ Column {
                     M3Text {
                         role: M3E.type.bodySmall
                         width: parent.width
-                        text: tile.inUse ? "In use" : !tile.modelData.ready ? (tile.modelData.needsKey ? "No key" : "No URL") : tile.modelData.key ? "Key " + tile.modelData.key : tile.modelData.kind === "local" ? tile.modelData.url.replace(/^https?:\/\//, "") : "Ready"
+                        text: tile.inUse ? "In use" : tile.modelData.managed ? (tile.modelData.ready ? "Ready" : "Not set up") : !tile.modelData.ready ? (tile.modelData.needsKey ? "No key" : "No URL") : tile.modelData.key ? "Key " + tile.modelData.key : tile.modelData.kind === "local" ? tile.modelData.url.replace(/^https?:\/\//, "") : "Ready"
                         elide: Text.ElideRight
                         color: tile.inUse && !tile.picked ? M3E.color.primary : tile.picked ? M3E.color.onSecondaryContainer : M3E.color.onSurfaceVariant
                     }

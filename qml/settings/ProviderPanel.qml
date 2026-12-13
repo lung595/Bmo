@@ -31,14 +31,14 @@ Column {
         wrapMode: Text.WordWrap
         color: Theme.surfaceVariantText
         font.pixelSize: Theme.fontSizeSmall
-        text: panel.info?.kind === "cli" ? "Your Claude subscription, through the claude command (sign in with `claude` in a terminal once). No key here." : panel.info?.kind === "local" ? "A model server on this PC that speaks the OpenAI API: Ollama, LM Studio, llama.cpp's llama-server, vLLM… Free, and nothing leaves the PC. A key only if your server asks for one." : "Paid per use with an API key from " + panel.info?.name + ". The key goes to the system keyring, never in the settings file."
+        text: panel.info?.managed ? "BMO's own local AI: llama.cpp, run by BMO on this PC. Free, private, and it works offline. Install it and pick its models in Settings › Local AI." : panel.info?.kind === "cli" ? "Your Claude subscription, through the claude command (sign in with `claude` in a terminal once). No key here." : panel.info?.kind === "local" ? "A model server on this PC that speaks the OpenAI API: Ollama, LM Studio, llama.cpp's llama-server, vLLM… Free, and nothing leaves the PC. A key only if your server asks for one." : "Paid per use with an API key from " + panel.info?.name + ". The key goes to the system keyring, never in the settings file."
     }
 
     // the key: its mask with Replace and Clear, or a field
     Row {
         width: parent.width
         spacing: Theme.spacingS
-        visible: panel.info?.kind !== "cli" && !!panel.info?.key && !panel.replacing
+        visible: panel.info?.kind !== "cli" && !panel.info?.managed && !!panel.info?.key && !panel.replacing
         DIcon {
             anchors.verticalCenter: parent.verticalCenter
             name: "key"
@@ -76,7 +76,7 @@ Column {
     Row {
         width: parent.width
         spacing: Theme.spacingS
-        visible: panel.info?.kind !== "cli" && (!panel.info?.key || panel.replacing)
+        visible: panel.info?.kind !== "cli" && !panel.info?.managed && (!panel.info?.key || panel.replacing)
         DTextField {
             id: keyField
             width: parent.width - saveKey.width - parent.spacing
@@ -111,7 +111,7 @@ Column {
     Row {
         width: parent.width
         spacing: Theme.spacingS
-        visible: panel.info?.kind === "local"
+        visible: panel.info?.kind === "local" && !panel.info?.managed
         DTextField {
             id: urlField
             width: parent.width - (resetUrl.visible ? resetUrl.width + parent.spacing : 0)

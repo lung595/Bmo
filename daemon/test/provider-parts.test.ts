@@ -163,6 +163,7 @@ test('settings: a broken or odd file gives safe values', async () => {
       failover: { on: 'yes', chain: [{ provider: 'ollama', model: 'q' }] },
       speed: { quick: 'no', routing: { on: false, small: { provider: 'zz', model: 'a' } } },
       masks: { openai: '•••• 1a2b', anthropic: 'sk-full-key-leaked' },
+      local: { keep: 'forever', idleMin: 0.5 },
     }),
   );
   const s = await loadSettings(f);
@@ -180,6 +181,7 @@ test('settings: a broken or odd file gives safe values', async () => {
       routing: { on: false, small: { provider: 'claude', model: 'claude-haiku-5-5' } },
     },
     masks: { openai: '•••• 1a2b' },
+    local: { keep: 'onUse', idleMin: 5 },
   });
   await writeFile(f, '{ broken');
   assert.equal((await loadSettings(f)).pins.length, 4);

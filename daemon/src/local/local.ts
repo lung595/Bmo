@@ -1,0 +1,217 @@
+// Settings › Local AI in the daemon: llama.cpp's engine (install, update, remove), the models (fetch, delete, disk
+// use), the memory setting, this PC's hardware and the picks that fit it, and the router that serves the models to the
+// `llama` brain (runner.ts). One job at a time (an install or a download), which can be stopped; its state goes to the
+// chats as a `local` event after each change, a few times a second while a download runs.
+import { join } from 'node:path';
+import type { LocalState, ModelInfo, ServerEvent } from '../../../shared/protocol.ts';
+import { LLAMA_DIR } from '../config.ts';
+import { BrainError } from '../providers/types.ts';
+import { type Engine, install, installed, uninstall } from './engine.ts';
+import { detect, type Hardware, pickBackends } from './hardware.ts';
+import { bytesIn, type Local, list, parseRef, pull, remove } from './models.ts';
+import { ENTRIES, picks } from './picks.ts';
+import { type Memory, Runner } from './runner.ts';
+
+export const LOCAL_WINDOW = 32768;
+
+export class LocalAI {
+  // set by the server: where the state goes
+  emit: (ev: ServerEvent) => void = () => {};
+  private readonly dir: string;
+  private readonly memory: () => Memory;
+  private readonly setMemory: (m: Memory) => void;
+  private readonly runner: Runner;
+  // read when Settings › Local AI first asks (nvidia-smi takes a moment): not at each daemon start
+  private hw: Promise<Hardware> | null = null;
+  private engine: Engine | null = null;
+  private list: Local[] = [];
+  private job: LocalState['job'] = null;
+  private stopJob: AbortController | null = null;
+  private error = '';
+  private lastEmit = 0;
+
+  constructor(o: { memory: () => Memory; setMemory: (m: Memory) => void; dir?: string }) {
+    this.dir = o.dir ?? LLAMA_DIR;
+    this.memory = o.memory;
+    this.setMemory = o.setMemory;
+    this.runner = new Runner({
+      engine: () => this.engine,
+      models: join(this.dir, 'models'),
+      memory: this.memory,
+      log: join(this.dir, 'llama-server.log'),
+    });
+  }
+
+  async load(hw?: Hardware): Promise<void> {
+    if (hw) this.hw = Promise.resolve(hw);
+    this.engine = await installed(this.dir);
+    this.list = await list(join(this.dir, 'models'));
+  }
+
+  // installed, with a model to answer
+  ready(): boolean {
+    return !!this.engine && this.list.some((m) => m.complete);
+  }
+
+  // the daemon stays up: a download runs, or a model is kept loaded
+  awake(): boolean {
+    return !!this.job || (this.memory().keep === 'always' && this.runner.running());
+  }
+
+  async url(): Promise<string> {
+    if (!this.engine) throw new BrainError('down', 'The local AI is not installed yet: Settings › Local AI.');
+    if (!this.ready())
+      throw new BrainError('model', 'The local AI has no model yet: fetch one in Settings › Local AI.');
+    return this.runner.url();
+  }
+
+  // "always": the model in use is loaded as the daemon starts, so the first message does not wait for it
+  warm(model: string): void {
+    if (this.ready() && this.memory().keep === 'always') this.runner.load(model).catch(() => {});
+  }
+
+  info(id: string): ModelInfo {
+    const e = ENTRIES.find((x) => x.id === id);
+    return {
+      provider: 'llama',
+      id,
+      name: e?.name ?? id,
+      about: e?.about ?? '',
+      tools: true,
+      vision: this.list.find((m) => m.id === id)?.vision ?? e?.vision ?? null,
+      window: LOCAL_WINDOW,
+      price: { in: 0, out: 0 },
+    };
+  }
+
+  models(): ModelInfo[] {
+    return this.list.filter((m) => m.complete).map((m) => this.info(m.id));
+  }
+
+  test(): { ok: boolean; message: string } {
+    if (!this.engine) return { ok: false, message: 'The local AI is not installed: Settings › Local AI.' };
+    const n = this.models().length;
+    return {
+      ok: n > 0,
+      message: `llama.cpp ${this.engine.version} (${this.engine.build}, ${this.engine.backend}): ${n} model${n === 1 ? '' : 's'}.`,
+    };
+  }
+
+  private hardware(): Promise<Hardware> {
+    this.hw ??= detect();
+    return this.hw;
+  }
+
+  async state(): Promise<LocalState> {
+    const hw = await this.hardware();
+    const card = [...hw.gpus].filter((g) => !g.shared).sort((a, b) => b.vramMiB - a.vramMiB)[0] ?? hw.gpus[0];
+    const e = this.engine;
+    return {
+      engine: e ? { build: e.build, version: e.version, backend: e.backend, devices: e.devices } : null,
+      hardware: {
+        gpu: card?.name ?? '',
+        vramMiB: card?.vramMiB ?? 0,
+        shared: card?.shared ?? false,
+        ramMiB: hw.ramMiB,
+        cores: hw.cores,
+        backends: pickBackends(hw),
+      },
+      models: this.list,
+      picks: picks(hw),
+      disk: {
+        engine: (await bytesIn(join(this.dir, 'engine'))) + (await bytesIn(join(this.dir, 'downloads', 'engine'))),
+        models: (await bytesIn(join(this.dir, 'models'))) + (await bytesIn(join(this.dir, 'downloads', 'models'))),
+      },
+      memory: this.memory(),
+      job: this.job,
+      running: this.runner.running(),
+      error: this.error,
+    };
+  }
+
+  async handle(m: Record<string, unknown>): Promise<void> {
+    switch (m.action) {
+      case 'install':
+        return this.run('install', 'llama.cpp', async (signal, progress) => {
+          this.engine = await install(this.dir, await this.hardware(), { progress, signal });
+          this.runner.stop();
+        });
+      case 'remove':
+        if (this.job) return this.fail('Wait for the download going on to end.');
+        this.runner.stop();
+        await uninstall(this.dir);
+        this.engine = null;
+        break;
+      case 'pull': {
+        const ref = parseRef(String(m.ref ?? ''));
+        if (!ref) return this.fail('A model is named owner/name (":Q4_K_M" for a quant) or by its Hugging Face URL.');
+        return this.run('pull', String(m.ref).trim(), async (signal, progress) => {
+          const dirs = { models: join(this.dir, 'models'), staging: join(this.dir, 'downloads', 'models') };
+          await pull(dirs, ref, { progress, signal });
+          // the router reads the folder when it starts
+          this.runner.stop();
+        });
+      }
+      case 'delete':
+        this.runner.stop();
+        await remove(join(this.dir, 'models'), String(m.model ?? '')).catch((e) => this.fail(e.message));
+        break;
+      case 'cancel':
+        this.stopJob?.abort();
+        return;
+      case 'memory': {
+        const keep = m.keep === 'always' || m.keep === 'onUse' ? m.keep : this.memory().keep;
+        const idle = Number(m.idleMin);
+        const idleMin = Number.isFinite(idle) ? Math.min(120, Math.max(1, Math.round(idle))) : this.memory().idleMin;
+        this.setMemory({ keep, idleMin });
+        // the server gets the new idle time at its next start
+        this.runner.stop();
+        break;
+      }
+    }
+    this.list = await list(join(this.dir, 'models'));
+    await this.changed(true);
+  }
+
+  close(): void {
+    this.stopJob?.abort();
+    this.runner.stop();
+  }
+
+  private async fail(message: string): Promise<void> {
+    this.error = message;
+    await this.changed(true);
+  }
+
+  private async changed(now = false): Promise<void> {
+    if (!now && Date.now() - this.lastEmit < 250) return;
+    this.lastEmit = Date.now();
+    this.emit({ type: 'local', local: await this.state() });
+  }
+
+  private async run(
+    kind: 'install' | 'pull',
+    ref: string,
+    work: (signal: AbortSignal, progress: (done: number, total: number) => void) => Promise<void>,
+  ): Promise<void> {
+    if (this.job) return this.fail('Wait for the download going on to end.');
+    const stop = new AbortController();
+    this.stopJob = stop;
+    this.job = { kind, ref, done: 0, total: 0 };
+    this.error = '';
+    await this.changed(true);
+    try {
+      await work(stop.signal, (done, total) => {
+        this.job = { kind, ref, done, total };
+        this.changed();
+      });
+    } catch (e) {
+      this.error = stop.signal.aborted ? '' : (e as Error).message;
+    } finally {
+      this.job = null;
+      this.stopJob = null;
+      this.list = await list(join(this.dir, 'models'));
+      await this.changed(true);
+    }
+  }
+}
