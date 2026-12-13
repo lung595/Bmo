@@ -1,8 +1,8 @@
 // Each song's tempo, kept on disk so BMO hears a song once ever: its key (artist and title, or the player's
 // track), bpm, the first beat in track time, energy. A JSON file, 0600, the most recent MAX songs; written whole
 // to a temp file and renamed, so a crash never leaves half of it.
-import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { savePrivate } from '../../shared/trust.ts';
 
 export type TrackTempo = { bpm: number; offset: number; energy: number; at: number };
 
@@ -63,10 +63,6 @@ export class TempoCache {
   }
 
   private async save(): Promise<void> {
-    await mkdir(dirname(this.file), { recursive: true });
-    const tmp = this.file + '.tmp';
-    await writeFile(tmp, JSON.stringify({ version: 1, songs: Object.fromEntries(this.songs) }), { mode: 0o600 });
-    await chmod(tmp, 0o600);
-    await rename(tmp, this.file);
+    savePrivate(this.file, { version: 1, songs: Object.fromEntries(this.songs) });
   }
 }

@@ -5,11 +5,12 @@
 // missing (which network, a gateway for a fixed address), BMO asks one short question and the model takes the
 // answer. On the brain bench such an order took 2.4 s and ~33k tokens through a model; here ~0.1 s and none.
 import { execFile } from 'node:child_process';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { failureOf, type Guides, isTimer, readGuides, type TargetGuide } from '../../shared/guides.ts';
 import type { Lang, Move, Widget } from '../../shared/protocol.ts';
+import { savePrivate } from '../../shared/trust.ts';
 import { ONES, pair, type SpokenMood, TENS, inWords as words } from './say-block.ts';
 
 export type QuickLang = 'fr' | 'en';
@@ -762,12 +763,12 @@ export function pendingNow(): Pending[] {
     return [];
   }
 }
-function setPending(list: Pending[]): void {
-  const f = pendingFile();
-  mkdirSync(dirname(f), { recursive: true });
-  writeFileSync(`${f}.tmp`, JSON.stringify(list.filter((p) => p.ends > Date.now())));
-  renameSync(`${f}.tmp`, f);
-}
+// the user's timer labels: 0600, as the other files that hold their words
+const setPending = (list: Pending[]): void =>
+  savePrivate(
+    pendingFile(),
+    list.filter((p) => p.ends > Date.now()),
+  );
 
 // Sands came by itself (installed from DMS's settings, the guides made again): the reminders that wait move into it
 // with the same checks as after its card (moveIn), one try each and no chat message, only the log. Once at a time
