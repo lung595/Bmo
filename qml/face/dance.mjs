@@ -257,8 +257,11 @@ var MOVES = {
             var P = neutral(view),
                 hi = 0.07 + 0.06 * E,
                 u = clamp01((b - 1.1) / 1.3);
-            // down on beat 1, up from 1.1 to 2.4, round while he is in the air
-            P.bob = -0.05 * smooth(b / 1.1) * (b < 1.1 ? 1 : 0) - (b > 2.4 ? 0.045 * (1 - smooth((b - 2.4) / 0.8)) : 0);
+            // down on beat 1, up from 1.1 to 2.4, round while he is in the air; the knees unbend as he leaves the
+            // ground and bend again as he lands, never at once
+            P.bob =
+                -0.05 * smooth(b / 1.1) * (1 - smooth((b - 1.1) / 0.15)) -
+                0.045 * smooth((b - 2.4) / 0.15) * (1 - smooth((b - 2.55) / 0.65));
             P.hop = b > 1.1 && b < 2.4 ? hi * 4 * u * (1 - u) : 0;
             P.tw = 2 * Math.PI * smooth((b - 1.25) / 1.0);
             var up = smooth((b - 0.6) / 0.6) * (1 - smooth((b - 2.5) / 0.9));
@@ -496,8 +499,8 @@ function danceP(seed, E, b) {
 
 // The idle pose o as P, so the dance can come in from it and go back to it
 function idleP(o) {
-    var P = neutral(0);
-    P.tw = o.turn || 0;
+    // the idle's sway is his stance's: his feet turn with him, as they do out of the dance
+    var P = neutral(o.turn || 0);
     P.bob = o.bob || 0;
     var a = function (q) {
         return arm(q.a === undefined ? 0.45 : q.a, 0, q.bend || 0, 0, q.tilt || 0);
@@ -582,7 +585,8 @@ function finish(o) {
         var p = [0, 1, 2].map(function (i) {
             return planted[i] + (attached[i] - planted[i]) * air;
         });
-        var ft = s + (o.turn - s) * air;
+        // the short way round: after a spin his turn is a whole turn ahead of his stance
+        var ft = s + (o.turn - s - 2 * Math.PI * Math.round((o.turn - s) / (2 * Math.PI))) * air;
         o[sx > 0 ? "footR" : "footL"] = {
             p: [HOME[0] + p[0] + sh[0] * air, d.hop + f.h, HOME[2] + p[2] + sh[2] * air],
             // a lifted foot hangs, its toe a little down, under a knee that comes forward
