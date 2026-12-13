@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { type Call, clean, matchQuick, OPENERS, opened, words } from '../src/quick.ts';
+import { type Call, clean, matchQuick, OPENERS, opened } from '../src/quick.ts';
+import { inWords as words } from '../src/say-block.ts';
 
 // the first of a reply's lines, so the expected words are fixed
 const first = () => 0;

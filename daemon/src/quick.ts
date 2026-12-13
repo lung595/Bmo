@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { failureOf, type Guides, isTimer, readGuides, type TargetGuide } from '../../shared/guides.ts';
 import type { Lang, Move, Widget } from '../../shared/protocol.ts';
-import type { SpokenMood } from './say-block.ts';
+import { ONES, pair, type SpokenMood, TENS, inWords as words } from './say-block.ts';
 
 export type QuickLang = 'fr' | 'en';
 // a tool's answer: ok false when it failed or was refused
@@ -56,18 +56,6 @@ export function opened(say: string, open: string[], r: number): string {
 // rand() is in [0, 1]: 1 (a test's, or BMO_RIZZ=off) is the first line
 const choose = (l: Line, rand: () => number) =>
   typeof l === 'string' ? l : l[Math.floor(rand() * l.length) % l.length];
-
-// Numbers said aloud in words, as his voice rules want ("thirty percent")
-const ONES =
-  'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(
-    ' ',
-  );
-const TENS = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
-export function words(n: number): string {
-  if (n >= 100) return 'one hundred';
-  if (n < 20) return ONES[n];
-  return TENS[Math.floor(n / 10) - 2] + (n % 10 ? `-${ONES[n % 10]}` : '');
-}
 
 // The tool's own answer when it did not do it: refused on the card, the user kept their value, or an error
 function failed(lang: QuickLang, text: string): Said {
@@ -507,7 +495,7 @@ const NUMBER_WORDS: Record<string, number> = Object.fromEntries([
   ['quarante', 40],
   ['cinquante', 50],
   ['soixante', 60],
-  ...TENS.map((w, i) => [w, 20 + 10 * i]),
+  ...TENS.slice(2).map((w, i) => [w, 20 + 10 * i]),
 ]);
 const WORDS_RE = Object.keys(NUMBER_WORDS)
   .sort((a, b) => b.length - a.length)
@@ -1098,7 +1086,7 @@ const timeNow: Act = async (lang) => {
   const m = d.getMinutes();
   const mm = String(m).padStart(2, '0');
   const h12 = h % 12 || 12;
-  const spoken = `${words(h12)} ${m ? (m < 10 ? `oh ${words(m)}` : words(m)) : "o'clock"}`;
+  const spoken = `${words(h12)} ${m ? pair(m) : "o'clock"}`;
   return pick(
     lang,
     [

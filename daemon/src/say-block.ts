@@ -161,12 +161,12 @@ function halved(s: string, min: number): string[] {
 // Numbers in words, said the way people say them: the model writes most in words already, not the codes,
 // addresses and versions it copies ("Livebox-1234", "192.168.1.254"), which the voices misread and the expressive
 // voice's check then rejects
-const ONES =
+export const ONES =
   'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(
     ' ',
   );
-const TENS = ' ten twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
-function inWords(n: number): string {
+export const TENS = ' ten twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
+export function inWords(n: number): string {
   if (n < 20) return ONES[n];
   if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? `-${ONES[n % 10]}` : '');
   for (const [v, name] of [
@@ -179,7 +179,7 @@ function inWords(n: number): string {
   return '';
 }
 const digits = (d: string) => [...d].map((c) => ONES[Number(c)]).join(' ');
-const pair = (n: number) => (n < 10 ? `oh ${ONES[n]}` : inWords(n));
+export const pair = (n: number): string => (n < 10 ? `oh ${ONES[n]}` : inWords(n));
 // four digits in pairs, like a year or a model ("twenty twenty-six", "fifty eighty"); longer than nine: one by one
 function number(d: string): string {
   const n = Number(d);
