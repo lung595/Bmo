@@ -55,6 +55,10 @@ Spider-Verse) with Qt's offscreen platform and compare each frame with its refer
 on purpose, look at `test/render/out/`, then `node test/render/run.ts --update` and commit the new references
 with the change. They depend on the machine's fonts, so CI does not run them.
 
+Every test file runs with `test/tmp.ts` loaded: the temp folders it makes go in one folder removed at its end, so a
+run leaves nothing in `/tmp`. The daemon's tests also get a home and a runtime folder of their own
+(`daemon/test/isolate.ts`): none can reach the running daemon or erase your files.
+
 The MCP tests run a fake `niri`, `dms` and `claude`; nothing touches the running shell or your history. The
 daemon's tests run it in a temp folder with fake model servers (`daemon/test/fakes.ts`), a fake `claude`, a fake
 Piper, a fake expressive worker and `pw-play` that only log (never the real expressive voice: `isolate.ts` points

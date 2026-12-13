@@ -83,6 +83,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- Opening the chat (Ready when open) no longer replaces the saved Claude session with a new empty one when Claude's own copy of it is missing: the saved session stays until a message uses it.
+- A Stop or a clear right after sending (while the prompt was being made) no longer lets the Claude reply run on, with the next messages waiting behind it.
+- The last dictation's recording (`$XDG_RUNTIME_DIR/bmo-voice.wav`) is deleted once whisper has read it: your voice is not kept.
+- A test run leaves nothing in `/tmp` (each run had left dozens of `bmo-*` folders), and the daemon's tests run with a home and a runtime folder of their own.
 - A long provider name ("Claude (subscription)") on its Brain tile in Settings stays on one line instead of wrapping over the tile's icon.
 
 - BMO's pixel font no longer joins "fi" into one letter on his screen: "firefox", "fier" and "fichier" read as written, in the reply, its charts and tables, the line above and the chips.
@@ -106,6 +110,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- Clearing the history (`/clear`, Settings › Clear history, `heybmo --clear`) erases every copy of the conversations, not only the timeline: the Claude CLI's own transcripts of BMO's sessions (the `.jsonl` files and session folders of BMO's project in `~/.claude/projects`; its `memory/` and every other project stay) and its tool logs for BMO, the old history files set aside (`history.json.v1-*`, `history.json.bad-*`), the pictures pasted in the chat, a dictation's recording and a window screenshot left behind; the daemon's log is emptied. It happens once the reply in progress has stopped and Claude has quit; a message sent meanwhile waits. What BMO keeps of you stays: what he was asked to remember and what he knows of the PC, the settings, the voice dictionary, the skills, the models. `/clear` also drops the pictures waiting in the composer.
 - Faster first action: BMO no longer loads the caveman skill before acting (its gist is in his prompt), which cost a round trip and ~13k tokens per turn; on the brain bench the action came 51 % sooner and a turn read 40 % fewer tokens. `bmo_act`'s keyframe guide moved to a `moves` skill (~750 fewer tokens in every request).
 - The default model is Claude Sonnet 5.5, plain requests going to Haiku 5.5 (Automatic model). A model already picked in Settings stays.
 - BMO offers to remember something rarely: only a clearly lasting preference or fact about the user.
