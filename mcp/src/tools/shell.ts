@@ -60,7 +60,12 @@ export function registerShell(s: McpServer): void {
         : auto
           ? 'Bmo ran a command'
           : 'Bmo wants to run a command';
-      const { yes, io } = await gate({ title, detail: command, why, admin, kind: 'shell', rule: d.rule }, auto);
+      // the card says the gate's reason too (it has more than one line, it touches .ssh…)
+      const shownWhy = auto ? why : `${why} (${d.why})`;
+      const { yes, io } = await gate(
+        { title, detail: command, why: shownWhy, admin, kind: 'shell', rule: d.rule },
+        auto,
+      );
       if (!yes) return refused;
       const held = ipc && io ? { ...io, done: () => {} } : io;
       // pkexec runs bash as root in the same folder: the command goes as an argument, never pasted into a string

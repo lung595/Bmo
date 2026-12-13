@@ -59,6 +59,14 @@ export function openIsland(
           a?.(m.yes === true);
         } else if (m.type === 'stop') stop();
       });
+    // a command too long for the card keeps its start and its end, and says it was cut
+    const d = card.detail;
+    const shown = {
+      title: card.title,
+      detail: d.length > 4000 ? `${d.slice(0, 2000)}\n…\n${d.slice(-2000)}` : d,
+      why: card.why ?? '',
+      kind: card.kind ?? '',
+    };
     c.once('connect', () =>
       res({
         ask: () =>
@@ -71,24 +79,9 @@ export function openIsland(
               clearTimeout(t);
               r(y);
             };
-            say({
-              type: 'ask',
-              title: card.title,
-              detail: card.detail.slice(0, 4000),
-              why: card.why ?? '',
-              admin: !!card.admin,
-              kind: card.kind ?? '',
-              rule: card.rule ?? '',
-            });
+            say({ type: 'ask', ...shown, admin: !!card.admin, rule: card.rule ?? '' });
           }),
-        run: () =>
-          say({
-            type: 'run',
-            title: card.title,
-            detail: card.detail.slice(0, 4000),
-            why: card.why ?? '',
-            kind: card.kind ?? '',
-          }),
+        run: () => say({ type: 'run', ...shown }),
         out: (t) => say({ type: 'out', text: t }),
         done: (code, failed) => {
           say({ type: 'ran', code, ...(failed ? { failed: maskSecrets(failed) } : {}) });
@@ -127,7 +120,7 @@ export async function confirm(title: string, detail: string, kind = ''): Promise
       '--action=yes=Allow',
       '--action=no=Deny',
       title,
-      detail.slice(0, 600),
+      detail.length > 600 ? `${detail.slice(0, 300)}\n…\n${detail.slice(-300)}` : detail,
     ],
     { timeout: 65000 },
   );
