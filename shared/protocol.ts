@@ -67,9 +67,10 @@ export type VoiceEngine = (typeof VOICE_ENGINES)[number];
 // Chatterbox Nano with hybrid-fish's takes (fast: the quickest and lightest, Auto's pick when M3 has no room)
 export const EXPRESSIVE_VOICES = ['hybrid-bmo', 'hybrid-fish', 'm3', 'fish', 'fast'] as const;
 export type ExpressiveVoice = (typeof EXPRESSIVE_VOICES)[number];
-// His mouth shapes while he speaks: lips shut (m, b, p), open (a), round (o, u, w), wide (e, i and most
-// consonants), lower lip on the teeth (f, v), and at rest between phrases
-export const VISEMES = ['rest', 'closed', 'open', 'round', 'wide', 'fv'] as const;
+// His mouth shapes while he speaks: at rest between phrases, lips shut (m, b, p), upper teeth on the lip (f, v),
+// open (a), half open (e, uh), wide with the teeth together (i and the quick consonants), round (o), puckered
+// (u, w, r, sh), the tongue up behind the teeth (l, n) and between them (th)
+export const VISEMES = ['rest', 'closed', 'fv', 'open', 'mid', 'wide', 'round', 'pucker', 'tongue', 'th'] as const;
 export type Viseme = (typeof VISEMES)[number];
 // The live cards under his screen
 export const WIDGETS = ['network', 'audio', 'screen', 'power'] as const;
@@ -595,9 +596,10 @@ export type ServerEvent =
   // an exchange was erased (after `clear`, `history` comes with none); busy: a reply still runs
   | { type: 'deleted'; at: number; busy: boolean }
   // his voice: speaking or not, and each sentence's mouth shapes as it plays. at: when its sound starts (ms since
-  // the epoch, the daemon's clock, which is the chat's); shapes: [ms from at, shape]; len: its length in ms
+  // the epoch, the daemon's clock, which is the chat's); shapes: [ms from at, shape, how wide it opens (0 to 1; fully when left out)];
+  // len: its length in ms; mood: the sentence's, which his mouth plays while it talks
   | { type: 'speaking'; on: boolean }
-  | { type: 'mouth'; at: number; shapes: [number, Viseme][]; len: number }
+  | { type: 'mouth'; at: number; shapes: [number, Viseme, number?][]; len: number; mood?: string }
   // he sings (daemon/src/sing.ts): the face's act, its mouth coming as a 'mouth'. at: when its sound starts (ms since
   // the epoch); len (ms), bpm, lead (s before the first note); notes: [ms from at, ms]; panels: Spider-Verse's pages
   // [ms from at, ms, word, size]
