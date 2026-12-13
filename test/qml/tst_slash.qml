@@ -11,6 +11,12 @@ Item {
     width: 720
     height: 528
 
+    property int dictionaryOpened: 0
+    // as on Chat.qml: the menu shows /dico because the chat has it
+    function openDictionary() {
+        dictionaryOpened++;
+    }
+
     // what the glass blurs: a sheet's colors
     Rectangle {
         id: stage
@@ -51,7 +57,7 @@ Item {
         id: menu
         backdrop: stage
         text: composer.text
-        hidden: ["dico"]
+        hidden: "openDictionary" in root ? [] : ["dico"]
         current: ({
                 "chatLang": daemon.chatLang,
                 "voiceLang": daemon.lang,
@@ -62,7 +68,11 @@ Item {
         x: composer.x
         y: composer.y - height - 8
         onTextAsked: text => composer.setText(text)
-        onRan: (command, setting, value) => composer.setText("")
+        onRan: (command, setting, value) => {
+            composer.setText("");
+            if (command === "dico")
+                root.openDictionary();
+        }
     }
     SignalSpy {
         id: ran
@@ -79,6 +89,7 @@ Item {
             composer.setText("");
             ran.clear();
             Object(Quickshell).written = [];
+            root.dictionaryOpened = 0;
         }
         function type(text) {
             for (const c of text)
@@ -104,7 +115,7 @@ Item {
             verify(!menu.open);
             type("/");
             tryVerify(() => menu.open);
-            compare(menu.items.map(i => i.name), ["new", "model", "lang", "voice", "look", "settings", "clear"]);
+            compare(menu.items.map(i => i.name), ["new", "model", "lang", "voice", "look", "dico", "settings", "clear"]);
             shot("open");
             type("l");
             compare(menu.items.map(i => i.name), ["lang", "look"]);
@@ -225,6 +236,18 @@ Item {
             shot("lang-both");
             keyClick(Qt.Key_Escape);
             daemon.lang = "auto";
+        }
+        // the chat has a dictionary (openDictionary): /dico is listed and opens it
+        function test_10_dico_opens_the_dictionary() {
+            composer.focusInput();
+            type("/di");
+            compare(menu.items.map(i => i.name), ["dico"]);
+            shot("dico");
+            keyClick(Qt.Key_Return);
+            compare(runs(), [["dico", "", ""]]);
+            compare(root.dictionaryOpened, 1);
+            compare(composer.text, "");
+            verify(!menu.open);
         }
         function test_7_space_still_talks_on_an_empty_field() {
             composer.focusInput();

@@ -2,7 +2,7 @@
 // then the real menu and composer with the keyboard (tst_slash.qml, Qt's qmltestrunner, skipped without it).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { COMMANDS, menuOf, pick, tab } from '../../qml/chat/slash.mjs';
@@ -66,6 +66,12 @@ test('Enter runs a command or opens its choices, Tab completes, a choice runs wi
   assert.deepEqual(pick(...at('/cl', 'clear')), { run: 'clear', setting: '', value: '' });
   assert.deepEqual(tab(...at('/cl', 'clear')), { text: '/clear' });
   assert.deepEqual(names('/clear '), ['clear']);
+});
+
+test('/dico shows in the chat: Chat.qml has openDictionary(), which its menu looks for', () => {
+  const chat = readFileSync(join(here, '../../qml/chat/Chat.qml'), 'utf8');
+  assert.match(chat, /function openDictionary\(\)/);
+  assert.match(chat, /hidden: "openDictionary" in chat \? \[\] : \["dico"\]/);
 });
 
 test('the menu with the keyboard: filter, Up and Down, Tab, Enter, Esc, a click; Space still talks', {
