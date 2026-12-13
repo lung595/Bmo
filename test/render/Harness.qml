@@ -30,6 +30,7 @@ Window {
             "name": "dance-talk",
             "setup": f => {
                 f.dancing = true;
+                f.busyW = 1;
                 f.talking = true;
                 f.t = 2.3;
             }

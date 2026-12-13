@@ -1,5 +1,6 @@
 import QtQuick
 import "acts.mjs" as Acts
+import "blend.mjs" as Blend
 import "body.mjs" as Body
 import "comic.mjs" as Comic
 import "dance.mjs" as Dance
@@ -79,9 +80,35 @@ Item {
     }
 
     function play(name) {
+        const was = scene ? null : poseAt(t);
         startPose = scene ? null : poseAt(comic ? held(t) : t);
         scene = name;
         sceneT = 0;
+        carry(was);
+    }
+
+    // What the pose he was in had over the new one when what he does changed at once (a move starts, is cut by
+    // another or ends, a fall, a scene, the seat), and when: the drawings that follow carry it on, fading
+    // (blend.mjs), so he goes on from where he was instead of snapping to where the new one starts
+    property var carried: null
+    property real carriedAt: 0
+    readonly property real carryLen: 0.3
+    // was: the pose just before the change; call it once the change is made
+    function carry(was) {
+        carried = null;
+        if (!was)
+            return;
+        carried = Blend.delta(was, scene === "swap" ? Swap.sceneAt(sceneT, startPose) : poseAt(t));
+        carriedAt = scene ? sceneT : clock;
+    }
+    function carriedOn(o) {
+        // on the clock that runs: a scene's own while it plays
+        const k = carried ? 1 - ((scene ? sceneT : clock) - carriedAt) / carryLen : 0;
+        return k > 0 ? Blend.shift(o, carried, k * k * (3 - 2 * k)) : o;
+    }
+    // The scene's pose at x seconds
+    function scenePose(x) {
+        return carriedOn(Swap.sceneAt(x, startPose));
     }
 
     Component.onCompleted: {
@@ -96,6 +123,8 @@ Item {
     // Both false leave the idle exactly as it was
     property bool talking: false
     property bool dancing: false
+    // How far he is into the dance on the spot (0: the idle); the clocks ease it, a still frame sets it
+    property real busyW: 0
     // While he works: "busy" (the dance on the spot), "new" (the music's dance at a fixed tempo) or "off"
     property string thinkDance: "busy"
 
@@ -224,9 +253,13 @@ Item {
     }
 
     function poseAt(t) {
-        const o = Poses.idleAt(t);
-        if (dancing && thinkDance === "busy")
-            Poses.dance(o, t);
+        let o = Poses.idleAt(t);
+        if (busyW > 0.001) {
+            // into the dance on the spot and out of it from the idle, an arm mid-wave included
+            const d = Poses.idleAt(t);
+            Poses.dance(d, t);
+            o = Blend.mix(o, d, 1 - busyW * busyW * (3 - 2 * busyW));
+        }
         const ax = actX();
         // the music's dance (or the new one while he works); a move or a fall takes over, then he comes back in
         const g = grooveNow(), w = g && ax >= actLen ? grooveW * Math.min(1, actLen > 0 ? (ax - actLen) / 0.6 : 1) : 0;
@@ -301,7 +334,7 @@ Item {
         if (reaction && clock < reactUntil)
             Object.assign(o.screen, reaction);
         Skate.finish(o);
-        return o;
+        return carriedOn(o);
     }
 
     // Something Bmo does when asked (the bmo_act tool): a move, and a face, for a moment
@@ -331,6 +364,18 @@ Item {
     // or words as the IPC takes them (skate.mjs); times: a named move done that many times in a row (1 to
     // Moves.MAX_TIMES), dizzy at the end from Moves.DIZZY_FROM on
     function doAct(move, mood, keys, skate, times) {
+        const was = scene ? null : poseAt(t), riding = act === "skate" && actX() < actLen;
+        startAct(move, mood, keys, skate, times);
+        // cut while he rode: the board is left to roll off along its nose
+        if (riding && was?.board && act !== "skate")
+            looseBoard = {
+                "at": clock,
+                "b": was.board,
+                "dir": [0.9 * Math.cos(was.board.yaw), 0, -0.9 * Math.sin(was.board.yaw)]
+            };
+        carry(was);
+    }
+    function startAct(move, mood, keys, skate, times) {
         actSeat = act !== "" && actX() < actLen ? 0 : tvW;
         looseBoard = null;
         feetFrom = null;
@@ -384,35 +429,31 @@ Item {
     function fall(dx, dy, kind) {
         const pool = Acts.fallsFor(dx, dy);
         fallKind = Acts.FALL_KINDS.includes(kind) ? kind : pool[Math.floor(Math.random() * pool.length)];
-        // from where he is now (mid-flip, mid-dance), so the fall starts with no jump
-        const cur = poseAt(t);
+        // from where he is now (mid-flip, mid-dance, his back turned), so the fall starts with no jump: his
+        // turns as their nearest ones to rest (late in a backflip he is a little short of upright, not a turn
+        // away from it), his arms where they were
+        const cur = poseAt(t), arms = Dance.armAngles(cur);
         const keys = [
             {
-                "t": 0.02,
-                "flip": cur.flip || 0,
-                "roll": cur.roll || 0,
+                "t": 0,
+                "flip": Blend.near(cur.flip || 0),
+                "roll": Blend.near(cur.roll || 0),
                 "lean": cur.lean || 0,
-                "sq": cur.sq || 1
+                "sq": cur.sq || 1,
+                "turn": Blend.near(cur.turn - restTurn - yawOff - Poses.idleAt(t).turn),
+                "armL": arms[0],
+                "armR": arms[1]
             }
         ].concat(Acts.fallKeys(fallKind, dx >= 0 ? 1 : -1));
-        // off the skateboard: from his height and his turn on it; the board flies off toward the pull
+        // off the skateboard: from his height on it; the board flies off toward the pull
         const board = act === "skate" ? cur.board : null;
-        if (act === "skate") {
+        if (act === "skate")
             keys[0].lift = cur.skLift;
-            keys[0].turn = cur.turn - restTurn - yawOff - Poses.idleAt(t).turn;
-        } else if (cur.dance) {
-            // from the dance: his turn and his arms too (facing us, an arm out), so the fall starts where he was
-            const arms = Dance.armAngles(cur);
-            keys[0].turn = cur.turn - restTurn - yawOff - Poses.idleAt(t).turn;
-            keys[0].armL = arms[0];
-            keys[0].armR = arms[1];
-            keys[0].t = 0;
-        }
         // how he gets up: the face on the last key, and what he says in the chat
         const reaction = ["vexed", "dazed", "laugh"][Math.floor(Math.random() * 3)];
         keys[keys.length - 1].mood = Acts.FALL_MOODS[reaction];
         const feet = board ? cur.skFeet : null;
-        doAct("", "", keys);
+        startAct("", "", keys);
         act = "fall";
         actHolds = comic ? [Acts.fallMoment(fallKind, dx)] : [];
         if (board) {
@@ -423,6 +464,7 @@ Item {
                 "dir": [dx >= 0 ? 0.9 : -0.9, 0, dx >= 0 ? -0.435 : 0.435]
             };
         }
+        carry(scene ? null : cur);
         // in Spider-Verse he is up later by the freeze frame's hold
         fell(reaction, keys[keys.length - 1].t + holdLen(), board ? "skate" : "", 0.4);
     }
@@ -474,6 +516,24 @@ Item {
     // Seconds on the clock from the act's start to a moment a of the act, the held moments before it included
     function realAt(a) {
         return a + actHolds.filter(h => h.at < a).reduce((s, h) => s + addedLen(h), 0);
+    }
+    // Spider-Verse: the idle's time a drawing shows. A freeze frame holds it back (the dance's, or a move's own,
+    // so the drawing stays still); after a move's it catches up over 0.6 s instead of jumping ahead by the hold
+    function drawTime() {
+        if (grooveHold)
+            return grooveHold.t;
+        let x = clock - actFrom, lag = 0;
+        for (const h of actHolds) {
+            const len = holdLen(h);
+            if (x < h.at)
+                break;
+            if (x < h.at + len)
+                return t - lag - (x - h.at) * SwapComic.COMIC_PACE;
+            const u = Math.min(1, (x - h.at - len) / 0.6);
+            lag += len * SwapComic.COMIC_PACE * (1 - u * u * (3 - 2 * u));
+            x -= addedLen(h);
+        }
+        return t - lag;
     }
 
     // At rest he faces the chat on his right. A drag turns him off it (yawOff about his upright
@@ -565,7 +625,7 @@ Item {
         if (scene !== "swap")
             return poseAt(held(t));
         // Bmo on held time, the camera on the real time
-        const o = Swap.sceneAt(held(sceneT), startPose);
+        const o = scenePose(held(sceneT));
         o.cam = Swap.sceneAt(sceneT, startPose).cam;
         return o;
     }
@@ -602,17 +662,23 @@ Item {
         }
         const g = grooveNow();
         grooveW = toward(grooveW, target && !watching ? 1 : 0, 1.6, dt);
+        busyW = toward(busyW, dancing && thinkDance === "busy" ? 1 : 0, 3.5, dt);
         if (!target && grooveW <= 0)
             grooveLast = null;
         calmW = toward(calmW, talking || mouthTracks.length ? 1 : 0, 2, dt);
         // a move, a scene or the video paused stands him up; after it he hops back into his seat, never snapped down
         const acting = act !== "" && actX() < actLen;
-        tvW = toward(tvW, Tv.seatWant({
+        const seat = Tv.seatWant({
             "tv": tv,
             "playing": artPlaying,
             "acting": acting,
             "scene": !!scene
-        }) ? 1 : 0, 1.8, dt);
+        });
+        // he starts to sit from where he was (dancing, an arm mid-wave)
+        const up = seat && tvW <= 0.001 ? poseAt(t) : null;
+        tvW = toward(tvW, seat ? 1 : 0, 1.8, dt);
+        if (up)
+            carry(up);
         artK = toward(artK, art && artReady && (tv || clock < artUntil) ? 1 : 0, 4, dt);
         tvSwitch(acting);
         // Spider-Verse: now and then a freeze frame on the dance, on the beat its set holds it
@@ -665,17 +731,23 @@ Item {
             tvW = 1;
             tvScreen = "art";
         }
+        // a move about to end, or his rise from the seat: the pose it leaves, to go on from
+        const ax = actX(), acting = !scene && act !== "" && ax < actLen, rising = !scene && tvW > 0.001 && tvW < 0.12;
+        const was = acting || rising ? poseAt(t) : null;
         clock += dt;
         sincePaint += dt;
         if (scene) {
             sceneT += dt;
             if (sceneT >= sceneLength) {
+                const last = poseNow();
                 scene = "";
                 startPose = null;
                 t = 0;
                 // the scene ends facing front: he turns back to the chat on the spring
                 yawOff = -restTurn;
                 yawVel = 0;
+                // into what he does next (the music's dance) from the scene's last pose
+                carry(last);
                 sceneFinished();
             }
         } else {
@@ -683,6 +755,9 @@ Item {
             settle(dt);
         }
         ease(dt);
+        // (the dizzy end after many in a row starts from the last one's pose too)
+        if (was && !scene && (acting ? actX() >= (actTail && ax < actMain ? actMain : actLen) : tvW <= 0.001))
+            carry(was);
         // the lines boil when the drawing changes
         pose = Math.floor((scene ? sceneT : t) * boilRate);
     }
@@ -729,7 +804,7 @@ Item {
                 const gh = inScene ? null : face.grooveHold;
                 const hu = inScene ? -1 : gh ? (face.clock - gh.from) * SwapComic.COMIC_PACE : face.holdU();
                 const ct = inScene ? SwapComic.comicTime(face.sceneT) : {
-                    "a": gh ? gh.t : face.t - Math.max(0, hu),
+                    "a": face.drawTime(),
                     "fz": -1,
                     "u": Math.max(0, hu)
                 };
@@ -737,7 +812,7 @@ Item {
                 const th = face.held(x);
                 const from = face.startPose;
                 Comic.comicPaint(ctx, width, height, face.sheetWidth, face.sheetHeight, {
-                    "pose": inScene ? (time => Swap.sceneAt(time, from)) : face.poseAt,
+                    "pose": inScene ? face.scenePose : face.poseAt,
                     "t": x,
                     "th": th,
                     "dt": 1 / (face.rateAt(x) || 12),

@@ -40,7 +40,7 @@ export function gag(o, act, fallKind, ax) {
 // Dizzy after a move done many times in a row: he sways on his feet, eyes shut, stars round his head (the
 // dizzy fall's), then shakes it off happy. Keys from the end of the last one; the stars x seconds in
 // biome-ignore format: tables of keys and data read best as rows
-export const DIZZY_KEYS = [{ "t": 0.05, "sq": 0.94, "armL": 1.1, "armR": 1.1, "mood": "dizzy" },
+export const DIZZY_KEYS = [{ "t": 0.15, "sq": 0.94, "armL": 1.1, "armR": 1.1, "mood": "dizzy" },
                            { "t": 0.35, "roll": 0.13, "lean": 0.05, "sq": 1, "armL": 1.3, "armR": 0.8 },
                            { "t": 0.7, "roll": -0.11, "lean": -0.03, "armL": 0.8, "armR": 1.3 },
                            { "t": 1.05, "roll": 0.08, "lean": 0.03, "armL": 1.2, "armR": 0.9 },
