@@ -62,6 +62,7 @@ in a QML folder also needs `dms restart`. The daemon reloads when it restarts (i
 ```sh
 npm test               # node:test: the daemon, the MCP server, the QML side's pure modules
 npm run test:render    # draws the face headless and compares with test/render/ref/
+npm run test:sweep     # the winter sweater frame by frame (a turn, every move): lists what pops and a sleeve glued on his front or a hand hidden in its cuff (10 min; -- --limbs, -- --box: the limbs' and box's sweeps with it on)
 npm run check          # tsc (strict, no emit), Biome, qmllint (no warning) and qmlformat
 npm run fmt            # Biome and qmlformat write their fixes
 ```

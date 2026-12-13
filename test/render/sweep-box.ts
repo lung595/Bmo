@@ -60,6 +60,9 @@ export function recorder() {
     bezierCurveTo(_a: number, _b: number, _c: number, _d: number, x: number, y: number) {
       ctx.lineTo(x, y);
     },
+    quadraticCurveTo(_a: number, _b: number, x: number, y: number) {
+      ctx.lineTo(x, y);
+    },
     fill: () => keep('fill', st.fillStyle),
     stroke: () => keep('stroke', st.strokeStyle),
     clip: () => keep('clip', ''),

@@ -76,7 +76,7 @@ Window {
                     const p = v.p(xf.pt([cx * Dim.W / 2, B + cy * Dim.H, cz * Dim.D / 2]));
                     box.push([(p[0] - o.ox) / o.s, (p[1] - o.oy) / o.s]);
                 }
-        return {
+        const r = {
             "t": face.clock,
             "near": tr.near,
             "shows": tr.shows,
@@ -87,6 +87,10 @@ Window {
             "legL": limb(tr.legs[-1], o),
             "legR": limb(tr.legs[1], o)
         };
+        // with the winter sweater on, what may go wrong with its sleeves (test/render/sweater-sweep.ts --limbs)
+        if (tr.sleeves)
+            r.sleeves = tr.sleeves;
+        return r;
     }
     function run(face) {
         const sc = spec.scenarios[index], lines = [];
