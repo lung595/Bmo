@@ -57,7 +57,7 @@ export const ITEMS: Item[] = [
     kind: 'user',
     name: 'Expressive voice',
     mono: 'chatterbox + takes',
-    use: 'Moods, laughs and “Ta-da!”. On the NVIDIA GPU, about 4 GB of video memory while he talks (2.5 GB for Fast).',
+    use: 'Moods, laughs and “Ta-da!”. On the NVIDIA GPU, about 4 GB of video memory while he talks (3 GB for Fast).',
     needs: ['piper', 'uv'],
     dl: 11500,
     disk: 13000,

@@ -22,7 +22,7 @@ const MODEL = process.env.BMO_VOICE_MODEL || join(import.meta.dirname, '../../as
 // lab for now, an installer later
 export const EXPRESSIVE = process.env.BMO_EXPRESSIVE || join(homedir(), '.local/share/heybmo/expressive');
 const EXPRESSIVE_WORKER = join(import.meta.dirname, 'speech-expressive.py');
-// A voice not used this long is unloaded (the expressive one holds 2.5 to 4.3 GB of VRAM)
+// A voice not used this long is unloaded (the expressive one holds 3 to 4.3 GB of VRAM)
 const IDLE_MS = Number(process.env.BMO_VOICE_IDLE_MS) || 10 * 60_000;
 // Auto leaves the GPU alone below this much free VRAM (what the voice holds, and a margin): a game or a model
 // already uses it. A hybrid holds M3 alone: fish-speech only made its takes, once. Short of it for its voice, Auto

@@ -8,7 +8,7 @@ a word, which frees its VRAM. Settings › Expressive voice (BMO_VOICE_EXPRESSIV
   m3          : Chatterbox multilingual v3 weights in English, its exaggeration set by the reply's mood (about 4.4 GB),
                 its own interjection takes
   fish        : fish-speech 1.5 cloning the Fish Audio BMO voice's sample (speech-fish.py, a child in its own venv)
-  fast        : Chatterbox Nano (about 2.5 GB) cloning the same sample, with hybrid-fish's takes: the quickest, a few
+  fast        : Chatterbox Nano (about 3 GB) cloning the same sample, with hybrid-fish's takes: the quickest, a few
                 more wrong words, no moods; Auto's pick when M3 has no room
 A hybrid holds M3 alone while it speaks: fish-speech (and RVC) run only while its takes are made, before M3 loads.
 
@@ -31,7 +31,7 @@ take twice in a row, from its first sound: at its sentence's loudness (LOUDER), 
 the sentence's first.
 Speed: M3's flow takes FLOW_STEPS (5, not heard against 10), and T3 runs in bf16 in CUDA graphs (speech_t3.py) from the
 load; between replies they give way to torch.compile's, one at a time, once a child process has filled its cache
-(TORCHINDUCTOR_CACHE_DIR, ~/.cache/heybmo/inductor: ~45 s the first time, ~10 s after). A reply that opens on a kept
+(TORCHINDUCTOR_CACHE_DIR, ~/.cache/heybmo/inductor: ~35 s and 2 GB of VRAM the first time, ~8 s after). A reply that opens on a kept
 interjection ("Done!", "Beep boop!") plays it at once while the rest is generated.
 Files: BMO_EXPRESSIVE (default ~/.local/share/heybmo/expressive): venv/ (this python), hf/ (HF_HOME: Chatterbox,
 wav2vec2), ref.wav (M3's voice prompt, bmo.onnx's own voice), fish/ (venv/, checkpoint/: fish-speech 1.5, whose
@@ -383,7 +383,7 @@ class M3:
         flow = self.tts.s3gen.inference
         self.tts.s3gen.inference = lambda *a, **kw: flow(*a, **{**kw, "n_cfm_timesteps": FLOW_STEPS})
         # T3 in CUDA graphs (speech_t3.py): plain ones at once, compiled ones between replies once torch.compile's
-        # cache is filled, by a process of its own the first time (~30 s); T3.inference stays if the graphs fail
+        # cache is filled, by a process of its own the first time (~35 s); T3.inference stays if the graphs fail
         self.t3 = self.child = None
         try:
             import torch
@@ -438,7 +438,7 @@ class M3:
         return y.squeeze(0).numpy()
 
 
-# Chatterbox Nano (a GPT-2 small T3 and a 2-step S3Gen, about 2.5 GB): the quickest, a little less exact than M3 (4%
+# Chatterbox Nano (a GPT-2 small T3 and a 2-step S3Gen, about 3 GB): the quickest, a little less exact than M3 (4%
 # of words wrong for whisper, M3 2%) and without its moods
 class Nano:
     def __init__(self, ref):
