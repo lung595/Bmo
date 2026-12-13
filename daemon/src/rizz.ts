@@ -3,11 +3,10 @@
 // flirt or "rizz", half the time the model writes a cheeky line of its own instead. The dice are rolled here,
 // never by the model.
 import type { Lang } from '../../shared/protocol.ts';
-import { looksEnglish, Sentences } from './say-block.ts';
+import { firstSentence, looksEnglish } from './say-block.ts';
 
 // the line at the start of his reply and in his bubble, in the reply's language, and what he says aloud
 export const RIZZ_LINES = { fr: "T'es en manque hein !", en: 'Feeling needy, huh?' };
-export const RIZZ_SAID = 'Feeling needy, huh?';
 
 // what the model is told, ahead of the message, when the line is its own
 export const RIZZ_NOTE =
@@ -114,13 +113,8 @@ export function rizzGag(text: string, chatLang: Lang, rand = Math.random) {
 export function ownLine(shown: string, end: boolean): string | null {
   const s = shown.trimStart();
   const nl = s.indexOf('\n');
-  const line = nl >= 0 ? s.slice(0, nl) : end ? (new Sentences().push(`${s} `)[0] ?? '') : null;
+  const line = nl >= 0 ? s.slice(0, nl) : end ? firstSentence(s) : null;
   if (line === null) return null;
   const l = line.replace(/[*_`#>]/g, '').trim();
   return l.length <= 60 ? l : '';
-}
-
-// The first sentence of what he says aloud
-export function firstSaid(said: string): string {
-  return new Sentences().push(`${said} `)[0] ?? '';
 }

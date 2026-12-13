@@ -9,7 +9,7 @@ import type { ServerEvent } from '../../shared/protocol.ts';
 import { Approvals } from '../src/approvals.ts';
 import { Conversation } from '../src/conversation.ts';
 import type { Brains } from '../src/providers/hub.ts';
-import { ownLine, RIZZ_LINES, RIZZ_NOTE, RIZZ_SAID, rizzGag, rizzTrigger } from '../src/rizz.ts';
+import { ownLine, RIZZ_LINES, RIZZ_NOTE, rizzGag, rizzTrigger } from '../src/rizz.ts';
 
 const TRIGGERS: (readonly [string, 'update' | 'flirt', 'fr' | 'en' | null])[] = [
   ...[
@@ -220,7 +220,7 @@ test("rizz: his line starts the reply at once, before the model's words, and sta
   const c = await open(() => 0.1, '<say>On it! Updates coming.</say>Je lance la mise à jour.');
   await c.conv.say('fais les mises à jour');
   const evs = c.evs.filter((e) => ['rizz', 'delta', 'done'].includes(e.type));
-  assert.deepEqual(evs[0], { type: 'rizz', line: "T'es en manque hein !", said: RIZZ_SAID });
+  assert.deepEqual(evs[0], { type: 'rizz', line: "T'es en manque hein !", said: RIZZ_LINES.en });
   assert.deepEqual(evs[1], { type: 'delta', text: "T'es en manque hein !\n\n" });
   const done = evs.at(-1) as { text: string };
   assert.equal(done.text, "T'es en manque hein !\n\nJe lance la mise à jour.");

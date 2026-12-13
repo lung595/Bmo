@@ -239,10 +239,13 @@ export function looksEnglish(text: string): boolean {
   return en >= 2 && en > 2 * fr;
 }
 
+// The first whole sentence of a text, '' when there is none
+export const firstSentence = (s: string): string => new Sentences().push(`${s} `)[0] ?? '';
+
 // The model forgot the block: say nothing, unless the reply is English and starts with a short sentence, which
 // is then said alone (a long or non-English reply would not be BMO's short spoken version)
 export function fallbackLine(shown: string): string {
   if (!looksEnglish(shown)) return '';
-  const first = new Sentences().push(`${shown.replace(/`[^`]*`/g, 'this')} `)[0] ?? '';
+  const first = firstSentence(shown.replace(/`[^`]*`/g, 'this'));
   return first.length <= 120 ? first : '';
 }

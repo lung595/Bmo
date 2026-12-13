@@ -42,9 +42,9 @@ import { priceOf } from './providers/models-dev.ts';
 import { isProvider, label, PROVIDER_DEFS } from './providers/registry.ts';
 import { BrainError, type TurnEnd } from './providers/types.ts';
 import { type Call, matchQuick, type Outcome, type Quick } from './quick.ts';
-import { firstSaid, ownLine, RIZZ_NOTE, RIZZ_SAID, rizzGag } from './rizz.ts';
+import { ownLine, RIZZ_LINES, RIZZ_NOTE, rizzGag } from './rizz.ts';
 import { route } from './router.ts';
-import { fallbackLine, SayFilter, Sentences, splitSay } from './say-block.ts';
+import { fallbackLine, firstSentence, SayFilter, Sentences, splitSay } from './say-block.ts';
 import { loadSong, singEvent, sungShapes } from './sing.ts';
 import { type Speaker, voiceReady } from './speech.ts';
 
@@ -525,7 +525,7 @@ export class Conversation {
     this.lead = rizz?.line ? `${rizz.line}\n\n` : '';
     this.ownRizz = !!rizz && !rizz.line;
     if (rizz?.line) {
-      this.broadcast({ type: 'rizz', line: rizz.line, said: RIZZ_SAID });
+      this.broadcast({ type: 'rizz', line: rizz.line, said: RIZZ_LINES.en });
       this.reply = this.lead;
       this.broadcast({ type: 'delta', text: this.lead });
     }
@@ -815,7 +815,7 @@ export class Conversation {
     const line = ownLine(shown, end);
     if (line === null) return;
     this.ownRizz = false;
-    this.broadcast({ type: 'rizz', line, said: this.speakTurn ? '' : firstSaid(said) });
+    this.broadcast({ type: 'rizz', line, said: this.speakTurn ? '' : firstSentence(said) });
   }
 
   // the block's words, said sentence by sentence as each one is whole; closed: the block ended, so the last
