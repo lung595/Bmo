@@ -176,7 +176,7 @@ export async function withAccess(
   const access = loadTrust()[cat];
   if (access === 'off')
     return text(
-      `The user turned ${NAMES[cat]} off (Settings › Approvals). Say so; do not try another way, such as run_shell.`,
+      `The user turned ${NAMES[cat]} off (Settings › Permissions). Say so; do not try another way, such as run_shell.`,
       true,
     );
   const auto = access === 'allowed';

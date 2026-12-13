@@ -116,7 +116,7 @@ export function registerWindows(s: McpServer): void {
     {
       description:
         'List the open windows in niri (id, app id, title, workspace id, focused) and the workspaces (id, index on its screen, screen, name, active). ' +
-        'The user may have turned windows off, or asked for a card each time (Settings › Approvals).',
+        'The user may have turned windows off, or asked for a card each time (Settings › Permissions).',
       annotations: { readOnlyHint: true },
     },
     async () =>

@@ -352,7 +352,7 @@ test('a category off: every tool of it refuses and says so, nothing runs', async
     for (const [name, args] of calls) {
       const r: any = await c.callTool({ name, arguments: args });
       assert.equal(r.isError, true, name);
-      assert.match(textOf(r), /The user turned .+ off \(Settings › Approvals\)/, name);
+      assert.match(textOf(r), /The user turned .+ off \(Settings › Permissions\)/, name);
     }
     // only the cards' window names were looked up
     assert.deepEqual(

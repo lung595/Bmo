@@ -49,7 +49,7 @@ export function registerNotifications(s: McpServer): void {
     {
       description:
         "The desktop's notifications: read the latest ones and whether do-not-disturb is on (secrets come back masked); send the user a notification; turn do-not-disturb on (for some minutes, or until turned off) or off. " +
-        'The user may have turned this off, or asked for a card each time (Settings › Approvals).',
+        'The user may have turned this off, or asked for a card each time (Settings › Permissions).',
       inputSchema: {
         action: z.enum(['read', 'send', 'dnd']),
         count: z.number().int().min(1).max(50).optional().describe('read: how many, newest first (10 by default)'),

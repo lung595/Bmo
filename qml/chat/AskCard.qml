@@ -86,7 +86,7 @@ Column {
         role: M3E.type.bodySmall
         width: parent.width
         visible: !!card.ask?.rule
-        text: "Always allow runs every “" + (card.ask?.rule ?? "") + "” command without asking. Settings › Approvals lists them."
+        text: "Always allow runs every “" + (card.ask?.rule ?? "") + "” command without asking. Settings › Permissions lists them."
         color: Qt.alpha(M3E.bmo.secondary, 0.7)
         wrapMode: Text.Wrap
     }
