@@ -161,5 +161,23 @@ Item {
                 verify(findChild(screen, "row-" + id) !== null, id);
             verify(root.yOf(findChild(screen, "row-5")) < root.yOf(reply));
         }
+
+        // a running command's next output batch updates its row: the same row, still closed if the user closed it
+        function test_output_batch_keeps_the_row() {
+            const running = Object.assign({}, root.moved[1], {
+                state: "running",
+                out: "a"
+            });
+            root.show([running]);
+            const row = findChild(screen, "row-2");
+            verify(row.open);
+            row.open = false;
+            root.show([Object.assign({}, running, {
+                    out: "a\nb"
+                })]);
+            compare(findChild(screen, "row-2"), row);
+            verify(!row.open);
+            compare(row.modelData.out, "a\nb");
+        }
     }
 }

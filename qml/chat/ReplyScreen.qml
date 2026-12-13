@@ -117,8 +117,11 @@ Rectangle {
                 elide: Text.ElideRight
             }
             Repeater {
-                model: screen.rowsView.first ? [] : screen.rowsView.rows
+                // a count, not the rows: an output batch updates each row, never rebuilds them (or undoes a row opened)
+                model: screen.rowsView.first ? 0 : screen.rowsView.rows.length
                 CommandRow {
+                    required property int index
+                    modelData: screen.rowsView.rows[index]
                     objectName: "row-" + modelData.id
                     width: screenCol.width
                     onStopRequested: id => screen.client.stopCmd(id)
@@ -196,8 +199,10 @@ Rectangle {
                 }
             }
             Repeater {
-                model: screen.rowsView.first && !screen.live ? screen.rowsView.rows : []
+                model: screen.rowsView.first && !screen.live ? screen.rowsView.rows.length : 0
                 CommandRow {
+                    required property int index
+                    modelData: screen.rowsView.rows[index]
                     objectName: "row-" + modelData.id
                     width: screenCol.width
                     onStopRequested: id => screen.client.stopCmd(id)

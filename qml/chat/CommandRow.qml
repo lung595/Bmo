@@ -9,7 +9,7 @@ import "../common"
 Column {
     id: cmdItem
 
-    required property var modelData
+    property var modelData
     property bool open: modelData.state === "running"
     readonly property color fixedGrey: "#9aa5a0"
     signal stopRequested(string id)
