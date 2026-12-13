@@ -96,10 +96,15 @@ if (lint) {
   const linted = files.filter((f) => !skipped.includes(f) && !f.startsWith('test/qml/stubs/'));
   const tree = root ? mirror(root) : null;
   try {
-    const r = spawnSync(qmllint, [...(tree ? ['-I', tree] : []), '--max-warnings', '0', ...linted], {
-      cwd: repo,
-      encoding: 'utf8',
-    });
+    // absolute paths: given a relative one, qmllint misses the singletons its folder's qmldir declares
+    const r = spawnSync(
+      qmllint,
+      [...(tree ? ['-I', tree] : []), '--max-warnings', '0', ...linted.map((f) => join(repo, f))],
+      {
+        cwd: repo,
+        encoding: 'utf8',
+      },
+    );
     const out = (r.stdout + r.stderr).trim();
     if (out) console.log(out);
     if (r.status !== 0) failed = true;
