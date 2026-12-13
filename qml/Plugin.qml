@@ -634,6 +634,11 @@ Item {
             settings.setModel(provider, model);
             return "ok";
         }
+        // dms ipc call heybmo paintMs: how long the open sheet's BMO took to draw his last frame, in ms (the winter
+        // sweater's cost on a machine)
+        function paintMs(): string {
+            return root.chat ? String(root.chat.paintMs()) : "not open";
+        }
         // dms ipc call heybmo snap /path.png: saves the open sheet as an image (a screenshot would
         // put its own notice in the Island and push Bmo out)
         function snap(path: string): string {

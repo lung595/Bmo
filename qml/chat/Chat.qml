@@ -184,6 +184,10 @@ FocusScope {
         return !!cell;
     }
     // the music as BMO follows it (the IPC's music)
+    // how long his last frame took to draw, in ms (dms ipc call heybmo paintMs)
+    function paintMs() {
+        return box.face.paintMs;
+    }
     function musicState() {
         return music.report();
     }
