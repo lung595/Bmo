@@ -20,7 +20,7 @@ import { loadHistory } from './history.ts';
 import { ITEMS } from './install/catalog.ts';
 import { power, probe } from './install/detect.ts';
 import { Installer } from './install/installer.ts';
-import { gpuNow, Prefill, prefilled } from './install/prefill.ts';
+import { gpuNow, Prefill, prefilled, wantPrefill } from './install/prefill.ts';
 import { readLines, writeLine } from './json-lines.ts';
 import { refreshProfile } from './knowledge.ts';
 import { logged } from './log.ts';
@@ -82,9 +82,9 @@ export async function serve(): Promise<void> {
   const voiceNow = () => conversation.config().expressiveVoice;
   const prefill = new Prefill({
     idle: () => {
-      const m = machine(voiceNow());
+      const c = conversation.config();
       return {
-        wanted: m.installed && m.cuda && !m.battery && !prefilled(),
+        wanted: wantPrefill(c.voice, c.voiceEngine, machine(c.expressiveVoice)) && !prefilled(),
         voice: speaker.loaded === 'expressive',
         localAI: brains.local.awake(),
         busy: conversation.busy,

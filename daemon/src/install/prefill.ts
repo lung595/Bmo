@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { lstat, mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { VoiceEngine, VoiceMode } from '../../../shared/protocol.ts';
 import { CACHE_DIR } from '../config.ts';
 
 export const CUDA_DIR = join(CACHE_DIR, 'cuda');
@@ -70,8 +71,17 @@ export async function prefill(
   return true;
 }
 
-// What the daemon knows when it thinks of filling the cache. wanted: the expressive voice installed, a CUDA GPU, on AC
-// power, not filled for this driver; voice: the expressive worker loaded; localAI: the local AI awake; busy: a reply
+// the cache is worth filling: the voice would be loaded (Voice not Off, the engine Expressive or Auto: Light never loads
+// it), its files there, a CUDA GPU, on AC power. Switched to Expressive later, the next tick starts it
+export function wantPrefill(
+  mode: VoiceMode,
+  engine: VoiceEngine,
+  m: { installed: boolean; cuda: boolean; battery: boolean },
+): boolean {
+  return mode !== 'off' && engine !== 'light' && m.installed && m.cuda && !m.battery;
+}
+
+// What the daemon knows when it thinks of filling the cache. wanted: wantPrefill, and not filled for this driver; voice: the expressive worker loaded; localAI: the local AI awake; busy: a reply
 // runs; quietMs: since the user's last word, message or opening of the Island; needMb: the VRAM the voice holds and a
 // margin (AUTO_FREE_MB); gpu: the GPU now, asked last (nvidia-smi is slow)
 export type Idle = {

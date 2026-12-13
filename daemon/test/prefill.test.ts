@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { type Idle, mayPrefill, Prefill, prefill, prefilled, QUIET_MS } from '../src/install/prefill.ts';
+import { type Idle, mayPrefill, Prefill, prefill, prefilled, QUIET_MS, wantPrefill } from '../src/install/prefill.ts';
 
 const idle = (o: Partial<Idle> = {}): Idle => ({
   wanted: true,
@@ -30,6 +30,44 @@ const until = async (ok: () => boolean) => {
   for (let i = 0; i < 400 && !ok(); i++) await new Promise((r) => setTimeout(r, 5));
   assert.ok(ok());
 };
+
+test('the prefill is wanted only for a voice that would be loaded: Voice on, Expressive or Auto, on a CUDA PC', () => {
+  const pc = { installed: true, cuda: true, battery: false };
+  for (const mode of ['dictation', 'always'] as const)
+    for (const engine of ['expressive', 'auto'] as const)
+      assert.equal(wantPrefill(mode, engine, pc), true, mode + engine);
+  // Light never loads it, Voice Off says nothing
+  for (const mode of ['off', 'dictation', 'always'] as const) assert.equal(wantPrefill(mode, 'light', pc), false, mode);
+  for (const engine of ['expressive', 'auto'] as const) assert.equal(wantPrefill('off', engine, pc), false, engine);
+  // no voice, no CUDA GPU, on battery
+  for (const k of ['installed', 'cuda'] as const)
+    assert.equal(wantPrefill('always', 'expressive', { ...pc, [k]: false }), false, k);
+  assert.equal(wantPrefill('always', 'expressive', { ...pc, battery: true }), false);
+});
+
+test('switched from Light to Expressive, the daemon still up: the next tick fills the cache', async () => {
+  let engine: 'light' | 'expressive' = 'light';
+  let spawned = 0;
+  const p = new Prefill({
+    idle: () => idle({ wanted: wantPrefill('always', engine, { installed: true, cuda: true, battery: false }) }),
+    spawn: () => {
+      spawned++;
+      const c = Object.assign(new EventEmitter(), { kill: () => true });
+      setImmediate(() => c.emit('exit', 0));
+      return c as never;
+    },
+    dir: await temp(),
+    driver: '1.0',
+    log: () => undefined,
+  });
+  assert.equal(p.awake(), false);
+  p.tick();
+  assert.equal(spawned, 0);
+  engine = 'expressive';
+  assert.equal(p.awake(), true);
+  p.tick();
+  await until(() => spawned > 0);
+});
 
 test('the prefill runs only when BMO is idle and the GPU is free', () => {
   assert.equal(mayPrefill(idle()), true);
