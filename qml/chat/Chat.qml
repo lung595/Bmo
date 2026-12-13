@@ -69,10 +69,8 @@ FocusScope {
     // a scene, or a gag: fart, hey, rizz, skate:<tricks> (as `dms ipc call heybmo skate` takes them),
     // move:<name>:<times>
     function play(name) {
-        if (name === "fart" || name === "hey")
+        if (name === "fart" || name === "hey" || name === "rizz")
             doAct(name, "");
-        else if (name === "rizz")
-            rizz("T'es en manque hein !", "Feeling needy, huh?");
         else if (name.startsWith("skate"))
             doAct("skate", "", null, {
                 "words": name.slice(6)
@@ -86,6 +84,11 @@ FocusScope {
     }
     // skate: the tricks asked for; times: a named move in a row (Face.doAct)
     function doAct(move, mood, keys, skate, times) {
+        // the rizz gag asked for (bmo_act, the IPC): its line in the reply's language; the daemon's own brings its line
+        if (move === "rizz" && !keys) {
+            rizz(chatLang === "en" ? "Feeling needy, huh?" : "T'es en manque hein !", "Feeling needy, huh?");
+            return;
+        }
         box.face.doAct(move, mood, keys, skate, times);
         // the gags speak: hey as the hey face opens its mouth, a word after the fart
         if (box.face.act === "hey")

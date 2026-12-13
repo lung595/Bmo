@@ -57,6 +57,9 @@ test('act skate: trick then the combo, unknown ones dropped, at most 5, only wit
 });
 
 test('act times: a named move up to 5 times in a row, once for a scene, a gag, a ride or keys', () => {
+  // the rizz gag is a move bmo_act may ask for
+  const rizz = actEvent({ move: 'rizz', times: 3 });
+  assert.ok(rizz.type === 'act' && rizz.move === 'rizz');
   const times = (m: object) => {
     const ev = actEvent(m);
     return ev.type === 'act' ? ev.times : null;
@@ -66,7 +69,7 @@ test('act times: a named move up to 5 times in a row, once for a scene, a gag, a
   assert.equal(times({ move: 'frontflip', times: 10 }), 5);
   assert.equal(times({ move: 'spin', times: 2.7 }), 2);
   for (const t of [1, 0, -4, '5', Number.NaN, null]) assert.equal(times({ move: 'backflip', times: t }), undefined);
-  for (const move of ['recharge', 'fart', 'skate', '']) assert.equal(times({ move, times: 4 }), undefined);
+  for (const move of ['recharge', 'fart', 'rizz', 'skate', '']) assert.equal(times({ move, times: 4 }), undefined);
   assert.equal(times({ move: 'frontflip', times: 4, keys: [{ t: 1, flip: 6 }] }), undefined);
   assert.equal(cleanTimes('cartwheel', 99), 5);
 });

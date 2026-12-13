@@ -52,7 +52,7 @@ export function cleanTricks(trick: unknown, tricks: unknown): Trick[] | undefine
 }
 
 // The moves that make no sense twice in a row: a scene, a gag, a ride (its combo is its own repeat)
-const ONCE: Move[] = ['recharge', 'fart', 'skate'];
+const ONCE: Move[] = ['recharge', 'fart', 'rizz', 'skate'];
 
 // How many times in a row: a whole number from 1 to MAX_TIMES (more is MAX_TIMES), 1 for anything else
 export function cleanTimes(move: Move | '', times: unknown): number {

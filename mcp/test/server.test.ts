@@ -247,6 +247,8 @@ test('user wins: a change the user overrode tells Bmo so; show_widget reaches th
     for (let i = 0; i < 50 && !got.some((l) => l.includes('"times"')); i++) await new Promise((r) => setTimeout(r, 20));
     assert.equal(JSON.parse(got.find((l) => l.includes('"times"'))!).times, 10);
     assert.equal(textOf(await c.callTool({ name: 'bmo_act', arguments: { move: 'backflip', times: 3 } })), 'ok');
+    // the rizz gag: a move he may ask for himself, once whatever times says
+    assert.equal(textOf(await c.callTool({ name: 'bmo_act', arguments: { move: 'rizz', times: 9 } })), 'ok');
   } finally {
     await c.close();
     srv.close();

@@ -30,6 +30,7 @@ export const MOVES = [
   'celebrate',
   'recharge',
   'fart',
+  'rizz',
   'skate',
 ] as const;
 export type Move = (typeof MOVES)[number];

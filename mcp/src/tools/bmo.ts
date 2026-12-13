@@ -19,6 +19,8 @@ export function registerBmo(s: McpServer): void {
           .optional()
           .describe(
             'recharge: his battery swap scene (when the user asks him to recharge); fart: he turns around and lets one go (when asked); ' +
+              'rizz: his smug rizz face for two seconds, his cheeky line in a bubble (it also comes by itself now and then: ask for it rarely, ' +
+              'when the user flirts with you or pays you a compliment); ' +
               'skate: his skateboard rolls in, he hops on, does trick (or the tricks in a row, a combo) on the spot and kicks it away. ' +
               'Asked for a skate trick without a name, pick one yourself. He sometimes bails and falls: that is part of the fun',
           ),
@@ -43,7 +45,7 @@ export function registerBmo(s: McpServer): void {
           .min(1)
           .optional()
           .describe(
-            `With a named move (not recharge, fart or skate): how many times in a row, at most ${MAX_TIMES}; from 3 he ends dizzy, ` +
+            `With a named move (not recharge, fart, rizz or skate): how many times in a row, at most ${MAX_TIMES}; from 3 he ends dizzy, ` +
               `stars round his head. Asked for more than ${MAX_TIMES}, do ${MAX_TIMES} and say in your voice that ${MAX_TIMES} is your record ` +
               '(your head spins): never say you did more',
           ),
@@ -87,7 +89,7 @@ export function registerBmo(s: McpServer): void {
       if (!(await tell({ type: 'act', move, mood, keys, look, trick, tricks, times })))
         return text("Bmo's Island is not running.", true);
       // the truth about a repeat: what he really did, so the reply never claims more
-      return times && times > MAX_TIMES && move && !['recharge', 'fart', 'skate'].includes(move) && !keys
+      return times && times > MAX_TIMES && move && !['recharge', 'fart', 'rizz', 'skate'].includes(move) && !keys
         ? text(`ok: did ${move} ${MAX_TIMES} times (his record), not ${times}`)
         : text('ok');
     },
