@@ -55,7 +55,9 @@ export function size(mb) {
     if (mb >= 1000) return trim(mb / 1000) + " GB";
     return Math.max(1, Math.round(mb)) + " MB";
 }
-const trim = (n) => (n >= 10 ? Math.round(n) : Math.round(n * 10) / 10).toString();
+function trim(n) {
+    return (n >= 10 ? Math.round(n) : Math.round(n * 10) / 10).toString();
+}
 // About how long: 15 s, about 4 min
 export function about(secs) {
     if (secs < 50) return Math.max(5, Math.round(secs / 5) * 5) + " s";
@@ -225,14 +227,11 @@ export function rowView(r, rows) {
     if (r.kind === "ext") return view("help", "todo", "Not found", "claude");
     return view("download", "todo", size(r.dl) + (r.secs >= 50 ? " · " + about(r.secs) : ""), "install");
 }
-const rowFix = (e) =>
-    e?.kind === "build"
-        ? "cpu"
-        : e?.kind === "sum" || e?.kind === "sum2"
-          ? "again"
-          : e?.kind === "battery"
-            ? "schedule"
-            : "retry";
+function rowFix(e) {
+    if (e?.kind === "build") return "cpu";
+    if (e?.kind === "sum" || e?.kind === "sum2") return "again";
+    return e?.kind === "battery" ? "schedule" : "retry";
+}
 
 // A button's words
 export const ACTIONS = {

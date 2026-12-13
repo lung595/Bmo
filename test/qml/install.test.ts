@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -274,6 +274,21 @@ test('deleting the folder: after the grace, BMO’s downloads go; his conversati
   assert.equal(run(plugin).status, 0);
   assert.deepEqual((await readdir(join(data, 'heybmo'))).sort(), ['history.json', 'skills']);
   assert.ok(!existsSync(join(home, 'cache/heybmo')));
+});
+
+// DMS's engine warns when a module uses a top-level const above its declaration (qt.qml.usedbeforedeclared), and
+// qmltestrunner does not: read the modules for it
+test('the QML side’s modules declare their helpers before using them', async () => {
+  for (const name of ['install.mjs', 'sweep.mjs']) {
+    const lines = (await readFile(join(here, '../../qml/install', name), 'utf8')).split('\n');
+    for (const [i, line] of lines.entries()) {
+      const m = /^(?:export )?const (\w+) = /.exec(line);
+      if (!m) continue;
+      const used = new RegExp(`\\b${m[1]}\\b`);
+      const early = lines.slice(0, i).findIndex((l) => used.test(l) && !l.trim().startsWith('//'));
+      assert.equal(early, -1, `${name}: ${m[1]} is used on line ${early + 1}, declared on line ${i + 1}`);
+    }
+  }
 });
 
 test('the page, the first run and the offer, clicked and pictured', { skip: !RUNNER }, async () => {
