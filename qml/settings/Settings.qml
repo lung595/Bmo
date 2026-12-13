@@ -81,6 +81,27 @@ PluginSettings {
     }
 
     SelectionSetting {
+        settingKey: "voiceEngine"
+        label: "Voice engine"
+        description: "Light: Piper, quick everywhere. Expressive: a livelier voice (Chatterbox) that needs a CUDA GPU, AC power and the expressive files (~/.local/share/heybmo/expressive); it loads when BMO shows with his voice on, uses about 4.5 GB of video memory, and lets it go after 10 minutes without a word. Auto: Expressive when the GPU has room, else Light. Without what it needs, he speaks with the light voice."
+        options: [
+            {
+                "label": "Light",
+                "value": "light"
+            },
+            {
+                "label": "Expressive",
+                "value": "expressive"
+            },
+            {
+                "label": "Auto",
+                "value": "auto"
+            }
+        ]
+        defaultValue: Defaults.DEFAULTS.voiceEngine
+    }
+
+    SelectionSetting {
         settingKey: "voiceLang"
         label: "Dictation language"
         description: "The language whisper hears when you hold Space. Auto guesses it, but short words can come out in the wrong language. The FR/EN/AUTO button under the chat changes this too."

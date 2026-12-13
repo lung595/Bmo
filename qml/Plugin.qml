@@ -69,6 +69,7 @@ Item {
         item.thinkDance = Qt.binding(() => settings.thinkDance);
         item.onAC = Qt.binding(() => !BatteryService.batteryAvailable || BatteryService.isPluggedIn);
         item.voice = Qt.binding(() => settings.voice);
+        item.voiceEngine = Qt.binding(() => settings.voiceEngine);
         item.lang = Qt.binding(() => settings.voiceLang);
         item.chatLang = Qt.binding(() => settings.chatLang);
         item.defaultProvider = Qt.binding(() => settings.provider);

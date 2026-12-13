@@ -20,12 +20,14 @@ Scope {
     property bool comic: false
     // Settings › Voice (off, dictation, always), passed on to the daemon; Piper is installed; he speaks now
     property string voice: "dictation"
+    // Settings › Voice engine (light, expressive, auto), passed on to the daemon
+    property string voiceEngine: "auto"
     property bool voiceReady: true
     property bool speaking: false
 
     readonly property bool connected: socket.connected
     // the chat is open (the Island or the window): the daemon starts bmo-pc and the claude process for the first
-    // message, and stops them once it closes (shared/protocol.ts, type warm)
+    // message, and loads his voice if it is on; it stops them once it closes (shared/protocol.ts, type warm)
     property bool chatOpen: false
     onChatOpenChanged: warm()
     // One exchange per question (exchanges.mjs), and the one on screen
@@ -100,6 +102,9 @@ Scope {
     })
     onVoiceChanged: setConfig({
         "voice": voice
+    })
+    onVoiceEngineChanged: setConfig({
+        "voiceEngine": voiceEngine
     })
     onDefaultModelChanged: syncBrain()
     onDefaultProviderChanged: syncBrain()
@@ -421,6 +426,10 @@ Scope {
             if (ev.voice !== undefined && ev.voice !== voice)
                 setConfig({
                     "voice": voice
+                });
+            if (ev.voiceEngine !== undefined && ev.voiceEngine !== voiceEngine)
+                setConfig({
+                    "voiceEngine": voiceEngine
                 });
             providers = ev.providers ?? [];
             pins = ev.pins ?? [];

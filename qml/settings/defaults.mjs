@@ -13,6 +13,8 @@ export const DEFAULTS = {
     thinkDance: "busy",
     // "off", "dictation" (says the reply to a dictated message) or "always"; gags and falls speak unless off
     voice: "dictation",
+    // "light" (Piper), "expressive" (Chatterbox, when the PC can run it) or "auto" (expressive with free VRAM)
+    voiceEngine: "auto",
     // "fr", "en" or "auto"
     voiceLang: "fr",
     chatLang: "fr",
@@ -25,4 +27,5 @@ export const DEFAULTS = {
 export const MOTIONS = ["smooth", "spiderverse"];
 export const LANGS = ["fr", "en", "auto"];
 export const VOICES = ["off", "dictation", "always"];
+export const VOICE_ENGINES = ["light", "expressive", "auto"];
 export const THINK_DANCES = ["off", "busy", "new"];

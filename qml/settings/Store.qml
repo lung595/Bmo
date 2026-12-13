@@ -17,6 +17,7 @@ Item {
     property string voice: load("voice")
     // the voice the strip's speaker turns back on (this session)
     property string voiceBack: "dictation"
+    property string voiceEngine: load("voiceEngine")
     property string voiceLang: load("voiceLang")
     property string chatLang: load("chatLang")
     property string provider: load("provider")
