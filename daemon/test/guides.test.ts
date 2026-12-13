@@ -3,6 +3,7 @@
 // fingerprint, one model call at most for the plugins without an IPC section), DMS's own targets, the commands' help,
 // the prompt's lines; and the shared checks: a call against its guide, an answer judged.
 import assert from 'node:assert/strict';
+import { appendFileSync } from 'node:fs';
 import { appendFile, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -295,16 +296,20 @@ test('refreshGuides writes guides.json when something changed, and only then', a
 test('a plugin installed or updated: the plugins folder watched, made again once it settles', async () => {
   const d = await makeDesk();
   let n = 0;
-  const stop = watchPlugins(async () => n++, d.plugins, 50);
+  const stop = watchPlugins(
+    async () => {
+      // an update inside a plugin's own folder, as the folders are read again after the first make (a gap without
+      // watchers lost it under load)
+      if (++n === 1) setImmediate(() => appendFileSync(join(d.plugins, 'smartTimer', 'README.md'), '\nmore\n'));
+    },
+    d.plugins,
+    50,
+  );
   try {
     // the watchers are set up
     await new Promise((r) => setTimeout(r, 200));
     await mkdir(join(d.plugins, 'fresh'));
     await writeFile(join(d.plugins, 'fresh', 'plugin.json'), '{"id":"fresh"}');
-    for (let i = 0; i < 100 && !n; i++) await new Promise((r) => setTimeout(r, 20));
-    assert.equal(n, 1);
-    // an update inside a plugin's own folder
-    await appendFile(join(d.plugins, 'smartTimer', 'README.md'), '\nmore\n');
     for (let i = 0; i < 100 && n < 2; i++) await new Promise((r) => setTimeout(r, 20));
     assert.equal(n, 2);
   } finally {

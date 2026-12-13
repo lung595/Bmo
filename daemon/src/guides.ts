@@ -555,20 +555,22 @@ export function watchPlugins(again: () => Promise<unknown>, root = pluginsDir(),
   let watchers: FSWatcher[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
+  // the new watchers made before the old ones are closed: a change while the folders are read again is not missed
   const arm = async () => {
-    for (const w of watchers) w.close();
-    watchers = [];
     if (stopped) return;
     const dirs = [root];
     for (const e of await readdir(root).catch(() => [] as string[]))
       if (!e.startsWith('.')) dirs.push(await realpath(join(root, e)).catch(() => join(root, e)));
+    const made: FSWatcher[] = [];
     for (const d of dirs)
       try {
         const w = watch(d, () => changed());
         w.on('error', () => {});
         w.unref();
-        watchers.push(w);
+        made.push(w);
       } catch {}
+    for (const w of stopped ? made : watchers) w.close();
+    if (!stopped) watchers = made;
   };
   const changed = () => {
     clearTimeout(timer);
