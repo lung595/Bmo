@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import qs.Common
 import qs.DCommon.Widgets
 import "exchanges.mjs" as Exchanges
 import "../common"
@@ -22,8 +21,9 @@ Item {
     clip: true
     Behavior on width {
         NumberAnimation {
-            duration: 220
-            easing.type: Easing.OutCubic
+            duration: M3E.motion.defaultSpatial.duration
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: M3E.motion.defaultSpatial.curve
         }
     }
 
@@ -56,41 +56,19 @@ Item {
         }
         return out;
     }
-    // the rail's line, one piece per conversation: [first center, last center]
-    readonly property var pieces: {
-        const out = [];
-        for (let i = 0; i < centers.length; i++)
-            if (i === 0 || gapBefore(i))
-                out.push([centers[i], centers[i]]);
-            else
-                out[out.length - 1][1] = centers[i];
-        return out;
-    }
     readonly property real railWidth: client.exchanges.length ? (centers[centers.length - 1] + stepWidth(Math.min(Math.abs(client.exchanges.length - 1 - client.selected), 5)) / 2) : 0
 
-    Repeater {
-        model: bar.pieces
-        Rectangle {
-            required property var modelData
-            x: rail.x + modelData[0]
-            width: modelData[1] - modelData[0]
-            anchors.verticalCenter: parent.verticalCenter
-            height: 2
-            radius: 1
-            color: Theme.outline
-            opacity: 0.45
-        }
-    }
     Row {
         id: rail
         height: parent.height
-        spacing: 8
+        spacing: 12
         // the chosen one in the middle, but the rail's end never leaves a gap before the mic
         x: Math.max(bar.width / 2 - (bar.centers[bar.client.selected] ?? 0), bar.width - bar.railWidth)
         Behavior on x {
-            SpringAnimation {
-                spring: 3.5
-                damping: 0.32
+            NumberAnimation {
+                duration: M3E.motion.defaultSpatial.duration
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: M3E.motion.defaultSpatial.curve
             }
         }
         Repeater {
@@ -110,8 +88,16 @@ Item {
                     width: 2
                     height: 14
                     radius: 1
-                    color: Theme.outline
-                    opacity: 0.6
+                    color: M3E.color.outlineVariant
+                }
+                // the rail: a link from the step before, within a conversation
+                Rectangle {
+                    visible: cell.index > 0 && cell.gap === 0
+                    x: -rail.spacing
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: rail.spacing
+                    height: 2
+                    color: M3E.color.outlineVariant
                 }
                 Rectangle {
                     id: step
@@ -122,31 +108,40 @@ Item {
                     x: cell.gap
                     anchors.verticalCenter: parent.verticalCenter
                     width: bar.stepWidth(d)
-                    height: [38, 32, 28, 24, 8][d] ?? 6
-                    // flat: barely rounded tabs; the chosen one a quiet tint of your colour
-                    radius: d < 4 ? 8 : height / 2
-                    // opaque, so the rail's line never shows through the chosen one
-                    color: d === 0 ? Qt.tint(Theme.surfaceContainer, Qt.alpha(Theme.primary, 0.14)) : d < 4 ? Theme.surfaceContainer : Theme.outline
-                    border.width: d === 0 ? 1 : 0
-                    border.color: Qt.alpha(Theme.primary, 0.35)
+                    height: [40, 32, 28, 24, 8][d] ?? 6
+                    // Material 3 buttons: the chosen one tonal, its neighbours text buttons, the far ones dots
+                    readonly property color content: d === 0 ? M3E.color.onSecondaryContainer : d < 4 ? M3E.color.primary : M3E.color.outline
+                    radius: height / 2
+                    color: d === 0 ? M3E.color.secondaryContainer : d < 4 ? "transparent" : M3E.color.outline
                     opacity: d === 5 ? 0.5 : 1
                     clip: true
                     Behavior on width {
-                        SpringAnimation {
-                            spring: 3.5
-                            damping: 0.32
+                        NumberAnimation {
+                            duration: M3E.motion.defaultSpatial.duration
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: M3E.motion.defaultSpatial.curve
                         }
                     }
                     Behavior on height {
-                        SpringAnimation {
-                            spring: 3.5
-                            damping: 0.32
+                        NumberAnimation {
+                            duration: M3E.motion.defaultSpatial.duration
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: M3E.motion.defaultSpatial.curve
                         }
                     }
                     Behavior on color {
                         ColorAnimation {
-                            duration: 180
+                            duration: M3E.motion.defaultEffects.duration
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: M3E.motion.defaultEffects.curve
                         }
+                    }
+                    // the state layer
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: parent.radius
+                        color: step.content
+                        opacity: stepMouse.pressed ? M3E.state.pressed : stepMouse.containsMouse ? M3E.state.hover : 0
                     }
                     // a new exchange pops in
                     Component.onCompleted: {
@@ -158,20 +153,20 @@ Item {
                         running: false
                         from: 0
                         to: 1
-                        duration: 450
-                        easing.type: Easing.OutBack
-                        easing.overshoot: 2.2
+                        duration: M3E.motion.fastSpatial.duration
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: M3E.motion.fastSpatial.curve
                     }
                     Row {
                         anchors.centerIn: parent
-                        spacing: 6
+                        spacing: 8
                         visible: step.d < 4
                         DIcon {
                             anchors.verticalCenter: parent.verticalCenter
                             name: step.topic.icon
-                            size: step.d === 0 ? 18 : step.d === 3 ? 12 : 15
+                            size: step.d === 0 ? 20 : step.d === 3 ? 14 : 18
                             filled: step.d === 0
-                            color: step.d === 0 ? Theme.primary : step.d === 1 ? Theme.surfaceText : Theme.surfaceVariantText
+                            color: step.content
                         }
                         M3Text {
                             role: step.d === 0 ? M3E.type.labelLarge : step.d === 1 ? M3E.type.labelMedium : M3E.type.labelSmall
@@ -181,12 +176,14 @@ Item {
                             text: (step.d === 0 && new Date(step.at).toDateString() !== new Date().toDateString() ? Qt.formatDateTime(new Date(step.at), "d MMM HH:mm") : Qt.formatTime(new Date(step.at), "HH:mm")) + (step.d === 0 ? "  ·  " + step.topic.label : "")
                             width: Math.min(implicitWidth, step.width - 50)
                             elide: Text.ElideRight
-                            color: step.d === 0 ? Theme.primary : step.d === 1 ? Theme.surfaceText : Theme.surfaceVariantText
+                            color: step.content
                         }
                     }
                     MouseArea {
+                        id: stepMouse
                         anchors.fill: parent
                         anchors.margins: -4
+                        hoverEnabled: true
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
                         onClicked: mouse => {

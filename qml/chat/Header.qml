@@ -1,6 +1,6 @@
 import QtQuick
 import Quickshell
-import qs.DCommon.Widgets
+import "../common"
 
 // The top of the chat: the timeline, and on its right, so it never covers the rail, back to now, the button
 // that moves Bmo to his own window (or back to the Island), and the settings.
@@ -29,20 +29,26 @@ Item {
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         spacing: 8
-        DButton {
+        M3Button {
             anchors.verticalCenter: parent.verticalCenter
             visible: header.client.selected < header.client.exchanges.length - 2
-            text: "Now"
+            variant: "tonal"
+            size: "xs"
+            label: "Now"
             onClicked: header.client.selected = header.client.exchanges.length - 1
         }
-        TopButton {
+        M3Button {
             anchors.verticalCenter: parent.verticalCenter
+            variant: "outlined"
             icon: header.windowed ? "vertical_align_top" : "open_in_new"
+            Accessible.name: header.windowed ? "Back to the Island" : "Open in a window"
             onClicked: header.windowed ? header.attachRequested() : header.detachRequested()
         }
-        TopButton {
+        M3Button {
             anchors.verticalCenter: parent.verticalCenter
+            variant: "outlined"
             icon: "settings"
+            Accessible.name: "Settings"
             onClicked: {
                 if (!header.windowed)
                     header.controller?.requestCollapse();
