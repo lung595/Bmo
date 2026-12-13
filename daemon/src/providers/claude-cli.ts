@@ -79,6 +79,9 @@ export class ClaudeCliBrain implements Brain {
   }
 
   run(turn: Turn, events: TurnEvents): Promise<TurnEnd> {
+    // stopped before it began (a Stop or a clear while the prompt was made): its abort event is gone, claude gets nothing
+    if (turn.signal.aborted)
+      return Promise.resolve({ text: '', tokensIn: null, tokensOut: null, cost: null, window: 0 });
     if (turn.carry || this.lost) {
       this.cli.stop();
       this.session = randomUUID();

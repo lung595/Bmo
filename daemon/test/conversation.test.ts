@@ -313,3 +313,25 @@ test('a set during a reply waits for its end; one that changes nothing is ignore
   const cf = c.evs.at(-1) as { type: string; model: string };
   assert.deepEqual([cf.type, cf.model], ['config', 'claude-haiku-5-5']);
 });
+
+test('a reply stopped before claude got the message: nothing is sent and the turn ends', {
+  timeout: 5000,
+}, async () => {
+  const written: string[] = [];
+  const brain = new ClaudeCliBrain(null, 'mcp', () => ({ write: (l: string) => written.push(l), stop() {} }));
+  const stop = new AbortController();
+  stop.abort();
+  const turn = {
+    at: 1,
+    model: 'm',
+    text: 'hi',
+    pictures: [],
+    instructions: '',
+    tools: false,
+    fast: false,
+    carry: null,
+  };
+  const end = await brain.run({ ...turn, signal: stop.signal }, { delta() {}, tool() {}, toolEnd() {} });
+  assert.equal(end.text, '');
+  assert.deepEqual(written, []);
+});
