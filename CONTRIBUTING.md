@@ -21,7 +21,7 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
 ## Run
 
 - `dms ipc call heybmo toggle` opens BMO in the Island; `window`, `show`, `hide` too.
-- `dms ipc call heybmo swap | fart | hey | fall <kind>` plays a scene or a gag; `move frontflip:5` a named move
+- `dms ipc call heybmo swap | fart | hey | rizz | fall <kind>` plays a scene or a gag; `move frontflip:5` a named move
   (times in a row, at most 5); `skate kickflip|random|combo|bail`
   (or a list, `kickflip,manual:bail`) rides the skateboard; `snap /path.png` saves the open
   sheet as an image.
