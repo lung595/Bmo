@@ -144,7 +144,11 @@ Scope {
     function warm() {
         write({
             "type": "warm",
-            "on": chatOpen
+            "on": chatOpen,
+            "voice": voice,
+            "voiceEngine": voiceEngine,
+            "expressiveVoice": expressiveVoice,
+            "chatLang": chatLang
         });
     }
     // false: no daemon to send it to

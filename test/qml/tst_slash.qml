@@ -380,5 +380,12 @@ Item {
             compare(said(), []);
             compare(daemon.asks.length, 0);
         }
+        // the chat opens: the warm carries its voice settings, so a daemon that restarted loads no voice that is off
+        function test_16_warm_has_the_voice() {
+            daemon.chatOpen = true;
+            const w = Object(Quickshell).written.filter(m => m.type === "warm").pop();
+            compare([w.on, w.voice, w.chatLang, w.voiceEngine], [true, "dictation", "fr", "auto"]);
+            daemon.chatOpen = false;
+        }
     }
 }
