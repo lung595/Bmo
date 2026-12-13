@@ -204,8 +204,7 @@ test('an atomic system or an unknown manager: the line to copy, nothing run as r
 
 test("the plan's lines are what the user knows: Light voice, Dictation, PC tools; the expressive voice its own", () => {
   const v = view();
-  const all = ITEMS.map((i) => i.id);
-  const t = things(['piper', 'whisper', 'wmodel', 'playerctl', 'cups', 'expressive'], all, v);
+  const t = things(['piper', 'whisper', 'wmodel', 'playerctl', 'cups', 'expressive'], v);
   assert.deepEqual(
     t.map((x) => x.id),
     ['piper', 'dictation', 'tools', 'expressive'],

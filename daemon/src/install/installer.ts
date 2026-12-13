@@ -407,11 +407,7 @@ export class Installer {
     const p = plan(ids, v, force);
     return {
       ...p,
-      things: things(
-        ids,
-        ITEMS.map((i) => i.id),
-        v,
-      ),
+      things: things(ids, v),
     };
   }
 

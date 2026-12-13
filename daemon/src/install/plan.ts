@@ -3,7 +3,7 @@
 // whether BMO asks first (root, more than 2 GB, a heavy batch on battery or a metered network, or asked for) or must
 // not start (under 20 % of battery). Pure: install.test.ts checks every rule.
 import type { InstallPlan, InstallStatus, InstallThing } from '../../../shared/protocol.ts';
-import { copyLine, type Effective, installArgv, type Manager, nameFor } from './catalog.ts';
+import { copyLine, type Effective, ITEMS, installArgv, type Manager, nameFor } from './catalog.ts';
 
 // Above this, a batch always shows its plan first
 export const PLAN_MB = 2000;
@@ -89,13 +89,13 @@ const THINGS: { id: string; name: string; ids?: string[]; cap?: string; big?: bo
   { id: 'core', name: 'Basics', cap: 'core' },
   { id: 'expressive', name: 'Expressive voice', ids: ['expressive'], big: true },
 ];
-export function things(ids: string[], all: string[], v: View): InstallThing[] {
+export function things(ids: string[], v: View): InstallThing[] {
   const asked = closure(ids, v);
   const out: InstallThing[] = [];
   const covered = new Set<string>();
   for (const t of THINGS) {
-    const mine = (t.ids ?? all.filter((id) => v.item(id).cap === t.cap && id !== 'uv')).filter((id) =>
-      asked.includes(id),
+    const mine = (t.ids ?? ITEMS.map((i) => i.id).filter((id) => v.item(id).cap === t.cap && id !== 'uv')).filter(
+      (id) => asked.includes(id),
     );
     if (!mine.length) continue;
     for (const id of closure(mine, v)) covered.add(id);
