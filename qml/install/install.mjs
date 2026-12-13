@@ -180,6 +180,13 @@ export function allLine(s) {
     return [size(s.dl), about(s.secs)].concat(s.password ? ["password once"] : []).join(" · ");
 }
 
+const view = (icon, tone, note, action) => ({
+    icon,
+    tone,
+    note,
+    action,
+});
+
 // A row as the page shows it: its icon, tone (ok, todo, run, err, na), the words on its right, and its button
 // (install, resume, retry, again, cpu, unschedule, claude, cancel), or none
 export function rowView(r, rows) {
@@ -218,12 +225,6 @@ export function rowView(r, rows) {
     if (r.kind === "ext") return view("help", "todo", "Not found", "claude");
     return view("download", "todo", size(r.dl) + (r.secs >= 50 ? " · " + about(r.secs) : ""), "install");
 }
-const view = (icon, tone, note, action) => ({
-    icon,
-    tone,
-    note,
-    action,
-});
 const rowFix = (e) =>
     e?.kind === "build"
         ? "cpu"
@@ -386,7 +387,7 @@ export function nextStep(st) {
 }
 // What BMO says on his screen at each step
 export const LINES = {
-    hello: ["Hi! I am BMO! I live up here, in your Island.", "Let me get ready: a few little questions!"],
+    hello: ["Hi! I am BMO, from your Island!", "A few little questions first?"],
     voice: ["First, my voice!", "Do you want to hear BMO talk?"],
     dictation: ["Now my ears!", "Do you want to talk to BMO?"],
     brain: ["Who thinks for BMO?", "Pick my brain!"],

@@ -197,6 +197,7 @@ Item {
         color: M3E.color.surfaceContainer
 
         Flickable {
+            id: scroller
             x: 16
             y: 14
             width: parent.width - 32
@@ -207,7 +208,7 @@ Item {
             Column {
                 id: body
                 width: parent.width
-                spacing: 10
+                spacing: 8
 
                 M3Text {
                     text: ({
@@ -219,14 +220,14 @@ Item {
                             "list": "BMO's list",
                             "done": guide.link.running ? "Getting ready" : "All set!"
                         })[guide.step] ?? ""
-                    role: M3E.type.titleLarge
+                    role: M3E.type.titleMedium
                 }
 
                 // hello: what he found
                 M3Text {
                     visible: guide.step === "hello"
                     width: parent.width
-                    text: "Nothing is installed until you say so, and you can chat right away: the field below already works."
+                    text: "Nothing installs until you say so. The chat below works already."
                     color: M3E.color.onSurfaceVariant
                     wrapMode: Text.Wrap
                 }
@@ -243,27 +244,23 @@ Item {
                         icon: "memory"
                         text: guide.st?.env.gpu ?? ""
                     }
+                    // the battery and the network only when they change something
                     Chip {
-                        icon: guide.st?.env.onBattery ? "battery_alert" : "power"
-                        text: guide.st?.env.onBattery ? "On battery · " + guide.st.env.battery + " %" : "Plugged in"
-                        warn: !!guide.st?.env.onBattery
+                        visible: !!guide.st?.env.onBattery
+                        icon: "battery_alert"
+                        text: "On battery · " + (guide.st?.env.battery ?? "?") + " %"
+                        warn: true
                     }
                     Chip {
-                        icon: guide.st?.env.online === false ? "wifi_off" : "wifi"
-                        text: guide.st?.env.online === false ? "Offline" : "Online"
-                        warn: guide.st?.env.online === false
+                        visible: guide.st?.env.online === false
+                        icon: "wifi_off"
+                        text: "Offline"
+                        warn: true
                     }
                     Chip {
                         icon: "hard_drive"
                         text: Install.size(guide.st?.env.freeMB ?? 0) + " free"
                     }
-                }
-                M3Text {
-                    visible: guide.step === "hello"
-                    width: parent.width
-                    text: "That is what BMO found on this PC. He uses it to suggest what fits."
-                    color: M3E.color.onSurfaceVariant
-                    wrapMode: Text.Wrap
                 }
 
                 // voice: the light one, or the expressive one where the PC can
@@ -318,7 +315,7 @@ Item {
                                 }
                                 M3Text {
                                     width: parent.width
-                                    text: !tile.modelData.row ? "" : tile.modelData.row.status === "ok" ? "Ready. " + tile.modelData.row.use : !tile.can ? tile.modelData.row.na : tile.modelData.id === "light" ? Install.size(tile.modelData.row.dl) + " · " + Install.about(tile.modelData.row.secs) + " · any PC, even on battery. BMO's voice, a little flat." : Install.size(tile.modelData.row.dl) + " · " + Install.about(tile.modelData.row.secs) + " · " + (guide.st?.env.gpu ?? "your GPU") + ". Moods, laughs, “Ta-da!”. Comes with the light voice."
+                                    text: !tile.modelData.row ? "" : tile.modelData.row.status === "ok" ? "Ready." : !tile.can ? tile.modelData.row.na : tile.modelData.id === "light" ? Install.size(tile.modelData.row.dl) + " · " + Install.about(tile.modelData.row.secs) + ". Any PC, even on battery." : Install.size(tile.modelData.row.dl) + " · " + Install.about(tile.modelData.row.secs) + ". Moods, laughs, “Ta-da!”."
                                     role: M3E.type.bodySmall
                                     color: tile.picked ? M3E.color.onSecondaryContainer : M3E.color.onSurfaceVariant
                                     wrapMode: Text.Wrap
@@ -336,28 +333,30 @@ Item {
                 Without {
                     visible: guide.step === "voice"
                     width: parent.width
-                    text: "BMO answers on his screen only. No password needed for a voice."
+                    text: "BMO answers on his screen only."
                 }
 
                 // dictation
                 M3Text {
                     visible: guide.step === "dictation"
                     width: parent.width
-                    text: "Hold Space and talk: BMO writes what you say. whisper.cpp hears you on this PC, nothing is sent. " + Install.size(["build", "whisper", "wmodel"].map(id => guide.row(id)).filter(r => r && Install.wants(r)).reduce((n, r) => n + r.dl, 0)) + ", " + Install.about(["build", "whisper", "wmodel"].map(id => guide.row(id)).filter(r => r && Install.wants(r)).reduce((n, r) => n + r.secs, 0)) + "."
+                    text: "Hold Space and talk: BMO writes what you say, on this PC. " + Install.size(["build", "whisper", "wmodel"].map(id => guide.row(id)).filter(r => r && Install.wants(r)).reduce((n, r) => n + r.dl, 0)) + ", " + Install.about(["build", "whisper", "wmodel"].map(id => guide.row(id)).filter(r => r && Install.wants(r)).reduce((n, r) => n + r.secs, 0)) + "."
                     color: M3E.color.onSurfaceVariant
                     wrapMode: Text.Wrap
                 }
                 M3Text {
                     visible: guide.step === "dictation" && !!guide.row("build") && Install.wants(guide.row("build"))
                     width: parent.width
-                    text: guide.st && Install.runsRoot(guide.st.env) ? "BMO builds it for your graphics card, with build tools that need your password: he asks once, at the end. Its model starts downloading now." : "BMO builds it here, with build tools your system installs your way: he gives you their list at the end."
+                    text: guide.st && Install.runsRoot(guide.st.env) ? "Built for your graphics card: its build tools ask your password once, at the end." : "Built here, with build tools you install your way: their list comes at the end."
+                    role: M3E.type.bodySmall
                     color: M3E.color.onSurfaceVariant
                     wrapMode: Text.Wrap
                 }
                 M3Text {
                     visible: guide.step === "dictation" && !guide.st?.env.vulkan
                     width: parent.width
-                    text: "No graphics card BMO can use: dictation runs on the processor, about 2 s a sentence, with a smaller model."
+                    text: "No graphics card BMO can use: it runs on the processor, about 2 s a sentence."
+                    role: M3E.type.bodySmall
                     color: M3E.color.onSurfaceVariant
                     wrapMode: Text.Wrap
                 }
@@ -377,17 +376,17 @@ Item {
                             {
                                 "id": "claude",
                                 "name": "Claude",
-                                "about": guide.row("claude")?.status === "ok" ? "Your subscription. The claude command is here." : "Your subscription. The claude command is not on this PC yet."
+                                "about": guide.row("claude")?.status === "ok" ? "Your subscription: the claude command is here." : "Your subscription. No claude command yet."
                             },
                             {
                                 "id": "key",
                                 "name": "An API key",
-                                "about": "Anthropic, OpenAI or OpenRouter. Kept in the system keyring."
+                                "about": "Anthropic, OpenAI or OpenRouter, in your keyring."
                             },
                             {
                                 "id": "local",
                                 "name": "This PC",
-                                "about": "A model that runs here: private, offline. Next step."
+                                "about": "A model on this PC: private, offline."
                             }
                         ] : []
                         Rectangle {
@@ -476,7 +475,7 @@ Item {
                 M3Text {
                     visible: guide.step === "local"
                     width: parent.width
-                    text: "BMO fetches llama.cpp. " + (guide.row("engine")?.use ?? "") + " It stays in your home folder; you pick a model after, in Settings › Local AI."
+                    text: "BMO fetches llama.cpp into your home folder; you pick a model after, in Settings › Local AI."
                     color: M3E.color.onSurfaceVariant
                     wrapMode: Text.Wrap
                 }
@@ -486,11 +485,7 @@ Item {
                     spacing: 6
                     Chip {
                         icon: "download"
-                        text: Install.size(guide.row("engine")?.dl ?? 0)
-                    }
-                    Chip {
-                        icon: "schedule"
-                        text: Install.about(guide.row("engine")?.secs ?? 0)
+                        text: Install.size(guide.row("engine")?.dl ?? 0) + " · " + Install.about(guide.row("engine")?.secs ?? 0)
                     }
                     Chip {
                         icon: "lock_open"
@@ -498,7 +493,7 @@ Item {
                     }
                     Chip {
                         icon: "verified_user"
-                        text: "Checked (sha256)"
+                        text: "Checked"
                     }
                 }
                 Without {
@@ -509,7 +504,8 @@ Item {
 
                 // the list
                 Repeater {
-                    model: (guide.step === "list" || guide.step === "done") && guide.view ? Install.listLines(guide.view) : []
+                    // done: only what was asked for, where it is now
+                    model: (guide.step === "list" || guide.step === "done") && guide.view ? Install.listLines(guide.view).filter(l => guide.step === "list" || l.note !== "Not now") : []
                     Rectangle {
                         id: listLine
                         required property var modelData
@@ -617,9 +613,28 @@ Item {
                 M3Text {
                     visible: guide.step === "done"
                     width: parent.width
-                    text: guide.link.running ? "You can chat meanwhile. Settings › Dependencies shows where it is." : "Settings › Dependencies has the rest whenever you want it."
+                    text: guide.link.running ? "Settings › Dependencies shows where it is." : "Settings › Dependencies has the rest."
                     color: M3E.color.onSurfaceVariant
                     wrapMode: Text.Wrap
+                }
+            }
+        }
+
+        // more below: the card scrolls
+        Rectangle {
+            x: scroller.x
+            y: scroller.y + scroller.height - height
+            width: scroller.width
+            height: 28
+            visible: scroller.contentHeight > scroller.height + 1 && !scroller.atYEnd
+            gradient: Gradient {
+                GradientStop {
+                    position: 0
+                    color: "transparent"
+                }
+                GradientStop {
+                    position: 1
+                    color: M3E.color.surfaceContainer
                 }
             }
         }

@@ -130,12 +130,13 @@ Item {
             visible: wanted && !chatLink.offer && !guide.shows
             link: chatLink
         }
+        // as tall as the real one: the field, its tools, and the strip under it
         Rectangle {
             id: composer
             x: 22
             width: 676
-            height: 52
-            y: sheet.height - 14 - height
+            height: 96
+            y: sheet.height - 44 - height
             radius: 26
             color: "#272019"
             border.color: "#5c5044"
