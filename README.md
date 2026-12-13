@@ -12,7 +12,7 @@ Anything risky waits for your yes.
 </div>
 
 > [!NOTE]
-> **Early, but it installs and runs** (see [Install](#install)). `dms ipc call heybmo toggle` (niri: Ctrl+Shift+B) opens BMO in the Island, or detached in a window: a chat with his green screen, a two-part composer, dictation (hold Space) and his own spoken voice, live widgets and command cards. The brain is a local daemon on your Claude subscription (the `claude` CLI), an API key (Anthropic, OpenAI, OpenRouter) or a model on your PC (Ollama, LM Studio, any OpenAI-compatible server), with a local MCP server that acts on the PC. Two looks: Smooth or Spider-Verse (Settings › Motion, or ask him). The [roadmap](ROADMAP.md) says what is done and what comes next.
+> **Early, but it installs and runs** (see [Install](#install)). `dms ipc call heybmo toggle` (niri: Super+Shift+B) opens BMO in the Island, or detached in a window: a chat with his green screen, a two-part composer, dictation (hold Space) and his own spoken voice, live widgets and command cards. The brain is a local daemon on your Claude subscription (the `claude` CLI), an API key (Anthropic, OpenAI, OpenRouter) or a model on your PC (Ollama, LM Studio, any OpenAI-compatible server), with a local MCP server that acts on the PC. Two looks: Smooth or Spider-Verse (Settings › Motion, or ask him). The [roadmap](ROADMAP.md) says what is done and what comes next.
 
 ## What it does
 
@@ -60,7 +60,7 @@ ln -s "$PWD/scripts/heybmo" ~/.local/bin/heybmo
    include optional=true "heybmo.kdl"
    ```
 
-   His first run writes `~/.config/niri/heybmo.kdl` with Ctrl+Shift+B; change it there (Settings › General ›
+   His first run writes `~/.config/niri/heybmo.kdl` with Super+Shift+B; change it there (Settings › General ›
    Shortcuts › Change) or ask him.
 
 7. Pick his brain in Settings › heyBMO › Brain: nothing to do if `claude` is signed in, else paste an API key or

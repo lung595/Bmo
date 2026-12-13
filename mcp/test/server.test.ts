@@ -488,7 +488,7 @@ test('bmo_settings: lists his settings, changes one only after the card, never t
         textOf(await c.callTool({ name: 'bmo_settings', arguments: {} })),
         'voice: Speak replies (Voice) = dictation; choices: off (Off), dictation (When I dictate), always (Always)\n' +
           'miniKinds: Notifications (Bar & Island) = messages,email; several of, comma-separated: messages (Messages), email (E-mails), screenshots (Screenshots)\n' +
-          'shortcutKeys: Shortcut (General) = none; choices: a niri combo, Ctrl, Alt or Super with a key, like Ctrl+Shift+B',
+          'shortcutKeys: Shortcut (General) = none; choices: a niri combo, Ctrl, Alt or Super with a key, like Super+Shift+B',
       );
       const bad = await c.callTool({ name: 'bmo_settings', arguments: { key: 'voice', value: 'loud' } });
       assert.equal(bad.isError, true);

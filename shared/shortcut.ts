@@ -9,7 +9,7 @@ import { readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 
-export const DEFAULT_COMBO = 'Ctrl+Shift+B';
+export const DEFAULT_COMBO = 'Super+Shift+B';
 export const FILE_NAME = 'heybmo.kdl';
 export const INCLUDE_LINE = `include optional=true "${FILE_NAME}"`;
 

@@ -89,7 +89,7 @@ export async function serve(): Promise<void> {
       }),
     power: () => power(),
     engine: brains.local.installHooks(),
-    // the first run gives BMO his shortcut, Ctrl+Shift+B, unless niri has a heybmo.kdl already
+    // the first run gives BMO his shortcut, Super+Shift+B, unless niri has a heybmo.kdl already
     firstRun: () => setDefault(niri()).then((e) => e && console.error(`bmo: no default shortcut: ${e}`)),
   });
   installer.emit = (ev) => broadcast(ev);

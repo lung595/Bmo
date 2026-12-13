@@ -90,7 +90,7 @@ test('the binds of the config and its includes, comments and slashdash skipped',
   assert.deepEqual(await state(n), {
     combo: 'Mod+Shift+B',
     included: true,
-    def: 'Ctrl+Shift+B',
+    def: 'Super+Shift+B',
     file: join(dir, 'heybmo.kdl'),
   });
   // KDL 2's raw strings and a node over two lines
@@ -201,7 +201,7 @@ test('a symlinked heybmo.kdl is written where it points; the first run writes th
   assert.equal((await state(n)).combo, 'Ctrl+Alt+B');
   const fresh = await desk();
   assert.equal(await setDefault(fresh.n), null);
-  assert.equal((await state(fresh.n)).combo, 'Ctrl+Shift+B');
+  assert.equal((await state(fresh.n)).combo, 'Super+Shift+B');
 });
 
 const realNiri = (() => {
@@ -251,7 +251,7 @@ test('in the daemon: what niri has and a check go to the page that asked, a chan
       type: 'shortcut',
       combo: 'Mod+Shift+B',
       included: true,
-      def: 'Ctrl+Shift+B',
+      def: 'Super+Shift+B',
       file: join(niriDir, 'heybmo.kdl'),
     });
     a.send({ type: 'shortcut', action: 'check', combo: 'Mod+A' });

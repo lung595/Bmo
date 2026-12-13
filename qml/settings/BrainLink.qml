@@ -64,7 +64,7 @@ Item {
     property var shortcut: ({
             "combo": "",
             "included": true,
-            "def": "Ctrl+Shift+B",
+            "def": "Super+Shift+B",
             "known": false
         })
     property var shortcutCheck: null
@@ -230,7 +230,7 @@ Item {
             shortcut = {
                 "combo": ev.combo ?? "",
                 "included": ev.included !== false,
-                "def": ev.def ?? "Ctrl+Shift+B",
+                "def": ev.def ?? "Super+Shift+B",
                 "known": true
             };
             if (ev.check)

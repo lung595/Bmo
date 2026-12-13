@@ -409,7 +409,7 @@ bind of `config.kdl` and its includes, and owns `~/.config/niri/heybmo.kdl` (one
 (the answer names that action), noted when an app uses it, then written atomically, checked with `niri validate`
 and put back as it was on a refusal; `config.kdl` only ever gets the include line, after a yes on the page's card.
 The pages reach it through the daemon (`shortcut` messages: `get`, `check`, `set`, `include`), `bmo_settings`
-calls it directly after its card, and the installer's first run writes Ctrl+Shift+B when there is no file yet. `Plugin.qml` binds the store's values into the
+calls it directly after its card, and the installer's first run writes Super+Shift+B when there is no file yet. `Plugin.qml` binds the store's values into the
 chat (`connectChat()`): Motion into the face (`poseRate`, `comic`), the dictation language into `Client.lang`, the reply language and the
 model into `Client`, which tells the daemon with `set`. When the chat changes one of them (the language
 button, the model menu, BMO switching looks with bmo_act), it emits a request; the store saves it, and the
