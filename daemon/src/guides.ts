@@ -14,6 +14,7 @@ import { basename, dirname, join } from 'node:path';
 import { maskSecrets } from '../../mcp/src/safety/mask.ts';
 import {
   argsOf,
+  bareGuide,
   type CommandGuide,
   type Guides,
   guidesFile,
@@ -445,17 +446,7 @@ export async function buildGuides(
   }
   // a target DMS shows that no source explained (a plugin elsewhere, DMS's source not found): its functions by name
   for (const [t, fns] of Object.entries(live ?? {}))
-    if (!targets[t] && !SKIP_TARGETS.includes(t))
-      targets[t] = {
-        target: t,
-        title: 'DMS IPC',
-        about: '',
-        fns,
-        fails: [],
-        live: true,
-        from: 'none',
-        ...verifyOf(fns),
-      };
+    if (!targets[t] && !SKIP_TARGETS.includes(t)) targets[t] = bareGuide(t, fns, 'DMS IPC');
   // one model call for every plugin whose doc has no IPC section
   let summarised = 0;
   if (unclear.length && o.summarise !== null) {
@@ -482,11 +473,6 @@ export async function buildGuides(
   }
   return { guides: { v: 1, dms: !!live, targets, commands, sources }, summarised };
 }
-
-const verifyOf = (fns: IpcFn[]) => {
-  const v = fns.find((f) => f.name === 'status' && !f.args.length) ?? fns.find((f) => isRead(f.name) && !f.args.length);
-  return v ? { verify: v.name } : {};
-};
 
 // The doc a model reads, per target, and the lines it writes back
 function summaryPrompt(unclear: { docText: string; guides: TargetGuide[] }[]): string {

@@ -85,6 +85,12 @@ export const GUIDE_MAX = 3000;
 export const isRead = (name: string): boolean =>
   /^(get|is|has|list|count|query)([A-Z_]|$)|Status$|^(status|current|today|hidden|info|state|version)$/.test(name);
 
+// A target DMS shows but no source explains: its functions by name, checked by its status, else its first read
+export const bareGuide = (target: string, fns: IpcFn[], title: string): TargetGuide => {
+  const v = fns.find((f) => f.name === 'status' && !f.args.length) ?? fns.find((f) => isRead(f.name) && !f.args.length);
+  return { target, title, about: '', fns, fails: [], live: true, from: 'none', ...(v ? { verify: v.name } : {}) };
+};
+
 export const signature = (f: IpcFn): string => `${f.name}(${f.args.map((a) => `${a.name}: ${a.type}`).join(', ')})`;
 
 // The guide the tool hands the model: the functions with what they do and an example, the failure answers, how to
