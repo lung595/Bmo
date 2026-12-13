@@ -70,7 +70,8 @@ test('in front of a video: his face or the picture, seated or up, never a jump',
     assert.ok(r.jump.legs < 0.1, `${name}: his legs jump into the seat (${r.jump.legs})`);
     assert.ok(r.jump.turn < 0.1, `${name}: he turns with a jump (${r.jump.turn})`);
     assert.equal(r.legs, 1, `${name}: not back in his seat`);
-    assert.ok((r.facing ?? 0) > 0.95, `${name}: not facing us as before (${r.facing})`);
+    // seated he faces us, whatever his idle was doing when he sat down
+    assert.ok((r.facing ?? 0) > 0.999, `${name}: not facing us as before (${r.facing})`);
   }
   assert.ok((results.get('rise')?.jump as unknown as number) < 0.1, 'he snaps out of his seat into a move');
   // his face whenever he is himself; the picture once he sits and watches; paused, he stands

@@ -105,7 +105,8 @@ export function dance(o, t) {
 export function sit(o, w) {
     const s = smooth(Math.min(1, w)),
         hop = Math.sin(Math.PI * Math.min(1, w * 1.15));
-    o.turn += -0.45 * s;
+    // seated, the idle's sway and the wave's turn are left out: he faces us whenever he sat down
+    o.turn = (o.turn || 0) * (1 - s) - 0.45 * s;
     o.legs = s;
     o.flip = -0.06 * s;
     o.fc = CENTRE;

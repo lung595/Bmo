@@ -2,6 +2,7 @@
 // and the old TV's switch between them.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { idleAt, sit } from '../../qml/face/poses.mjs';
 import { OFF_LEN, ON_LEN, screenWant, seatWant, tubeAt } from '../../qml/face/tv.mjs';
 
 const watching = { tv: true, playing: true, acting: false, scene: false, seated: true, held: false };
@@ -59,5 +60,13 @@ test('the switch never jumps: the squeeze changes a little from one 60 fps frame
       if (s > 0) assert.ok(Math.abs(fx.sy - last.sy) < 0.6, `${dir} at ${s}: ${JSON.stringify(fx)}`);
       last = fx;
     }
+  }
+});
+
+test('seated he faces us at any moment of his idle: its sway and the wave turn him no more', () => {
+  for (let t = 0; t < 16; t += 0.05) {
+    const o = idleAt(t);
+    sit(o, 1);
+    assert.equal(o.turn, -0.45, `at ${t.toFixed(2)}`);
   }
 });
