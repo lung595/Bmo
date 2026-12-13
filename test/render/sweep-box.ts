@@ -342,7 +342,8 @@ export function sweeps(): Sweep[] {
       a: -Math.PI,
       b: Math.PI,
       n: 480,
-      pose: (x) => still({ turn: x, flip: 2 * x, roll: 3 * x, fc: 0.72 }),
+      // (never his side-to-side axis upright: the shadow is laid along it)
+      pose: (x) => still({ turn: x, flip: 2 * x + 0.3, roll: 3 * x, fc: 0.72 }),
     },
     // the drag: the rubber band's whole reach, and the tilt
     { name: 'drag', a: -3, b: 3, n: 240, pose: (x) => facePose({ t: 0.5, yawOff: x }) },

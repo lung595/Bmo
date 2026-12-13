@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { idleAt } from '../../qml/face/poses.mjs';
-import { jumps, type Look, scan, shot, sweeps } from '../render/sweep-box.ts';
+import { actOf, facePose, jumps, type Look, scan, shot, sweeps } from '../render/sweep-box.ts';
 
 const ALL = sweeps();
 function clean(names: RegExp, look: Look) {
@@ -56,6 +56,46 @@ test('faces never overlap, are painted in one order, and the ink keeps its width
   // the outline, the faces, the details: the same widths whatever the angle (the limbs' and the details' vary
   // with what shows, the box's own two are always there)
   for (const w of widths) assert.ok(w.includes('1.15') && w.includes('2.3'), w);
+});
+
+test('the lines boil with the drawings, not with the motion', () => {
+  // each point's wobble, by face (and the shadow's): where the boil puts it, from where it is without
+  const wobble = (o: any, seed: number) => {
+    const a = shot(o, { size: 'island', boil: 0.5, seed }),
+      b = shot(o, { size: 'island' });
+    const of = (p: number[][], q: number[][]) => p.map((x, i) => [x[0] - q[i][0], x[1] - q[i][1]]);
+    const w: Record<string, number[][]> = { shadow: of(a.shadow!, b.shadow!) };
+    for (const id in b.faces) w[id] = of(a.faces[id], b.faces[id]);
+    return w;
+  };
+  const far = (p: number[][], q: number[][]) =>
+    Math.max(...p.map((w, i) => Math.hypot(w[0] - q[i][0], w[1] - q[i][1])));
+  // lying on his side, his side-to-side axis upright: the shadow is the same whichever way it leans by a hair
+  const lying = (roll: number) =>
+    shot({ ...idleAt(0.5), turn: 0.9, roll, fc: 0.72, shadow: 1 }, { size: 'island', boil: 0.5 }).shadow!;
+  const s1 = lying(Math.PI / 2 + 1e-12);
+  for (const p of lying(Math.PI / 2 - 1e-12))
+    assert.ok(
+      s1.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-3),
+      'the shadow flickers on his side',
+    );
+  const spin = actOf('spin'),
+    flip = actOf('backflip');
+  for (const pose of [
+    (x: number) => ({ ...facePose({ t: x }), shadow: 1 }),
+    (x: number) => ({ ...facePose({ t: 0.5 + x, x, ...spin }), shadow: 1 }),
+    (x: number) => ({ ...facePose({ t: 0.5 + x, x, ...flip }), shadow: 1 }),
+  ])
+    for (let f = 20; f < 60; f++) {
+      const a = wobble(pose(f / 60), 2),
+        b = wobble(pose((f + 1) / 60), 2),
+        c = wobble(pose(f / 60), 3);
+      // a frame later, however far he moved: the same wobble; another drawing: its own
+      for (const id in a) {
+        if (b[id]) assert.ok(far(a[id], b[id]) < 1e-6, id + ' boils between two frames of one drawing, frame ' + f);
+        assert.ok(far(a[id], c[id]) > 0.2, id + ' does not boil from a drawing to the next');
+      }
+    }
 });
 
 test('his front away: the buttons are under the box, and none can be clicked', () => {

@@ -15,11 +15,15 @@ function view(o) {
         return [x1, v[1] * cp - z1 * sp, v[1] * sp + z1 * cp];
     };
     return {
-        p: function (v) {
+        // key: what names the point for the boil (its place on his body); without one, its place in the world
+        p: function (v, key) {
             var r = rv(v);
-            // boil: each point wobbles a little at each pose, the same for every shape that shares it
+            // boil: each point wobbles a little at each pose, the same for every shape that shares it. A point of
+            // his body is named by its place on him: its place in the world changes at every frame while he
+            // moves, and the lines would boil at the screen's rate instead of the drawings'
             var k = (o.boil || 0) * 2,
-                h = hash3(v[0], v[1], v[2], o.seed || 0);
+                q = Array.isArray(key) ? key : v,
+                h = hash3(q[0], q[1], q[2], o.seed || 0);
             return [o.ox + o.s * r[0] + k * (h[0] - 0.5), o.oy - o.s * r[1] + k * (h[1] - 0.5)];
         },
         depth: function (v) {

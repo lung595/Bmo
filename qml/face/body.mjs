@@ -127,8 +127,9 @@ function draw(ctx, o) {
         z0 = -D / 2,
         z1 = D / 2,
         yc = B + H / 2;
+    // the boil names a point by its place on the box, without the breath's bob, so it holds while he moves
     var L = function (q) {
-        return v.p(xf.pt(q));
+        return v.p(xf.pt(q), [q[0], q[1] - (o.bob || 0), q[2]]);
     };
     var up = function (n) {
         return v.facing(xf.dir(n));
@@ -512,7 +513,9 @@ function draw(ctx, o) {
             var st = (si / 28) * 2 * Math.PI,
                 pa = ca + ra * Math.cos(st),
                 pb = cb + rb * Math.sin(st);
-            sh.push(v.p([pa * eh[0] + pb * eg[0], 0, pa * eh[2] + pb * eg[2]]));
+            // (the boil names its points by their number, the same at both ends of a diameter: lying on his
+            // side, the way its long axis points is taken either way)
+            sh.push(v.p([pa * eh[0] + pb * eg[0], 0, pa * eh[2] + pb * eg[2]], [si % 14, 0, 0]));
         }
         if (comic) {
             // the shadow in dots, bigger toward its middle
