@@ -28,6 +28,8 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
 - `dms ipc call heybmo timeline` prints the open chat's timeline as JSON; `select <i>` shows exchange i,
   `stepmenu <i>` opens its step's menu (Delete exchange); `island` brings the window back to the Island.
 - `dms ipc call heybmo dico` opens the voice dictionary's panel over the open chat (the mic menu's last row does too).
+- `dms ipc call heybmo openSettings voice` opens the settings at a section in the open chat's place; `getSettings`
+  prints what BMO may change (JSON), `setSetting <key> <value>` changes one as his `bmo_settings` does after its card.
 - `BMO_VOICE_VOLUME=0` (or `BMO_VOICE_TARGET=<sink>`) in the daemon's environment keeps his voice silent while you test.
 - The expressive voice's knobs: `BMO_VOICE_EXPRESSIVE` (`hybrid-bmo`, `hybrid-fish`, `m3`, `fish`; the daemon passes Settings' one), `BMO_VOICE_RVC=1` (RVC on M3's sentences), `BMO_VOICE_RETRIES` (2),
   `BMO_VOICE_BUDGET_S` (3 s per sentence before the light voice says it), `BMO_VOICE_IDLE_MS` (10 minutes).
@@ -149,8 +151,12 @@ caveman and ponytail (`BORROWED`, `shared/skills.ts`) never reach BMO.
 ### Add a setting
 
 1. Its default in `qml/settings/defaults.mjs`.
-2. Its control on the settings page (`qml/settings/Settings.qml`, `defaultValue: Defaults.DEFAULTS.<key>`).
-3. A property in `qml/settings/Store.qml` (read with `load("<key>")`; a setter if the chat changes it).
+2. Its row in `qml/settings/entries.mjs` (its section and group, icon, label, help and the words a search may use;
+   `soon` while it does nothing), then its control in the section's file (`qml/settings/<Section>Section.qml`, a
+   `SettingRow` with `settingKey` and a `Choice`, `M3Switch` or `Card`). DMS's page loads the same file.
+3. A property in `qml/settings/Store.qml` (read with `load("<key>")`; a setter if the chat changes it). What BMO
+   plays when it changes goes in `reactions.mjs` and `Stage.qml`; if BMO may change it himself (`bmo_settings`),
+   its values in `CHOICES` (`entries.mjs`). Never a permission.
 4. Bind it where it is used, in `connectChat()` (`qml/Plugin.qml`); if the daemon needs it, add it to the `set`
    message in `shared/protocol.ts` and handle it in `Conversation.set()` and `Client.qml`.
 
