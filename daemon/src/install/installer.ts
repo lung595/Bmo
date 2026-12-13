@@ -683,21 +683,6 @@ export class Installer {
     if (sys.length && mgr) {
       const names = packagesOf(sys, mgr, this.view(pc));
       const argv = removeArgv(mgr, names);
-      const check = removeCheckArgv(mgr, names);
-      const dry = check ? await this.run(check, { env: { LC_ALL: 'C' } }) : null;
-      const extra = dry ? dependents(mgr, dry.out, names) : [];
-      if (extra.length) {
-        this.sysErr = {
-          kind: 'other',
-          bin: mgr,
-          detail: `${mgr} would also remove ${extra.join(', ')}, which need these packages. BMO leaves them all installed.`,
-          ids: sys,
-          cmd: argv.join(' '),
-          others: [],
-        };
-        await this.probe(true);
-        return;
-      }
       this.job = {
         id: '_sys',
         ids: sys,
@@ -711,10 +696,22 @@ export class Installer {
       this.finished = 0;
       this.lines = [`$ ${argv.join(' ')}`];
       this.changed(true);
-      const r = await this.run(argv, { line: (l) => this.log(l) });
+      const check = removeCheckArgv(mgr, names);
+      const dry = check ? await this.run(check, { env: { LC_ALL: 'C' } }) : null;
+      const extra = dry ? dependents(mgr, dry.out, names) : [];
+      const r = extra.length ? null : await this.run(argv, { line: (l) => this.log(l) });
       this.job = null;
       const after = await this.probe(true);
-      if (r.code === 0)
+      if (!r)
+        this.sysErr = {
+          kind: 'other',
+          bin: mgr,
+          detail: `${mgr} would also remove ${extra.join(', ')}, which need these packages. BMO leaves them all installed.`,
+          ids: sys,
+          cmd: argv.join(' '),
+          others: [],
+        };
+      else if (r.code === 0)
         await this.save({ mine: this.saved.mine.filter((id) => !sys.includes(id) || this.present(id, after)) });
       else this.sysErr = { ...sysError(r.code, r.out, mgr), ids: sys, cmd: argv.join(' '), others: [] };
     }
