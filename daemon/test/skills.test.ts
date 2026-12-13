@@ -96,7 +96,7 @@ test('the sources: his folder, then caveman and ponytail where Claude Code insta
 test("his folder is seeded from the repo once per skill: the user's changes and deletions stay", async () => {
   const dir = join(await mkdtemp(join(tmpdir(), 'bmo-seed-')), 'skills');
   const repo = (await readdir(SEED_DIR)).sort();
-  assert.deepEqual(repo, ['dms', 'fedora-updates', 'niri', 'pc-care']);
+  assert.deepEqual(repo, ['dms', 'fedora-updates', 'moves', 'niri', 'pc-care']);
   assert.deepEqual((await seedSkills(dir)).sort(), repo);
   assert.deepEqual(
     (await loadSkills(dir, [])).map((s) => s.name),
@@ -110,7 +110,7 @@ test("his folder is seeded from the repo once per skill: the user's changes and 
   assert.equal(await readFile(join(dir, 'niri', 'SKILL.md'), 'utf8'), '---\nname: niri\ndescription: mine\n---\nmine');
   assert.deepEqual(
     (await loadSkills(dir, [])).map((s) => s.name),
-    ['fedora-updates', 'niri', 'pc-care'],
+    ['fedora-updates', 'moves', 'niri', 'pc-care'],
   );
   // a skill new in the repo arrives
   const from = await mkdtemp(join(tmpdir(), 'bmo-repo-'));
