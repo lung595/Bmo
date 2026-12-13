@@ -499,6 +499,8 @@ export type ClientMessage =
       addRule?: { heard: string; written: string };
       removeRule?: string;
     }
+  // bmo_sing, a quick command or the chat (the IPC): he sings a song ('random' or none: one of them)
+  | { type: 'sing'; song?: string }
   // bmo_act: relayed to every client, checked
   | {
       type: 'act';
@@ -596,6 +598,20 @@ export type ServerEvent =
   // the epoch, the daemon's clock, which is the chat's); shapes: [ms from at, shape]; len: its length in ms
   | { type: 'speaking'; on: boolean }
   | { type: 'mouth'; at: number; shapes: [number, Viseme][]; len: number }
+  // he sings (daemon/src/sing.ts): the face's act, its mouth coming as a 'mouth'. at: when its sound starts (ms since
+  // the epoch); len (ms), bpm, lead (s before the first note); notes: [ms from at, ms]; panels: Spider-Verse's pages
+  // [ms from at, ms, word, size]
+  | {
+      type: 'sing';
+      id: string;
+      title: string;
+      at: number;
+      len: number;
+      bpm: number;
+      lead: number;
+      notes: [number, number][];
+      panels: [number, number, string, number][];
+    }
   // a bare greeting in Spider-Verse, now and then: BMO's hey face
   | { type: 'hey' }
   // after an update request, a compliment, a flirt or "rizz", now and then: his rizz face and his line, for his

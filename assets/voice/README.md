@@ -32,6 +32,20 @@ always the same take and needs no GPU. A take of the expressive voice's default 
 cloning the Fish Audio BMO voice's sample: ARCHITECTURE.md), teasing: exaggeration 0.75, cfg 0.35. Only its
 silences are trimmed (30 ms kept before the voice, 150 ms after); 1.34 s, 24 kHz.
 
+## songs/
+
+BMO's Christmas songs, sung in his voice: `we-wish-you.flac` ("We Wish You a Merry Christmas", 21 s) and
+`jingle-bells.flac` ("Jingle Bells", verse and chorus, 56 s), with their notes and pages (`<id>.json`).
+
+- **The songs:** both are in the public domain ("We Wish You a Merry Christmas", English traditional;
+  "Jingle Bells", James Lord Pierpont, 1857). Their melody and words were written down for heyBMO from the public
+  domain tunes, in C major for his range; no recording, arrangement or score of anyone else's was used.
+- **The voice:** made once in the voice lab. The expressive voice's default (M3, Chatterbox multilingual v3, MIT,
+  cloning the Fish Audio BMO voice's sample, as for rizz.wav) says each line; Praat's PSOLA (parselmouth, GPL-3.0,
+  used as a tool) sets each syllable on its note and in time; that take is the voice prompt of
+  [SoulX-Singer](https://github.com/Soul-AILab/SoulX-Singer) (Apache-2.0 code and weights), which sings the whole
+  song from the score. No fish-speech output is in them. Loudness matched to rizz.wav; 24 kHz, 16-bit FLAC.
+
 ## Fan project disclaimer
 
 heyBMO and this voice are a non-commercial fan project. "BMO" and Adventure Time are trademarks and copyrights of
