@@ -1,0 +1,150 @@
+// The installer with fakes only, for the daemon's tests (install.test.ts) and the page's (test/qml/install.test.ts):
+// a temp folder for BMO's, the commands it would run kept (pkexec, git, cmake… none runs), a probe that finds what
+// the test says, a download that writes a byte, and the local AI's engine as a flag.
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import type { InstallState, ServerEvent } from '../../shared/protocol.ts';
+import { effective, ITEMS, nameFor } from '../src/install/catalog.ts';
+import type { Power, Probe } from '../src/install/detect.ts';
+import { Installer, type Runner } from '../src/install/installer.ts';
+import type { Hardware } from '../src/local/hardware.ts';
+
+export const ROOT = join(import.meta.dirname, '../..');
+export const tmp = () => mkdtemp(join(tmpdir(), 'bmo-install-'));
+export const GPU: Hardware = {
+  gpus: [{ vendor: 'nvidia', name: 'NVIDIA GeForce RTX 5080', vramMiB: 16303, shared: false }],
+  ramMiB: 64000,
+  cores: 16,
+  glibc: '2.42',
+  vulkan: true,
+  nvidia: { driver: 580, cap: 12 },
+};
+export const AMD: Hardware = {
+  ...GPU,
+  gpus: [{ vendor: 'amd', name: 'Radeon 780M', vramMiB: 4096, shared: true }],
+  nvidia: null,
+};
+export const NONE: Hardware = { ...GPU, gpus: [], vulkan: false, nvidia: null };
+
+// ── The installer, with fakes ──
+
+export type Fake = {
+  inst: Installer;
+  data: string;
+  ran: string[][];
+  found: Set<string>;
+  pc: { power: Power; online: boolean; freeMB: number; hw: Hardware; manager: Probe['manager']; atomic: boolean };
+  states: InstallState[];
+  engine: { ok: boolean };
+  // what the next root command does: 0 installs the packages, else its exit code and output
+  sys: { code: number; out: string }[];
+  dl: (
+    url: string,
+    file: string,
+    o: { signal?: AbortSignal; progress?: (d: number, t: number) => void },
+  ) => Promise<void>;
+  build: { code: number };
+};
+
+export const BASE = ['git', 'node', 'pw-play', 'pw-record', 'secret-tool', 'claude', 'pkexec', 'nmcli', 'uv'];
+
+export async function fake(o: { found?: string[]; hw?: Hardware; data?: string } = {}): Promise<Fake> {
+  const data = o.data ?? (await tmp());
+  const f = {
+    data,
+    ran: [] as string[][],
+    found: new Set(o.found ?? BASE),
+    pc: {
+      power: { battery: null, onBattery: false } as Power,
+      online: true,
+      freeMB: 500000,
+      hw: o.hw ?? GPU,
+      manager: 'dnf' as Probe['manager'],
+      atomic: false,
+    },
+    states: [] as InstallState[],
+    engine: { ok: false },
+    sys: [] as { code: number; out: string }[],
+    dl: async (_url: string, file: string) => {
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, 'x');
+    },
+    build: { code: 0 },
+  } as unknown as Fake;
+  const run: Runner = async (argv, ro) => {
+    f.ran.push(argv);
+    const touch = async (p: string) => {
+      await mkdir(dirname(p), { recursive: true });
+      await writeFile(p, '');
+    };
+    if (argv[0] === 'pkexec') {
+      const r = f.sys.shift() ?? { code: 0, out: '' };
+      ro.line?.('Installing…');
+      if (r.code === 0 && argv[2] === 'install')
+        for (const i of ITEMS) {
+          const e = effective(i.id, f.pc.hw, { worker: true, whisperBinary: false });
+          if (e.kind === 'sys' && (e.pkgs ?? []).some((p) => argv.includes(nameFor('dnf', p))))
+            for (const b of [...(e.bins ?? []), ...(e.files ?? [])]) f.found.add(b);
+        }
+      if (r.code === 0 && argv[2] === 'remove') for (const b of ['playerctl']) f.found.delete(b);
+      return r;
+    }
+    if (argv[1] === 'venv') await touch(join(argv.at(-1) ?? '', 'bin', 'python'));
+    if (argv[0] === 'git') await mkdir(join(argv.at(-1) ?? '', '.git'), { recursive: true });
+    if (argv[0] === 'cmake' && argv[1] === '--build') {
+      ro.line?.('[ 42%] Building CXX object');
+      if (f.build.code) return { code: f.build.code, out: 'ggml-vulkan.cpp: error: vulkan/vulkan.hpp: No such file' };
+      await touch(join(argv[2], 'bin', 'whisper-cli'));
+    }
+    if (argv[0].endsWith('/hf')) await mkdir(join(data, 'expressive', 'hf'), { recursive: true });
+    if (argv[1]?.endsWith('speech-worker.py'))
+      return { code: 0, out: '{"type": "chunk", "phonemes": [["b", 0, 0.1]]}' };
+    return { code: 0, out: '' };
+  };
+  f.inst = new Installer({
+    data,
+    cache: join(data, 'cache'),
+    root: ROOT,
+    run,
+    download: (url, file, d) => f.dl(url, file, d ?? {}),
+    legacyWhisper: join(data, 'no-legacy'),
+    retryMs: 20,
+    worker: join(ROOT, 'daemon', 'src', 'speech-worker.py'),
+    probe: async () => ({
+      found: new Set(f.found),
+      manager: f.pc.manager,
+      atomic: f.pc.atomic,
+      os: 'Fedora Linux 45',
+      hw: f.pc.hw,
+      power: f.pc.power,
+      net: { online: f.pc.online, metered: false },
+      freeMB: f.pc.freeMB,
+    }),
+    power: async () => f.pc.power,
+    engine: {
+      installed: () => f.engine.ok,
+      install: async (_s, progress) => {
+        progress(50, 100);
+        f.engine.ok = true;
+      },
+      remove: async () => {
+        f.engine.ok = false;
+      },
+      removeAll: async () => {
+        f.engine.ok = false;
+      },
+      bytes: async () => ({ engine: 0, models: 0 }),
+    },
+  });
+  f.inst.emit = (ev: ServerEvent) => {
+    if (ev.type === 'install') f.states.push(ev.install);
+  };
+  return f;
+}
+
+export const settle = async (f: Fake) => {
+  for (let i = 0; i < 200 && f.inst.awake() && !f.states.at(-1)?.sched.length; i++)
+    await new Promise((r) => setTimeout(r, 5));
+  return f.inst.state();
+};
