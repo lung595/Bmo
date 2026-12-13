@@ -43,7 +43,7 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 ## Inputs
 
 - [x] Talk: hold Space in the open Island (or click the mic); whisper.cpp on the GPU writes it in the field.
-- [ ] A voice dictionary: a word list given to whisper, replacements, and learning from your corrections.
+- [x] A voice dictionary: a word list given to whisper, replacements, and learning from your corrections.
 - [x] `heybmo "..."` from a terminal.
 - [x] Typing in the open Island; ↑ / ↓ walk back through what you asked.
 

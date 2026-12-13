@@ -27,6 +27,7 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
   sheet as an image.
 - `dms ipc call heybmo timeline` prints the open chat's timeline as JSON; `select <i>` shows exchange i,
   `stepmenu <i>` opens its step's menu (Delete exchange); `island` brings the window back to the Island.
+- `dms ipc call heybmo dico` opens the voice dictionary's panel over the open chat (the mic menu's last row does too).
 - `BMO_VOICE_VOLUME=0` (or `BMO_VOICE_TARGET=<sink>`) in the daemon's environment keeps his voice silent while you test.
 - `heybmo "texte"` talks to the daemon from a terminal; `heybmo --serve` runs it in the foreground;
   `heybmo --clear` erases the whole history.
