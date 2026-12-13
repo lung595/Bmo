@@ -40,8 +40,9 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
   another, as the bar gives them) test him without a notification or a model;
   `openSettings bar` then `snap <path>` shows his settings' section.
 - `BMO_VOICE_VOLUME=0` (or `BMO_VOICE_TARGET=<sink>`) in the daemon's environment keeps his voice silent while you test.
-- The expressive voice's knobs: `BMO_VOICE_EXPRESSIVE` (`hybrid-bmo`, `hybrid-fish`, `m3`, `fish`; the daemon passes Settings' one), `BMO_VOICE_RVC=1` (RVC on M3's sentences), `BMO_VOICE_RETRIES` (2),
-  `BMO_VOICE_BUDGET_S` (3 s per sentence before the light voice says it), `BMO_VOICE_IDLE_MS` (10 minutes).
+- The expressive voice's knobs: `BMO_VOICE_EXPRESSIVE` (`hybrid-bmo`, `hybrid-fish`, `m3`, `fish`, `fast`; the daemon passes Settings' one), `BMO_VOICE_RVC=1` (RVC on M3's sentences), `BMO_VOICE_RETRIES` (2),
+  `BMO_VOICE_BUDGET_S` (3 s per sentence before the light voice says it), `BMO_VOICE_IDLE_MS` (10 minutes), `TORCHINDUCTOR_CACHE_DIR`
+  (`~/.cache/heybmo/inductor`, T3's compiled graphs: delete it after a torch update if the voice stays uncompiled).
 - `heybmo "texte"` talks to the daemon from a terminal; `heybmo --serve` runs it in the foreground;
   `heybmo --clear` erases the whole history.
 - The daemon logs to `~/.local/state/heybmo/daemon.log`; the shell's log is under
