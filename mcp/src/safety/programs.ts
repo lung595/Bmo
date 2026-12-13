@@ -3,7 +3,7 @@
 // shell or interpreter, a wrapper, a destructive program, or a write hidden in a reading program's options, like
 // find -delete or journalctl --vacuum-time). Unknown programs ask. The key names the kind for Always allow: the
 // program, plus its subcommand for the tools that have them ("git status", "systemctl restart").
-import { NEVER_ALWAYS, ruleOk } from '../../../shared/trust.ts';
+import { neverAlways, ruleOk } from '../../../shared/trust.ts';
 
 export type Verdict = 'safe' | 'ask' | 'strict';
 // recurse: the folders a recursive reader searches (checked as a whole); notPaths: words that are patterns
@@ -585,8 +585,7 @@ export function checkCommand(argv: string[]): Check {
   const lower = name.toLowerCase();
   const key = keyOf(lower, a).toLowerCase();
   const offer = ruleOk(key) ? key : '';
-  if (NEVER_ALWAYS.has(lower) || /^mkfs/.test(lower))
-    return { v: 'strict', key: '', why: `${name} can run or destroy anything` };
+  if (neverAlways(lower)) return { v: 'strict', key: '', why: `${name} can run or destroy anything` };
   const check = CHECKS[lower];
   const r: R = check ? check(a) : READERS.has(lower) ? safe() : ask(`${name} is not a known read-only program`);
   return {

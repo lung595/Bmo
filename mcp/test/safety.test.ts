@@ -368,6 +368,8 @@ test('read-only automatic: refused lines ask, with no Always allow', () => {
     assert.equal(d.auto, false, `should ask: ${c}`);
     assert.equal(d.rule, '', `no Always allow for: ${c} (offered ${d.rule})`);
   }
+  // a versioned interpreter is the interpreter
+  assert.match(shell('python3.15 -c x').why, /python3\.15 can run or destroy anything/);
 });
 
 test('read-only automatic: changes ask and offer their kind', () => {
