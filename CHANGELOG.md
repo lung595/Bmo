@@ -83,6 +83,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- BMO's Claude no longer fetches the user's claude.ai connectors (Claude Docs and the others): it runs with `ENABLE_CLAUDEAI_MCP_SERVERS=false`, since `--strict-mcp-config` left them on. Its only MCP server is bmo-pc.
 - Opening the chat (Ready when open) no longer replaces the saved Claude session with a new empty one when Claude's own copy of it is missing: the saved session stays until a message uses it.
 - A Stop or a clear right after sending (while the prompt was being made) no longer lets the Claude reply run on, with the next messages waiting behind it.
 - The last dictation's recording (`$XDG_RUNTIME_DIR/bmo-voice.wav`) is deleted once whisper has read it: your voice is not kept.

@@ -1,7 +1,11 @@
-// The arguments claude runs with, and the reply language they carry.
+// The arguments and the environment claude runs with, and the reply language they carry.
 import assert from 'node:assert/strict';
+import { chmod, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { claudeArgs } from '../src/session.ts';
+import { BRAIN_DIR } from '../src/config.ts';
+import { ClaudeSession, claudeArgs, claudeEnv } from '../src/session.ts';
 
 test('reply language: fr and en tip unclear words, auto and junk keep the plain line', () => {
   const prompt = (lang?: string) => {
@@ -32,4 +36,51 @@ test('a saved session is resumed, a new one gets its id, fast lowers the effort'
   assert.equal(b.includes('--effort'), false);
   assert.ok(claudeArgs('m', '/srv.ts').includes('--no-session-persistence'));
   assert.match(b[b.indexOf('--mcp-config') + 1], /"args":\["\/srv.ts"\]/);
+});
+
+test("only bmo-pc: no other MCP server, and none of the user's claude.ai connectors", () => {
+  const a = claudeArgs('m', '/srv.ts');
+  assert.ok(a.includes('--strict-mcp-config'));
+  assert.deepEqual(Object.keys(JSON.parse(a[a.indexOf('--mcp-config') + 1]).mcpServers), ['bmo-pc']);
+  const env = claudeEnv({ PATH: '/bin', ENABLE_CLAUDEAI_MCP_SERVERS: 'true' });
+  assert.deepEqual(env, { PATH: '/bin', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' });
+});
+
+// a claude that answers each line with what it was started with
+const CLAUDE = `#!/usr/bin/env node
+require('readline').createInterface({ input: process.stdin }).on('line', () => {
+  const seen = { connectors: process.env.ENABLE_CLAUDEAI_MCP_SERVERS ?? null, cwd: process.cwd(), args: process.argv.slice(2) };
+  console.log(JSON.stringify({ type: 'result', result: JSON.stringify(seen) }));
+});
+`;
+
+test('the claude process starts in the brain folder, with the connectors off', async () => {
+  const bin = await mkdtemp(join(tmpdir(), 'bmo-cli-'));
+  await writeFile(join(bin, 'claude'), CLAUDE);
+  await chmod(join(bin, 'claude'), 0o755);
+  await mkdir(BRAIN_DIR, { recursive: true });
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:${path}`;
+  try {
+    const seen = await new Promise<string>((done, fail) => {
+      const s = new ClaudeSession(() => claudeArgs('m', '/srv.ts'), {
+        delta() {},
+        tool() {},
+        toolEnd() {},
+        result: (r) => {
+          s.stop();
+          done(r.result);
+        },
+        resumeLost() {},
+        exit: (m) => fail(new Error(m)),
+      });
+      s.write('{}\n');
+    });
+    const got = JSON.parse(seen);
+    assert.equal(got.connectors, 'false');
+    assert.equal(got.cwd, BRAIN_DIR);
+    assert.ok(got.args.includes('--strict-mcp-config'));
+  } finally {
+    process.env.PATH = path;
+  }
 });

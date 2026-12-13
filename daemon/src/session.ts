@@ -40,6 +40,13 @@ export function claudeArgs(
   ];
 }
 
+// The environment claude runs in: the user's, without the claude.ai connectors the CLI fetches for a signed-in account
+// (--strict-mcp-config leaves them on): bmo-pc is BMO's only MCP server
+export const claudeEnv = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => ({
+  ...env,
+  ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
+});
+
 // The end of a turn, as claude reports it. cost: this turn's share of what the process has cost so far
 export type TurnResult = {
   isError: boolean;
@@ -114,7 +121,7 @@ export class ClaudeSession {
   }
 
   private start(): Claude {
-    const p = spawn('claude', this.args(), { cwd: BRAIN_DIR, stdio: ['pipe', 'pipe', 'pipe'] });
+    const p = spawn('claude', this.args(), { cwd: BRAIN_DIR, env: claudeEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
     this.lastTotal = 0;
     let err = '';
     p.stdin.on('error', () => {});

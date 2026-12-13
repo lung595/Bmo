@@ -134,8 +134,9 @@ which the daemon seeds at its start from the repo's `skills/` (each skill once, 
 changes and deletions stay), then caveman and ponytail, read where Claude Code installed them
 (`~/.claude/plugins/installed_plugins.json`). Every brain sees them the same way: their index in the system prompt
 and the `load_skill` tool. The claude CLI is not given Claude Code's own skills: it runs with `--setting-sources ''`,
-`--tools ''` and `--strict-mcp-config`, so no other skill, plugin, hook or CLAUDE.md of the user's reaches it, and
-the two kinds of brain cannot drift apart. caveman is for his thinking and what he writes to tools (the prompt says
+`--tools ''` and `--strict-mcp-config`, and with `ENABLE_CLAUDEAI_MCP_SERVERS=false` (`claudeEnv`): the CLI fetches the
+user's claude.ai connectors even under `--strict-mcp-config`. So no other skill, plugin, hook, MCP server or CLAUDE.md
+of the user's reaches it, and the two kinds of brain cannot drift apart. caveman is for his thinking and what he writes to tools (the prompt says
 so); his replies and his `<say>` block keep BMO's voice.
 
 ### What he knows, and how fast he answers
