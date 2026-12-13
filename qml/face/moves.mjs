@@ -61,6 +61,32 @@ export const KEY_MOVES = {
     // own right, the screen's left (about 4°; the face itself: acts.mjs)
     "rizz": [{ "t": 0.25, "turn": -0.32 }, { "t": 0.55, "roll": 0, "lean": 0 }, { "t": 0.8, "roll": 0.07, "lean": -0.06 },
              { "t": 2.1, "turn": -0.32, "roll": 0.06, "lean": -0.05 }],
+    // the winter sweater put on (sweater.mjs's putOn draws it): hugging himself, cold; he looks up, it lands (bonk),
+    // he wriggles, pulls it down leaning back, one last tug and he pops out of it, cosy
+    "sweater": [{ "t": 0.12, "armL": 0.1, "armR": 0.1, "sq": 0.97 }, { "t": 0.46, "armL": 0.1, "armR": 0.1, "sq": 0.97 },
+                { "t": 0.64, "armL": 0.8, "armR": 0.8, "sq": 1.03 }, { "t": 0.74, "sq": 0.84 },
+                { "t": 0.84, "sq": 1.04, "armL": 2.4, "armR": 1.3, "roll": 0.08 },
+                { "t": 0.98, "roll": -0.09, "turn": 0.18, "armL": 1.3, "armR": 2.5, "lift": 0.03 },
+                { "t": 1.12, "roll": 0.08, "turn": -0.16, "armL": 2.4, "armR": 1.3, "lift": 0 },
+                { "t": 1.26, "roll": 0, "turn": 0, "armL": 1.2, "armR": 1.2, "sq": 1 },
+                { "t": 1.5, "sq": 0.93, "lean": -0.06 }, { "t": 1.62, "sq": 0.96, "lean": -0.03 }, { "t": 1.76, "sq": 0.88, "lean": -0.08 },
+                { "t": 1.88, "sq": 1.1, "lift": 0.06, "lean": 0, "armL": 0.6, "armR": 0.6, "mood": "happy" },
+                { "t": 2.0, "sq": 0.95, "lift": 0 }, { "t": 2.12, "sq": 1 },
+                { "t": 2.34, "turn": -0.15, "armL": 1.0, "armR": 1.0, "mood": "content" }, { "t": 2.56, "turn": 0.12 },
+                { "t": 2.76, "turn": 0, "armL": 0.6, "armR": 0.6 }],
+    // the winter sweater taken off and put away, the first time he shows after February (sweater.mjs's takeOff draws
+    // it): he looks down at it, pulls it up straining, wriggles under it, it pops off, he catches it folded, puts it
+    // away behind his back with a turn, done
+    "sweaterOff": [{ "t": 0.25, "lean": 0.05, "sq": 0.97 }, { "t": 0.6, "lean": -0.05, "sq": 1.04 },
+                   { "t": 0.85, "lean": 0, "sq": 1, "armL": 2.4, "armR": 1.3, "roll": 0.08 },
+                   { "t": 1.0, "roll": -0.09, "turn": 0.18, "armL": 1.3, "armR": 2.5 },
+                   { "t": 1.15, "roll": 0.08, "turn": -0.16, "armL": 2.4, "armR": 1.3 },
+                   { "t": 1.3, "roll": 0, "turn": 0, "armL": 1.2, "armR": 1.2, "sq": 0.9 },
+                   { "t": 1.45, "sq": 1.08, "lift": 0.05, "armL": 2.6, "armR": 2.6 },
+                   { "t": 1.7, "sq": 0.94, "lift": 0, "mood": "happy" }, { "t": 1.85, "sq": 1 },
+                   { "t": 2.25, "turn": 0 }, { "t": 2.6, "turn": -0.4 },
+                   { "t": 2.9, "turn": 0, "armL": 0.6, "armR": 0.6, "mood": "content" }, { "t": 3.05, "sq": 0.96 },
+                   { "t": 3.2, "sq": 1 }],
     "celebrate": [{ "t": 0.2, "sq": 0.82, "lift": 0, "armL": 0.3, "armR": 0.3, "mood": "happy" },
                   { "t": 0.4, "sq": 1.12, "lift": 0.15, "armL": 2.9, "armR": 2.9 },
                   { "t": 0.6, "sq": 1, "lift": 0.2, "turn": 3.14 },
@@ -88,6 +114,8 @@ export const ACT_MOMENTS = {
     // until about a second after his line (assets/voice/rizz.wav, said from 0.7 s: test/qml/moves.test.ts), over
     // 1.2 s of the move's own clock
     "rizz": { "at": 0.8, "len": 2, "hold": 2.3, "inTime": 1.2, "bg": ["#5a2a9c", "#7d47d6", "#ff5fae", "#ffe9f4"], "say": [1, "T'ES EN MANQUE HEIN !", 160, 21, [174, 58]] },
+    // it pops into place: a Christmas page, and he says so
+    "sweater": { "at": 1.92, "len": 1.2, "bg": ["#d93a3a", "#bd2a0e", "#2a9a14", "#fff7cf"], "word": ["COZY !", 160, 318, 50, -0.07, "#fffbe6"], "say": [6, "BMO IS SO WARM!", 160, 22, [178, 62]] },
     "fart": { "at": 1.3, "len": 0.8, "bg": ["#b8f03a", "#8ad62e", "#4fae3a", "#f6ffdc"], "word": ["PFFRT !", 160, 318, 42, -0.07, "#fff27a"] },
     "surprised": { "at": 0.15, "len": 0.6, "bg": ["#3b1a6b", "#5a2a9c", "#7d47d6", "#ffd23f"], "word": ["WHOA !", 160, 318, 48, 0.06, "#fffbe6"] }
 };

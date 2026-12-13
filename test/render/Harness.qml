@@ -118,6 +118,82 @@ Window {
                 f.clock = 1.5;
             }
         },
+        // the winter sweater: worn at rest and from the back, stuck on his head, pulled down, the comic freeze frame,
+        // in a dance with his arms up, its back lifted off the open hatch in the swap, and taken off, folded in his hands
+        {
+            "name": "sweater",
+            "setup": f => {
+                f.sweater = true;
+                f.t = 0.5;
+            }
+        },
+        {
+            "name": "sweater-back",
+            "setup": f => {
+                f.sweater = true;
+                f.t = 0.5;
+                f.yawOff = 2.4;
+            }
+        },
+        {
+            "name": "sweater-stuck",
+            "setup": f => {
+                f.sweater = true;
+                f.t = 0.5;
+                f.doAct("sweater", "");
+                f.clock = 1.0;
+            }
+        },
+        {
+            "name": "sweater-pull",
+            "setup": f => {
+                f.sweater = true;
+                f.t = 0.5;
+                f.doAct("sweater", "");
+                f.clock = 1.7;
+            }
+        },
+        {
+            "name": "sv-sweater-held",
+            "setup": f => {
+                f.comic = true;
+                f.poseRate = 12;
+                f.sweater = true;
+                f.t = 0.5;
+                f.doAct("sweater", "");
+                f.clock = 2.4;
+            }
+        },
+        {
+            "name": "sweater-swap",
+            "setup": f => {
+                f.sweater = true;
+                f.t = 0.5;
+                f.play("swap");
+                f.sceneT = 5.0;
+            }
+        },
+        {
+            "name": "sweater-off",
+            "setup": f => {
+                f.sweater = true;
+                f.t = 0.5;
+                f.doAct("sweaterOff", "");
+                f.clock = 2.0;
+            }
+        },
+        {
+            "name": "sweater-dance",
+            "setup": f => {
+                f.sweater = true;
+                harness.dance(f, 0.5, {
+                    "move": {
+                        "name": "hands"
+                    },
+                    "energy": 1
+                });
+            }
+        },
         {
             "name": "fart",
             "setup": f => {

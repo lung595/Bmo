@@ -5,6 +5,7 @@ import { dizzyStars, fartCloud } from "./effects.mjs";
 import { smooth } from "./motion.mjs";
 import { REAR } from "./poses.mjs";
 import { HOME } from "./swap.mjs";
+import { putOn, takeOff } from "./sweater.mjs";
 
 // A named move drawn by a formula, u (0 to 1) of the way through it
 export function formulaMove(o, act, u) {
@@ -22,11 +23,13 @@ export function formulaMove(o, act, u) {
 }
 
 // The gags, ax seconds in: the hey face on his screen, the rizz face (his brow goes up first), the fart's
-// cloud, the stars or the kicking legs of a fall
+// cloud, the winter sweater put on or taken off, the stars or the kicking legs of a fall
 export function gag(o, act, fallKind, ax) {
     if (act === "hey") o.screen = { hey: ax < 0.55 ? 0 : ax < 1.3 ? 1 : 2 };
     else if (act === "rizz") o.screen = { hey: ax < 0.25 ? 0 : ax < 0.55 ? 3 : 4 };
     else if (act === "fart") o.fx = fartCloud(ax, REAR);
+    else if (act === "sweater") putOn(o, ax);
+    else if (act === "sweaterOff") takeOff(o, ax);
     else if (act === "fall" && fallKind === "dizzy") o.fx = dizzyStars(ax, HOME);
     else if (act === "fall" && fallKind === "head" && ax > 0.5 && ax < 1.45) {
         // upside down, the legs kick in turn, fading in and out so nothing pops

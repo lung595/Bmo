@@ -4,7 +4,7 @@
 // and limp arms that hang from their sockets when the power is out.
 import { ARM_Y, D, H, LEG, SLOTS, W } from "./dimensions.mjs";
 import { a3, clamp, lerp, m3, mix3, n3, s3, sstep } from "./geometry.mjs";
-import { idleArm, step, track } from "./motion.mjs";
+import { idleArm, smooth, step, track } from "./motion.mjs";
 import { bodyXf } from "./projection.mjs";
 
 var PI = Math.PI,
@@ -49,6 +49,10 @@ var HOP0 = 3.82,
     T_OPEN = 4.66;
 var T_GRAB = { 1: 4.98, "-1": 5.05 },
     T_REL = { 1: 5.86, "-1": 5.93 };
+// In winter his sweater's back lifts off the hatch as he reaches for it, and falls back once he has jumped up
+export function sweaterLift(t) {
+    return smooth(clamp((t - (T_GRIP - 0.34)) / 0.3, 0, 1)) * (1 - smooth(clamp((t - JUMP1) / 0.25, 0, 1)));
+}
 var T_DIE = 6.3,
     TIP0 = 6.44,
     IMPACT = 6.8,

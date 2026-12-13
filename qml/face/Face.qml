@@ -107,9 +107,14 @@ Item {
         const k = carried ? 1 - ((scene ? sceneT : clock) - carriedAt) / carryLen : 0;
         return k > 0 ? Blend.shift(o, carried, k * k * (3 - 2 * k)) : o;
     }
-    // The scene's pose at x seconds
+    // The scene's pose at x seconds; his sweater's back lifted off the hatch when he wears it
     function scenePose(x) {
-        return carriedOn(Swap.sceneAt(x, startPose));
+        const o = carriedOn(Swap.sceneAt(x, startPose));
+        if (sweater)
+            o.sweater = {
+                "lift": Swap.sweaterLift(x)
+            };
+        return o;
     }
 
     Component.onCompleted: {
@@ -362,6 +367,9 @@ Item {
             };
         else if (tube?.show === "none")
             o.screen.blank = true;
+        // the winter sweater; the put-on scene draws its own (acts.mjs)
+        if (sweater && o.sweater === undefined)
+            o.sweater = {};
         o.turn += restTurn + yawOff;
         Dance.finish(o);
         o.camTilt = (o.camTilt || 0) + pitchOff;
@@ -390,6 +398,10 @@ Item {
     readonly property real actRise: 0.3
     // Spider-Verse: the moments the move is held as freeze frames, by time
     property var actHolds: []
+    // The winter sweater (sweater.mjs), worn while true: the plugin's Wardrobe sets it (December to February, with
+    // Settings › Appearance › Winter outfit on). The scenes where he puts it on and takes it off are the acts
+    // "sweater" and "sweaterOff"; in the battery swap its back lifts off the hatch
+    property bool sweater: false
     // The rizz gag's line, for its comic bubble: the chat sets it before doAct("rizz")
     property string rizzLine: ""
     // The skate act laid out (skate.mjs), the board knocked away on its own, and where his feet were then

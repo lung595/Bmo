@@ -31,6 +31,7 @@ import { HEY, HEY_INK, HEY_W } from "./hey-face.mjs";
 import { C, CA_C, CA_R, dots, limbTone, line, MONO, poly, ribbon, setMono, stroke } from "./ink.mjs";
 import { legK } from "./motion.mjs";
 import { bodyXf, view } from "./projection.mjs";
+import { drawSweater, sleeve, sleeveFaults, sleeveGeo, wrist } from "./sweater.mjs";
 
 // A face has turned to us once its normal leans this much our way (about 5 degrees): the box's faces and the
 // buttons come in from their edge over that much
@@ -448,6 +449,7 @@ function draw(ctx, o) {
         }
         var N = 12,
             pts = [],
+            p3 = [],
             lab = [],
             face = sx > 0 ? 1 : 0,
             stem = 0,
@@ -460,6 +462,7 @@ function draw(ctx, o) {
         for (j = 0; j <= 2 * N; j++) {
             var q3 = at(j);
             pts.push(q3[1]);
+            p3.push(q3[0]);
             lab.push(armLayer(j ? q3[0] : [q3[0][0] + sx * 0.012, q3[0][1], q3[0][2]]));
             if (stem === j && abreast(q3[0], face, aw / 2 / s)) stem++;
         }
@@ -494,6 +497,7 @@ function draw(ctx, o) {
             short = Math.hypot(hd2[0], hd2[1]) / (s * dist3(xf.pt(Q3[6]), xf.pt(Q3[7])) || 1);
         return {
             pts: pts,
+            p3: p3,
             runs: cut.runs,
             cuts: cut.cuts,
             stem: stem,
@@ -526,12 +530,69 @@ function draw(ctx, o) {
             });
         battery(ctx, v, s, ink, pr.p, pr.ax);
     }
+    // The winter sweater (sweater.mjs): where it is and what the scenes do to it
+    function wear() {
+        var d = o.sweater.d || 0;
+        drawSweater(ctx, {
+            L: L,
+            up: up,
+            hidden: function (q) {
+                return hitsBox(q, dq);
+            },
+            y: B + d,
+            lo: B,
+            hi: B + H,
+            s: s,
+            ink: ink,
+            aw: aw,
+            comic: comic,
+            flat: flat,
+            dangle: o.sweater.dangle || 0,
+            flop: o.sweater.flop || 0,
+            lift: o.sweater.lift || 0,
+            k: o.sweater.k,
+            c: [0, B + d + 0.5, 0],
+            to: o.sweater.to,
+            bundle: o.sweater.bundle,
+            size: o.sweater.size,
+        });
+    }
+    // The winter sweater's sleeve along an arm, when he wears it (sweater.mjs)
+    function dress(sx) {
+        if (o.sweater && !o.sweater.bundle && o.sweater.cover !== 0)
+            arms[sx].sl = sleeveGeo(
+                L,
+                up,
+                s,
+                sx,
+                B + (o.sweater.d || 0),
+                arms[sx].pts,
+                arms[sx].p3,
+                aw,
+                o.sweater.cover,
+            );
+    }
+    // An arm's points out of a sleeve (wr) on its stretch r, and its hand at the end, one shape
+    function bare(g, r, wr) {
+        if (!wr) return;
+        var f = function (c) {
+            c.moveTo(wr[0][0], wr[0][1]);
+            for (var k = 1; k < wr.length; k++) c.lineTo(wr[k][0], wr[k][1]);
+        };
+        stroke(ctx, f, aw + 2 * ink, C.ink, "butt");
+        if (r.end) hand(ctx, "ink", g.tip, g.dir, aw, ink, g.short);
+        stroke(ctx, f, aw, C.limb, "butt");
+        if (r.end) hand(ctx, "fill", g.tip, g.dir, aw, ink, g.short);
+        if (comic) limbTone(ctx, wr, aw);
+    }
     // The stretches of an arm that belong to a pass (1 before the box, 2 after it)
     function drawArm(sx, pass) {
         var g = arms[sx],
             root = g.pts[0];
         g.runs.forEach(function (r) {
-            if (r.lab !== pass) return;
+            // in the winter sweater, the stretch from the shoulder goes over it whenever the side it is sewn on faces
+            // the viewer (the arm's own sorting turns it a hair later, and the shoulder would pop over the wool)
+            if ((g.sl && r.root && up([sx, 0, 0]) ? 2 : r.lab) !== pass) return;
             var f = function (pts) {
                 return function (c) {
                     c.moveTo(pts[0][0], pts[0][1]);
@@ -566,6 +627,14 @@ function draw(ctx, o) {
                     if (pr.hand === sx && pr.p) drawProp(pr);
                 });
             if (r.end && comic && o.smear && o.smear[sx]) ribbon(ctx, o.smear[sx].map(v.p).concat([g.tip]), aw, ink);
+            // in the winter sweater, only the arm out of its cuff shows, and the sleeve over the rest (sweater.mjs)
+            if (g.sl) {
+                var wr = wrist(g.sl, r);
+                if (!g.sl.open) bare(g, r, wr);
+                sleeve(ctx, g.sl, r, ink);
+                if (g.sl.open) bare(g, r, wr);
+                return;
+            }
             // both outlines before both fills, so the hand and the arm read as one shape;
             // a flat end on the arm, a round root in the O
             part(function (pts, first) {
@@ -707,16 +776,27 @@ function draw(ctx, o) {
     // the limbs alone, not painted, for the continuity sweep (test/render/sweep-limbs.ts): each one's points on
     // the canvas, the pass that draws each (lab), what the box does to each (raw), and what the pose gave it
     // (given: the wrist and the forearm's control point, the ankle and the toe, in the box's frame)
-    if (o.trace)
-        return {
+    if (o.trace) {
+        var tr = {
             near: up([1, 0, 0]) ? 1 : -1,
             shows: shows,
             arms: { 1: armGeo(1), "-1": armGeo(-1) },
             legs: { 1: legGeo(1), "-1": legGeo(-1) },
         };
+        // the winter sweater's sleeves: what may go wrong with them (test/render/sweater-sweep.ts)
+        if (o.sweater)
+            tr.sleeves = [-1, 1].map(function (sx) {
+                arms[sx] = tr.arms[sx];
+                dress(sx);
+                var sl = arms[sx].sl;
+                return sl ? sleeveFaults(sl, arms[sx].runs, L, up, s, B, B + H) : null;
+            });
+        return tr;
+    }
     // comic: one arm alone, a ghost copy behind a fast hand
     if (o.armOnly) {
         arms[o.armOnly] = armGeo(o.armOnly);
+        dress(o.armOnly);
         drawArm(o.armOnly, 1);
         drawArm(o.armOnly, 2);
         return;
@@ -811,6 +891,8 @@ function draw(ctx, o) {
     var nearSide = up([1, 0, 0]) ? 1 : -1;
     arms[1] = armGeo(1);
     arms[-1] = armGeo(-1);
+    dress(1);
+    dress(-1);
     legs[1] = legGeo(1);
     legs[-1] = legGeo(-1);
     drawArm(-nearSide, 1);
@@ -818,6 +900,8 @@ function draw(ctx, o) {
     drawLeg(-nearSide, 1);
     drawLeg(nearSide, 1);
 
+    // the winter sweater folded, put away behind him: the box hides it
+    if (o.sweater && o.sweater.behind) wear();
     // The box: a rounded box, each visible face with its own flat tone
     var faces = [
         { id: "front", n: [0, 0, 1], c: [0, yc, z1], u: [1, 0, 0], w: [0, 1, 0], hu: W / 2, hv: H / 2, col: C.front },
@@ -1468,6 +1552,11 @@ function draw(ctx, o) {
             });
     }
 
+    // the winter sweater over the box (sweater.mjs), under what comes in front of him; it hides his buttons
+    if (o.sweater && !o.sweater.behind) {
+        wear();
+        if (!flat && !o.sweater.bundle && (o.sweater.d || 0) < 0.3) TOUCH.buttons = [];
+    }
     drawLeg(-nearSide, 2);
     drawLeg(nearSide, 2);
     drawArm(-nearSide, 2);
