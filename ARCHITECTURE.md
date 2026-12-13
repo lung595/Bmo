@@ -104,7 +104,10 @@ to the model as an MCP image); `dms_ipc` (DMS and its plugins, below: a target a
 checked against it, runs as `dms ipc call` through the same gate as `run_shell`, and its answer is judged: "No
 timer", not found, an error, a non-zero exit or nothing at all is an error for the model and a red failed row in the
 chat (`failed` on `ran` and on the `Cmd`), and after an action the target's read function shows its effect on the
-same row). A timer plugin's calls (`start`, `stop`, `add`, `toggle`, `pause`, `resume`, `undo`, `snooze`,
+same row). A failed row whose same call (the same target and function, else the same command) works later in the
+turn is `fixed` (`Approvals.ran`): grey "fixed by BMO", not red (Sands off, then turned on). Once the turn is over,
+a card of five rows or more (`rowsOf`, `exchanges.mjs`) shows the reply first and folds the rows that ran on their
+own under one line that unfolds them; a card's row and a real failure stay in sight. A timer plugin's calls (`start`, `stop`, `add`, `toggle`, `pause`, `resume`, `undo`, `snooze`,
 `status`, `list`, `panel`: `TIMER_FREE`) run without a card unless Settings › Approvals always asks; `clear`, which
 empties every timer, keeps its card. `plugins install <id>` installs a plugin of DMS's registry (`dms plugins
 install`, on a card with no Always allow), then turns it on once DMS has found it (`plugins enable`); the card of
@@ -185,7 +188,10 @@ model picked by default is Claude Sonnet 5.5, with plain requests going to Haiku
   the gate, the cards and the access categories are the same as a model's. Something missing gets one question;
   a question mark, two orders, a name that fits nothing go to the model. The exchange is kept like a reply (`by`
   "quick command", no tokens) and the next model turn reads it before its message (`quickNote`). Each reply
-  has two or three lines in his voice, picked with the conversation's `rand` (tests: the first). Timers read the
+  has two or three lines in his voice, picked with the conversation's `rand` (tests: the first), and a mood for the
+  expressive voice (`<say mood>`: a timer set proud, a snooze sleepy, a failure sad...); about one line in three
+  that went well opens on one of the voice's cached openers (`OPENERS`, takes of `speech-expressive.py`'s
+  `BARE`: "Done!", "Beep boop!"...), never with `BMO_RIZZ=off`. "What time is it?" is read from the clock. Timers read the
   guides: the one timer plugin there is (Sands' `smartTimer`: a target whose `start` takes a text) gets `start "30
   min lasagnes"`, `add`, `stop`, `pause`, `resume`, `undo`, `snooze`, `clear` or `status`, the reply reading the
   state `dms_ipc` read back; "how long is left?" is the one question it answers itself. With no timer plugin, or it
@@ -195,7 +201,10 @@ model picked by default is Claude Sonnet 5.5, with plain requests going to Haiku
   the same label (retried a few times while a plugin just loaded says no target), confirmed by the status read
   back, and only then `systemctl --user stop bmo-timer-….timer`, which runs without a card (BMO's own units, by
   name: `programs.ts`). A refused start, a timer the status does not show, a failed stop or a reminder under 15 s
-  from ringing keep the reminder, and the reply says why;
+  from ringing keep the reminder, and the reply says why. A reminder that waits for Sands (none, off, its card said
+  no, DMS down) is kept in `~/.local/share/heybmo/reminders.json`; when Sands comes by itself (installed or turned
+  on from DMS's settings, the guides made again), `movePending` moves it in with the same checks, one try each, no
+  chat (only the log). The model's own `systemd-run` reminders are never kept there nor moved;
   several timer plugins, a time of day or more numbers go to the model.
 - **Automatic model** (`routing`): `router.ts` sends a plain request to the small model (`routing.small`, Claude
   Haiku 5.5 by default, a local model as well) and the rest (pictures, long or multi-step, why and how, fixing,
