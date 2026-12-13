@@ -183,3 +183,121 @@ export function richText(s) {
     html += esc(s.slice(last)).replace(/\n/g, "<br>");
     return { html: html, codes: codes };
 }
+
+// A number as BMO writes it ("1241 Mo", "9,8", "1,241", "72%"), or NaN: a comma before three digits groups
+// thousands, before fewer it is a decimal point
+function numberIn(t) {
+    const m = String(t)
+        .replace(/\s/g, "")
+        .match(/(-?\d{1,3}(?:,\d{3})+(?:\.\d+)?)(?!\d)|-?\d+(?:[.,]\d+)?/);
+    return !m ? NaN : m[1] ? Number(m[1].replace(/,/g, "")) : Number(m[0].replace(",", "."));
+}
+
+// The power of 1024 a size unit stands for (kB 1, MiB 2, Go 3, 1.2T 4), or -1 without one: "1.2 GB" beats "926 MB"
+function unitPower(t) {
+    const u = String(t).match(/\d\s*([kmgt])(?:i?[bo])?(?![a-z])/i);
+    return u ? " kmgt".indexOf(u[1].toLowerCase()) : -1;
+}
+const sized = (t, p) => numberIn(t) * 1024 ** Math.max(0, p);
+
+// Markdown marks the screen does not draw inside a chart or a table: `code`, **bold**
+const plain = (t) => t.replace(/\*\*|__|`/g, "").trim();
+
+// The lines of a ```bars or ```gauge block: an optional "# title", then "label: value" (or "label | value"), as
+// item(label, value) reads them; the lines it cannot read stay as text
+function readItems(body, item) {
+    const out = { title: "", items: [], rest: [] };
+    for (const raw of body.split("\n")) {
+        const line = raw.trim().replace(/^[-*•]\s+/, "");
+        if (!line) continue;
+        const m = line.match(/^(.+?)\s*[:|]\s*(.+)$/);
+        const it = !line.startsWith("#") && m && item(plain(m[1]), plain(m[2]));
+        if (line.startsWith("#")) out.title = plain(line.replace(/^#+/, ""));
+        else if (it) out.items.push(it);
+        else out.rest.push(line);
+    }
+    return out;
+}
+
+// A bar: its value as a size, so units can mix
+function bar(label, text) {
+    const value = sized(text, unitPower(text));
+    return Number.isNaN(value) ? null : { label: label, text: text, value: value };
+}
+
+// A gauge: "used/max unit" (a unit on one side counts for both) or "72%"
+function gauge(label, text) {
+    const [a, b] = text.split("/");
+    const pa = unitPower(a),
+        pb = b === undefined ? -1 : unitPower(b);
+    const used = sized(a, pa < 0 ? pb : pa);
+    const max = b !== undefined ? sized(b, pb < 0 ? pa : pb) : /%/.test(text) ? 100 : NaN;
+    if (Number.isNaN(used) || !(max > 0)) return null;
+    return { label: label, text: text, share: Math.max(0, Math.min(1, used / max)) };
+}
+
+const cells = (line) => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(plain);
+
+// A markdown pipe table starting at lines[i] (a header, then a |---| rule), with how many lines it took
+function tableAt(lines, i) {
+    if (!/^\s*\|/.test(lines[i] ?? "") || !/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(lines[i + 1] ?? ""))
+        return null;
+    const head = cells(lines[i]);
+    const align = cells(lines[i + 1]).map((c) => (/^:-+:$/.test(c) ? "center" : /-:$/.test(c) ? "right" : "left"));
+    const rows = [];
+    let j = i + 2;
+    for (; j < lines.length && /^\s*\|/.test(lines[j]); j++) rows.push(cells(lines[j]));
+    // numbers line up on the right when nothing says otherwise
+    head.forEach((_, c) => {
+        if (
+            align[c] === "left" &&
+            rows.length &&
+            rows.every(
+                (r) => r[c] === undefined || r[c] === "" || (!Number.isNaN(numberIn(r[c])) && /^[-\d\s.,%]/.test(r[c])),
+            )
+        )
+            align[c] = "right";
+    });
+    return { block: { kind: "table", head: head, align: align, rows: rows }, used: j - i };
+}
+
+// A reply cut into what the screen shows: text, tables, bar charts (```bars, at most 8 bars) and gauges
+// (```gauge). While it streams, a block still coming in shows its whole lines, and a fence just opening waits.
+// A block with nothing to draw stays as text.
+export function blocks(s, streaming) {
+    const out = [];
+    const pushText = (t) => {
+        if (!t) return;
+        const lines = t.split("\n");
+        let buf = [];
+        const flush = () => {
+            if (buf.join("\n").trim()) out.push({ kind: "text", text: buf.join("\n").replace(/^\n+|\n+$/g, "") });
+            buf = [];
+        };
+        for (let i = 0; i < lines.length; i++) {
+            const tb = tableAt(lines, i);
+            if (tb) {
+                flush();
+                out.push(tb.block);
+                i += tb.used - 1;
+            } else buf.push(lines[i]);
+        }
+        flush();
+    };
+    if (streaming && (s.match(/```/g) ?? []).length % 2) s = s.replace(/\n?```[a-z]*$/, "");
+    const re = /```(bars|gauge)[^\n]*\n([\s\S]*?)(```|$)/g;
+    let last = 0;
+    for (let m = re.exec(s); m; m = re.exec(s)) {
+        pushText(s.slice(last, m.index));
+        // still coming in: only its whole lines, and nothing until one reads
+        const open = streaming && !m[3];
+        const data = readItems(open ? m[2].slice(0, m[2].lastIndexOf("\n") + 1) : m[2], m[1] === "bars" ? bar : gauge);
+        if (data.items.length)
+            out.push({ kind: m[1], title: data.title, items: m[1] === "bars" ? data.items.slice(0, 8) : data.items });
+        if (data.items.length) pushText(data.rest.join("\n"));
+        else if (!open) pushText((data.title ? ["# " + data.title] : []).concat(data.rest).join("\n"));
+        last = re.lastIndex;
+    }
+    pushText(s.slice(last));
+    return out.length ? out : [{ kind: "text", text: s }];
+}
