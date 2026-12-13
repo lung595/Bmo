@@ -608,7 +608,8 @@ class Expressive:
                     hyps = whisper(new, self.sr)
                     if hyps is None:
                         return new
-                    return [z for z, h in zip(new, hyps) if re.search(rf"\b(?:{heard})\b", h) and len(h.split()) <= 2]
+                    # "beep-boop-bent" is three words: a take that kept a piece of its carrier
+                    return [z for z, h in zip(new, hyps) if re.search(rf"\b(?:{heard})\b", h) and len(re.split(r"[\s-]+", h)) <= 2]
 
                 takes = []
                 if TAKES == "hybrid-fish" and tok == "tada":
