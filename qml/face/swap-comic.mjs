@@ -18,24 +18,25 @@ var GLITCH = [[T_DIE, T_DIE + 0.21, 1, 0.12], [6.6, 6.69, 0.8, 0], [7.3, 7.43, 0
 // narration boxes: [from, to, text, x, y on the sheet, turn, 1: x is the right edge]
 // biome-ignore format: tables of keys and data read best as rows
 var CAPS = [[0.1, 0.74, "BATTERY: 20%", 9, 10, -0.03, 0], [T_DIE, 7.2, "BATTERY: 0%", 9, 10, 0.025, 0], [9.38, 9.86, "BATTERY: 100%", 311, 324, -0.03, 1]];
-// panels, in sheet pixels, clockwise: the whole page, and the page cut in two when the power dies
+// panels, in sheet pixels, clockwise: the whole page, and the page cut in two when the power dies. The paper shows
+// around them as a white gutter (print.mjs)
 var PAGE = [
-    [4, 4],
-    [316, 4],
-    [316, 356],
-    [4, 356],
+    [8, 8],
+    [312, 8],
+    [312, 352],
+    [8, 352],
 ];
 var CUT_A = [
-        [4, 4],
-        [316, 4],
-        [316, 222],
-        [4, 142],
+        [8, 8],
+        [312, 8],
+        [312, 220],
+        [8, 142],
     ],
     CUT_B = [
-        [4, 151],
-        [316, 231],
-        [316, 356],
-        [4, 356],
+        [8, 154],
+        [312, 232],
+        [312, 352],
+        [8, 352],
     ];
 
 // What a close-up panel looks at
