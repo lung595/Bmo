@@ -152,11 +152,13 @@ export function loadTrust(file = trustFile()): Trust {
   return t;
 }
 
-// Written whole (a temp file renamed), readable only by the user
-export function saveTrust(t: Trust, file = trustFile()): void {
+// Written whole as JSON (a temp file renamed), readable only by the user
+export function savePrivate(file: string, data: unknown): void {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(t, null, 2) + '\n', { mode: 0o600 });
+  writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', { mode: 0o600 });
   chmodSync(tmp, 0o600);
   renameSync(tmp, file);
 }
+
+export const saveTrust = (t: Trust, file = trustFile()): void => savePrivate(file, t);

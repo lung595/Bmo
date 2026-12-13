@@ -7,11 +7,12 @@
 //          learned: from the user's corrections
 //   seen:  swaps seen once in a correction (a dictated text edited before it was sent); the second time, learned
 //   blocked: learned replacements the user removed; the same corrections never learn them again
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { maskSecrets } from '../../mcp/src/safety/mask.ts';
 import type { DictRule, ServerEvent } from '../../shared/protocol.ts';
+import { savePrivate } from '../../shared/trust.ts';
 
 export type Word = { word: string; uses: number; at: number };
 export type Rule = DictRule & { at: number };
@@ -299,13 +300,7 @@ export function loadDict(file = dictionaryFile()): Dict {
 }
 
 // Written whole (a temp file renamed), readable only by the user
-export function saveDict(d: Dict, file = dictionaryFile()): void {
-  mkdirSync(dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(d, null, 2) + '\n', { mode: 0o600 });
-  chmodSync(tmp, 0o600);
-  renameSync(tmp, file);
-}
+export const saveDict = (d: Dict, file = dictionaryFile()): void => savePrivate(file, d);
 
 // The daemon's side: whisper's prompt, what it heard fixed, the corrections learned, the edits; every chat and
 // settings page gets the list (on connect and at each change)
