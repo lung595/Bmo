@@ -5,6 +5,7 @@ import qs.Services
 import "exchanges.mjs" as Exchanges
 import "../music"
 import "../settings"
+import "../install"
 
 // The chat in the open Island (or in BMO's own window): Bmo on the left in a box of his own, on the right the
 // timeline of the exchanges, the reply on his green screen and the live cards, and the composer at the foot.
@@ -275,6 +276,19 @@ FocusScope {
         onSpeakingChanged: if (!speaking)
             box.face.hush()
     }
+    // the installer's line: BMO's first run, the offers, what installs (qml/install/)
+    InstallLink {
+        id: installs
+    }
+    // BMO's first run as a dry run over the chat (dms ipc call heybmo setup [step]): nothing is sent or installed
+    function previewSetup(step) {
+        guide.preview = true;
+        guide.finished = step === "done";
+        guide.draft = {
+            "state": "on",
+            "step": step || "hello"
+        };
+    }
     // what plays: a song he dances to, a video he watches on his screen
     Music {
         id: music
@@ -306,7 +320,7 @@ FocusScope {
             y: 6
             width: 262
             height: composer.y - y - 4
-            dancing: daemon.busy
+            dancing: daemon.busy || installs.running
             // his voice moves his mouth when he speaks; the words arriving do otherwise
             talking: talkHold.running && !daemon.speaking
             listening: daemon.listening
@@ -324,6 +338,7 @@ FocusScope {
             y: 20
             width: parent.width - x - 22
             height: composer.y - y - 18
+            visible: !guide.shows
             spacing: cards.visible ? 10 : 16
 
             Header {
@@ -360,6 +375,42 @@ FocusScope {
                 height: rightColumn.height - y
                 client: daemon
             }
+        }
+
+        // what installs, under BMO
+        RunMini {
+            x: box.x + 12
+            width: box.width - 24
+            y: box.y + box.height - height - 8
+            link: installs
+        }
+        // BMO's first run, in place of the screen and the cards (the composer works under it)
+        Setup {
+            id: guide
+            x: rightColumn.x
+            y: 14
+            width: rightColumn.width
+            height: composer.y - y - 12
+            visible: shows
+            link: installs
+            onSettingsAsked: chat.openSettings()
+            onClosed: guide.preview = false
+        }
+        // a feature asked for and missing: its install offered, once
+        ChatOffer {
+            x: rightColumn.x
+            width: rightColumn.width
+            y: composer.y - height - 12
+            visible: !!installs.offer && !guide.shows
+            link: installs
+            onSettingsAsked: chat.openSettings()
+        }
+        // the first run skipped: Finish setup · n left
+        FinishChip {
+            x: rightColumn.x
+            y: composer.y - height - 10
+            visible: wanted && !installs.offer && !guide.shows
+            link: installs
         }
 
         Composer {

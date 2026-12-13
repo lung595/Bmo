@@ -9,6 +9,7 @@ import qs.Widgets
 import "common/recharge.mjs" as Recharge
 import "settings"
 import "settings/entries.mjs" as Entries
+import "install"
 
 // heyBMO, the DMS daemon plugin, instantiated once. `dms ipc call heybmo toggle` (niri: Mod+Shift+B) shows
 // Bmo and his chat in the Island of the focused screen (IslandSlot), or brings back his own window. It also
@@ -43,6 +44,9 @@ Item {
         id: settings
         pluginService: root.pluginService
     }
+
+    // deleting heyBMO's folder removes what the installer downloaded (qml/install/UninstallSweep.qml)
+    UninstallSweep {}
 
     IslandSlot {
         id: island
@@ -348,6 +352,14 @@ Item {
                 return "not open";
             root.chat.openDictionary();
             return "dictionary";
+        }
+        // dms ipc call heybmo setup [step]: BMO's first run over the open chat as a dry run, nothing sent or installed
+        // (hello, voice, dictation, brain, local, list, done)
+        function setup(step: string): string {
+            if (!root.chat)
+                return "not open";
+            root.chat.previewSetup(step);
+            return "setup " + (step || "hello") + " (dry run)";
         }
         // dms ipc call heybmo music: what plays as BMO sees it (music or video, the tempo, his beat against the
         // player's), as JSON

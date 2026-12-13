@@ -6,6 +6,8 @@ import QtQuick
 // (written: one object per JSON line)
 QtObject {
     property var written: []
+    // what a copy button put there (the real clipboard is never touched)
+    property string clipboardText: ""
     function env(name) {
         return "";
     }
