@@ -88,6 +88,7 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
       'bluetooth',
       'bmo_act',
       'bmo_settings',
+      'bmo_sing',
       'clipboard',
       'dms_ipc',
       'focus_window',
@@ -199,7 +200,7 @@ test('http: token and host checks, then a call', async () => {
     await c.connect(
       new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { authorization: 'Bearer ' + tok } } }),
     );
-    assert.equal((await c.listTools()).tools.length, 25);
+    assert.equal((await c.listTools()).tools.length, 26);
     await c.close();
   } finally {
     srv.kill();
@@ -259,6 +260,10 @@ test('user wins: a change the user overrode tells Bmo so; show_widget reaches th
     assert.equal(textOf(await c.callTool({ name: 'bmo_act', arguments: { move: 'backflip', times: 3 } })), 'ok');
     // the rizz gag: a move he may ask for himself, once whatever times says
     assert.equal(textOf(await c.callTool({ name: 'bmo_act', arguments: { move: 'rizz', times: 9 } })), 'ok');
+    // bmo_sing: the song goes to the daemon, a random one when none is named
+    assert.equal(textOf(await c.callTool({ name: 'bmo_sing', arguments: {} })), 'ok: he sings it');
+    for (let i = 0; i < 50 && !got.some((l) => l.includes('"sing"')); i++) await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(JSON.parse(got.find((l) => l.includes('"sing"'))!), { type: 'sing', song: 'random' });
   } finally {
     await c.close();
     srv.close();

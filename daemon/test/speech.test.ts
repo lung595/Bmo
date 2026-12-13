@@ -323,6 +323,41 @@ test('a recorded line is played from its file, and hushed like a said one', asyn
   }
 });
 
+// A song is a recording too (assets/voice/songs): its act and its mouth go out as it starts, a hush cuts it; with
+// Voice off the face sings it alone
+test('a song plays its take with its act and mouth; a hush stops it; Voice off: the act alone', async () => {
+  const b = await daemon();
+  try {
+    await b.next('config');
+    b.send({ type: 'set', voice: 'always' });
+    await b.next('config');
+    b.send({ type: 'sing', song: 'we-wish-you' });
+    const sing = await b.next('sing');
+    assert.equal(sing.id, 'we-wish-you');
+    const mouth = await b.next('mouth');
+    assert.equal(mouth.at, sing.at);
+    assert.deepEqual(mouth.shapes[0], [0, 'rest']);
+    const starts = async () => (await b.lines('pw-play.log')).filter((l) => l.startsWith('start'));
+    while (!(await starts()).length) await wait(5);
+    assert.match((await starts())[0], /assets\/voice\/songs\/we-wish-you\.flac$/);
+    const pid = Number((await starts())[0].split(' ')[1]);
+    b.send({ type: 'hush' });
+    await b.next('speaking', (e) => !e.on);
+    await wait(30);
+    assert.equal(alive(pid), false);
+
+    b.send({ type: 'set', voice: 'off' });
+    await b.next('config');
+    b.send({ type: 'sing', song: 'random' });
+    assert.ok((await b.next('sing')).id);
+    await b.next('mouth');
+    await wait(50);
+    assert.equal((await starts()).length, 1, 'no sound with Voice off');
+  } finally {
+    b.stop();
+  }
+});
+
 // The rizz line is a recording too (assets/voice/rizz.wav), with either engine. Without its file Piper says it, from
 // the words it says right: written as shown, "needy, huh?" comes out "needy health?" (speech.ts PIPER_SAYS)
 test('the rizz line plays its recording; without it, Piper gets words it says right', async () => {

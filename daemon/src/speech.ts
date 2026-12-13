@@ -13,6 +13,7 @@ import type { Readable, Writable } from 'node:stream';
 import type { ExpressiveVoice, ServerEvent, VoiceEngine } from '../../shared/protocol.ts';
 import { CACHE_DIR } from './config.ts';
 import { type SpokenMood, speakable } from './say-block.ts';
+import { type Song, singEvent, sungShapes } from './sing.ts';
 import { type Phoneme, visemes } from './visemes.ts';
 
 // The venv's python (scripts/install-voice.sh), the worker it runs and the voice it loads
@@ -149,6 +150,8 @@ export class Speaker {
   private now: Utterance | null = null;
   private count = 0;
   private failed = false;
+  // a song asked for while a reply is said: it starts once the reply ends
+  private queued: (() => void) | null = null;
   private readonly broadcast: (ev: ServerEvent) => void;
 
   constructor(
@@ -248,10 +251,31 @@ export class Speaker {
     this.end(id);
   }
 
+  // a song (sing.ts): its take played as a recorded line is (stop() cuts it), its mouth and the face's act sent as it
+  // starts. bmo_sing comes after the reply's <say> block: a reply being said ends first
+  sing(file: string, song: Song): void {
+    if (this.speakingReply) {
+      this.queued = () => this.sing(file, song);
+      return;
+    }
+    const at = Date.now() + LATENCY_MS;
+    this.clip(file);
+    this.broadcast(singEvent(song, at));
+    this.broadcast({ type: 'mouth', at, shapes: sungShapes(song), len: song.len });
+  }
+
+  // the song waiting for the reply's end, now that it ended
+  private next(): void {
+    const q = this.queued;
+    this.queued = null;
+    q?.();
+  }
+
   stop(): void {
     const u = this.now;
     this.now = null;
     this.early = [];
+    this.queued = null;
     if (!u) return;
     u.player?.kill('SIGKILL');
     this.send({ type: 'cancel' });
@@ -370,6 +394,7 @@ export class Speaker {
       if (u?.player !== p) return;
       this.now = null;
       this.broadcast({ type: 'speaking', on: false });
+      this.next();
     });
     return p;
   }
@@ -424,6 +449,7 @@ export class Speaker {
       if (this.now === u) {
         this.now = null;
         this.broadcast({ type: 'speaking', on: false });
+        this.next();
       }
     }
   }

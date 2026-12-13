@@ -25,6 +25,8 @@ Scope {
     property string expressiveVoice: "hybrid-fish"
     property bool voiceReady: true
     property bool speaking: false
+    // he sings a song (its sound plays): Escape or a click on him stops it
+    property bool singing: false
 
     readonly property bool connected: socket.connected
     // the chat is open (the Island or the window): the daemon starts bmo-pc and the claude process for the first
@@ -95,6 +97,8 @@ Scope {
     signal spoke
     // his voice: a sentence's mouth shapes (at: ms since the epoch, shapes: [ms, viseme], len: ms)
     signal mouth(real at, var shapes, real len)
+    // he sings: the song's act for the face (shared/protocol.ts, type sing), its mouth coming as a sentence's
+    signal sang(var song)
     // a track's tempo (the music's beat): key, bpm (null: unknown), offset, energy
     signal tempo(var ev)
 
@@ -167,9 +171,18 @@ Scope {
         return true;
     }
     function hush() {
+        singing = false;
         if (speaking && socket.connected)
             write({
                 "type": "hush"
+            });
+    }
+    // a song by its id (daemon/src/sing.ts), or "random": the IPC's, to test it
+    function sing(song) {
+        if (socket.connected)
+            write({
+                "type": "sing",
+                "song": song || "random"
             });
     }
     // a gag's or a fall's line, said aloud unless Voice is off
@@ -421,6 +434,11 @@ Scope {
             rizzRequested(ev.line, ev.said);
         } else if (ev.type === "speaking") {
             speaking = ev.on;
+            if (!ev.on)
+                singing = false;
+        } else if (ev.type === "sing") {
+            singing = speaking;
+            sang(ev);
         } else if (ev.type === "mouth") {
             mouth(ev.at, ev.shapes, ev.len);
         } else if (ev.type === "tempo") {

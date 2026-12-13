@@ -76,9 +76,11 @@ FocusScope {
     readonly property bool muted: AudioService.source?.audio?.muted ?? false
 
     // a scene, or a gag: fart, hey, rizz, skate:<tricks> (as `dms ipc call heybmo skate` takes them),
-    // move:<name>:<times>
+    // move:<name>:<times>, sing:<song> (the daemon plays it)
     function play(name) {
-        if (name === "fart" || name === "hey" || name === "rizz")
+        if (name.startsWith("sing"))
+            daemon.sing(name.split(":")[1]);
+        else if (name === "fart" || name === "hey" || name === "rizz")
             doAct(name, "");
         else if (name.startsWith("skate"))
             doAct("skate", "", null, {
@@ -249,6 +251,13 @@ FocusScope {
         controller?.setDestinationContentHeight("powermenu", islandHeight);
         controller?.markVisualsReady("powermenu");
     }
+    // a click on him while he sings stops the song
+    Connections {
+        target: box.face
+        function onStopRequested() {
+            daemon.hush();
+        }
+    }
     Connections {
         target: chat.controller
         function onExpandedChanged() {
@@ -273,6 +282,7 @@ FocusScope {
         onLookRequested: look => chat.lookRequested(look)
         onSpoke: talkHold.restart()
         onMouth: (at, shapes, len) => box.face.speak(at, shapes, len)
+        onSang: song => box.face.sing(song.at, song)
         onSpeakingChanged: if (!speaking)
             box.face.hush()
     }

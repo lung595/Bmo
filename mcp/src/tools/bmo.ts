@@ -1,4 +1,5 @@
-// BMO himself: his body in the Island (bmo_act) and the live cards under his screen (show_widget). Harmless.
+// BMO himself: his body in the Island (bmo_act), his songs (bmo_sing) and the live cards under his screen
+// (show_widget). Harmless.
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { LOOKS, MAX_TIMES, MAX_TRICKS, MOODS, MOVES, TRICKS, WIDGETS } from '../../../shared/protocol.ts';
@@ -57,6 +58,24 @@ export function registerBmo(s: McpServer): void {
         ? text(`ok: did ${move} ${MAX_TIMES} times (his record), not ${times}`)
         : text('ok');
     },
+  );
+
+  s.registerTool(
+    'bmo_sing',
+    {
+      description:
+        'Bmo sings a Christmas song aloud in his own voice, with his face (about 20 s for We Wish You a Merry Christmas, 55 s for Jingle Bells), after your spoken words: when the user asks him to sing. Keep your reply to a few words. A click on him or Escape stops it. Harmless, no approval needed.',
+      inputSchema: {
+        song: z
+          .enum(['jingle-bells', 'we-wish-you', 'random'])
+          .optional()
+          .describe('random (the default): one of the two, for any Christmas song'),
+      },
+    },
+    async ({ song }) =>
+      (await tell({ type: 'sing', song: song ?? 'random' }))
+        ? text('ok: he sings it')
+        : text("Bmo's Island is not running.", true),
   );
 
   s.registerTool(

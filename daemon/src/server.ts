@@ -218,6 +218,9 @@ export async function serve(): Promise<void> {
       case 'act':
         broadcast(actEvent(m));
         break;
+      case 'sing':
+        conversation.sing(typeof m.song === 'string' ? m.song : 'random');
+        break;
       case 'listen':
         touch();
         // the user starts talking: BMO stops, and his voice loads for the reply

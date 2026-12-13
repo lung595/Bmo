@@ -264,6 +264,8 @@ Column {
                             } else if (event.key === Qt.Key_Escape) {
                                 if (client.listening)
                                     client.cancelListen();
+                                else if (client.singing)
+                                    client.hush();
                                 else if (composer.menuOpen)
                                     composer.closeMenus();
                                 else if (input.text || composer.images.length) {

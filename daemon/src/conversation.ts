@@ -45,10 +45,12 @@ import { type Call, matchQuick, type Outcome, type Quick } from './quick.ts';
 import { firstSaid, ownLine, RIZZ_NOTE, RIZZ_SAID, rizzGag } from './rizz.ts';
 import { route } from './router.ts';
 import { fallbackLine, SayFilter, Sentences, splitSay } from './say-block.ts';
+import { loadSong, singEvent, sungShapes } from './sing.ts';
 import { type Speaker, voiceReady } from './speech.ts';
 
 // What the conversation needs of the voice (tests give a fake)
-export type Voice = Pick<Speaker, 'warm' | 'begin' | 'add' | 'end' | 'line' | 'stop' | 'close' | 'setEngine'>;
+export type Voice = Pick<Speaker, 'warm' | 'begin' | 'add' | 'end' | 'line' | 'stop' | 'close' | 'setEngine'> &
+  Partial<Pick<Speaker, 'sing'>>;
 
 // The message as the brain gets it: the time and the reply's language first (BMO_NOW_LINE=off: the tests that check
 // the exact text)
@@ -352,6 +354,20 @@ export class Conversation {
   // the Island shows BMO, or the user holds Space: his voice loads now unless Voice is off
   warmVoice(): void {
     if (this.voice !== 'off') this.speaker.warm();
+  }
+
+  // he sings a song (sing.ts; 'random': one of them), aloud unless Voice is off, then the face's act alone; false when
+  // its take is missing
+  sing(asked: string): boolean {
+    const s = loadSong(asked, this.rand);
+    if (!s) return false;
+    if (this.voice !== 'off' && this.speaker.sing) this.speaker.sing(s.file, s.song);
+    else {
+      const at = Date.now();
+      this.broadcast(singEvent(s.song, at));
+      this.broadcast({ type: 'mouth', at, shapes: sungShapes(s.song), len: s.song.len });
+    }
+    return true;
   }
 
   // a line of a gag or a fall, said aloud unless Voice is off

@@ -268,6 +268,38 @@ const act = (move: Move, times: number): Act =>
     ],
     'excited',
   );
+// A song (sing.ts): no line said, the song is what he says (a line would cut it); no opener either
+const SONG_WORDS: [RegExp, string][] = [
+  [/^jingle\s*bells?$|^vive\s+le\s+vent$/i, 'jingle-bells'],
+  [/^we\s+wish\s+you\s+a\s+merry\s+christmas$/i, 'we-wish-you'],
+  [/^(?:une?|a)\s+(?:chanson|chant|song|carol)(?:\s+de\s+no[eë]l)?$|^a\s+christmas\s+(?:song|carol)$/i, 'random'],
+];
+const TITLE: Record<string, string> = {
+  'jingle-bells': 'Jingle Bells',
+  'we-wish-you': 'We Wish You a Merry Christmas',
+};
+const songOf = (what: string): Act | null => {
+  const song = SONG_WORDS.find(([re]) => re.test(what.trim()))?.[1];
+  if (!song) return null;
+  const name = TITLE[song];
+  return async (lang, call) => {
+    const r = await call('bmo_sing', { song });
+    if (!r.ok) return failed(lang, r.text);
+    return {
+      screen:
+        lang === 'fr'
+          ? name
+            ? [`${name}, c'est parti !`, `Un, deux, trois… ${name} !`]
+            : ["C'est parti pour une chanson de Noël !", 'Une chanson de Noël, rien que pour toi !']
+          : name
+            ? [`${name}, here we go!`, `One, two, three… ${name}!`]
+            : ['Here comes a Christmas song!', 'A Christmas song, just for you!'],
+      say: '',
+      mood: 'excited',
+      open: [],
+    };
+  };
+};
 // niri's workspaces: a fixed command, the gate decides as for any command; DMS's theme through dms_ipc (its answer
 // judged, the same gate)
 const workspace = (n: number): Act =>
@@ -1268,6 +1300,9 @@ const RULES: Rule[] = [
     moveOf(m[2], m[1] ?? m[3]),
   ),
   R('en', 'do\\s+(?:a\\s+|an\\s+|(\\d)\\s+)?(.+?)(?:\\s+(\\d)\\s+times)?', (m) => moveOf(m[2], m[1] ?? m[3])),
+  // His songs
+  R('fr', '(?:chante|chantes|chanter)(?:-moi|-nous|\\s+moi|\\s+nous)?\\s+(.+)', (m) => songOf(m[1])),
+  R('en', 'sing(?:\\s+me|\\s+us)?\\s+(.+)', (m) => songOf(m[1])),
   // niri's workspaces, DMS's theme
   R(
     'fr',

@@ -136,6 +136,36 @@ test('what stays for the model: questions, two orders, unknown words, an app it 
   assert.equal((await run('connecte ma manette'))?.out, null);
 });
 
+// His songs: the song is what he says, so no line and no opener over it
+test('asked to sing: the song named, or one at random; other things to sing stay for the model', async () => {
+  const cases: [string, string, string][] = [
+    ['chante jingle bells', 'jingle-bells', 'fr'],
+    ['BMO, chante-moi Vive le vent', 'jingle-bells', 'fr'],
+    ['sing we wish you a merry christmas', 'we-wish-you', 'en'],
+    ['sing me Jingle Bells please', 'jingle-bells', 'en'],
+    ['chante une chanson de Noël', 'random', 'fr'],
+    ['chante une chanson', 'random', 'fr'],
+    ['sing a christmas song', 'random', 'en'],
+  ];
+  for (const [text, song, lang] of cases) {
+    const r = await run(text);
+    assert.ok(r, text);
+    assert.equal(r.lang, lang, text);
+    assert.deepEqual(r.calls, [['bmo_sing', { song }]], text);
+    // no opener either: nothing said over the song
+    assert.equal(r.out?.say, '', text);
+    assert.ok(r.out?.screen, text);
+  }
+  for (const text of [
+    'chante la marseillaise',
+    'sing happy birthday',
+    'tu sais chanter ?',
+    'chante jingle bells en rock',
+  ])
+    assert.equal(matchQuick(text, 'auto', first), null, text);
+  assert.match((await run('chante jingle bells', "Bmo's Island is not running.", false))?.out?.screen ?? '', /./);
+});
+
 test('a refused or failed tool is said as it is, never as done', async () => {
   assert.equal((await run('coupe le bluetooth', 'Denied by the user.'))?.out?.screen, "D'accord, je n'y touche pas.");
   assert.equal((await run('turn off bluetooth', 'Denied by the user.'))?.out?.screen, 'Okay, I left it alone.');

@@ -531,6 +531,10 @@ Item {
         function rizz(): string {
             return root.play("rizz");
         }
+        // dms ipc call heybmo sing jingle-bells|we-wish-you|random: he sings it (the daemon plays its take)
+        function sing(song: string): string {
+            return root.play("sing:" + song);
+        }
         // dms ipc call heybmo fall back|belly|side|roll|head|dizzy|sit: knocks him over, to test the falls
         function fall(kind: string): string {
             return root.play("fall:" + kind);
