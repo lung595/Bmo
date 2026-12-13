@@ -91,7 +91,7 @@ Item {
             daemon.chatOpen = false;
             compare(sent("listen").length, 0, "nothing to stop");
 
-            const w = window.createObject(root);
+            const w = Object(window.createObject(root));
             w.handle(JSON.stringify({
                 "type": "listen",
                 "on": true
@@ -103,10 +103,12 @@ Item {
 
         // the daemon gone: no recording, no ask is left from it (it sends its live asks again)
         function test_a_lost_daemon_leaves_nothing_stuck() {
+            // Object(): the stubs' Scope is an Item, its Socket among its resources
+            const res = Object(daemon).resources;
             let socket = null;
-            for (let i = 0; i < daemon.resources.length; i++)
-                if (daemon.resources[i].parser !== undefined)
-                    socket = daemon.resources[i];
+            for (let i = 0; i < res.length; i++)
+                if (res[i].parser !== undefined)
+                    socket = res[i];
             listen(true);
             daemon.listenAsked = true;
             daemon.handle(JSON.stringify({
