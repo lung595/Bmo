@@ -233,7 +233,10 @@ export async function serve(): Promise<void> {
           touch();
           chats.add(from);
           conversation.warmVoice();
-        } else chats.delete(from);
+        } else {
+          chats.delete(from);
+          dictation.drop(from);
+        }
         brains.local.open(chats.size > 0);
         void conversation.warm(m.on === true);
         break;
@@ -285,7 +288,7 @@ export async function serve(): Promise<void> {
           }
           conversation.warmVoice();
         }
-        dictation.handle(m);
+        dictation.handle(m, from);
         break;
       case 'dictionary':
         dictionary.edit(m);
@@ -379,6 +382,7 @@ export async function serve(): Promise<void> {
     const gone = () => {
       clients.delete(c);
       approvals.drop(c);
+      dictation.drop(c);
       if (chats.delete(c)) brains.local.open(chats.size > 0);
     };
     c.on('close', gone).on('error', gone);
