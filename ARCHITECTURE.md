@@ -342,7 +342,9 @@ BMO's settings page (`qml/settings/SettingsPage.qml`, opened in the chat's place
 or the model menu's last row) and DMS's page (`Settings.qml`: the same rail, search and section files) write DMS's plugin data through a
 `Store`. `Store.qml` reads it, and reads it again on `pluginDataChanged`, so both pages and the chat follow a change at
 once; BMO's own `bmo_settings` tool reads and changes the settings `CHOICES` lists through the plugin's IPC
-(`getSettings`, `setSetting`, which checks the value), after a card. `Plugin.qml` binds the store's values into the
+(`getSettings`, `setSetting`, which checks the value), after a card; and the model, one of the menu the daemon
+sends a chat that connects (`config`), saved in both stores: DMS's (`setModel`) first, then the daemon's
+`providers.json` (`set`). `Plugin.qml` binds the store's values into the
 chat (`connectChat()`): Motion into the face (`poseRate`, `comic`), the dictation language into `Client.lang`, the reply language and the
 model into `Client`, which tells the daemon with `set`. When the chat changes one of them (the language
 button, the model menu, BMO switching looks with bmo_act), it emits a request; the store saves it, and the

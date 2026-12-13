@@ -29,7 +29,8 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
   `stepmenu <i>` opens its step's menu (Delete exchange); `island` brings the window back to the Island.
 - `dms ipc call heybmo dico` opens the voice dictionary's panel over the open chat (the mic menu's last row does too).
 - `dms ipc call heybmo openSettings voice` opens the settings at a section in the open chat's place; `getSettings`
-  prints what BMO may change (JSON), `setSetting <key> <value>` changes one as his `bmo_settings` does after its card.
+  prints what BMO may change (JSON), `setSetting <key> <value>` changes one as his `bmo_settings` does after its card; `setModel <provider> <model>`
+  sets the brain's model in DMS's store (his tool then tells the daemon).
 - `BMO_VOICE_VOLUME=0` (or `BMO_VOICE_TARGET=<sink>`) in the daemon's environment keeps his voice silent while you test.
 - The expressive voice's knobs: `BMO_VOICE_EXPRESSIVE` (`hybrid-bmo`, `hybrid-fish`, `m3`, `fish`; the daemon passes Settings' one), `BMO_VOICE_RVC=1` (RVC on M3's sentences), `BMO_VOICE_RETRIES` (2),
   `BMO_VOICE_BUDGET_S` (3 s per sentence before the light voice says it), `BMO_VOICE_IDLE_MS` (10 minutes).
