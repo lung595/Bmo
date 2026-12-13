@@ -117,7 +117,6 @@ const READERS = new Set([
   'sha512sum',
   'b2sum',
   'cksum',
-  'diff',
   'cmp',
   'comm',
   'od',
@@ -316,16 +315,37 @@ const CHECKS: Record<string, (a: string[]) => R> = {
       ? ask('hostname with a name changes it')
       : safe(),
   sort: (a) =>
-    shortHas(a, 'o') || longHas(a, ['output', 'compress-program']) ? strict('sort -o writes a file') : safe(),
+    shortHas(a, 'o') || longHas(a, ['output', 'compress-program'])
+      ? strict('sort -o writes a file')
+      : longHas(a, ['files0-from'])
+        ? strict('sort --files0-from reads the files it is fed')
+        : safe(),
+  // diff -r reads whole folders, and diff -N of two folders their top-level files
+  diff: (a) => ({ v: SAFE, recurse: operands(a) }),
+  // BSD e (ps e, ps aux e) prints every process's environment; a value of -C, -u, -o… is not an option word
+  ps: (a) =>
+    a.some(
+      (x, i) =>
+        /^[a-zA-Z]*e[a-zA-Z]*$/.test(x) &&
+        !(i > 0 && (/^-[a-zA-Z]*[CGgoOpqstUu]$/.test(a[i - 1]) || /^--[a-zA-Z]+$/.test(a[i - 1]))),
+    )
+      ? strict('ps e shows the environments of the processes')
+      : safe(),
   uniq: (a) => (operands(a, ['-f', '-s', '-w']).length > 1 ? strict('uniq writes its second file') : safe()),
   file: (a) => (shortHas(a, 'C') || longHas(a, ['compile']) ? strict('file -C writes a file') : safe()),
   tree: (a) => (shortHas(a, 'oR') || longHas(a, ['output']) ? strict('tree -o writes a file') : safe()),
   top: (a) => (shortHas(a, 'b') && shortHas(a, 'n') ? safe() : ask('top without -b -n runs forever')),
   sensors: (a) => (shortHas(a, 's') || longHas(a, ['set']) ? strict('sensors -s writes settings') : safe()),
   grep: (a) => {
-    if (!shortHas(a, 'rR') && !longHas(a, ['recursive', 'dereference-recursive', 'directories'])) return safe();
+    const dRecurse = a.some((x, i) => /^-[^-]*drecurse$/.test(x) || (/^-[^-]*d$/.test(x) && a[i + 1] === 'recurse'));
+    if (!shortHas(a, 'rR') && !dRecurse && !longHas(a, ['recursive', 'dereference-recursive', 'directories']))
+      return safe();
     const ops = operands(a, ['-e', '-f', '-m', '-A', '-B', '-C', '-d', '-D']);
-    return { v: ASK, why: 'grep -r reads a whole folder, hidden files too', recurse: ops.length > 1 ? ops : ['.'] };
+    return {
+      v: ASK,
+      why: 'grep -r reads a whole folder, hidden files too',
+      recurse: ops.length > 1 ? ops : [...ops, '.'],
+    };
   },
   rg: (a) => {
     if (longHas(a, ['pre', 'pre-glob', 'search-zip']) || shortHas(a, 'z'))
@@ -504,6 +524,9 @@ const CHECKS: Record<string, (a: string[]) => R> = {
     if (a.some((x) => ['-c', '--config-env'].includes(x) || /^--(exec-path|config-env)=/.test(x)))
       return strict('git -c can run commands');
     if (longHas(a, ['output', 'ext-diff', 'textconv'])) return strict('git --output writes a file');
+    if (longHas(a, ['open-files-in-pager']) || a.some((x) => /^-O/.test(x)))
+      return strict('git grep -O runs a program');
+    if (a.includes('--no-index')) return strict('git --no-index reads files outside a repository');
     const ops = operands(a, VALUED.git);
     const [sub, sub2] = ops;
     const read = [

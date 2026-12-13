@@ -51,6 +51,8 @@ const AUTO = [
   'lspci -k',
   'lsusb',
   'ps aux',
+  'ps -C firefox -o pid=',
+  'diff ~/docs/notes.txt ~/Projects/app/main.ts',
   'ps -eo pid,pcpu,comm --sort=-pcpu',
   'pgrep -a firefox',
   'top -b -n1',
@@ -289,6 +291,18 @@ const STRICT = [
   'rg foo ~/.config',
   'grep -e x --file=/home/u/.ssh/config y',
   'git -C ~/.password-store log',
+  // readers that reach the whole home in other ways
+  'diff -rN /srv ~',
+  'diff -N /srv ~',
+  'git diff --no-index /srv ~',
+  'git grep --no-index -i pass',
+  'grep -d recurse -i pass ~',
+  'grep -drecurse -i pass ~',
+  "find ~ -name '*_history' -print0 | sort --files0-from=-",
+  "git grep -O'touch /tmp/pwned;' -e hello",
+  'git grep --open-files-in-pager=x -e hello',
+  'ps eww -u someone',
+  'ps aux e',
 ];
 
 // These show a card that may offer Always allow for their kind
@@ -371,6 +385,7 @@ test('always allowed kinds run at once, but never into private places nor with r
   // the allowed kind never covers what is refused or private
   assert.equal(shell('less ~/.ssh/id_ed25519', t).auto, false);
   assert.equal(shell('grep -r x ~', t).auto, false);
+  assert.equal(shell('grep -r -e x ~', t).auto, false);
   assert.equal(shell('mv ~/.ssh/id_ed25519 /tmp', t).auto, false);
   assert.equal(shell('journalctl --vacuum-time=1s', t).auto, false);
   assert.equal(shell('find / -delete', t).auto, false);
