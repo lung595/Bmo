@@ -390,6 +390,18 @@ test('a model downloads checked into its own folder, lists with its disk use and
     (await list(dirs.models)).map((x) => x.id),
     [id],
   );
+  // a file named "...gguf" (id "..") or "..gguf" (id "."): refused, the models folder is untouched
+  for (const name of ['...gguf', '..gguf']) {
+    web.routes.set('/hf/api/models/a/dots-GGUF/tree/main', [
+      { type: 'file', path: name, size: 1, lfs: { oid: sha('x') } },
+    ]);
+    web.routes.set(`/hf/a/dots-GGUF/resolve/main/${name}`, Buffer.from('x'));
+    await assert.rejects(pull(dirs, { repo: 'a/dots-GGUF' }), /name BMO cannot use/, name);
+    assert.deepEqual(
+      (await list(dirs.models)).map((x) => x.id),
+      [id],
+    );
+  }
   await assert.rejects(pull(dirs, { repo: 'a/missing' }), /no public repo/);
   await assert.rejects(remove(dirs.models, '../models'), /No such model/);
   await remove(dirs.models, id);

@@ -14,7 +14,8 @@ export type HfFile = { path: string; size: number; sha256: string | null };
 export type Local = { id: string; repo: string; bytes: number; vision: boolean; complete: boolean };
 
 const REPO = /^[\w.-]{1,96}\/[\w.-]{1,96}$/;
-const ID = /^[\w.-]{1,160}$/;
+// never "." or "..": joined to the models folder, they would name it or its parent
+const ID = /^(?!\.{1,2}$)[\w.-]{1,160}$/;
 // with no quant asked: the first one the repo has
 const QUANTS = ['Q4_K_M', 'Q4_0', 'Q4_K_S', 'IQ4_XS', 'IQ4_NL', 'Q4_K_XL', 'Q5_K_M', 'Q6_K', 'Q8_0'];
 const SHARD = /-(\d{5})-of-(\d{5})\.gguf$/;
@@ -141,6 +142,6 @@ export async function list(dir: string): Promise<Local[]> {
 }
 
 export async function remove(dir: string, id: string): Promise<void> {
-  if (!ID.test(id) || id === '.' || id === '..') throw new Error('No such model.');
+  if (!ID.test(id)) throw new Error('No such model.');
   await rm(join(dir, id), { recursive: true, force: true });
 }
