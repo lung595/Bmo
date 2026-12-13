@@ -52,6 +52,14 @@ test('a command without a card: a running row at once, its output, its end, and 
     actionLog({ role: 'user', text: 'time?', at: 1 }, { role: 'bmo', text: '', at: 2, cmds: a.cmds }),
     '[BMO did: run_shell `date` → ran without a card, exit 0]',
   );
+  // an access category's action (clipboard, windows…) is named by its kind, with or without a card
+  a.run({ id: 'r2', title: 'Bmo read your clipboard', detail: 'read the clipboard', kind: 'clipboard' }, t.socket);
+  a.ran('r2', 0, t.socket);
+  a.cmds.push({ ...a.cmds[0], id: 'r3', command: 'screenshot of the screen DP-2', kind: 'windows', auto: false });
+  assert.equal(
+    actionLog({ role: 'user', text: '?', at: 1 }, { role: 'bmo', text: '', at: 2, cmds: a.cmds.slice(1) }),
+    '[BMO did: clipboard `read the clipboard` → ran without a card, exit 0; windows `screenshot of the screen DP-2` → ran, exit 0]',
+  );
 });
 
 test('Always allow saves the kind before the tool hears yes; admin and destructive kinds are never saved', async () => {
@@ -85,20 +93,47 @@ test('Always allow saves the kind before the tool hears yes; admin and destructi
   a.ask({ id: 'a5', title: 't', detail: 'x', rule: 'bash -c' }, t.socket);
   a.answer('a5', true, true);
   assert.deepEqual(loadTrust().allow, ['journalctl']);
-  // the settings page: level, category, a kind removed; junk is ignored
-  a.setTrust({ level: 'all', systemRead: 'ask' });
-  a.setTrust({ level: 'root', systemRead: 'yes' });
+  // the settings page: level, categories, a kind removed; junk is ignored
+  a.setTrust({ level: 'all', systemRead: 'ask', clipboard: 'allowed' });
+  a.setTrust({ level: 'root', systemRead: 'yes', windows: 'off', notifications: 'maybe' });
   a.setTrust({ forget: 'journalctl' });
-  assert.deepEqual(loadTrust(), { level: 'all', systemRead: 'ask', allow: [] });
-  assert.deepEqual(a.trust(), { type: 'trust', level: 'all', systemRead: 'ask', allow: [] });
+  const set = {
+    level: 'all',
+    systemRead: 'ask',
+    clipboard: 'allowed',
+    notifications: 'ask',
+    windows: 'off',
+    allow: [],
+  };
+  assert.deepEqual(loadTrust(), set);
+  assert.deepEqual(a.trust(), { type: 'trust', ...set });
 });
 
 test('the approvals file: broken or hand-edited, only sane values come back', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-trust-'));
   const f = join(dir, 'approvals.json');
-  assert.deepEqual(loadTrust(f), defaultTrust());
-  saveTrust({ level: 'ask', systemRead: 'off', allow: ['git status', 'sudo', 'rm', 'Bad Rule', 'a b c', 'ok'] }, f);
-  assert.deepEqual(loadTrust(f), { level: 'ask', systemRead: 'off', allow: ['git status', 'ok'] });
+  // the defaults: system info allowed, the other categories ask
+  assert.deepEqual(loadTrust(f), {
+    level: 'readonly',
+    systemRead: 'allowed',
+    clipboard: 'ask',
+    notifications: 'ask',
+    windows: 'ask',
+    allow: [],
+  });
+  saveTrust(
+    {
+      ...defaultTrust(),
+      level: 'ask',
+      systemRead: 'off',
+      allow: ['git status', 'sudo', 'rm', 'Bad Rule', 'a b c', 'ok'],
+    },
+    f,
+  );
+  assert.deepEqual(loadTrust(f), { ...defaultTrust(), level: 'ask', systemRead: 'off', allow: ['git status', 'ok'] });
+  // a file of before the new categories, or with a wrong value: their defaults
+  await writeFile(f, JSON.stringify({ level: 'all', systemRead: 'off', clipboard: 'yes', allow: [] }));
+  assert.deepEqual(loadTrust(f), { ...defaultTrust(), level: 'all', systemRead: 'off' });
   for (const r of ['journalctl', 'git status', 'nmcli radio', 'dnf5 upgrade']) assert.equal(ruleOk(r), true, r);
   for (const r of [
     'sudo',

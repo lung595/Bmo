@@ -9,6 +9,7 @@ import type { Cmd, ServerEvent } from '../../shared/protocol.ts';
 import {
   ACCESS,
   type Access,
+  CATEGORY_KEYS,
   loadTrust,
   ruleOk,
   saveTrust,
@@ -143,11 +144,11 @@ export class Approvals {
     return { type: 'trust', ...loadTrust() };
   }
 
-  // the settings page changes the level or the category, or removes an always-allowed kind
+  // the settings page changes the level or a category, or removes an always-allowed kind
   setTrust(m: Record<string, unknown>): void {
     const t = loadTrust();
     if (TRUST_LEVELS.includes(m.level as TrustLevel)) t.level = m.level as TrustLevel;
-    if (ACCESS.includes(m.systemRead as Access)) t.systemRead = m.systemRead as Access;
+    for (const c of CATEGORY_KEYS) if (ACCESS.includes(m[c] as Access)) t[c] = m[c] as Access;
     if (typeof m.forget === 'string') t.allow = t.allow.filter((r) => r !== m.forget);
     this.save(t);
   }

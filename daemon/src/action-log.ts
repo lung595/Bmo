@@ -62,8 +62,13 @@ function toolLine(t: ToolUse): string {
   return `${head} → FAILED${t.result ? `: ${t.result}` : ''}`;
 }
 
+// The tool behind a command's kind; an access category's action (clipboard, notifications, windows, systemRead) is
+// named by its kind
+const TOOL_OF: Record<string, string> = { '': 'run_shell', shell: 'run_shell', read: 'read_file', write: 'write_file' };
+
 function cmdLine(c: Cmd): string {
-  const tool = c.kind === 'read' ? 'read_file' : c.kind === 'write' ? 'write_file' : 'run_shell';
+  const kind = c.kind ?? '';
+  const tool = Object.hasOwn(TOOL_OF, kind) ? TOOL_OF[kind] : kind;
   const what = `${tool} \`${short(c.command, MAX_IN)}\``;
   switch (c.state) {
     case 'denied':

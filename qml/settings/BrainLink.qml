@@ -26,9 +26,15 @@ Item {
     property var tests: ({})
     // what is being fetched or tested now, by id
     property var waiting: ({})
-    // Settings › Approvals (shared/trust.ts): the trust level, the System (read) category, the always-allowed kinds
+    // Settings › Approvals (shared/trust.ts): the trust level, each access category (off, ask or allowed), the
+    // always-allowed kinds
     property string trustLevel: "readonly"
-    property string systemRead: "allowed"
+    property var access: ({
+            "systemRead": "allowed",
+            "clipboard": "ask",
+            "notifications": "ask",
+            "windows": "ask"
+        })
     property var allowed: []
 
     function send(message) {
@@ -149,7 +155,11 @@ Item {
             mark("models:" + ev.provider, false);
         } else if (ev.type === "trust") {
             trustLevel = ev.level ?? "readonly";
-            systemRead = ev.systemRead ?? "allowed";
+            const a = Object.assign({}, access);
+            for (const k of Object.keys(a))
+                if (ev[k])
+                    a[k] = ev[k];
+            access = a;
             allowed = ev.allow ?? [];
         } else if (ev.type === "tested") {
             const t = Object.assign({}, tests);

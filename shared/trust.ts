@@ -3,7 +3,9 @@
 // change holds at once, whichever AI calls them.
 //   level: ask (every command and file read asks), readonly (read-only commands and files run at once, the
 //          default), all (everything but admin and private files runs at once)
-//   systemRead: the "System (read)" category, system_info: off, ask or allowed (the default)
+//   the access categories, each off, ask (a card) or allowed (no card; the chat still shows its row):
+//     systemRead: system_info (allowed by default); clipboard (read and write it); notifications (read, send,
+//     do-not-disturb); windows (list, focus and move windows, screenshots); these three ask by default
 //   allow: the commands the user always allows ("journalctl", "git status"), whatever the level but ask
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -13,9 +15,12 @@ export const TRUST_LEVELS = ['ask', 'readonly', 'all'] as const;
 export type TrustLevel = (typeof TRUST_LEVELS)[number];
 export const ACCESS = ['off', 'ask', 'allowed'] as const;
 export type Access = (typeof ACCESS)[number];
-export type Trust = { level: TrustLevel; systemRead: Access; allow: string[] };
+export const CATEGORIES = { systemRead: 'allowed', clipboard: 'ask', notifications: 'ask', windows: 'ask' } as const;
+export type Category = keyof typeof CATEGORIES;
+export const CATEGORY_KEYS = Object.keys(CATEGORIES) as Category[];
+export type Trust = { level: TrustLevel; allow: string[] } & Record<Category, Access>;
 
-export const defaultTrust = (): Trust => ({ level: 'readonly', systemRead: 'allowed', allow: [] });
+export const defaultTrust = (): Trust => ({ level: 'readonly', ...CATEGORIES, allow: [] });
 
 export const trustFile = (): string =>
   join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'heybmo', 'approvals.json');
@@ -108,11 +113,13 @@ export function loadTrust(file = trustFile()): Trust {
   } catch {
     return d;
   }
-  return {
+  const t: Trust = {
+    ...d,
     level: TRUST_LEVELS.includes(j.level as TrustLevel) ? (j.level as TrustLevel) : d.level,
-    systemRead: ACCESS.includes(j.systemRead as Access) ? (j.systemRead as Access) : d.systemRead,
     allow: Array.isArray(j.allow) ? [...new Set(j.allow.filter(ruleOk))].slice(0, 200) : [],
   };
+  for (const c of CATEGORY_KEYS) if (ACCESS.includes(j[c] as Access)) t[c] = j[c] as Access;
+  return t;
 }
 
 // Written whole (a temp file renamed), readable only by the user

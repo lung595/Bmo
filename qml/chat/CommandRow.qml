@@ -2,6 +2,7 @@ import QtQuick
 
 // A command Bmo ran for the exchange: the command, why, its state (auto: it ran without a card) and what it
 // printed (live while it runs; a click on the line shows it again afterwards). Stop ends a running shell command.
+// An action of an access category (clipboard, notifications, windows, system info) reads as its own words.
 Column {
     id: cmdItem
 
@@ -16,7 +17,8 @@ Column {
         spacing: 8
         Text {
             width: parent.width - stateText.width - stopBtn.width - 16
-            text: (cmdItem.modelData.kind === "read" ? "read " : cmdItem.modelData.kind === "write" ? "write " : "$ ") + (cmdItem.modelData.admin ? "🔒 " : "") + cmdItem.modelData.command.split("\n")[0]
+            readonly property string kind: cmdItem.modelData.kind ?? ""
+            text: (kind === "read" ? "read " : kind === "write" ? "write " : kind === "shell" || kind === "" ? "$ " : "") + (cmdItem.modelData.admin ? "🔒 " : "") + cmdItem.modelData.command.split("\n")[0]
             color: "#ffcf7a"
             font.family: "monospace"
             font.pixelSize: 13

@@ -5,8 +5,9 @@ import qs.Common
 import qs.DCommon.Widgets
 import qs.Widgets
 
-// Settings › Approvals: what BMO may do without a card. The trust level, the System (read) category (system_info)
-// and the kinds of commands always allowed from a card. They live in the daemon (~/.config/heybmo/approvals.json),
+// Settings › Approvals: what BMO may do without a card. The trust level, the access categories (system info,
+// clipboard, notifications, windows and screenshots: off, ask or allowed) and the kinds of commands always allowed
+// from a card. They live in the daemon (~/.config/heybmo/approvals.json),
 // which the PC tools read at every call. Admin and private places always ask, whatever is set here.
 Column {
     id: approvals
@@ -16,7 +17,29 @@ Column {
     readonly property var levels: ["ask", "readonly", "all"]
     readonly property var levelNames: ["Always ask", "Read-only automatic", "Everything except admin"]
     readonly property var levelTexts: ["Every command and every file read waits for your yes on a card.", "Commands that only read (date, ls, df, journalctl, git status, systemctl status…) and ordinary files run at once. Anything that can change something shows a card.", "Everything runs at once but admin commands, private places and deleting your home folder. Use with care."]
-    readonly property var access: ["off", "ask", "allowed"]
+    readonly property var choices: ["off", "ask", "allowed"]
+    readonly property var categories: [
+        {
+            "key": "systemRead",
+            "name": "System info",
+            "text": "Temperatures, memory, disks, battery, load, heaviest apps, Fedora version, pending updates, GPU and network, read without a command."
+        },
+        {
+            "key": "clipboard",
+            "name": "Clipboard",
+            "text": "Read the text you copied (secrets masked before BMO sees it) and copy text for you."
+        },
+        {
+            "key": "notifications",
+            "name": "Notifications",
+            "text": "Read your latest notifications, send you one, turn do-not-disturb on or off."
+        },
+        {
+            "key": "windows",
+            "name": "Windows and screenshots",
+            "text": "List, focus and move your windows; take a screenshot of a screen or a window. A screenshot reaches BMO as it is: nothing on it is masked."
+        }
+    ]
     readonly property int levelIndex: Math.max(0, levels.indexOf(link.trustLevel))
 
     width: parent?.width ?? 0
@@ -91,40 +114,56 @@ Column {
                 color: Theme.outlineVariant
             }
 
-            // the System (read) category
-            Row {
+            // the access categories: off, ask (a card each time) or allowed (no card, the row still shows)
+            Column {
                 width: parent.width
                 spacing: Theme.spacingM
-                Column {
-                    width: parent.width - accessGroup.width - Theme.spacingM
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: Theme.spacingXS
-                    StyledText {
-                        text: "System info"
-                        font.pixelSize: Theme.fontSizeMedium
-                        font.weight: Theme.fontWeightMedium
-                        color: Theme.surfaceText
-                    }
-                    StyledText {
-                        width: parent.width
-                        wrapMode: Text.WordWrap
-                        text: "Temperatures, memory, disks, battery, load, heaviest apps, Fedora version, pending updates, GPU and network, read without a command."
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.surfaceVariantText
-                    }
+                StyledText {
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    text: "Off: BMO cannot. Ask: a card each time. Allowed: no card; the chat still shows what he did."
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.surfaceVariantText
                 }
-                DButtonGroup {
-                    id: accessGroup
-                    anchors.verticalCenter: parent.verticalCenter
-                    size: "small"
-                    arrowKeysSelect: false
-                    model: ["Off", "Ask", "Allowed"]
-                    currentIndex: approvals.access.indexOf(approvals.link.systemRead)
-                    onSelectionChanged: (index, selected) => {
-                        if (selected)
-                            approvals.link.setTrust({
-                                "systemRead": approvals.access[index]
-                            });
+                Repeater {
+                    model: approvals.categories
+                    Row {
+                        id: category
+                        required property var modelData
+                        width: body.width
+                        spacing: Theme.spacingM
+                        Column {
+                            width: parent.width - accessGroup.width - Theme.spacingM
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: Theme.spacingXS
+                            StyledText {
+                                text: category.modelData.name
+                                font.pixelSize: Theme.fontSizeMedium
+                                font.weight: Theme.fontWeightMedium
+                                color: Theme.surfaceText
+                            }
+                            StyledText {
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                text: category.modelData.text
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: Theme.surfaceVariantText
+                            }
+                        }
+                        DButtonGroup {
+                            id: accessGroup
+                            anchors.verticalCenter: parent.verticalCenter
+                            size: "small"
+                            arrowKeysSelect: false
+                            model: ["Off", "Ask", "Allowed"]
+                            currentIndex: approvals.choices.indexOf(approvals.link.access[category.modelData.key])
+                            onSelectionChanged: (index, selected) => {
+                                if (selected)
+                                    approvals.link.setTrust({
+                                        [category.modelData.key]: approvals.choices[index]
+                                    });
+                            }
+                        }
                     }
                 }
             }
