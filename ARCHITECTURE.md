@@ -366,8 +366,9 @@ with the rate, a `chunk` per sentence, `done`), so another engine is one more wo
   needy... huh?": as written, Piper often says "needy health?").
 - **He sings** two Christmas songs when asked ("chante Jingle Bells", "sing we wish you a merry christmas",
   "chante une chanson de Noël" for one at random: quick commands; the `bmo_sing` tool for the model; `dms ipc call
-  heybmo sing`): `sing.ts` plays a take shipped in `assets/voice/songs` (made once in the voice lab: SoulX-Singer,
-  prompted with his own voice sung by PSOLA, from a public-domain score written for it), so it starts at once with
+  heybmo sing`): `sing.ts` plays a take shipped in `assets/voice/songs` (made once in the voice lab from a public-domain score
+  written for it: SoulX-Singer sings it, the `bmo-light` RVC model, trained on Piper's bmo.onnx, gives it his
+  timbre on the score's pitch, and a soft chiptune backing plays under it), so it starts at once with
   no GPU. Its mouth comes as a sentence's, from the score's syllables (ARPAbet): each note opens on its consonants
   and holds its vowel; a `sing` event gives the face the notes and the beat (`sing.mjs`: a sway on the beat, the
   eyes shut on long notes, music notes rising, Spider-Verse pages at the big moments). A click on him or Escape
