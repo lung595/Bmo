@@ -302,7 +302,9 @@ with the rate, a `chunk` per sentence, `done`), so another engine is one more wo
   It is swapped while he is quiet when the setting changes or the PC goes on battery.
 
 - **When he speaks** (Settings › Voice): Off, Dictation (the reply to a dictated message, the default) or
-  Always. The lines of gags and falls (in English, in a bubble) speak unless Off; they never cut a reply. The
+  Always. The lines of gags and falls (in English, in a bubble) speak unless Off; they never cut a reply. As he
+  hits the ground in a fall he says a short Ouch ("Ouch!", "Ow!", "Oof!", "Owie!", at random, never the
+  same twice running; kept takes in the hybrids), 0.1 s early for the voice to start. The
   rizz line is the exception on screen: written in the reply's language, said in English.
 - **He goes quiet at once** when you hold Space, type, send a message, press Stop, clear the history, delete
   the exchange he is answering or turn the voice off:

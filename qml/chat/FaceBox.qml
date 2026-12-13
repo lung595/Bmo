@@ -38,6 +38,9 @@ Item {
         })
     // after the fart's sound
     readonly property var fartLines: ["Excuse BMO!", "Oops. Pardon me!", "Hehe. That was not BMO."]
+    // said as he hits the ground, never the same twice in a row (the expressive voice replays kept takes of them)
+    readonly property var ouchLines: ["Ouch!", "Ow!", "Oof!", "Owie!"]
+    property string lastOuch: ""
 
     // a line in the bubble after delay ms; bubble false only says it (the hey face shows its own word); spoken:
     // what he says aloud when it is not the line itself (the rizz line is written in the reply's language), ""
@@ -60,7 +63,19 @@ Item {
         anchors.topMargin: 44
         // once he is up, a line in a bubble over him
         onScreenClicked: what => box.screenClicked(what)
-        onFell: (reaction, upAt, what) => box.sayLater(box.pick((what === "skate" ? box.skateLines : box.fallLines)[reaction]), upAt * 1000)
+        onFell: (reaction, upAt, what, hitAt) => {
+            box.sayLater(box.pick((what === "skate" ? box.skateLines : box.fallLines)[reaction]), upAt * 1000);
+            // a beat early: his voice takes about that long to start
+            ouchSay.interval = Math.max(1, hitAt * 1000 - 100);
+            ouchSay.restart();
+        }
+        Timer {
+            id: ouchSay
+            onTriggered: {
+                box.lastOuch = box.pick(box.ouchLines.filter(l => l !== box.lastOuch));
+                box.said(box.lastOuch);
+            }
+        }
         Timer {
             id: fallSay
             property bool bubble: true

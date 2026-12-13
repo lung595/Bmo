@@ -63,8 +63,8 @@ Item {
     // after each paint, for video frames
     signal painted
     // knocked over: how he takes it (vexed, dazed, laugh) and the seconds until he is up again
-    // (what: "skate" when he fell off his skateboard)
-    signal fell(string reaction, real upAt, string what)
+    // (what: "skate" when he fell off his skateboard; hitAt: the seconds until he hits the ground)
+    signal fell(string reaction, real upAt, string what, real hitAt)
 
     // Where the last full drawing put him, for the mouse: the box's outline and the buttons
     property var touch: ({
@@ -349,7 +349,7 @@ Item {
             actHolds = comic ? skatePlan.moments : [];
             if (skatePlan.bail) {
                 fallKind = skatePlan.bail.kind;
-                fell(skatePlan.bail.reaction, realAt(skatePlan.bail.upAt), "skate");
+                fell(skatePlan.bail.reaction, realAt(skatePlan.bail.upAt), "skate", realAt(skatePlan.bail.at + 0.4));
             }
             return;
         }
@@ -424,7 +424,7 @@ Item {
             };
         }
         // in Spider-Verse he is up later by the freeze frame's hold
-        fell(reaction, keys[keys.length - 1].t + holdLen(), board ? "skate" : "");
+        fell(reaction, keys[keys.length - 1].t + holdLen(), board ? "skate" : "", 0.4);
     }
     // Seconds into the act, stopped while one of its moments is held
     function actX() {

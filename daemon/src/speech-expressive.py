@@ -154,6 +154,11 @@ BARE = {
     "hmm": ("Hmm...", "neutral", r"h*m+h*m*"),
     "boing": ("Boing!", "excited", r"boi+ng|boeing"),
     "psst": ("Psst.", "neutral", r"ps+t"),
+    # as he hits the ground in a fall (FaceBox.qml's ouchLines)
+    "ouch": ("Ouch!", "sad", r"ouch"),
+    "ow": ("Ow!", "sad", r"ow+"),
+    "oof": ("Oof!", "sad", r"oo+f|ouf"),
+    "owie": ("Owie!", "sad", r"owie|owey|ow-?ee"),
 }
 CARRIER = " That is what Beemo says."
 KEEP = 6  # takes kept per interjection

@@ -1,5 +1,5 @@
-// The chat's FaceBox, headless: a skate ride that fails ends with a line in English, the one the chat sends to
-// the daemon to be said aloud. Needs Qt 6's `qml` (skipped without it, like the render tests on CI).
+// The chat's FaceBox, headless: a skate ride that fails ends with an Ouch as he hits the ground, then a line in
+// English once he is up, the ones the chat sends to the daemon to be said aloud. Needs Qt 6's `qml` (skipped without it, like the render tests on CI).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -21,11 +21,13 @@ const SKATE_LINES = [
   'Hehe! A pro fall!',
   'That was a new trick. Really.',
 ];
+// what he says as he hits the ground (FaceBox.qml's ouchLines)
+const OUCH_LINES = ['Ouch!', 'Ow!', 'Oof!', 'Owie!'];
 
-test('a skate bail: once up, he says an English line, and the chat has the daemon speak it', { skip: !QML }, () => {
+function probe(...args: string[]): string[] {
   const run = spawnSync(
     QML!,
-    [join(here, 'SaidProbe.qml'), '--', pathToFileURL(join(here, '../../qml/chat/FaceBox.qml')).href],
+    [join(here, 'SaidProbe.qml'), '--', ...args, pathToFileURL(join(here, '../../qml/chat/FaceBox.qml')).href],
     {
       env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', QT_FORCE_STDERR_LOGGING: '1' },
       encoding: 'utf8',
@@ -33,8 +35,15 @@ test('a skate bail: once up, he says an English line, and the chat has the daemo
     },
   );
   assert.equal(run.status, 0, run.stderr);
-  const said = run.stderr.match(/SAID (.*)/)?.[1];
-  assert.ok(said && SKATE_LINES.includes(said), `said: ${said}\n${run.stderr}`);
+  return [...run.stderr.matchAll(/SAID (.*)/g)].map((m) => m[1]);
+}
+
+test('a skate bail: an Ouch as he lands, an English line once up, the chat has the daemon speak them', {
+  skip: !QML,
+}, () => {
+  const said = probe();
+  assert.ok(OUCH_LINES.includes(said[0]), `said: ${said}`);
+  assert.ok(SKATE_LINES.includes(said[1]), `said: ${said}`);
   // what the box says goes to the daemon's voice (Settings › Voice decides there)
   assert.match(
     readFileSync(join(here, '../../qml/chat/Chat.qml'), 'utf8'),
@@ -43,15 +52,18 @@ test('a skate bail: once up, he says an English line, and the chat has the daemo
 });
 
 test("the rizz line: written in the reply's language in the bubble, said in English", { skip: !QML }, () => {
-  const run = spawnSync(
-    QML!,
-    [join(here, 'SaidProbe.qml'), '--', 'rizz', pathToFileURL(join(here, '../../qml/chat/FaceBox.qml')).href],
-    {
-      env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', QT_FORCE_STDERR_LOGGING: '1' },
-      encoding: 'utf8',
-      timeout: 40000,
-    },
+  assert.deepEqual(probe('rizz'), ['Feeling needy, huh?']);
+});
+
+test('falls in a row: an Ouch each, picked at random, never the same twice running', { skip: !QML }, () => {
+  const said = probe('ouch');
+  assert.equal(said.length, 8);
+  assert.ok(
+    said.every((l) => OUCH_LINES.includes(l)),
+    `said: ${said}`,
   );
-  assert.equal(run.status, 0, run.stderr);
-  assert.equal(run.stderr.match(/SAID (.*)/)?.[1], 'Feeling needy, huh?');
+  assert.ok(
+    said.every((l, i) => i === 0 || l !== said[i - 1]),
+    `said: ${said}`,
+  );
 });
