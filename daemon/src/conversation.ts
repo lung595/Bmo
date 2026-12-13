@@ -7,6 +7,7 @@
 // reboots. The reply's <say> block is taken out of the stream (say-block.ts), whichever brain wrote it: what it
 // holds is said aloud when Settings › Voice asks for it, the rest is what the screen and the history get.
 import { randomUUID } from 'node:crypto';
+import { guideText, readGuides } from '../../shared/guides.ts';
 import {
   type Cmd,
   EXPRESSIVE_VOICES,
@@ -62,6 +63,18 @@ const guessTokens = (chars: number) => Math.ceil(chars / 4);
 const sameRef = (a: ModelRef, b: ModelRef) => a.provider === b.provider && a.model === b.model;
 // The errors the settings can fix: a button next to the message opens them
 const FIXABLE = ['auth', 'model', 'down'];
+// A tool's failure the model can fix (a wrong call, an answer that did nothing); not the user's no or a category off
+const fixable = (output: string) => !/Denied by the user|turned [\w ]+ off \(Settings/.test(output);
+// What the big model reads when it takes over from the small one, before the user's message
+const takeOver = (what: string) =>
+  `(The quick model started on this message and a PC call failed: ${what}\nYou take over: do what the user asked, right this time (the guide above gives the right call), check it worked, then answer. Do not repeat what it already said.)\n`;
+// The guide of the DMS target a failed call named (dms_ipc, or dms ipc call in run_shell): what the big model starts
+// from, whole (a tool's answer reaches the turn cut short)
+const guideOf = (input: string): string => {
+  const m = input.match(/"target":"([^"]+)"|dms\s+ipc\s+call\s+([\w-]+)/);
+  const g = m ? readGuides()?.targets[m[1] ?? m[2]] : undefined;
+  return g ? `\n${guideText(g)}` : '';
+};
 
 export class Conversation {
   private history: Message[];
@@ -503,18 +516,21 @@ export class Conversation {
     const quick = this.brains.settings.speed.quick && !n && !big ? matchQuick(text, this.chatLang, this.rand) : null;
     if (quick && (await this.quickTurn(quick, stopper))) return;
     // automatic model: the small one leads for a plain request (router.ts), the one picked behind it if it fails
-    const small = this.small(first);
+    const smallRef = this.small(first);
     const routed =
-      small && !big && !sameRef(small, first) && this.brains.ready(small.provider)
+      smallRef && !big && !sameRef(smallRef, first) && this.brains.ready(smallRef.provider)
         ? route(text, n, this.lastSmall).small
         : null;
     const f = this.brains.settings.failover;
-    const chain: ModelRef[] = routed && small ? [small, first] : [first];
+    const chain: ModelRef[] = routed && smallRef ? [smallRef, first] : [first];
     if (f.on)
       for (const r of f.chain) if (!chain.some((c) => c.provider === r.provider && c.model === r.model)) chain.push(r);
     const failed: string[] = [];
     let last: BrainError | null = null;
+    // the small model's PC call that failed: the turn goes on with the big one, which reads what happened
+    let tookOver = '';
     for (const ref of chain) {
+      let failedCall = '';
       const { provider: p, model } = ref;
       if (!this.brains.ready(p)) {
         const d = PROVIDER_DEFS[p];
@@ -537,6 +553,11 @@ export class Conversation {
         const sees = this.brains.vision(p, model) !== false;
         const carry = this.behind || (this.lastBrain && this.lastBrain !== p) ? withActions(context) : null;
         this.answering = p;
+        // this brain's own stop: the turn's, or a failed PC call of the small model (decision: the turn moves on)
+        const mine = new AbortController();
+        const stop = () => mine.abort();
+        stopper.signal.addEventListener('abort', stop, { once: true });
+        const small = ref === smallRef && routed === true;
         const end = await this.brains.brain(p).run(
           {
             at,
@@ -544,7 +565,9 @@ export class Conversation {
             // the time rides with the message, not in the prompt, which stays the same and cached; then the quick
             // commands it did not see (a brain that starts from the text sees them there)
             text: withNow(
-              (carry ? '' : this.quickNote(context)) + (this.ownRizz ? `${RIZZ_NOTE}\n${text}` : text),
+              (tookOver ? takeOver(tookOver) : '') +
+                (carry ? '' : this.quickNote(context)) +
+                (this.ownRizz ? `${RIZZ_NOTE}\n${text}` : text),
               at,
               this.chatLang,
             ),
@@ -553,7 +576,7 @@ export class Conversation {
             tools,
             fast: this.fast,
             carry,
-            signal: stopper.signal,
+            signal: mine.signal,
           },
           {
             delta: (t) => {
@@ -568,20 +591,44 @@ export class Conversation {
               call.ok = ok;
               if (output) call.result = output;
               this.persist();
+              if (small && !ok && !failedCall && fixable(output)) {
+                // the tool's own words (its FAILED and the guide to retry with), cut to a guide's size
+                const said = output.replace(/^FAILED:?\s*/, '').slice(0, 3500);
+                failedCall = `${call.name.replace(/^mcp__.+?__/, '')}${call.input ? ` ${call.input}` : ''} → FAILED${said ? `: ${said}` : ''}${guideOf(call.input ?? '')}`;
+                mine.abort();
+              }
             },
           },
         );
-        if (routed !== null) this.lastSmall = ref === small;
-        const auto = ref === small && routed;
+        stopper.signal.removeEventListener('abort', stop);
+        if (failedCall && !stopper.signal.aborted && this.stopper === stopper) {
+          tookOver = failedCall;
+          this.handOver(model);
+          continue;
+        }
+        if (routed !== null) this.lastSmall = ref === smallRef && !tookOver;
+        const auto = ref === smallRef && routed;
         this.finish(
           stopper,
           end,
           ref,
-          failed.length ? label(p, model) : auto ? `${model} · auto` : undefined,
+          tookOver
+            ? `${model} · after ${smallRef?.model} failed`
+            : failed.length
+              ? label(p, model)
+              : auto
+                ? `${model} · auto`
+                : undefined,
           carry ?? context,
         );
         return;
       } catch (e) {
+        // a brain that throws when its failed call stopped it: the big one goes on all the same
+        if (failedCall && !stopper.signal.aborted && this.stopper === stopper) {
+          tookOver = failedCall;
+          this.handOver(model);
+          continue;
+        }
         last = e instanceof BrainError ? e : new BrainError('server', String((e as Error)?.message ?? e));
         if (stopper.signal.aborted) {
           this.finish(
@@ -664,6 +711,7 @@ export class Conversation {
       skills: tools ? await loadSkills() : [],
       profile: this.brains.settings.speed.profile ? known.profile : '',
       prefs: known.prefs,
+      guides: known.guides,
       short: PROVIDER_DEFS[p].kind === 'local',
     });
   }
@@ -674,6 +722,21 @@ export class Conversation {
     const routing = this.brains.settings.speed.routing;
     if (!routing.on) return null;
     return PROVIDER_DEFS[first.provider].kind === 'local' ? routing.local : routing.small;
+  }
+
+  // The small model's turn stops at its failed PC call and the big one goes on in the same reply: what it wrote stays,
+  // its <say> block ends there (the next one is the big model's), a blank line between them
+  private handOver(small: string): void {
+    const rest = this.block.end();
+    this.speak(rest.said, true);
+    this.reply += rest.shown;
+    if (rest.shown) this.broadcast({ type: 'delta', text: rest.shown });
+    this.block = new SayFilter();
+    if (this.reply.slice(this.lead.length).trim()) {
+      this.reply = `${this.reply.trimEnd()}\n\n`;
+      this.broadcast({ type: 'delta', text: '\n\n' });
+    }
+    console.error(`bmo: ${small}'s PC call failed, the big model takes the turn`);
   }
 
   // A quick command's turn: its tools show and are kept as a model's would be, its words pass through onDelta (the
