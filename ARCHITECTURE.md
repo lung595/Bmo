@@ -104,7 +104,11 @@ to the model as an MCP image); `dms_ipc` (DMS and its plugins, below: a target a
 checked against it, runs as `dms ipc call` through the same gate as `run_shell`, and its answer is judged: "No
 timer", not found, an error, a non-zero exit or nothing at all is an error for the model and a red failed row in the
 chat (`failed` on `ran` and on the `Cmd`), and after an action the target's read function shows its effect on the
-same row). `run_shell` judges a `dms ipc call` the same way. A change to a control
+same row). A timer plugin's calls (`start`, `stop`, `add`, `toggle`, `pause`, `resume`, `undo`, `snooze`,
+`status`, `list`, `panel`: `TIMER_FREE`) run without a card unless Settings › Approvals always asks; `clear`, which
+empties every timer, keeps its card. `plugins install <id>` installs a plugin of DMS's registry (`dms plugins
+install`, on a card with no Always allow), then turns it on once DMS has found it (`plugins enable`); the card of
+`plugins enable` says it turns a plugin on. `run_shell` judges a `dms ipc call` the same way. A change to a control
 a card shows listens a moment for the user's `override`, so the model learns the user kept their value.
 Everything a tool hands back to the model goes through the secret masker (`safety/mask.ts`, in `run.ts`'s
 `text()`).
@@ -184,7 +188,9 @@ model picked by default is Claude Sonnet 5.5, with plain requests going to Haiku
   guides: the one timer plugin there is (Sands' `smartTimer`: a target whose `start` takes a text) gets `start "30
   min lasagnes"`, `add`, `stop`, `pause`, `resume`, `undo`, `snooze`, `clear` or `status`, the reply reading the
   state `dms_ipc` read back; "how long is left?" is the one question it answers itself. With no timer plugin, or it
-  off, or DMS down, a reminder from a user systemd timer (`systemd-run --user … notify-send`, after its card);
+  off, or DMS down, a reminder from a user systemd timer (`systemd-run --user … notify-send`, after its card),
+  then Sands on its own card: installed from DMS's registry when no timer plugin is there, turned on when it is off
+  (DMS down: neither);
   several timer plugins, a time of day or more numbers go to the model.
 - **Automatic model** (`routing`): `router.ts` sends a plain request to the small model (`routing.small`, Claude
   Haiku 5.5 by default, a local model as well) and the rest (pictures, long or multi-step, why and how, fixing,
@@ -192,7 +198,9 @@ model picked by default is Claude Sonnet 5.5, with plain requests going to Haiku
   it fails. A short follow-up stays with the model of the turn before. The reply says `<model> · auto`, and ASK THE
   BIG MODEL sends the question again with `big` (no quick command, no routing). A PC call of the small model that
   fails (not one the user refused, nor a category off) stops it there: the big model takes the same turn, told what
-  failed with the target's guide (`takeOver`), the small model's words kept before its own (`handOver`); the reply
+  failed with the target's guide (`takeOver`), its reply replacing the small model's words (`handOver`: a `replace`
+  event clears them in the chat, the history keeps only the big model's, and what his voice was saying of them
+  stops); the reply
   says `<model> · after <small> failed`.
 - **Ready when open** (`warm`): the chat sends `warm` when it opens (the Island or the window) and when it closes.
   Open, `Conversation.warm` starts the bmo-pc server of the quick commands (`PcTools`) and the claude process the

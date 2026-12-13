@@ -25,7 +25,8 @@ the settings, on Quickshell.
 - Dark or light: `theme toggle` (or `dark`, `light`).
 - Wallpaper: `wallpaper set <absolute path>`, `next`, `prev`.
 - Notification center: `notifications open`; clear them all: `clearAll` (only when asked).
-- A timer: the timer plugin's guide (Sands: `smartTimer start "30 min lasagnes"`, never `add` to start one).
+- A timer: the timer plugin's guide (Sands: `smartTimer start "30 min lasagnes"`, never `add` to start one). No Sands:
+  `dms_ipc plugins install smartTimer` (a card asks).
 - Something looks stuck: `dms restart` restarts the shell (BMO comes back with it). Say so before.
 
 ## Files
