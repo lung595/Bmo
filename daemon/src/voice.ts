@@ -95,7 +95,9 @@ export class Mic {
 
   start(onLevel: (l: Level, warn: Warn) => void, onFail: (msg: string) => void) {
     if (this.p) return;
-    this.chunks = [];
+    // this recording's own: an old pw-record still ending pushes into its own array, not into the new one
+    const chunks: Buffer[] = [];
+    this.chunks = chunks;
     const judge = new Judge();
     this.judge = judge;
     let rest = Buffer.alloc(0);
@@ -104,7 +106,7 @@ export class Mic {
     });
     this.p = p;
     p.stdout.on('data', (d: Buffer) => {
-      this.chunks.push(d);
+      chunks.push(d);
       rest = Buffer.concat([rest, d]);
       while (rest.length >= FRAME) {
         const l = level(rest.subarray(0, FRAME));
@@ -136,8 +138,9 @@ export class Mic {
     const p = this.p;
     this.p = null;
     if (!p) return Promise.resolve(Buffer.alloc(0));
+    const chunks = this.chunks;
     return new Promise((done) => {
-      p.once('exit', () => done(Buffer.concat(this.chunks)));
+      p.once('exit', () => done(Buffer.concat(chunks)));
       p.kill('SIGINT');
     });
   }

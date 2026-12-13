@@ -60,11 +60,13 @@ export class Dictation {
 
   private finish(): void {
     if (!this.mic.on) return;
+    // read now: a new recording started before this one's end brings its own judge
+    const judge = this.mic.judge;
     this.mic
       .stop()
       .then((pcm) => {
         this.broadcast({ type: 'listen', on: false });
-        this.warn(this.mic.judge.end());
+        this.warn(judge.end());
         return transcribe(pcm, this.lang, this.dictionary.prompt());
       })
       .then(
