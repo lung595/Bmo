@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "../../qml/common"
 import "../../qml/settings"
 
 // The settings page (qml/settings/SettingsPage.qml) with the real store, rail, search, sections and BMO, on stubs of
@@ -66,6 +67,12 @@ Item {
     }
     function text(page, t) {
         return find(page, i => i.text === t && i.visible);
+    }
+    function railItem(page, id) {
+        return find(page, i => i.modelData?.id === id && i.count !== undefined);
+    }
+    function named(item, name) {
+        return find(item, i => i.objectName === name);
     }
 
     TestCase {
@@ -219,6 +226,85 @@ Item {
             mouseClick(stage);
             verify(!stage.popped);
             service.savePluginData("heybmo", "thinkDance", "busy");
+        }
+
+        function test_9_the_rail_by_keyboard_one_tab_stop_arrows_and_enter() {
+            const ids = ["general", "appearance", "voice", "brain", "local", "permissions", "system"];
+            const items = ids.map(id => root.railItem(wide, id));
+            // the rail is one Tab stop: the section shown
+            for (const it of items)
+                compare(it.activeFocusOnTab, it.modelData.id === "general", it.modelData.id);
+            items[0].forceActiveFocus(Qt.TabFocusReason);
+            verify(items[0].activeFocus);
+            verify(root.named(items[0], "focusRing").visible, "the focus ring shows");
+            // the arrows move the focus only, Enter opens and the focus stays on the rail
+            keyClick(Qt.Key_Down);
+            verify(items[1].activeFocus);
+            compare(wide.section, "general");
+            verify(!root.named(items[0], "focusRing").visible);
+            keyClick(Qt.Key_Return);
+            compare(wide.section, "appearance");
+            verify(items[1].activeFocus);
+            compare(items[1].activeFocusOnTab, true);
+            compare(items[0].activeFocusOnTab, false);
+            // round: Up from the first goes to the last; Space opens
+            keyClick(Qt.Key_Up);
+            keyClick(Qt.Key_Up);
+            verify(items[6].activeFocus);
+            keyClick(Qt.Key_Space);
+            compare(wide.section, "system");
+            keyClick(Qt.Key_Down);
+            verify(items[0].activeFocus);
+            keyClick(Qt.Key_End);
+            verify(items[6].activeFocus);
+            keyClick(Qt.Key_Home);
+            verify(items[0].activeFocus);
+            keyClick(Qt.Key_Enter);
+            compare(wide.section, "general");
+            // Tab leaves the rail at once, Shift+Tab comes back on the section shown
+            keyClick(Qt.Key_Tab);
+            verify(!items.some(i => i.activeFocus), "one Tab leaves the rail");
+            keyClick(Qt.Key_Backtab);
+            verify(items[0].activeFocus);
+            // a search shows: the first section is the Tab stop
+            wide.find("voix");
+            compare(items[0].activeFocusOnTab, true);
+            wide.find("");
+            // the Island's collapsed rail answers the same keys
+            const small = ids.map(id => root.railItem(island, id));
+            small[0].forceActiveFocus(Qt.TabFocusReason);
+            keyClick(Qt.Key_Down);
+            keyClick(Qt.Key_Down);
+            keyClick(Qt.Key_Return);
+            compare(island.section, "voice");
+            verify(small[2].activeFocus);
+            test.shot(island, "i-rail-focus");
+        }
+
+        function test_10_the_rail_on_hover_lights_its_state_layer_only() {
+            for (const page of [wide, island]) {
+                page.open("general");
+                const voice = root.railItem(page, "voice");
+                const layer = root.named(voice, "stateLayer");
+                mouseMove(root, root.width - 2, root.height - 2);
+                tryCompare(layer, "opacity", 0);
+                // over the item: the hover layer on its pill, nothing else changes
+                mouseMove(voice, voice.width / 2, voice.height / 2);
+                tryCompare(layer, "opacity", M3E.state.hover);
+                compare(page.section, "general");
+                verify(!root.named(voice, "focusRing").visible, "hover is not focus");
+                // pressed: the pressed layer; released on it: it opens, and no focus ring (the mouse)
+                mousePress(voice, voice.width / 2, voice.height / 2);
+                tryCompare(layer, "opacity", M3E.state.pressed);
+                mouseRelease(voice, voice.width / 2, voice.height / 2);
+                compare(page.section, "voice");
+                verify(!root.named(voice, "focusRing").visible);
+                if (page === wide)
+                    test.shot(wide, "w-rail-hover");
+                // the pointer leaves: the layer goes
+                mouseMove(root, root.width - 2, root.height - 2);
+                tryCompare(layer, "opacity", 0);
+            }
         }
 
         function test_8_every_section_at_both_sizes() {

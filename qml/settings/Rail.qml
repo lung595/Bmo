@@ -7,7 +7,9 @@ import "entries.mjs" as Entries
 
 // The settings' navigation rail (m3.material.io/components/navigation-rail): expanded in the window (220 px, each
 // section's name beside its icon in a 56 px pill), collapsed in the Island (96 px, the name under a 56 × 32 pill).
-// While a search shows, each section counts its results in a badge, and a section with none dims.
+// While a search shows, each section counts its results in a badge, and a section with none dims. The keyboard: the
+// rail is one Tab stop (the section shown, else the first); Up and Down move between sections (round), Home and End
+// go to the ends, Enter or Space opens one.
 Item {
     id: rail
 
@@ -18,6 +20,14 @@ Item {
     // the search's results by section
     property var counts: ({})
     signal picked(string id)
+
+    // the keyboard's way into the rail: the section shown, else the first
+    readonly property string tabStop: current || Entries.SECTIONS[0].id
+    // the keyboard moves to section i (round)
+    function focusAt(i) {
+        const n = Entries.SECTIONS.length;
+        sections.itemAt(((i % n) + n) % n).forceActiveFocus(Qt.TabFocusReason);
+    }
 
     width: compact ? 96 : 220
 
@@ -33,10 +43,12 @@ Item {
         y: rail.compact ? 10 : 76
         width: parent.width
         Repeater {
+            id: sections
             model: Entries.SECTIONS
             Item {
                 id: item
                 required property var modelData
+                required property int index
                 readonly property bool on: rail.current === modelData.id
                 readonly property int count: rail.counts[modelData.id] ?? 0
                 readonly property color content: on ? M3E.color.onSecondaryContainer : M3E.color.onSurfaceVariant
@@ -44,9 +56,24 @@ Item {
                 width: rail.width
                 height: rail.compact ? 68 : 56
                 opacity: rail.searching && !count ? 0.38 : 1
-                activeFocusOnTab: true
-                Keys.onSpacePressed: rail.picked(modelData.id)
-                Keys.onReturnPressed: rail.picked(modelData.id)
+                // from the keyboard the focus stays on the rail, so Down and Enter go on from here
+                function pick() {
+                    rail.picked(modelData.id);
+                    forceActiveFocus(Qt.TabFocusReason);
+                }
+
+                activeFocusOnTab: modelData.id === rail.tabStop
+                Keys.onSpacePressed: pick()
+                Keys.onReturnPressed: pick()
+                Keys.onEnterPressed: pick()
+                Keys.onUpPressed: rail.focusAt(index - 1)
+                Keys.onDownPressed: rail.focusAt(index + 1)
+                Keys.onPressed: event => {
+                    if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
+                        rail.focusAt(event.key === Qt.Key_Home ? 0 : Entries.SECTIONS.length - 1);
+                        event.accepted = true;
+                    }
+                }
                 Accessible.role: Accessible.PageTab
                 Accessible.name: modelData.name + (count ? ", " + count + " results" : "")
                 Accessible.checked: on
@@ -71,6 +98,7 @@ Item {
                         }
                     }
                     Rectangle {
+                        objectName: "stateLayer"
                         anchors.fill: parent
                         radius: parent.radius
                         color: item.content
@@ -124,6 +152,7 @@ Item {
                     color: item.on ? M3E.color.onSurface : M3E.color.onSurfaceVariant
                 }
                 Rectangle {
+                    objectName: "focusRing"
                     readonly property real out: M3E.state.focusRingOffset + M3E.state.focusRing
                     x: pill.x - out
                     y: pill.y - out
