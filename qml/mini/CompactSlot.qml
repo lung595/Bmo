@@ -15,6 +15,8 @@ Item {
     // "left" or "right" of the clock; "all" screens or only the "active" one
     property string side: "left"
     property string screens: "all"
+    // times a face was put in place, for the live tests
+    property int settles: 0
 
     // the Islands, as DMS registers them: { key, host }
     readonly property var islands: {
@@ -77,6 +79,7 @@ Item {
             // row's parent, never out of the window). The Repeater building the groups is never moved.
             property bool moving: false
             function settle() {
+                slot.settles++;
                 const home = slot.homeOf(modelData.host?.surface);
                 row = slot.rowOf(home);
                 if (!row) {

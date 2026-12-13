@@ -155,6 +155,7 @@ Item {
             return;
         lastNotif = newestNotif();
         reach();
+        wake();
     }
     Connections {
         target: NotificationService
@@ -253,7 +254,7 @@ Item {
         onTriggered: presence.replyReady = false
     }
     Timer {
-        interval: 400
+        interval: 600
         repeat: true
         running: presence.thinking && presence.used
         onTriggered: presence.dots = presence.dots % 3 + 1

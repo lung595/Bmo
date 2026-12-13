@@ -58,6 +58,7 @@ Item {
     }
     // BMO in the closed Island, by its clock, when Settings › Bar & Island puts him there (off: nothing loads)
     Loader {
+        id: compactSlot
         active: settings.miniIsland
         sourceComponent: CompactSlot {
             plugin: root
@@ -258,8 +259,8 @@ Item {
         else if (what === "snap")
             return snapMinis(arg);
         else if (what === "style" || what === "island" || what === "side" || what === "screens") {
-            const key = "mini" + what[0].toUpperCase() + what.slice(1);
-            settings.save(key, what === "island" ? arg === "on" : arg);
+            // in memory only: the saved settings stay as they are (and come back with the next change)
+            settings["mini" + what[0].toUpperCase() + what.slice(1)] = what === "island" ? arg === "on" : arg;
         } else if (what === "pick") {
             const xy = arg.split(",").map(Number);
             picked = arg === "off" ? null : miniPresence.faces[0] ?? null;
@@ -278,7 +279,9 @@ Item {
             "reminder": p.reminder,
             "music": p.musicOn,
             "island": settings.miniIsland,
-            "style": settings.miniStyle
+            "style": settings.miniStyle,
+            "paints": p.faces.reduce((n, f) => n + f.paints, 0),
+            "settles": compactSlot.item?.settles ?? 0
         });
     }
     // each face as an image in dir (face-<i>.png) and what holds it, up to the bar's section or the Island's row

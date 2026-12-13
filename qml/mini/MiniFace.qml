@@ -49,7 +49,36 @@ Item {
     // an LCD cell in whole device pixels, the nearest to a 24th of his screen
     readonly property real cell: Math.max(1, Math.round(4 / 3 * unit * dpr)) / dpr
     readonly property bool stepped: comic || pixel
+    // the backlight, 0 off to 1 lit: it fades off in 0.9 s, eased, and comes back in 0.2 s (always smooth, even
+    // in Spider-Verse or on the LCD); his dark screen is darker asleep
+    property real glow: 1
+    property color dark: asleep ? screenNight : screenDull
+    Behavior on dark {
+        enabled: mini.running
+        ColorAnimation {
+            duration: 900
+            easing.type: Easing.InOutSine
+        }
+    }
+    function fade() {
+        glowing.stop();
+        if (!running) {
+            glow = lit ? 1 : 0;
+            return;
+        }
+        glowing.to = lit ? 1 : 0;
+        glowing.duration = lit ? 200 : 900;
+        glowing.easing.type = lit ? Easing.OutCubic : Easing.InOutSine;
+        glowing.start();
+    }
+    NumberAnimation {
+        id: glowing
+        target: mini
+        property: "glow"
+    }
     property bool blinking: false
+    // canvases painted, for the live tests (dms ipc call heybmo mini state)
+    property int paints: 0
     // the move playing (Mini.MOVES), its clock, and the colour plates while it plays in Spider-Verse
     property string moveName: ""
     property real moveMs: 0
@@ -249,15 +278,9 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: 3.6 * mini.unit
-            color: mini.lit ? mini.screenLit : mini.asleep ? mini.screenNight : mini.screenDull
+            color: Qt.rgba(mini.dark.r + (mini.screenLit.r - mini.dark.r) * mini.glow, mini.dark.g + (mini.screenLit.g - mini.dark.g) * mini.glow, mini.dark.b + (mini.screenLit.b - mini.dark.b) * mini.glow, 1)
             border.width: 1.6 * mini.unit
             border.color: mini.outline
-            Behavior on color {
-                ColorAnimation {
-                    duration: mini.lit ? 200 : 900
-                    easing.type: mini.lit ? Easing.OutCubic : Easing.InOutSine
-                }
-            }
         }
 
         // the face asleep, in dark ink, under the lit face
@@ -265,18 +288,14 @@ Item {
             id: restFace
             width: parent.width
             height: parent.height
-            opacity: mini.lit ? 0 : 1
+            // waking, it goes in the first half, so his eyes do not show twice
+            opacity: mini.lit ? Math.max(0, 1 - 2 * mini.glow) : 1 - mini.glow
             visible: opacity > 0
             onPaint: {
                 const ctx = getContext("2d");
+                mini.paints++;
                 ctx.reset();
                 mini.paintFace(ctx, "sleep", mini.restInk, "");
-            }
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: mini.lit ? 200 : 900
-                    easing.type: mini.lit ? Easing.OutCubic : Easing.InOutSine
-                }
             }
         }
 
@@ -287,12 +306,14 @@ Item {
             height: parent.height
             x: mini.pixel ? Math.round(mini.lookX * 1.9 * mini.unit / mini.cell) * mini.cell : mini.lookX * 1.9 * mini.unit
             y: mini.pixel ? Math.round(mini.lookY * 1.25 * mini.unit / mini.cell) * mini.cell : mini.lookY * 1.25 * mini.unit
-            opacity: mini.lit ? 1 : 0
+            opacity: mini.glow
             visible: opacity > 0
             onPaint: {
                 const ctx = getContext("2d");
+                mini.paints++;
                 ctx.reset();
-                const name = mini.blinking && mini.face === "idle" ? "blink" : mini.face;
+                // dimming, he closes his eyes first: the lit face fades out as the face asleep it becomes
+                const name = !mini.lit ? "sleep" : mini.blinking && mini.face === "idle" ? "blink" : mini.face;
                 if (mini.plates)
                     [[Ink.CA_C, 1], [Ink.CA_R, -1]].forEach(p => {
                         ctx.save();
@@ -301,12 +322,6 @@ Item {
                         ctx.restore();
                     });
                 mini.paintFace(ctx, name, "", "#bcebc5");
-            }
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: mini.lit ? 200 : 900
-                    easing.type: mini.lit ? Easing.OutCubic : Easing.InOutSine
-                }
             }
             Behavior on x {
                 enabled: mini.running && !mini.stepped
@@ -332,6 +347,7 @@ Item {
             transformOrigin: Item.TopRight
             onPaint: {
                 const ctx = getContext("2d");
+                mini.paints++;
                 ctx.reset();
                 mini.paintSign(ctx);
             }
@@ -371,8 +387,17 @@ Item {
     onStyleChanged: repaint()
     onCellChanged: repaint()
     onWidthChanged: repaint()
-    onLitChanged: if (pixel)
-        signs.requestPaint()
+    // as created: no fade (the first values may come one by one)
+    Component.onCompleted: {
+        glowing.stop();
+        glow = lit ? 1 : 0;
+    }
+    onLitChanged: {
+        fade();
+        litFace.requestPaint();
+        if (pixel)
+            signs.requestPaint();
+    }
     onDotsChanged: signs.requestPaint()
     onSignChanged: {
         signs.requestPaint();
