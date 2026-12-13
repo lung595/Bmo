@@ -5,6 +5,7 @@ import { mkdir, rm } from 'node:fs/promises';
 import { createConnection, createServer, type Socket } from 'node:net';
 import { join } from 'node:path';
 import { type ServerEvent, WIDGETS, type Widget } from '../../shared/protocol.ts';
+import { addInclude, check, niri, setCombo, setDefault, state as shortcutState } from '../../shared/shortcut.ts';
 import { seedSkills } from '../../shared/skills.ts';
 import { actEvent } from './act.ts';
 import { Approvals } from './approvals.ts';
@@ -88,6 +89,8 @@ export async function serve(): Promise<void> {
       }),
     power: () => power(),
     engine: brains.local.installHooks(),
+    // the first run gives BMO his shortcut, Ctrl+Shift+B, unless niri has a heybmo.kdl already
+    firstRun: () => setDefault(niri()).then((e) => e && console.error(`bmo: no default shortcut: ${e}`)),
   });
   installer.emit = (ev) => broadcast(ev);
   // what a feature just asked for needs: offered to the chats, once
@@ -97,6 +100,19 @@ export async function serve(): Promise<void> {
       .then((ev) => ev && broadcast(ev))
       .catch((e) => console.error(`bmo: offer ${feature} failed: ${e?.message}`));
   const config = () => broadcast(conversation.config());
+
+  // Settings › General › Shortcuts: a combo checked goes back to the page that asked, so does a change that failed;
+  // a change made goes to every page
+  async function shortcut(m: Record<string, unknown>, from: Socket): Promise<void> {
+    const n = niri();
+    const combo = String(m.combo ?? '');
+    if (m.action === 'check')
+      return writeLine(from, { type: 'shortcut', ...(await shortcutState(n)), check: await check(combo, n) });
+    const error = m.action === 'set' ? await setCombo(combo, n) : m.action === 'include' ? await addInclude(n) : null;
+    const ev: ServerEvent = { type: 'shortcut', ...(await shortcutState(n)), ...(error && { error }) };
+    if (m.action === 'get' || error) writeLine(from, ev);
+    else broadcast(ev);
+  }
 
   // Settings › Provider and Model: the answer goes to the client that asked; what changes goes to every chat
   async function settings(m: Record<string, unknown>, from: Socket): Promise<void> {
@@ -266,6 +282,9 @@ export async function serve(): Promise<void> {
           .handle(m)
           .then((ev) => ev && writeLine(from, ev))
           .catch((e) => console.error(`bmo: install ${m.action} failed: ${e?.message}`));
+        break;
+      case 'shortcut':
+        shortcut(m, from).catch((e) => console.error(`bmo: shortcut ${m.action} failed: ${e?.message}`));
         break;
       // bmo-pc found no such command: the PC tool it belongs to is offered
       case 'missing': {

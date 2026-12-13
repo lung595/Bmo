@@ -168,6 +168,7 @@ export class Installer {
   private readonly engine: EngineHooks;
   private readonly retryMs: number;
   private readonly worker: string;
+  private readonly firstRun: () => Promise<unknown>;
   private pc: Probe | null = null;
   private probing: Promise<Probe> | null = null;
   private saved: Saved;
@@ -200,7 +201,10 @@ export class Installer {
     retryMs?: number;
     // the expressive voice's worker (it comes with the expressive voice's update of heyBMO)
     worker?: string;
+    // once, when the first run starts or is not needed (BMO's default shortcut, server.ts)
+    firstRun?: () => Promise<unknown>;
   }) {
+    this.firstRun = o.firstRun ?? (async () => {});
     this.worker = o.worker ?? join(o.root, 'daemon', 'src', 'speech-expressive.py');
     this.retryMs = o.retryMs ?? LOCK_RETRY_MS;
     this.data = o.data;
@@ -358,7 +362,7 @@ export class Installer {
     const v = this.view(pc);
     // the first run is for a PC that misses his voice or his ears: one that has both never sees it
     if (this.saved.setup.state === 'new' && ['piper', 'whisper', 'wmodel'].every((id) => this.present(id, pc)))
-      await this.save({ setup: { ...this.saved.setup, state: 'done' } });
+      await this.setup({ state: 'done' });
     const missing = ITEMS.filter((i) => i.kind === 'sys' && wants(v.status(i.id))).map((i) => i.id);
     const card = [...pc.hw.gpus].sort((a, b) => Number(a.shared) - Number(b.shared) || b.vramMiB - a.vramMiB)[0];
     return {
@@ -816,8 +820,7 @@ export class Installer {
         await this.clearPartial();
         break;
       case 'setup':
-        if (m.setup && typeof m.setup === 'object')
-          await this.save({ setup: { ...this.saved.setup, ...(m.setup as Partial<InstallSetup>) } });
+        if (m.setup && typeof m.setup === 'object') await this.setup(m.setup as Partial<InstallSetup>);
         break;
       case 'offer':
         if (typeof m.feature === 'string') {
@@ -828,6 +831,14 @@ export class Installer {
     }
     this.changed(true);
     return null;
+  }
+
+  // the first run's answers; leaving 'new' is the first run's start (or its end, on a PC that needs nothing)
+  private async setup(part: Partial<InstallSetup>): Promise<void> {
+    const was = this.saved.setup.state;
+    await this.save({ setup: { ...this.saved.setup, ...part } });
+    if (was === 'new' && this.saved.setup.state !== 'new')
+      await this.firstRun().catch((e) => console.error(`bmo: first run: ${e?.message}`));
   }
 
   private async save(part: Partial<Saved>): Promise<void> {

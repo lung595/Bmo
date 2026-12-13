@@ -36,6 +36,8 @@ export type Fake = {
   found: Set<string>;
   pc: { power: Power; online: boolean; freeMB: number; hw: Hardware; manager: Probe['manager']; atomic: boolean };
   states: InstallState[];
+  // how many times the first run started (BMO's default shortcut)
+  firstRuns: number;
   engine: { ok: boolean };
   // what the next root command does: 0 installs the packages, else its exit code and output
   sys: { code: number; out: string }[];
@@ -64,6 +66,7 @@ export async function fake(o: { found?: string[]; hw?: Hardware; data?: string }
       atomic: false,
     },
     states: [] as InstallState[],
+    firstRuns: 0,
     engine: { ok: false },
     sys: [] as { code: number; out: string }[],
     dl: async (_url: string, file: string) => {
@@ -122,6 +125,7 @@ export async function fake(o: { found?: string[]; hw?: Hardware; data?: string }
       freeMB: f.pc.freeMB,
     }),
     power: async () => f.pc.power,
+    firstRun: async () => f.firstRuns++,
     engine: {
       installed: () => f.engine.ok,
       install: async (_s, progress) => {

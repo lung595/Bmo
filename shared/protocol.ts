@@ -2,6 +2,7 @@
 // The single source of truth for what the daemon (daemon/src), its clients (the chat in qml/chat, the
 // `heybmo` command) and the MCP server's tools (mcp/src) say to each other. QML cannot import this file:
 // qml/chat/Client.qml follows it by hand, so a change here goes there too.
+import type { Check, ShortcutState } from './shortcut.ts';
 import type { Access, Category, Trust, TrustLevel } from './trust.ts';
 
 // ── Vocabulary ──
@@ -534,7 +535,11 @@ export type ClientMessage =
   // The cached one comes back at once; unknown, and listen (BMO shows, on AC), the daemon hears ~6 s of the
   // default sink once, in memory only; pos: the track's position in seconds at the time at (ms since the epoch),
   // rate its speed, so the beat comes back in track time. abort: the track was paused or moved, drop the listening
-  | { type: 'tempo'; key: string; pos?: number; at?: number; rate?: number; listen?: boolean; abort?: boolean };
+  | { type: 'tempo'; key: string; pos?: number; at?: number; rate?: number; listen?: boolean; abort?: boolean }
+  // Settings › General › Shortcuts (shared/shortcut.ts): what niri has for BMO, a combo to check or to set, the
+  // include line to add to niri's config.kdl (after the user's yes on the page's card)
+  | { type: 'shortcut'; action: 'get' | 'include' }
+  | { type: 'shortcut'; action: 'check' | 'set'; combo: string };
 
 // ── Daemon → clients ──
 
@@ -616,7 +621,10 @@ export type ServerEvent =
   | { type: 'override'; key: string; value: string }
   // a track's tempo: beat n falls at offset + n * 60 / bpm seconds of the track; energy 0 calm to 1 wild; heard:
   // just measured (else from the cache). bpm null: unknown and not heard (on battery, silence), the chat guesses
-  | { type: 'tempo'; key: string; bpm: number | null; offset?: number; energy?: number; heard?: boolean };
+  | { type: 'tempo'; key: string; bpm: number | null; offset?: number; energy?: number; heard?: boolean }
+  // BMO's shortcut in niri: to the page that asked (with the combo it checked, or why a change failed), to every page
+  // after a change
+  | ({ type: 'shortcut'; check?: Check; error?: string } & ShortcutState);
 
 // Sent to one client only: the answer to its ask (the tool), or the chat's Stop for its command
 export type ToolEvent = { type: 'answer'; id: string; yes: boolean } | { type: 'stop'; id: string };

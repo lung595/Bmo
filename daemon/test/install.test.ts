@@ -626,13 +626,15 @@ test('offers: once per feature, never after Do not ask again', async () => {
   assert.equal(await g.inst.offer('tool:playerctl'), null);
 });
 
-test('the first run: shown to a PC without his voice or ears, done by itself on one that has them', async () => {
+test('the first run: shown to a PC without his voice or ears, done by itself on one that has them; it starts once', async () => {
   const f = await fake();
   let s = await f.inst.state();
   assert.equal(s.setup.state, 'new');
   await f.inst.handle({ action: 'setup', setup: { state: 'on', step: 'voice', voice: 'light' } });
   s = await f.inst.state();
   assert.deepEqual([s.setup.state, s.setup.step, s.setup.voice], ['on', 'voice', 'light']);
+  await f.inst.handle({ action: 'setup', setup: { state: 'done' } });
+  assert.equal(f.firstRuns, 1);
   const g = await fake();
   await mkdir(join(g.data, 'piper', 'bin'), { recursive: true });
   await writeFile(join(g.data, 'piper', 'bin', 'python'), '');
@@ -642,6 +644,8 @@ test('the first run: shown to a PC without his voice or ears, done by itself on 
   for (const m of ['ggml-small-q5_1.bin', 'ggml-silero-v5.1.2.bin']) await writeFile(join(g.data, 'models', m), '');
   s = await g.inst.state();
   assert.equal(s.setup.state, 'done');
+  await g.inst.state();
+  assert.equal(g.firstRuns, 1);
 });
 
 test('in the daemon: Space without whisper.cpp offers dictation, once; a plan goes to the asker', async () => {
