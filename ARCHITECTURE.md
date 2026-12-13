@@ -282,6 +282,8 @@ use, the picks that fit, the memory setting, the download going on). Everything 
 `~/.local/share/heybmo/llama`: `engine/<build>-<backend>/` (llama.cpp's official release for CUDA 13, CUDA 12,
 Vulkan or the CPU, the first that sees its device), `engine.json`, `models/<id>/` (a GGUF, its vision projector
 `mmproj-*`, `model.json`), `downloads/` (`.part` files, resumed, renamed once their sha256 matches). The daemon
-runs llama-server in router mode on 127.0.0.1 and a free port at the first turn: it loads a model at its first
-request and unloads it after the memory setting's idle time (`--sleep-idle-seconds`), or keeps it. The memory
-setting is `local` in providers.json.
+runs llama-server in router mode on 127.0.0.1 and a free port (16k context, one slot) at the first turn, or as a
+chat opens. The chat says when it shows with `warm` (the message that also starts the claude process); the memory
+setting (`local` in providers.json) decides the rest: `island` (the default) loads the model in use as a chat opens
+and stops the server once the last one closed and no reply runs, `onUse` unloads it after the idle time (`--sleep-idle-seconds`), `always` keeps it and the daemon up.
+llama.cpp is installed only by the page's Install button.
