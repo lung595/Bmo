@@ -27,6 +27,7 @@ Item {
     property bool miniIsland: load("miniIsland")
     property string miniSide: load("miniSide")
     property string miniScreens: load("miniScreens")
+    property int miniStandby: load("miniStandby")
     property int miniWakeDelay: load("miniWakeDelay")
     property string miniSleep: load("miniSleep")
     property var miniKinds: load("miniKinds")

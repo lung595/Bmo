@@ -8,11 +8,11 @@ import qs.Services
 import "../music/media.mjs" as Media
 import "mini.mjs" as Mini
 
-// BMO in the bar and the closed Island: the one state all his faces show. Awake for 10 s after an event, then the
-// backlight goes off (standby); asleep by the sleep rule; the face of a reaction for a moment, a move for every
-// face to play, and the sign in the corner (a reply ready, a reminder, thinking, music, Zz). It follows DMS's
-// notifications, the player and the daemon's turns only while one of his faces is shown somewhere (faces):
-// with none, nothing is listened to and nothing runs.
+// BMO in the bar and the closed Island: the one state all his faces show. Awake for a while after an event
+// (Settings › Bar & Island › Standby after, 10 s by default), then the backlight goes off (standby); asleep by the
+// sleep rule; the face of a reaction for a moment, a move for every face to play, and the sign in the corner (a
+// reply ready, a reminder, thinking, music, Zz). It follows DMS's notifications, the player and the daemon's turns
+// only while one of his faces is shown somewhere (faces): with none, nothing is listened to and nothing runs.
 Item {
     id: presence
 
@@ -25,7 +25,7 @@ Item {
     property int hovers: 0
     readonly property bool used: faces.length > 0
 
-    // lit by an event, for 10 s (he greets you when he appears)
+    // lit by an event, for the standby's delay (he greets you when he appears)
     property bool awake: true
     // the face of the last reaction while lit (Mini.FACES), then idle
     property string face: "idle"
@@ -66,7 +66,7 @@ Item {
         })
     readonly property bool asleep: forceSleep >= 0 ? forceSleep === 1 : clockTick >= 0 && Mini.asleep(sleepRule, new Date(), sleepState)
 
-    // an event: he lights up and the 10 s start again
+    // an event: he lights up and the standby's delay starts again
     function wake() {
         awake = true;
         standby.restart();
@@ -101,7 +101,7 @@ Item {
 
     Timer {
         id: standby
-        interval: 10000
+        interval: presence.settings?.miniStandby ?? 10000
         running: true
         onTriggered: if (presence.hovers === 0)
             presence.awake = false

@@ -360,6 +360,12 @@ Item {
             mouseClick(shots);
             verify(!service.data.miniKinds.includes("screenshots"));
             compare(service.data.miniKinds.length, 6);
+            // how long he stays lit
+            wide.open("bar", "miniStandby");
+            wait(400);
+            mouseClick(root.find(root.row(wide, "miniStandby"), i => i.text === "30 s"));
+            compare(settings.miniStandby, 30000);
+            service.savePluginData("heybmo", "miniStandby", 10000);
             service.savePluginData("heybmo", "miniIsland", false);
         }
     }

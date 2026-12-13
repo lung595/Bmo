@@ -87,13 +87,14 @@ test('mini: every LCD grid is 24 x 20 cells of known paints', () => {
 test('mini: his settings have defaults the store reads, and he is in the Island only when asked', () => {
   const store = readFileSync(join(import.meta.dirname, '../../qml/settings/Store.qml'), 'utf8');
   const keys = Object.keys(DEFAULTS).filter((k) => k.startsWith('mini'));
-  assert.equal(keys.length, 9);
+  assert.equal(keys.length, 10);
   for (const k of keys) assert.match(store, new RegExp(`property \\w+ ${k}: load\\("${k}"\\)`));
   assert.ok(DEFAULTS.miniKinds.every((k) => KINDS.includes(k)));
   assert.equal(DEFAULTS.miniIsland, false);
   assert.equal(DEFAULTS.miniStyle, 'smooth');
   assert.equal(DEFAULTS.miniSleep, 'night');
   assert.equal(DEFAULTS.miniWakeDelay, 600);
+  assert.equal(DEFAULTS.miniStandby, 10000);
 });
 
 const RUNNER = [

@@ -33,6 +33,8 @@ export const DEFAULTS = {
     miniIsland: false,
     miniSide: "left",
     miniScreens: "all",
+    // lit this long after the last event, then his backlight fades off (standby, ms)
+    miniStandby: 10000,
     // in standby, the pointer resting this long on him wakes him (ms); -1: only a click
     miniWakeDelay: 600,
     // asleep: "night" (DMS's night light hours), "fixed" (22:00 to 7:00) or "dnd" (DMS's do not disturb)
