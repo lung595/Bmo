@@ -158,6 +158,8 @@ WidgetCard {
         }
         MouseArea {
             id: lineMouse
+            Accessible.role: Accessible.Button
+            Accessible.name: line.text
             anchors.fill: parent
             enabled: line.clickable
             hoverEnabled: true

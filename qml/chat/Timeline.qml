@@ -181,6 +181,8 @@ Item {
                     }
                     MouseArea {
                         id: stepMouse
+                        Accessible.role: Accessible.Button
+                        Accessible.name: step.topic.label + " " + Qt.formatTime(new Date(step.at), "HH:mm")
                         anchors.fill: parent
                         anchors.margins: -4
                         hoverEnabled: true

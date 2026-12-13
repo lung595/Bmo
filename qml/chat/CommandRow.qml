@@ -26,6 +26,8 @@ Column {
             font.family: M3E.mono
             elide: Text.ElideRight
             MouseArea {
+                Accessible.role: Accessible.Button
+                Accessible.name: cmdItem.open ? "Hide output" : "Show output"
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
                 onClicked: cmdItem.open = !cmdItem.open

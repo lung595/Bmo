@@ -146,6 +146,8 @@ Column {
                                 color: Theme.surfaceText
                             }
                             MouseArea {
+                                Accessible.role: Accessible.Button
+                                Accessible.name: "Remove picture"
                                 anchors.centerIn: parent
                                 width: M3E.size.target
                                 height: M3E.size.target

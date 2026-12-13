@@ -100,6 +100,8 @@ MenuSurface {
                                 color: chipX.containsMouse ? M3E.color.error : M3E.color.onSurfaceVariant
                                 MouseArea {
                                     id: chipX
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: "Remove " + chip.modelData
                                     anchors.fill: parent
                                     anchors.margins: -7
                                     hoverEnabled: true
@@ -189,6 +191,8 @@ MenuSurface {
                         color: ruleXMouse.containsMouse ? M3E.color.error : M3E.color.onSurfaceVariant
                         MouseArea {
                             id: ruleXMouse
+                            Accessible.role: Accessible.Button
+                            Accessible.name: "Remove " + rule.modelData.heard
                             anchors.fill: parent
                             anchors.margins: -12
                             hoverEnabled: true
