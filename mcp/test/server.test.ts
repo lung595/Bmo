@@ -228,7 +228,7 @@ test('http: token and host checks, then a call', async () => {
     await c.connect(
       new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { authorization: 'Bearer ' + tok } } }),
     );
-    assert.equal((await c.listTools()).tools.length, 27);
+    assert.equal((await c.listTools()).tools.length, 28);
     await c.close();
   } finally {
     srv.kill();

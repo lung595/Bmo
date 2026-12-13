@@ -4,7 +4,7 @@
 // the music category of Settings › Approvals says (off, ask, allowed).
 import { spawn } from 'node:child_process';
 import { loadTrust } from '../../../shared/trust.ts';
-import { type Answer, gate } from '../island.ts';
+import { type Answer, accessOff, gate, tell } from '../island.ts';
 import { refused, run, text } from '../run.ts';
 import { feishinRemote, openFeishin, playFeishin, searchFeishin } from './feishin.ts';
 import { type Item, type Kind, localLibrary, musicDir, rank } from './find.ts';
@@ -47,7 +47,10 @@ function mpv(target: string): Promise<string> {
       p.unref();
       done('');
     });
-    p.once('error', () => done('mpv is not installed (dnf install mpv).'));
+    p.once('error', () => {
+      tell({ type: 'missing', program: 'mpv' }).catch(() => {});
+      done('mpv is not installed (Settings › System › Dependencies › Music).');
+    });
   });
 }
 
@@ -169,12 +172,9 @@ function fromSpotify(a: Ask, notes: string[]): Found | null {
 }
 
 export async function playMusic(a: Ask): Promise<Answer> {
+  const off = accessOff('music');
+  if (off) return off;
   const access = loadTrust().music;
-  if (access === 'off')
-    return text(
-      'The user turned music off (Settings › Approvals). Say so; do not try another way, such as run_shell.',
-      true,
-    );
   const notes: string[] = [];
   const source = a.source ?? (spotifyUri(a.name) ? 'spotify' : undefined);
   let f: Found | null = null;

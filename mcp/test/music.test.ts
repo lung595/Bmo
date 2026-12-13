@@ -255,7 +255,7 @@ test('the card says no: nothing plays; music off: not even a search', async () =
     assert.equal(fs.got.filter((m) => m.event.startsWith('play-')).length, 0);
     const off = await play(b.c, { action: 'search', name: 'Discovery' });
     assert.equal(off.isError, true);
-    assert.match(textOf(off), /turned music off/);
+    assert.match(textOf(off), /turned music playback off/);
   } finally {
     await a.c.close();
     await b.c.close();
