@@ -589,7 +589,7 @@ test('the expressive voice: its venv, its weights, and the takes heyBMO ships', 
     ),
   );
   const takes = await readdir(join(f.data, 'expressive', 'cache', 'hybrid-fish'));
-  assert.equal(takes.filter((t) => t.endsWith('.wav')).length, 43);
+  assert.equal(takes.filter((t) => t.endsWith('.wav')).length, 85);
   assert.ok(takes.includes('done'));
   assert.ok(existsSync(join(f.data, 'expressive', 'fish', 'fish.wav')));
 });
@@ -597,7 +597,22 @@ test('the expressive voice: its venv, its weights, and the takes heyBMO ships', 
 test('the shipped takes: six of each interjection, under their own license', async () => {
   const dir = join(ROOT, 'assets', 'voice', 'expressive');
   const takes = (await readdir(join(dir, 'hybrid-fish'))).filter((t) => t.endsWith('.wav'));
-  for (const w of ['boing', 'hmm', 'oops', 'tada', 'uhoh', 'whoa', 'yay'])
+  for (const w of [
+    'boing',
+    'hmm',
+    'oops',
+    'tada',
+    'uhoh',
+    'whoa',
+    'yay',
+    'done',
+    'alldone',
+    'beepboop',
+    'yes',
+    'okay',
+    'goodnews',
+    'ooh',
+  ])
     assert.equal(takes.filter((t) => t.startsWith(`${w}_`)).length, 6, w);
   const license = await readFile(join(dir, 'LICENSE'), 'utf8');
   assert.match(license, /CC-BY-NC-SA-4\.0/);

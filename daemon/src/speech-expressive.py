@@ -8,6 +8,8 @@ a word, which frees its VRAM. Settings › Expressive voice (BMO_VOICE_EXPRESSIV
   m3          : Chatterbox multilingual v3 weights in English, its exaggeration set by the reply's mood (about 4.4 GB),
                 its own interjection takes
   fish        : fish-speech 1.5 cloning the Fish Audio BMO voice's sample (speech-fish.py, a child in its own venv)
+  fast        : Chatterbox Nano (about 2.5 GB) cloning the same sample, with hybrid-fish's takes: the quickest, a few
+                more wrong words, no moods; Auto's pick when M3 has no room
 A hybrid holds M3 alone while it speaks: fish-speech (and RVC) run only while its takes are made, before M3 loads.
 
 stdin, JSON lines:  {"type": "say", "id": "u3", "text": "...", "mood": "excited"}  |  {"type": "cancel"}
@@ -27,6 +29,10 @@ and cut there, and kept only when whisper hears the interjection (cache/<voice>/
 once all are made; one added later is made at the next load), alone or at the head of a sentence, without the same
 take twice in a row, from its first sound: at its sentence's loudness (LOUDER), the take whose last pitch is nearest
 the sentence's first.
+Speed: M3's flow takes FLOW_STEPS (5, not heard against 10), and T3 runs in bf16 in CUDA graphs (speech_t3.py) from the
+load; between replies they give way to torch.compile's, one at a time, once a child process has filled its cache
+(TORCHINDUCTOR_CACHE_DIR, ~/.cache/heybmo/inductor: ~45 s the first time, ~10 s after). A reply that opens on a kept
+interjection ("Done!", "Beep boop!") plays it at once while the rest is generated.
 Files: BMO_EXPRESSIVE (default ~/.local/share/heybmo/expressive): venv/ (this python), hf/ (HF_HOME: Chatterbox,
 wav2vec2), ref.wav (M3's voice prompt, bmo.onnx's own voice), fish/ (venv/, checkpoint/: fish-speech 1.5, whose
 weights are CC-BY-NC-SA-4.0; fish.wav + fish.txt: the Fish Audio BMO voice's sample and its transcript), rvc/ (venv/,
@@ -39,6 +45,7 @@ import json
 import os
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -57,10 +64,13 @@ HOME = os.environ.get("BMO_EXPRESSIVE") or os.path.expanduser("~/.local/share/he
 os.environ.setdefault("HF_HOME", os.path.join(HOME, "hf"))
 os.environ.setdefault("HF_HUB_OFFLINE", "1")  # the weights are installed: never download while BMO talks
 os.environ.setdefault("TQDM_DISABLE", "1")  # Chatterbox's progress bars would fill the daemon's log
+# torch.compile's kernels, kept: compiled again only when torch or the code changes (~60 s instead of ~10 s)
+os.environ.setdefault("TORCHINDUCTOR_CACHE_DIR", os.path.expanduser("~/.cache/heybmo/inductor"))
 RVC = os.path.join(HOME, "rvc")
 USE_RVC = os.environ.get("BMO_VOICE_RVC") == "1" and os.path.exists(os.path.join(RVC, "bmo.pth"))
 VOICE = os.environ.get("BMO_VOICE_EXPRESSIVE") or "hybrid-fish"
-HYBRID = VOICE.startswith("hybrid-")
+HYBRID = VOICE.startswith("hybrid-") or VOICE == "fast"
+TAKES = "hybrid-fish" if VOICE == "fast" else VOICE  # whose interjection takes it replays (cache/<TAKES>/)
 # fish-speech's interjections to bmo.onnx's timbre, raised toward M3's sentences (285 Hz; fish's takes: 242 Hz)
 FISH_TO_BMO_PITCH = 2
 SR = 24000  # what it sends: every voice's sound is resampled to it
@@ -79,6 +89,8 @@ RETRIES = int(os.environ.get("BMO_VOICE_RETRIES", "2"))
 # a sentence is not generated again once this much time went into it: the light voice says it instead
 BUDGET_S = float(os.environ.get("BMO_VOICE_BUDGET_S", "3"))
 MAX_CER = 0.35
+# S3Gen's flow steps (Chatterbox: 10): the voice lab heard no difference at 5, and it halves the flow's time
+FLOW_STEPS = 5
 ACOUSTIC = ("burst", "f0jump", "dur", "gap")
 
 
@@ -135,6 +147,14 @@ def s16(y):
     return (np.clip(y, -1, 1) * 32767).astype("<i2").tobytes()
 
 
+# a child process dies with this one (PR_SET_PDEATHSIG): unloading the voice frees all its VRAM
+def _with_parent():
+    import ctypes
+    import signal
+
+    ctypes.CDLL(None).prctl(1, signal.SIGKILL)
+
+
 # ── Text ──
 
 # Interjections spelled the way Chatterbox says them more reliably (the voice lab's normtext, without "Yaay" and
@@ -161,6 +181,14 @@ BARE = {
     "ow": ("Ow!", "sad", r"ow+"),
     "oof": ("Oof!", "sad", r"oo+f|ouf"),
     "owie": ("Owie!", "sad", r"owie|owey|ow-?ee"),
+    # how his replies often start: replayed at once, the voice starts with the text while the rest is made
+    "done": ("Done!", "happy", r"done"),
+    "alldone": ("All done!", "happy", r"all done"),
+    "beepboop": ("Beep boop!", "excited", r"beep[ -]?bo+p"),
+    "yes": ("Yes!", "excited", r"yes+"),
+    "okay": ("Okay!", "happy", r"okay|ok"),
+    "goodnews": ("Good news!", "happy", r"good news"),
+    "ooh": ("Ooh!", "excited", r"o+h+"),
 }
 CARRIER = " That is what Beemo says."
 KEEP = 6  # takes kept per interjection
@@ -352,11 +380,76 @@ class M3:
         self.tts = ChatterboxMultilingualTTS.from_pretrained(device="cuda", t3_model="v3")
         self.tts.prepare_conditionals(ref, exaggeration=1.0)
         self.sr = self.tts.sr
+        flow = self.tts.s3gen.inference
+        self.tts.s3gen.inference = lambda *a, **kw: flow(*a, **{**kw, "n_cfm_timesteps": FLOW_STEPS})
+        # T3 in CUDA graphs (speech_t3.py): plain ones at once, compiled ones between replies once torch.compile's
+        # cache is filled, by a process of its own the first time (~30 s); T3.inference stays if the graphs fail
+        self.t3 = self.child = None
+        try:
+            import torch
+            from speech_t3 import GraphT3, filled
+
+            if torch.cuda.is_bf16_supported():
+                self.t3 = GraphT3(self.tts.t3)
+                self.t3.plain()
+                self.tts.t3.inference = self.t3.inference
+                self.cold = not os.path.exists(filled())
+        except Exception as e:
+            print(f"bmo voice: T3 stays as it is ({e})", file=sys.stderr)
+            self.t3 = None
+
+    # between replies (the main thread: a child it starts dies with it): the cache filled, then the next compiled
+    # graph (about a second each); False once there is nothing left to do
+    def idle(self):
+        from speech_t3 import filled
+
+        if self.t3 is None:
+            return False
+        if self.cold and not self.child:
+            os.makedirs(os.path.dirname(filled()), exist_ok=True)
+            self.child = subprocess.Popen(
+                [sys.executable, os.path.join(HERE, "speech_t3.py")],
+                env={**os.environ, "TORCHINDUCTOR_COMPILE_THREADS": "4"},
+                stdout=subprocess.DEVNULL,
+                stderr=open(filled() + ".log", "w"),
+                preexec_fn=_with_parent,
+            )
+        if self.child:
+            if self.child.poll() is None:
+                return True  # still filling the cache
+            if self.child.returncode != 0:
+                last = open(filled() + ".log").read().strip().splitlines()[-1:]
+                print(f"bmo voice: T3 not compiled ({self.child.returncode} {' '.join(last)})", file=sys.stderr)
+                self.t3 = None
+                return False
+            self.child, self.cold = None, False
+        try:
+            if self.t3.compile_next():
+                return True
+            print("bmo voice: T3 compiled", file=sys.stderr)
+        except Exception as e:  # torch.compile needs a C compiler: without one, the plain graphs stay
+            print(f"bmo voice: T3 not compiled ({e})", file=sys.stderr)
+        self.t3 = None
+        return False
 
     def generate(self, text, mood):
         ex, cfg = MOODS.get(mood, MOODS["excited"])  # no mood: C2's setting, the one the user picked by ear
         y = self.tts.generate(text, language_id="en", exaggeration=ex, cfg_weight=cfg, temperature=0.8)
         return y.squeeze(0).numpy()
+
+
+# Chatterbox Nano (a GPT-2 small T3 and a 2-step S3Gen, about 2.5 GB): the quickest, a little less exact than M3 (4%
+# of words wrong for whisper, M3 2%) and without its moods
+class Nano:
+    def __init__(self, ref):
+        from chatterbox.tts_turbo import ChatterboxTurboTTS
+
+        self.tts = ChatterboxTurboTTS.from_pretrained(device="cuda", nano=True)
+        self.tts.prepare_conditionals(ref)
+        self.sr = self.tts.sr
+
+    def generate(self, text, mood):
+        return self.tts.generate(text).squeeze(0).numpy()
 
 
 # fish-speech reads the mood from the words and their punctuation: it has no knob for it
@@ -406,13 +499,15 @@ class Expressive:
         self.ctc = Wav2Vec2ForCTC.from_pretrained("facebook/wav2vec2-base-960h").to("cuda").eval()
         self.vocab = self.proc.tokenizer.get_vocab()
         self.rvc, self.last, self.ends = None, {}, {}
-        self.cache = os.path.join(HOME, "cache", VOICE)
+        self.cache = os.path.join(HOME, "cache", TAKES)
         if HYBRID:
             self.fill_cache()  # before M3 loads: fish-speech and M3 are never in VRAM together for long
         if not speak:
             return
         if VOICE == "fish":
             self.voice = Fish("fish")
+        elif VOICE == "fast":
+            self.voice = Nano(os.path.join(HOME, "fish/fish.wav"))
         else:
             self.voice = M3(os.path.join(HOME, "fish/fish.wav" if VOICE == "hybrid-fish" else "ref.wav"))
         self.sr = self.voice.sr
@@ -427,6 +522,10 @@ class Expressive:
 
     def generate(self, text, mood):
         return self.voice.generate(text, mood)
+
+    # between replies: the voice's own work (M3 compiles T3); False once there is none
+    def idle(self):
+        return self.voice.idle() if hasattr(self.voice, "idle") else False
 
     # the interjection at the head of a carrier sentence, cut at the CTC timings of the gap after it; None if the
     # whole take fails its check
@@ -486,6 +585,12 @@ class Expressive:
 
         os.makedirs(self.cache, exist_ok=True)
         made = os.listdir(self.cache)
+        # heyBMO's own takes (assets/voice/expressive) of a word added since: copied, not made again
+        shipped = os.path.join(HERE, "..", "..", "assets", "voice", "expressive", TAKES)
+        for f in sorted(os.listdir(shipped)) if os.path.isdir(shipped) else []:
+            if f.endswith(".wav") and not any(m.startswith(f.rsplit("_", 1)[0] + "_") for m in made):
+                shutil.copy(os.path.join(shipped, f), self.cache)
+        made = os.listdir(self.cache)
         if all(any(f.startswith(tok + "_") for f in made) for tok in BARE):
             return  # each one made before (tok_none: no take was good, not tried again)
         maker = rvc = None
@@ -506,7 +611,7 @@ class Expressive:
                     return [z for z, h in zip(new, hyps) if re.search(rf"\b(?:{heard})\b", h) and len(h.split()) <= 2]
 
                 takes = []
-                if VOICE == "hybrid-fish" and tok == "tada":
+                if TAKES == "hybrid-fish" and tok == "tada":
                     scored = []
                     for _ in range(8):
                         new = [self.carried(word, mood, maker, TADA_SPELL) for _ in range(16)]
@@ -583,8 +688,9 @@ class Expressive:
             ref = letters(text).replace(" ", "")
             ok = _lev(ref, re.sub(r"[^A-Z']", "", hyp.upper())) / max(1, len(ref)) <= MAX_CER
             h, t = hyp.split(), letters(text).split()
-            if len(h) > len(t) > 0 and _lev(h[1], t[0]) < _lev(h[0], t[0]):
+            if len(h) > len(t) > 0 and _lev(h[1], t[0]) < _lev(h[0], t[0]) and _lev(h[0] + h[1], t[0]) > 1:
                 ok = False  # a word made up before the first one ("Aye! Beemo fixed…"); CTC's split words are fine
+                # ("BLUE TOOTH" for "Bluetooth")
         flags = acoustic(y, self.sr, text)
         return ok and not any(flags[k] for k in ACOUSTIC)
 
@@ -704,18 +810,42 @@ def load():
         print(f"bmo voice: expressive voice failed to load ({e})", file=sys.stderr)
 
 
+# A reply's first sentence that starts with a kept interjection ("Done! Beemo turned it off."): the take plays at once,
+# at a sentence's usual loudness, while the rest is made (later ones are matched to their sentence instead); the rest
+def opening(job, text):
+    head = re.split(r"(?<=[.!?…,])\s+", text.strip(), maxsplit=1)
+    tok = bare(head[0])
+    if len(head) < 2 or not tok or not engine.takes(tok):
+        return text
+    y, marks, tries = engine.say(head[0], job.get("mood"))
+    if y is None:
+        return text
+    y = np.concatenate([y, np.zeros(int(0.12 * SR), np.float32)])  # with the take's tail, about M3's own pause there
+    emit({"type": "chunk", "id": job["id"], "pcm": base64.b64encode(s16(y)).decode(),
+          "phonemes": marks, "marks": "letters", "engine": "expressive", "tries": tries})
+    return head[1]
+
+
 def main():
     light = Light()
     threading.Thread(target=reader, daemon=True).start()
     threading.Thread(target=load, daemon=True).start()
     emit({"type": "ready", "sr": SR})
+    busy, opened = True, None  # the voice has work of its own between replies; the reply whose first piece went
     while True:
-        job = jobs.get()
+        try:
+            job = jobs.get(timeout=0.5 if busy else None)
+        except queue.Empty:
+            busy = engine.idle() if engine else True
+            continue
         if job is None:
             break
         for text in pieces(job["text"]):
             if job["gen"] != generation:
                 break
+            if engine and job["id"] != opened:
+                text = opening(job, text)
+            opened = job["id"]
             y, marks, tries = engine.say(text, job.get("mood")) if engine else (None, None, 0)
             if job["gen"] != generation:
                 break
