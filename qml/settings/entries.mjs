@@ -1,0 +1,103 @@
+// What the settings page holds, one place for the page, the DMS page and the search (search.mjs): the seven
+// sections in the rail's order, and one entry per row with the words a user may type for it that its label does not
+// say. The rows show their label and help from here (SettingRow.qml), so a search never finds a line the page does
+// not show. Pattern of Shelf's settings/SettingsIndex.js (same author). Tested by test/qml/settings-search.test.ts.
+
+// id, the rail's name and icon, the header's M3E shape (DMS's MaterialShapes names) and its one-line help
+export const SECTIONS = [
+    { id: "general", name: "General", icon: "tune", shape: "cookie4", help: "Language, shortcuts, history" },
+    {
+        id: "appearance",
+        name: "Appearance",
+        icon: "palette",
+        shape: "flower",
+        help: "His look, his dances, the closed Island",
+    },
+    {
+        id: "voice",
+        name: "Voice",
+        icon: "record_voice_over",
+        shape: "softBurst",
+        help: "His voice, your dictation, the dictionary",
+    },
+    { id: "brain", name: "Brain", icon: "psychology", shape: "cookie7", help: "Provider, models, failover, speed" },
+    {
+        id: "local",
+        name: "Local AI",
+        icon: "memory",
+        shape: "pixelCircle",
+        help: "Models that run on this PC, with llama.cpp",
+    },
+    { id: "permissions", name: "Permissions", icon: "shield", shape: "gem", help: "What BMO may do without asking" },
+    { id: "system", name: "System", icon: "build", shape: "cookie6", help: "Dependencies, logs, about" },
+];
+
+// The source code, at the foot of every settings page
+export const REPO = "https://github.com/lung595/heyBMO";
+
+function entry(id, section, group, icon, label, help, keywords, soon) {
+    return { id, section, group, icon, label, help, keywords: keywords.split(" "), soon: !!soon };
+}
+
+// soon: not built yet, shown greyed with its Soon badge. The rows of Brain, Local AI, Permissions and System name a
+// block of their section (the settings there are still the older components).
+// biome-ignore format: one row per line reads best
+export const ENTRIES = [
+    // General
+    entry("chatLang", "general", "Language", "translate", "Reply language", "The language BMO answers in. If you clearly write in another one, he follows. Auto: always yours.", "language lang answer reply french english auto chat text screen langue réponse"),
+    entry("shortcut", "general", "Shortcuts", "keyboard", "The shortcut opens", "Mod+Shift+B in niri. What it brings back once BMO has his own window.", "shortcut key keybind hotkey niri toggle open window island detach raccourci touche ouvrir fenêtre"),
+    entry("dictTargetLink", "general", "Shortcuts", "keyboard_voice", "Dictation shortcut", "Hold it anywhere to dictate: to BMO, or typed where the cursor is.", "shortcut dictation key push talk type cursor raccourci dictée"),
+    entry("history", "general", "History and memory", "history", "History", "BMO keeps your last 200 exchanges on this PC, readable only by you. A message after 10 minutes of quiet starts a new conversation. Right-click a step of the timeline to delete one exchange.", "history conversations exchanges erase clear delete forget privacy timeline historique effacer supprimer"),
+    entry("memory", "general", "History and memory", "neurology", "Memory", "What BMO remembers about you between conversations, in local files you can read and erase.", "memory remember facts forget files privacy mémoire souvenir", true),
+    entry("sync", "general", "", "sync", "One set of settings", "This page, DMS › Plugins › heyBMO and the chat (the model menu, /lang, /voice, /look) write the same settings. Change one and the others follow at once.", "sync dms plugin settings page same synchronise synchronisé"),
+    // Appearance
+    entry("motion", "appearance", "Look", "animation", "Look", "Smooth moves BMO at the screen's rate. Spider-Verse holds each drawing for 1/12 s, like the film.", "motion look style smooth spider-verse spiderverse 60 fps 12 drawings comic halftone animation frame rate apparence"),
+    entry("danceMusic", "appearance", "Dance", "music_note", "Dance to music", "While BMO shows, he dances on the beat of the song your player plays, and sits to watch a video. To learn a new song's tempo he listens once, about 6 s, only on AC: the sound is never saved or sent.", "dance music mpris player song beat tempo video tv cover danse musique"),
+    entry("thinkDance", "appearance", "Dance", "hourglass_top", "Dance while thinking", "What BMO does while he works on a reply.", "dance thinking busy waiting reply loading danse réfléchir"),
+    entry("islandFace", "appearance", "In the closed Island", "smart_toy", "Show BMO in the closed Island", "His face lives in the closed Island: he blinks, reacts to a notification or a song, and dims after a while.", "island closed face show hide notch pill idle sleep blink visage île fermée", true),
+    entry("islandInfo", "appearance", "In the closed Island", "view_agenda", "What shows with him", "His face alone, or with the Island's own info (time, date, what plays).", "island face only alone info time date music compact visage seul infos heure", true),
+    entry("winterOutfit", "appearance", "Outfit", "ac_unit", "Winter outfit", "From December to February BMO wears his winter sweater, in the Island and in his window.", "outfit winter clothes sweater jumper season christmas costume skin tenue hiver pull noël habit", true),
+    entry("swapClosed", "appearance", "Battery swap", "battery_charging_full", "Keep the Island closed for the scene", "When you plug the charger in low, a short head-only version plays instead of opening the Island.", "battery swap charger scene plug closed batterie chargeur scène", true),
+    entry("swapEvery", "appearance", "Battery swap", "replay", "Replay at every plug-in", "Once per discharge by default. Skipped in fullscreen and in Do Not Disturb.", "battery swap charger replay every time batterie rejouer", true),
+    // Voice
+    entry("voice", "voice", "BMO speaks", "record_voice_over", "Speak replies", "A short spoken version of his reply, in English, in his own voice. When I dictate: only when you dictated the message. His gags and falls speak unless Off. Typing, talking or sending silences him.", "voice speak spoken tts aloud sound audio mute silence talk piper voix parler son muet"),
+    entry("voiceEngine", "voice", "BMO speaks", "graphic_eq", "Voice engine", "Light: quick everywhere, on the processor. Expressive: a livelier voice that needs a graphics card with room and AC power. Auto: Expressive when the card has room, else Light.", "voice engine light expressive auto piper gpu cuda vram quality moteur voix légère", true),
+    entry("voiceLang", "voice", "You speak", "hearing", "Dictation language", "The language whisper hears when you hold Space. Auto guesses it, but short words can come out in the wrong language.", "language lang dictation whisper speech hear french english auto microphone langue dictée"),
+    entry("dictTarget", "voice", "You speak", "keyboard_voice", "Dictation shortcut sends your words to", "Hold the dictation shortcut anywhere. BMO: he gets the message. Where the cursor is: the text is typed in the app you are in, and BMO stays out of it.", "dictation shortcut target cursor type typed anywhere app push talk keyboard dictée raccourci curseur taper écrire", true),
+    entry("holdSpace", "voice", "You speak", "space_bar", "In the open Island", "Hold Space or click the mic. whisper.cpp writes it in the field, on your graphics card. Nothing leaves the PC.", "space hold mic microphone whisper dictation local espace micro"),
+    entry("conversation", "voice", "Conversation mode", "forum", "Conversation mode", "After BMO answers aloud he listens again, without a key: talk back and forth, hands free. Say “thanks BMO” or wait to end it.", "conversation mode hands free listen again back forth continuous dialogue mains libres écoute continue", true),
+    entry("listenTime", "voice", "Conversation mode", "timer", "Listening time", "How long he waits for you after his reply before the mic closes.", "listening time duration seconds timeout wait mic close temps écoute durée secondes", true),
+    entry("listenSign", "voice", "Conversation mode", "sensors", "Listening sign", "How you see that the mic is open.", "listening sign visual indicator glow pill ring mic open signe visuel indicateur", true),
+    entry("dictWords", "voice", "Dictionary", "spellcheck", "Words", "Names and words given to whisper as a hint before each dictation.", "dictionary words names whisper prompt vocabulary spelling hint dictionnaire mots noms vocabulaire"),
+    entry("dictRules", "voice", "Dictionary", "swap_horiz", "Replacements", "What whisper heard becomes what you write: whole words or short phrases, in any case. Accents count, so “pet” never touches “pète”.", "dictionary replacements heard written fix correct replace autocorrect dictionnaire remplacements entendu écrit corriger"),
+    entry("dictLearned", "voice", "Dictionary", "auto_fix_high", "Learned", "Fixes BMO learned when you corrected the same words the same way twice in a dictated message. Remove one and it stops. Passwords, keys and long rewrites are never learned.", "dictionary learned learning corrections automatic dictionnaire appris apprentissage"),
+    // Brain (the older components for now)
+    entry("provider", "brain", "Brain", "psychology", "Provider", "What BMO thinks with: your Claude subscription, an API key, the local AI or a model server on this PC.", "provider brain claude anthropic openai openrouter ollama lm studio subscription api cerveau fournisseur abonnement"),
+    entry("key", "brain", "Brain", "key", "API key", "Typed once and kept in the system keyring; only its mask shows.", "key api token secret keyring paste clé jeton"),
+    entry("url", "brain", "Brain", "link", "Server URL", "The address of a model server on this PC: Ollama, LM Studio, llama-server, vLLM.", "url server address localhost port ollama lm studio vllm serveur adresse"),
+    entry("model", "brain", "Brain", "view_list", "Models", "Pick the model he uses, pin the ones the chat's menu shows, force the PC tools on or off.", "model models pin pinned tools menu list sonnet haiku opus modèle épingler outils"),
+    entry("failover", "brain", "Failover", "alt_route", "Failover", "When the brain in use fails (no network, a refused key, a server down), the next one answers instead.", "failover fallback backup chain fails network secours bascule repli panne"),
+    entry("speed", "brain", "Speed", "bolt", "Speed", "Quick commands, a profile of this PC, the automatic model and a brain ready when the chat opens.", "speed quick commands profile pc automatic model routing small haiku warm ready fast vitesse rapide"),
+    // Local AI
+    entry("localModels", "local", "Local AI", "memory", "Local AI", "llama.cpp, run by BMO on this PC: free, private, and it works offline.", "local ai llama llama.cpp offline gguf gemma qwen free private ia locale hors ligne gratuit"),
+    entry("localEngine", "local", "Local AI", "deployed_code", "Engine", "llama.cpp, installed for your graphics card (CUDA, Vulkan or the processor), updated only when you ask.", "engine install llama.cpp cuda vulkan gpu update uninstall moteur installer", true),
+    entry("localMemory", "local", "Local AI", "memory_alt", "Memory", "When the model is loaded, and how much it may take of the video memory and the RAM.", "memory vram ram video unload context mémoire vidéo décharger contexte", true),
+    entry("localCatalogue", "local", "Local AI", "travel_explore", "Catalogue", "Models picked for this PC, and any other by name from Hugging Face.", "catalogue download hugging face search model gguf recommended télécharger", true),
+    // Permissions (the older component for now)
+    entry("trust", "permissions", "Approvals", "shield", "Trust level", "Always ask, read-only automatic, or everything except admin.", "trust level ask readonly read-only all admin permission card approval confiance niveau autoriser"),
+    entry("systemRead", "permissions", "Approvals", "monitor_heart", "System info", "Temperatures, memory, disks, battery, load, heaviest apps, Fedora version, pending updates, read without a command.", "system info temperature memory disk battery load updates access système"),
+    entry("clipboard", "permissions", "Approvals", "content_paste", "Clipboard", "Read the text you copied (secrets masked before BMO sees it) and copy text for you.", "clipboard copy paste copied access presse-papiers copier coller"),
+    entry("notifications", "permissions", "Approvals", "notifications", "Notifications", "Read your latest notifications, send you one, turn do-not-disturb on or off.", "notifications notify disturb dnd access déranger"),
+    entry("windows", "permissions", "Approvals", "select_window", "Windows and screenshots", "List, focus and move your windows; take a screenshot of a screen or a window.", "windows window screenshot screen capture focus move access fenêtres capture écran"),
+    entry("allowed", "permissions", "Approvals", "done_all", "Always allowed", "The kinds of commands you allowed for good from a card; remove one and he asks again.", "always allowed commands kinds remember card toujours autorisé commandes"),
+    // System
+    entry("dependencies", "system", "Dependencies", "inventory_2", "Dependencies", "What BMO needs on this PC (his voice, dictation, the local AI, the PC tools), installed one by one or all at once.", "dependencies install packages piper whisper llama dnf missing installer dépendances paquets"),
+    entry("logs", "system", "Logs", "receipt_long", "Logs", "What the daemon, the PC tools and his voice wrote: by source, problems only, to copy.", "logs log journal errors debug daemon journaux erreurs", true),
+    entry("about", "system", "About", "info", "About", "heyBMO's version, where BMO keeps things, the DMS page and the source code.", "about version folders files github source code update dms page à propos dossiers"),
+];
+
+export const BY_ID = Object.fromEntries(ENTRIES.map((e) => [e.id, e]));
+
+export function section(id) {
+    return SECTIONS.find((s) => s.id === id) ?? null;
+}
