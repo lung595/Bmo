@@ -6,7 +6,8 @@ import "../common"
 
 // The composer's command menu (slash.mjs): "/" at the start of the field lists the commands, filtered as you type,
 // and a command's choices as a second level. The composer's keys move and pick, so the field keeps the keyboard;
-// a click picks too. A pick that runs comes out as ran(), one that changes the field as textAsked().
+// a click picks too. A pick that runs comes out as ran(), one that changes the field as textAsked(). A /word no
+// command has shows "No commands match" instead of rows.
 MenuSurface {
     id: menu
 
@@ -24,10 +25,14 @@ MenuSurface {
     signal textAsked(string text)
 
     function move(step) {
-        index = (index + step + items.length) % items.length;
+        if (items.length)
+            index = (index + step + items.length) % items.length;
     }
     // Enter or a click runs, or opens the choices; Tab writes the row in the field
     function choose(tabbed) {
+        // "No commands match": nothing to run, nothing sent
+        if (!items.length)
+            return;
         const r = (tabbed ? Slash.tab : Slash.pick)(list, items[index]);
         if (r.text !== undefined)
             textAsked(r.text);
@@ -49,7 +54,7 @@ MenuSurface {
             anchors.right: parent.right
             anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
-            text: "↑↓  Enter  Tab  Esc"
+            text: menu.items.length ? "↑↓  Enter  Tab  Esc" : "Esc"
             color: M3E.color.onSurfaceVariant
         }
     }
@@ -95,5 +100,15 @@ MenuSurface {
                 }
             }
         }
+    }
+    // a /word no command has (a typo), as Claude Code says it; Enter sends nothing
+    M3Text {
+        visible: !!menu.list?.unknown
+        width: menu.width - 8
+        height: 32
+        leftPadding: 12
+        verticalAlignment: Text.AlignVCenter
+        text: 'No commands match "' + (menu.list?.unknown ?? "") + '"'
+        color: M3E.color.onSurfaceVariant
     }
 }

@@ -28,12 +28,24 @@ test('"/" lists every command the chat has, the word typed filters them', () => 
   assert.deepEqual(names('/new'), ['new']);
   assert.deepEqual(names('/new '), ['new']);
   // a hidden command is not there, even typed whole
-  assert.equal(menuOf('/dico', ['dico']), null);
+  assert.deepEqual(menuOf('/dico', ['dico']), { command: '', items: [], unknown: '/dico' });
 });
 
-test('a text that matches no command has no menu: it is sent as it is', () => {
-  for (const t of ['', 'hello', ' /new', '/zzz', '/new idea', '/home/me', '/été', '/new\nmore', '/look x'])
+test('a text that is not a command has no menu: it is sent as it is', () => {
+  for (const t of ['', 'hello', ' /new', '/new idea', '/home/me', '/été', '/new\nmore', '/look x', '/ hi', '//'])
     assert.equal(menuOf(t), null, t);
+});
+
+test('a /word no command has says so: "No commands match", and nothing to pick', () => {
+  for (const [t, word] of [
+    ['/zzz', '/zzz'],
+    ['/modl', '/modl'],
+    ['/Zzz hello', '/zzz'],
+    ['/lang fr', '/lang'],
+  ]) {
+    const hidden = t === '/lang fr' ? ['lang'] : [];
+    assert.deepEqual(menuOf(t, hidden), { command: '', items: [], unknown: word }, t);
+  }
 });
 
 test('a command with choices lists them after a space, filtered by each word', () => {
@@ -44,7 +56,6 @@ test('a command with choices lists them after a space, filtered by each word', (
   assert.deepEqual(names('/lang reply'), ['chatLang:fr', 'chatLang:en', 'chatLang:auto']);
   assert.deepEqual(names('/look spider'), ['motion:spiderverse']);
   assert.equal(menuOf('/lang de'), null);
-  assert.equal(menuOf('/lang fr', ['lang']), null);
   assert.equal(menuOf('/look ')?.command, 'look');
 });
 

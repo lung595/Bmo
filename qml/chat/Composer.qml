@@ -57,6 +57,9 @@ Column {
         return ok.length > 0;
     }
     function sendField() {
+        // the slash menu says "No commands match": a typo is not sent (Esc closes the menu, then it is)
+        if (slash?.open && !slash.items.length)
+            return;
         if (client.send(input.text, images, dictated, heard)) {
             input.text = "";
             images = [];

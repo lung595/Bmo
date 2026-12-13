@@ -1,6 +1,8 @@
 // The composer's slash commands: "/" at the start of the field lists them, filtered by the word typed; a command
 // with choices lists them as a second level ("/lang " then "fr"). Tab writes a command or a choice in the field,
-// Enter runs it (as in Claude Code). A text that matches nothing has no menu and is sent as it is. Pure, so node tests it (test/qml/slash.test.ts); SlashMenu.qml draws it, Chat.qml runs a pick.
+// Enter runs it (as in Claude Code). A text that matches no command has no menu and is sent as it is, but a /word
+// that no command has (a typo) is not: the menu says so and Enter does nothing. Pure, so node tests it
+// (test/qml/slash.test.ts); SlashMenu.qml draws it, Chat.qml runs a pick.
 
 // The commands in the menu's order (the one that erases last)
 export const COMMANDS = [
@@ -41,14 +43,16 @@ export const CHOICES = {
     ],
 };
 
-// The menu for the field's text: null, or { command: "" (the commands) or the one whose choices show, items }.
-// hidden: the commands this chat lacks
+// The menu for the field's text: null, or { command: "" (the commands) or the one whose choices show, items }, or
+// for a /word no command has { command: "", items: [], unknown: "/word" }. hidden: the commands this chat lacks
 export function menuOf(text, hidden = []) {
     const m = /^\/(\w*)(?: (.*))?$/.exec(text);
     if (!m) return null;
     const word = m[1].toLowerCase(),
         arg = m[2];
-    if (arg !== undefined && CHOICES[word] && !hidden.includes(word)) {
+    const shown = COMMANDS.filter((c) => !hidden.includes(c.name));
+    const known = shown.some((c) => c.name === word);
+    if (arg !== undefined && known && CHOICES[word]) {
         // every word typed starts a word of the choice ("dict en": Dictation language, English)
         const typed = arg
             .toLowerCase()
@@ -61,11 +65,9 @@ export function menuOf(text, hidden = []) {
         return items.length ? { command: word, items } : null;
     }
     // "/new " is still /new; "/new idea" is a message
-    const items = COMMANDS.filter(
-        (c) =>
-            !hidden.includes(c.name) && (arg === undefined ? c.name.startsWith(word) : c.name === word && !arg.trim()),
-    );
-    return items.length ? { command: "", items } : null;
+    const items = shown.filter((c) => (arg === undefined ? c.name.startsWith(word) : c.name === word && !arg.trim()));
+    if (items.length) return { command: "", items };
+    return word && !known ? { command: "", items: [], unknown: "/" + word } : null;
 }
 
 // The row the keyboard starts on: the choice in use (current: the settings now, as SlashMenu has them), else the first

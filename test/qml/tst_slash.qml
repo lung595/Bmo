@@ -186,11 +186,24 @@ Item {
             type("/lo");
             verify(menu.open);
         }
-        function test_5_no_match_is_a_message() {
+        // a /word no command has: the menu says so, and Enter, Tab or the arrows send nothing; after Esc, Enter does
+        function test_5_a_typo_is_not_sent() {
             composer.focusInput();
             type("/nope");
+            verify(menu.open, "the menu says so");
+            compare(menu.items.length, 0);
+            compare(menu.list.unknown, "/nope");
+            shot("nomatch");
+            keyClick(Qt.Key_Return);
+            keyClick(Qt.Key_Tab);
+            keyClick(Qt.Key_Down);
+            keyClick(Qt.Key_N, Qt.ControlModifier);
+            compare(composer.text, "/nope", "nothing changed");
+            compare(said(), [], "not sent");
+            keyClick(Qt.Key_Escape);
             verify(!menu.open);
             keyClick(Qt.Key_Return);
+            compare(said(), ["/nope"]);
             type("/new idea");
             verify(!menu.open);
             keyClick(Qt.Key_Return);
