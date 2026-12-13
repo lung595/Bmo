@@ -40,6 +40,8 @@ export class ClaudeCliBrain implements Brain {
   private running: Running | null = null;
   // the turn that runs, for a session started again
   private lastTurn: Turn | null = null;
+  // claude said the saved session is gone while warming: the next turn starts a new one
+  private lost = false;
   private readonly cli: Cli;
   private readonly mcpServer: string;
 
@@ -61,7 +63,12 @@ export class ClaudeCliBrain implements Brain {
       toolEnd: (id, ok, output) => this.running?.events.toolEnd(id, ok, output),
       result: (r) => this.onResult(r),
       resumeLost: () => {
-        // claude's own copy of the saved conversation is gone: a new one starts and the message goes again
+        // claude's own copy of the saved conversation is gone: a new one starts and the message goes again.
+        // Warming (no turn) changes nothing yet, so the saved session stays as it was until a message uses it
+        if (!this.running) {
+          this.lost = true;
+          return;
+        }
         this.session = randomUUID();
         this.turns = 0;
         this.args = this.argsFor(this.lastTurn);
@@ -72,10 +79,11 @@ export class ClaudeCliBrain implements Brain {
   }
 
   run(turn: Turn, events: TurnEvents): Promise<TurnEnd> {
-    if (turn.carry) {
+    if (turn.carry || this.lost) {
       this.cli.stop();
       this.session = randomUUID();
       this.turns = 0;
+      this.lost = false;
     }
     this.lastTurn = turn;
     const args = this.argsFor(turn);
@@ -127,6 +135,7 @@ export class ClaudeCliBrain implements Brain {
     this.cli.stop();
     this.session = randomUUID();
     this.turns = 0;
+    this.lost = false;
   }
 
   // claude keeps its own copy of the session and cannot drop one exchange of it

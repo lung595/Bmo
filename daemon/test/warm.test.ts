@@ -1,7 +1,7 @@
 // The Island opens: the claude process of the next turn starts before the first message (the small model's when
 // Automatic model is on), and that turn finds it running; the Island closes: it stops, not during a turn.
 import assert from 'node:assert/strict';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -14,7 +14,7 @@ import type { SessionHandlers } from '../src/session.ts';
 const silent = { warm() {}, begin: () => 'u', add() {}, end() {}, line() {}, stop() {}, close() {}, setEngine() {} };
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
-async function open() {
+async function open(saved: { session: string; turns: number } | null = null) {
   // the fake process: what it was started with, its lines, its stops
   const log: string[] = [];
   let args!: () => string[];
@@ -39,7 +39,7 @@ async function open() {
       },
     };
   };
-  const brain = new ClaudeCliBrain(null, 'mcp', cli);
+  const brain = new ClaudeCliBrain(saved, 'mcp', cli);
   const settings = {
     provider: 'claude',
     model: 'claude-sonnet-5-5',
@@ -89,7 +89,12 @@ async function open() {
       tokensOut: 1,
       contextWindow: 0,
     });
-  return { conv, log, answer, settings };
+  // claude finds no copy of the session to resume: it says so and quits (session.ts)
+  const lose = () => {
+    alive = false;
+    on.resumeLost();
+  };
+  return { conv, log, answer, settings, file, brain, lose };
 }
 
 test('the Island opens: the next turn finds its claude process running; closed: it stops', async () => {
@@ -118,4 +123,26 @@ test('Ready when open off: the Island opening starts nothing', async () => {
   settings.speed.warm = false;
   await conv.warm(true);
   assert.deepEqual(log, []);
+});
+
+test('warming never replaces the saved session, even when claude has lost it; the next message starts anew', async () => {
+  const { conv, log, file, brain, lose, answer } = await open({ session: 'saved-s', turns: 12 });
+  await conv.warm(true);
+  assert.match(log[0], /--resume saved-s/);
+  lose();
+  assert.deepEqual(brain.snapshot(), { session: 'saved-s', turns: 12 });
+  // the daemon quits before any message: the file keeps the session it resumed
+  await conv.close();
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')).brains.claude, { session: 'saved-s', turns: 12 });
+  // a real message: claude's copy is gone, so a new session starts at once, with the message
+  conv.say('quelle heure est-il');
+  await tick();
+  const start = log.findLast((l) => l.startsWith('start')) ?? '';
+  assert.doesNotMatch(start, /--resume|saved-s/);
+  assert.match(start, /--session-id /);
+  assert.equal(log.at(-1), 'write quelle heure est-il');
+  answer();
+  await tick();
+  assert.notEqual(brain.snapshot().session, 'saved-s');
+  assert.equal(brain.snapshot().turns, 1);
 });
