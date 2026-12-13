@@ -346,6 +346,9 @@ Item {
             ];
             composer.focusInput();
             type("x");
+            // what the mic put there: a recalled ask is sent as typed, the dictionary learns nothing from it
+            composer.dictated = true;
+            composer.heard = "x";
             const seen = [];
             for (const k of [Qt.Key_Up, Qt.Key_Up, Qt.Key_Down, Qt.Key_Down]) {
                 keyClick(k);
@@ -354,6 +357,7 @@ Item {
             compare(seen, ["b", "a", "b", "x"]);
             keyClick(Qt.Key_Return);
             compare(said(), ["x"]);
+            compare(Object(Quickshell).written.filter(m => m.type === "say").pop().dictated, false);
             compare(composer.text, "");
             daemon.exchanges = [];
         }

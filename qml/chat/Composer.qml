@@ -46,6 +46,9 @@ Column {
     }
     // a command completed or run: the field's new text, the cursor at its end
     function setText(text) {
+        // a text put here is not what the mic heard: sent dictated, it would be spoken and teach the dictionary
+        composer.dictated = false;
+        composer.heard = "";
         input.text = text;
         input.cursorPosition = text.length;
         input.forceActiveFocus();
@@ -282,8 +285,11 @@ Column {
                                 const asks = Exchanges.asked(client.exchanges);
                                 if (composer.recall < 0 && (event.key === Qt.Key_Down || !asks.length || (input.text && input.text.indexOf("\n") >= 0)))
                                     return;
-                                if (composer.recall < 0)
+                                if (composer.recall < 0) {
                                     composer.recallDraft = input.text;
+                                    composer.dictated = false;
+                                    composer.heard = "";
+                                }
                                 const n = Math.max(-1, Math.min(asks.length - 1, composer.recall + (event.key === Qt.Key_Up ? 1 : -1)));
                                 composer.recall = n;
                                 input.text = n < 0 ? composer.recallDraft : asks[asks.length - 1 - n];
