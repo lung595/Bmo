@@ -59,7 +59,8 @@ async function desk(quick: boolean): Promise<{ d: Daemon; c: Client }> {
     claude: '#!/bin/sh\nexit 1\n',
     extra: { BMO_GUIDES: 'on' },
   });
-  for (let i = 0; i < 200 && !d.log().includes('guides ready'); i++) await new Promise((r) => setTimeout(r, 25));
+  // slower when every test runs at once
+  for (let i = 0; i < 800 && !d.log().includes('guides ready'); i++) await new Promise((r) => setTimeout(r, 25));
   assert.match(d.log(), /bmo: guides ready \(1 targets\)/);
   const c = await d.client();
   await c.next('config');
