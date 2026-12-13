@@ -65,7 +65,8 @@ Column {
                 }
                 DButtonGroup {
                     arrowKeysSelect: false
-                    maximumWidth: body.width
+                    // capped only when it does not fit: a cap splits the width evenly and cuts the longest label
+                    maximumWidth: naturalWidth > body.width ? body.width : -1
                     model: approvals.levelNames
                     currentIndex: approvals.levelIndex
                     onSelectionChanged: (index, selected) => {
