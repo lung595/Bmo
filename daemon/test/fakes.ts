@@ -321,11 +321,15 @@ export async function startDaemon(
     const taken = new Set<any>();
     const next = (type: string, ms = 10000) =>
       new Promise<any>((r, j) => {
-        const t = setTimeout(
-          () => j(new Error(`no ${type} event; got ${evs.map((e) => e.type).join(',')}\n${log.slice(-2000)}`)),
-          ms,
-        );
+        // a wait that timed out takes nothing more: the event it missed stays for the next wait (a card polled for
+        // every 500 ms was taken by an old wait, never answered, under load)
+        let over = false;
+        const t = setTimeout(() => {
+          over = true;
+          j(new Error(`no ${type} event; got ${evs.map((e) => e.type).join(',')}\n${log.slice(-2000)}`));
+        }, ms);
         const look = () => {
+          if (over) return;
           const e = evs.find((x) => x.type === type && !taken.has(x));
           if (e) {
             taken.add(e);

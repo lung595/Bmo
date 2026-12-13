@@ -105,6 +105,21 @@ async function desk(
   return { d, c, bin, asked };
 }
 
+test('the test client: a wait that timed out leaves the event it missed to the next wait', async () => {
+  const d = await startDaemon();
+  try {
+    const c = await d.client();
+    await c.next('config');
+    await c.next('dictionary');
+    // no config comes until something changes: this wait times out, as the cards' poll does between two cards
+    await assert.rejects(c.next('config', 50));
+    c.send({ type: 'setKey', provider: 'openai', key: 'sk-test-0123456789' });
+    assert.equal((await c.next('config', 5000)).type, 'config');
+  } finally {
+    await d.stop();
+  }
+});
+
 test('timer 30 min lasagnes with no Sands: the reminder, Sands installed on its card, the timer moved, the reminder stopped', async () => {
   ai.script([{ text: ['no model should answer'] }]);
   const { d, c, bin, asked } = await desk(() => true);
