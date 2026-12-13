@@ -33,10 +33,10 @@ const RULES: [RegExp, string | ((...a: string[]) => string)][] = [
   [/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, () => m('token')],
   [/\b(Bearer|Basic)(\s+)[A-Za-z0-9._~+/=-]{16,}/g, (_, kind, sp) => `${kind}${sp}${m('token')}`],
   // a password in a URL: scheme://user:password@host
-  [/\b([a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:)[^\s@/]+@/gi, (_, head) => `${head}${m('password')}@`],
+  [/\b([a-z][a-z0-9+.-]{0,30}:\/\/[^\s:/@]+:)[^\s@/]+@/gi, (_, head) => `${head}${m('password')}@`],
   // name = value settings and JSON fields whose name says secret
   [
-    /\b([A-Za-z0-9_-]*?(?:pass(?:word|wd|phrase)?|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|auth[_-]?key|psk)(?:[_-][A-Za-z0-9]+)?)(["']?\s*[:=]\s*)(["']?)([^\s"',;]{6,})\3/gi,
+    /\b([A-Za-z0-9_-]{0,100}?(?:pass(?:word|wd|phrase)?|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|auth[_-]?key|psk)(?:[_-][A-Za-z0-9]+)?)(["']?\s*[:=]\s*)(["']?)([^\s"',;]{6,})\3/gi,
     (_, name, sep, q, value) =>
       value.startsWith('[masked')
         ? `${name}${sep}${q}${value}${q}`

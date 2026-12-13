@@ -520,6 +520,14 @@ test('the masker hides secrets with visible markers', () => {
     ['card 4111 1111 1111 1111 ok', /card \[masked: card number\] ok/],
   ];
   for (const [s, re] of cases) assert.match(maskSecrets(s), re, s);
+  assert.match(
+    maskSecrets('MY_VERY_LONG_APPLICATION_NAME_CONFIGURATION_DB_PASSWORD=hunter2hunter'),
+    /_PASSWORD=\[masked: password\]/,
+  );
+  // long runs of word characters, dashes and dots take linear time
+  const t0 = Date.now();
+  maskSecrets(`${'word-'.repeat(28000)} ${'ab.'.repeat(46000)}`);
+  assert.ok(Date.now() - t0 < 500, `masking took ${Date.now() - t0} ms`);
   // ordinary output stays as it is
   for (const s of [
     'Filesystem Size Used Avail Use% Mounted on',
