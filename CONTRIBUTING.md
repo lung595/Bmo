@@ -124,6 +124,14 @@ off, shows the card on ask and the row on allowed, and masks its output. A new c
 (`categories`, `qml/settings/ApprovalSettings.qml`) and its default in `BrainLink.qml`. Close the ways around it:
 the shell commands and files that read the same thing ask (`programs.ts`, `sensitive.ts`).
 
+### Add a quick command
+
+A phrasing in `RULES` (`daemon/src/quick.ts`), French and English, matched whole: its words for the screen in both
+languages and an English `<say>` line, and the tool call it makes (`one(tool, args, texts)`). Read what you need
+first (the apps, the devices) and hand over (`null`) when nothing or several things fit; ask one question when a
+value is missing. Never a phrasing that could mean something else (a bare "stop"). Add the order and a near miss
+that must go to the model in `daemon/test/quick.test.ts`.
+
 ### Add a skill
 
 A folder under `skills/` with a `SKILL.md` (front matter `name` and `description`, then the instructions). The

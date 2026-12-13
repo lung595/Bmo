@@ -70,6 +70,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - In front of a video BMO's screen is a TV with his own face as the other channel: whenever he is himself (a move, a dance asked for, the skateboard, a fall, the hey, the fart, the battery swap, while he speaks with his lips moving, while the chat thinks) his face replaces the thumbnail, and the thumbnail comes back once he is done and, after a move, back in his seat. Each switch is an old TV's, about 0.2 s: the picture squeezes to a bright line, then a dot, and his face opens; his face goes to a dot that opens into a line and then the picture. In Spider-Verse it is drawn on his drawings, at 12 a second. The media controls only show with the thumbnail.
 - A paused video no longer keeps BMO in his seat: he stands up, the thumbnail still on, then his face replaces it and he is himself (the idle) until it plays again, then hops back in and the thumbnail comes back. A move started in his seat rises out of it instead of snapping up, and BMO opened (Island or window) in front of a playing video is already seated.
 
+- Quick commands: a plain order in French or English ("coupe le bluetooth", "mets le son à 30", "ouvre Firefox", "connecte mon casque", "va sur le bureau 2", "thème sombre", "fais un backflip") is done at once without a model, through the same tools, cards and access categories: about 0.1 s and no tokens instead of 2 to 3 s and ~33k tokens. Something missing gets one short question (which network, which gateway for a fixed address, which of two headsets); anything else goes to the model, which then reads what the quick command did. The reply says "done without a model".
+- The automatic model: a plain request goes to a small model (Claude Haiku 5.5 by default, a local model works too), the rest (why, fixing, installing, updating, backups, writing, pictures, long messages) to the model you picked. The reply says when the small one answered (`claude-haiku-5-5 · auto`), with ASK THE BIG MODEL to ask the same question again to the one you picked.
+- BMO knows this PC: a short profile (Fedora and kernel, CPU, RAM, GPU, screens, sound outputs, paired Bluetooth devices, saved connections, printers, folders, packages, DMS's IPC targets; no serial, no secret) made at the daemon's start in `~/.local/share/heybmo/knowledge/pc.md` goes in his prompt, with a line on where to look first for each kind of question. He thinks in English and answers in your language.
+- BMO offers to remember what lasts (a preference, a habit, the name you give a device): one line, kept only if you say yes on the card, in his prompt from the next conversation; he forgets a line the same way.
+- Settings › Brain › Speed: Quick commands, Knows this PC, Automatic model and the small model.
+
 ### Fixed
 
 - A long provider name ("Claude (subscription)") on its Brain tile in Settings stays on one line instead of wrapping over the tile's icon.
@@ -94,6 +100,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - A comic freeze frame no longer draws a fast arm twice (the ghost arm and the smear stayed on the held drawing).
 
 ### Changed
+
+- Faster first action: BMO no longer loads the caveman skill before acting (its gist is in his prompt), which cost a round trip and ~13k tokens per turn; on the brain bench the action came 51 % sooner and a turn read 40 % fewer tokens. `bmo_act`'s keyframe guide moved to a `moves` skill (~750 fewer tokens in every request).
 
 - `list_windows` and `focus_window` belong to Windows and screenshots, which asks by default. `niri msg windows` and `focused-window` in a shell command now ask too (the window titles), and DMS's clipboard and notification histories (and cliphist's) are private places, so a category turned off cannot be read around.
 - `system_info` shows a row in the chat when it runs without a card, like a command.
