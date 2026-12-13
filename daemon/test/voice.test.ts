@@ -79,18 +79,25 @@ test('listen: level, warn, heard', async () => {
     const c = createConnection(join(dir, 'heybmo.sock')).on('error', () => {});
     const evs: any[] = [];
     const lines = createInterface({ input: c });
-    const next = (type: string) =>
-      new Promise<any>((r) => {
-        const f = (l: string) => {
-          const e = JSON.parse(l);
-          evs.push(e);
-          if (e.type === type) {
-            lines.off('line', f);
-            r(e);
-          }
-        };
-        lines.on('line', f);
-      });
+    // every event is kept, also while no next() waits; next(type) takes the first of that type past the last taken
+    let seen = 0;
+    let wake = () => {};
+    lines.on('line', (l) => {
+      evs.push(JSON.parse(l));
+      wake();
+    });
+    const next = async (type: string) => {
+      for (;;) {
+        const i = evs.findIndex((e, j) => j >= seen && e.type === type);
+        if (i >= 0) {
+          seen = i + 1;
+          return evs[i];
+        }
+        await new Promise<void>((r) => {
+          wake = r;
+        });
+      }
+    };
     await next('history');
     c.write(JSON.stringify({ type: 'listen', on: true, lang: 'en' }) + '\n');
     assert.equal((await next('listen')).on, true);
