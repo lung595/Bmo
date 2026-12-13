@@ -160,9 +160,11 @@ FocusScope {
     // a slash command picked in the composer's menu (slash.mjs): the field empties, then it runs
     function runCommand(command, setting, value) {
         composer.setText("");
-        if (command === "clear")
+        if (command === "clear") {
+            // the pasted pictures' files go with the history
+            composer.images = [];
             daemon.clear();
-        else if (command === "new")
+        } else if (command === "new")
             daemon.newConversation();
         else if (command === "model")
             modelMenu.open = true;

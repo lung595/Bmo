@@ -240,7 +240,7 @@ PluginSettings {
                 confirmLoader.active = true;
                 (confirmLoader.item as ConfirmModal)?.showWithOptions({
                     "title": "Clear history?",
-                    "message": "Every exchange with BMO is erased from this PC, and his next message starts a new conversation. This cannot be undone.",
+                    "message": "Every exchange with BMO is erased from this PC, with every copy of it (Claude's own transcripts of his conversations, the pictures you pasted), and his next message starts a new conversation. What he remembers of you stays. This cannot be undone.",
                     "confirmText": "Clear",
                     "danger": true,
                     "onConfirm": () => clearing.running = true
