@@ -5,14 +5,36 @@ import { test } from 'node:test';
 import { idleAt, sit } from '../../qml/face/poses.mjs';
 import { OFF_LEN, ON_LEN, screenWant, seatWant, tubeAt } from '../../qml/face/tv.mjs';
 
-const watching = { tv: true, playing: true, acting: false, scene: false, seated: true, held: false };
+const watching = {
+  tv: true,
+  playing: true,
+  acting: false,
+  scene: false,
+  seated: true,
+  up: false,
+  held: false,
+  shown: 'art',
+};
 
 test('the picture only while he sits and watches; his face whenever he is himself', () => {
   assert.equal(screenWant(watching), 'art');
   for (const k of ['acting', 'scene', 'held'] as const) assert.equal(screenWant({ ...watching, [k]: true }), 'face', k);
-  assert.equal(screenWant({ ...watching, seated: false }), 'face', 'not yet back in his seat');
-  assert.equal(screenWant({ ...watching, playing: false }), 'face', 'paused');
+  assert.equal(screenWant({ ...watching, seated: false, shown: 'face' }), 'face', 'not yet back in his seat');
+  assert.equal(screenWant({ ...watching, seated: false, shown: '' }), 'face', 'a video starts: not yet in his seat');
   assert.equal(screenWant({ ...watching, tv: false }), '');
+});
+
+test('paused, he stands up first with the picture on, and his face comes once he is up', () => {
+  const paused = { ...watching, playing: false };
+  assert.equal(screenWant(paused), 'art', 'still in his seat');
+  assert.equal(screenWant({ ...paused, seated: false }), 'art', 'on his way up');
+  assert.equal(screenWant({ ...paused, seated: false, up: true }), 'face', 'up');
+  // paused while his face showed (he spoke, he was hopping back in): it stays
+  assert.equal(screenWant({ ...paused, seated: false, shown: 'face' }), 'face');
+  // played again on his way up: the picture stays while he sits back down
+  assert.equal(screenWant({ ...watching, seated: false }), 'art');
+  // played again once up: his face until he is back in his seat
+  assert.equal(screenWant({ ...watching, seated: false, up: true, shown: 'face' }), 'face');
 });
 
 test('he sits while the video plays and he does nothing else', () => {

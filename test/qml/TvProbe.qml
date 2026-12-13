@@ -140,6 +140,7 @@ Window {
         at("voice-after", 1.2);
         f.artPlaying = false;
         at("paused", 0.2);
+        at("paused-rising", 0.3);
         at("paused-up", 1);
         f.artPlaying = true;
         at("replay-hop", 0.3);

@@ -620,8 +620,8 @@ Item {
     }
 
     // His screen in video mode: his face whenever he is himself (a move, a gag, a scene, his voice, the chat
-    // thinking, the video paused, not yet back in his seat), else the picture; one switch at a time, each the
-    // old TV's
+    // thinking, the video paused once he stood up, not yet back in his seat), else the picture; one switch at a
+    // time, each the old TV's
     function tvSwitch(acting) {
         if (talking || dancing || voiceOn())
             faceUntil = clock + 0.4;
@@ -631,7 +631,9 @@ Item {
             "acting": acting,
             "scene": !!scene,
             "seated": tvW > 0.999,
-            "held": clock < faceUntil
+            "up": tvW < 0.001,
+            "held": clock < faceUntil,
+            "shown": tvScreen
         });
         if (want === tvScreen || tubeRunning())
             return;

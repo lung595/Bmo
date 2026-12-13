@@ -1,6 +1,6 @@
 // The face in front of a video, headless (TvProbe.qml): his face on his screen whenever he is himself (a move, a
 // gag, a scene, his voice, the chat thinking, the video paused) and the picture once he sits again; paused he
-// stands; he rises out of his seat into a move and hops back into it after, facing us, with no jump from one
+// stands up first, then his face comes; he rises out of his seat into a move and hops back into it after, facing us, with no jump from one
 // frame to the next; the media controls only with the picture; and his screen's picture shows when the same URL
 // comes back at another size and when it is a data: URL (Jellyfin's). Needs Qt 6's `qml` (skipped without it).
 import assert from 'node:assert/strict';
@@ -84,7 +84,9 @@ test('in front of a video: his face or the picture, seated or up, never a jump',
   for (const k of ['think', 'talk', 'voice']) assert.deepEqual(S[k], ['face', 1], `${k}: seated, his face`);
   for (const k of ['move-after', 'swap-after', 'think-after', 'talk-after', 'voice-after', 'replay', 'video-again'])
     art(k);
-  face('paused');
+  // paused: he stands up first, the picture still on, then his face
+  for (const k of ['paused', 'paused-rising'])
+    assert.ok(S[k][0] === 'art' && S[k][1] > 0 && S[k][1] < 1, `${k}: ${JSON.stringify(S[k])}`);
   assert.deepEqual(S['paused-up'], ['face', 0], 'paused: he stands up');
   face('replay-hop');
   assert.deepEqual(S.stopped, ['', 0], 'stopped: out of video mode');

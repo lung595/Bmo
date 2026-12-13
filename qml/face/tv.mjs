@@ -6,11 +6,17 @@ export const OFF_LEN = 0.22;
 export const ON_LEN = 0.2;
 
 // s: { tv (a video on, playing or paused), playing, acting (a move, a gag, a fall), scene, seated (all the
-// way into his seat), held (he speaks or thinks, or did a moment ago) }.
-// "" out of video mode, else "art" or "face": his face whenever he is himself, the picture once he sits and watches
+// way into his seat), up (all the way out of it), held (he speaks or thinks, or did a moment ago), shown (what
+// the screen shows now) }.
+// "" out of video mode, else "art" or "face": his face whenever he is himself, the picture once he sits and
+// watches. Paused, he stands up first and his face comes once he is up: on his way between the two, the screen
+// keeps what it shows
 export function screenWant(s) {
     if (!s.tv) return "";
-    return s.playing && !s.acting && !s.scene && s.seated && !s.held ? "art" : "face";
+    if (s.acting || s.scene || s.held) return "face";
+    if (s.playing && s.seated) return "art";
+    if (!s.playing && s.up) return "face";
+    return s.shown || "face";
 }
 
 // He sits facing the video only while it plays and he does nothing else; paused, he stands up
