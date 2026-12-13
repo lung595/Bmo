@@ -1,11 +1,18 @@
-// Loaded before every daemon test (package.json): the config, cache, data and Claude Code folders point to a fresh temp
-// folder, so a test that forgets to set them never reads the user's providers, keys or failover chain, and a
-// daemon it starts can never call a real API with the user's key. The message's time line is off but where tested.
-import { mkdtempSync } from 'node:fs';
+// Loaded before every daemon test (package.json): the home, runtime, config, cache, data and Claude Code folders
+// point to a fresh temp folder (removed at the end, test/tmp.ts), so a test that forgets to set them never reads the
+// user's providers, keys or failover chain, never reaches the running daemon's socket and never erases the user's
+// files (/clear), and a daemon it starts can never call a real API with the user's key. The message's time line is
+// off but where tested.
+import '../../test/tmp.ts';
+import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const root = mkdtempSync(join(tmpdir(), 'bmo-test-'));
+process.env.HOME = join(root, 'home');
+process.env.XDG_RUNTIME_DIR = join(root, 'run');
+mkdirSync(process.env.HOME);
+mkdirSync(process.env.XDG_RUNTIME_DIR);
 process.env.XDG_CONFIG_HOME = join(root, 'config');
 process.env.XDG_CACHE_HOME = join(root, 'cache');
 process.env.XDG_DATA_HOME = join(root, 'data');

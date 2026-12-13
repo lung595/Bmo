@@ -12,7 +12,7 @@
     "mcp"
   ],
   "scripts": {
-    "test": "npm test --workspaces && node --test 'test/qml/*.test.ts'",
+    "test": "npm test --workspaces && node --import ./test/tmp.ts --test 'test/qml/*.test.ts'",
     "test:render": "node test/render/run.ts",
     "check": "npm run check:types && npm run check:lint && npm run check:qml",
     "check:types": "tsc -p .",
