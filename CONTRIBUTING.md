@@ -55,7 +55,8 @@ with the change. They depend on the machine's fonts, so CI does not run them.
 The MCP tests run a fake `niri`, `dms` and `claude`; nothing touches the running shell or your history. The
 daemon's tests run it in a temp folder with fake model servers (`daemon/test/fakes.ts`), a fake `claude`, a fake
 Piper and `pw-play` that only log; `test/qml/facebox.test.ts` loads the chat's FaceBox headless with Qt's `qml`
-and is skipped without it.
+and is skipped without it. `test/qml/blocks.test.ts` draws replies with tables, bar charts and gauges the same way
+(`BlocksProbe.qml`); `BMO_BLOCKS_OUT=<dir>` keeps their PNGs to look at.
 
 ## Conventions
 
