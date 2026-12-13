@@ -1,0 +1,211 @@
+import QtQuick
+import QtTest
+import Quickshell
+import "../../qml/chat"
+
+// The composer's slash menu with the real Composer, SlashMenu and Client (on stubs of DMS and Quickshell,
+// test/qml/stubs): run by qmltestrunner (slash.test.ts), which also saves the menu's pictures in test/qml/out.
+Item {
+    id: root
+
+    width: 720
+    height: 528
+
+    // what the glass blurs: a sheet's colors
+    Rectangle {
+        id: stage
+        anchors.fill: parent
+        color: "#18120c"
+        Rectangle {
+            x: 6
+            y: 6
+            width: 262
+            height: composer.y - 10
+            radius: 18
+            color: "#2f6f5e"
+        }
+        Rectangle {
+            x: 282
+            y: 64
+            width: 416
+            height: composer.y - 90
+            radius: 14
+            color: "#7fcf9e"
+        }
+    }
+    Client {
+        id: daemon
+        chatLang: "fr"
+        lang: "auto"
+        voice: "dictation"
+    }
+    Composer {
+        id: composer
+        x: 22
+        width: parent.width - 44
+        y: parent.height - 14 - height
+        client: daemon
+        slash: menu
+    }
+    SlashMenu {
+        id: menu
+        backdrop: stage
+        text: composer.text
+        hidden: ["dico"]
+        current: ({
+                "chatLang": daemon.chatLang,
+                "voiceLang": daemon.lang,
+                "voice": daemon.voice,
+                "motion": "smooth"
+            })
+        x: composer.x
+        y: composer.y - height - 8
+        onTextAsked: text => composer.setText(text)
+        onRan: (command, setting, value) => composer.setText("")
+    }
+    SignalSpy {
+        id: ran
+        target: menu
+        signalName: "ran"
+    }
+
+    TestCase {
+        name: "SlashMenu"
+        when: windowShown
+
+        // Object(): written is the stubs' own (test/qml/stubs), unknown to the real Quickshell qmllint reads
+        function init() {
+            composer.setText("");
+            ran.clear();
+            Object(Quickshell).written = [];
+        }
+        function type(text) {
+            for (const c of text)
+                keyClick(c);
+        }
+        // what ran: each call's (command, setting, value)
+        function runs() {
+            return Array.from({
+                "length": ran.count
+            }, (_, i) => Array.from(ran.signalArguments[i]));
+        }
+        function said() {
+            return Object(Quickshell).written.filter(m => m.type === "say").map(m => m.text);
+        }
+        // the menu as it shows now, once its fade is over
+        function shot(name) {
+            wait(250);
+            grabImage(root).save(Qt.resolvedUrl("out/slash-" + name + ".png").toString().replace(/^file:\/\//, ""));
+        }
+
+        function test_1_opens_and_filters() {
+            composer.focusInput();
+            verify(!menu.open);
+            type("/");
+            tryVerify(() => menu.open);
+            compare(menu.items.map(i => i.name), ["new", "model", "lang", "voice", "look", "settings", "clear"]);
+            shot("open");
+            type("l");
+            compare(menu.items.map(i => i.name), ["lang", "look"]);
+            keyClick(Qt.Key_Down);
+            compare(menu.index, 1);
+            shot("filtered");
+            keyClick(Qt.Key_Down);
+            compare(menu.index, 0, "Down wraps round");
+            keyClick(Qt.Key_Up);
+            compare(menu.index, 1, "Up wraps round");
+            // Up and Down are the menu's: the history's recall did not move
+            compare(composer.recall, -1);
+            compare(composer.text, "/l");
+        }
+        function test_2_tab_completes_and_opens_the_choices() {
+            composer.focusInput();
+            type("/la");
+            keyClick(Qt.Key_Tab);
+            compare(composer.text, "/lang ");
+            compare(menu.list.command, "lang");
+            compare(menu.items.length, 6);
+            shot("lang");
+            type("dict");
+            compare(menu.items.map(i => i.setting + ":" + i.value), ["voiceLang:fr", "voiceLang:en", "voiceLang:auto"]);
+            keyClick(Qt.Key_Down);
+            keyClick(Qt.Key_Return);
+            compare(runs(), [["lang", "voiceLang", "en"]]);
+            compare(composer.text, "");
+            verify(!menu.open);
+        }
+        function test_3_enter_runs_and_opens() {
+            composer.focusInput();
+            type("/n");
+            keyClick(Qt.Key_Return);
+            compare(runs(), [["new", "", ""]]);
+            type("/voice");
+            keyClick(Qt.Key_Enter);
+            compare(composer.text, "/voice ");
+            shot("voice");
+            keyClick(Qt.Key_Up);
+            keyClick(Qt.Key_Return);
+            compare(runs()[1], ["voice", "voice", "always"]);
+            // /clear asks a second Enter
+            type("/clear");
+            keyClick(Qt.Key_Return);
+            compare(ran.count, 2);
+            compare(composer.text, "/clear ");
+            shot("clear");
+            keyClick(Qt.Key_Return);
+            compare(runs()[2], ["clear", "clear", "all"]);
+            compare(said(), [], "nothing went to BMO");
+        }
+        function test_4_escape_closes_and_keeps_the_text() {
+            composer.focusInput();
+            type("/look");
+            verify(menu.open);
+            keyClick(Qt.Key_Escape);
+            verify(!menu.open);
+            compare(composer.text, "/look");
+            // the menu is closed: Enter sends the text as it is
+            keyClick(Qt.Key_Return);
+            compare(ran.count, 0);
+            compare(said(), ["/look"]);
+            // typing opens it again
+            type("/lo");
+            verify(menu.open);
+        }
+        function test_5_no_match_is_a_message() {
+            composer.focusInput();
+            type("/nope");
+            verify(!menu.open);
+            keyClick(Qt.Key_Return);
+            type("/new idea");
+            verify(!menu.open);
+            keyClick(Qt.Key_Return);
+            compare(said(), ["/nope", "/new idea"]);
+            compare(ran.count, 0);
+        }
+        function test_6_a_click_runs() {
+            composer.focusInput();
+            type("/");
+            tryVerify(() => menu.open);
+            wait(250);
+            const look = menu.items.findIndex(i => i.name === "look");
+            // the rows under the title (40) are 36 high, 2 apart, the menu 8 inside
+            mouseClick(menu, 40, 8 + 40 + 2 + look * 38 + 18);
+            compare(composer.text, "/look ");
+            // the second level laid out
+            waitForRendering(menu);
+            mouseClick(menu, 40, 8 + 40 + 2 + 38 + 18);
+            compare(runs(), [["look", "motion", "spiderverse"]]);
+            // the field kept the keyboard
+            type("x");
+            compare(composer.text, "x");
+        }
+        function test_7_space_still_talks_on_an_empty_field() {
+            composer.focusInput();
+            keyPress(Qt.Key_Space);
+            wait(400);
+            keyRelease(Qt.Key_Space);
+            compare(Object(Quickshell).written.filter(m => m.type === "listen").map(m => m.on), [true, false]);
+            compare(composer.text, "");
+        }
+    }
+}

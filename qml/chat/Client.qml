@@ -41,6 +41,8 @@ Scope {
     // exchanges from this index on pop into the timeline (older ones came with the history)
     property int popFrom: 0
     property bool busy: false
+    // /new was asked: the field says so until the next message
+    property bool newAsked: false
     // what a bmo-pc tool asks you (run a command, read or write a file): the first one is on the screen
     property var asks: []
 
@@ -212,6 +214,16 @@ Scope {
         });
         return true;
     }
+    // /new: the next message starts a new conversation
+    function newConversation() {
+        if (!socket.connected)
+            return false;
+        write({
+            "type": "new"
+        });
+        newAsked = true;
+        return true;
+    }
     // erase one exchange, by the time it was asked (the timeline's menu)
     function deleteExchange(at) {
         if (!socket.connected)
@@ -266,6 +278,7 @@ Scope {
             selected = keep >= 0 ? keep : list.length - 1;
             busy = !!ev.busy;
         } else if (ev.type === "user") {
+            newAsked = false;
             const list = exchanges.slice();
             // the exchange that ends keeps what changed during it, here and in the daemon's history
             const last = list[list.length - 1], changes = last?.before ? Exchanges.changesOf(last, readings.snapshot()) : [];

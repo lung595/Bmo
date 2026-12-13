@@ -1,0 +1,77 @@
+// The composer's slash commands (qml/chat/slash.mjs): what the field's text lists, and what Enter and Tab do;
+// then the real menu and composer with the keyboard (tst_slash.qml, Qt's qmltestrunner, skipped without it).
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { COMMANDS, menuOf, pick, tab } from '../../qml/chat/slash.mjs';
+
+const here = import.meta.dirname;
+const RUNNER = [
+  process.env.QMLTESTRUNNER,
+  '/usr/lib64/qt6/bin/qmltestrunner',
+  '/usr/lib/qt6/bin/qmltestrunner',
+  '/usr/bin/qmltestrunner-qt6',
+].find((p) => p && existsSync(p));
+
+const all = COMMANDS.map((c: any) => c.name);
+const names = (text: string, hidden: string[] = []) =>
+  menuOf(text, hidden)?.items.map((i: any) => i.name ?? i.setting + ':' + i.value);
+
+test('"/" lists every command the chat has, the word typed filters them', () => {
+  assert.deepEqual(names('/'), all);
+  assert.deepEqual(names('/', ['dico', 'settings']), ['new', 'model', 'lang', 'voice', 'look', 'clear']);
+  assert.deepEqual(names('/l'), ['lang', 'look']);
+  assert.deepEqual(names('/LO'), ['look']);
+  assert.deepEqual(names('/new'), ['new']);
+  assert.deepEqual(names('/new '), ['new']);
+  // a hidden command is not there, even typed whole
+  assert.equal(menuOf('/dico', ['dico']), null);
+});
+
+test('a text that matches no command has no menu: it is sent as it is', () => {
+  for (const t of ['', 'hello', ' /new', '/zzz', '/new idea', '/home/me', '/été', '/new\nmore', '/look x'])
+    assert.equal(menuOf(t), null, t);
+});
+
+test('a command with choices lists them after a space, filtered by each word', () => {
+  assert.deepEqual(names('/voice '), ['voice:off', 'voice:dictation', 'voice:always']);
+  assert.deepEqual(names('/lang fr'), ['chatLang:fr', 'voiceLang:fr']);
+  assert.deepEqual(names('/lang dict en'), ['voiceLang:en']);
+  assert.deepEqual(names('/lang reply'), ['chatLang:fr', 'chatLang:en', 'chatLang:auto']);
+  assert.deepEqual(names('/look spider'), ['motion:spiderverse']);
+  assert.equal(menuOf('/lang de'), null);
+  assert.equal(menuOf('/lang fr', ['lang']), null);
+  assert.equal(menuOf('/look ')?.command, 'look');
+});
+
+test('Enter runs a command or opens its choices, Tab completes, a choice runs with its setting', () => {
+  const at = (text: string, name: string) => {
+    const m = menuOf(text);
+    return [m, m!.items.find((i: any) => (i.name ?? i.value) === name)];
+  };
+  assert.deepEqual(pick(...at('/n', 'new')), { run: 'new', setting: '', value: '' });
+  assert.deepEqual(tab(...at('/n', 'new')), { text: '/new' });
+  assert.deepEqual(pick(...at('/la', 'lang')), { text: '/lang ' });
+  assert.deepEqual(tab(...at('/la', 'lang')), { text: '/lang ' });
+  assert.deepEqual(pick(...at('/lang ', 'en')), { run: 'lang', setting: 'chatLang', value: 'en' });
+  assert.deepEqual(tab(...at('/voice al', 'always')), { run: 'voice', setting: 'voice', value: 'always' });
+  // /clear asks a second Enter
+  assert.deepEqual(pick(...at('/clear', 'clear')), { text: '/clear ' });
+  assert.deepEqual(pick(...at('/clear ', 'all')), { run: 'clear', setting: 'clear', value: 'all' });
+});
+
+test('the menu with the keyboard: filter, Up and Down, Tab, Enter, Esc, a click; Space still talks', {
+  skip: !RUNNER,
+}, () => {
+  mkdirSync(join(here, 'out'), { recursive: true });
+  const run = spawnSync(RUNNER!, ['-import', join(here, 'stubs'), '-input', join(here, 'tst_slash.qml')], {
+    env: { ...process.env, QT_QPA_PLATFORM: 'offscreen' },
+    encoding: 'utf8',
+    timeout: 60000,
+  });
+  const out = run.stdout + run.stderr;
+  assert.equal(run.status, 0, out);
+  assert.match(out, /Totals: \d+ passed, 0 failed/, out);
+});

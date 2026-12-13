@@ -56,7 +56,10 @@ The MCP tests run a fake `niri`, `dms` and `claude`; nothing touches the running
 daemon's tests run it in a temp folder with fake model servers (`daemon/test/fakes.ts`), a fake `claude`, a fake
 Piper and `pw-play` that only log; `test/qml/facebox.test.ts` loads the chat's FaceBox headless with Qt's `qml`
 and is skipped without it. `test/qml/blocks.test.ts` draws replies with tables, bar charts and gauges the same way
-(`BlocksProbe.qml`); `BMO_BLOCKS_OUT=<dir>` keeps their PNGs to look at.
+(`BlocksProbe.qml`); `BMO_BLOCKS_OUT=<dir>` keeps their PNGs to look at. A chat view that imports DMS or Quickshell
+is tested in a `test/qml/tst_*.qml` run by Qt's `qmltestrunner` (`-import test/qml/stubs`: a few stand-ins for
+DMS's Theme, icons and services and for Quickshell, whose sockets keep what the chat writes): keys, clicks and
+pictures, saved in `test/qml/out/` to look at (`slash.test.ts` runs `tst_slash.qml`).
 
 ## Conventions
 

@@ -28,6 +28,8 @@ Column {
     property bool dictated: false
     // the widget card clicked last: a tap on Space opens or closes it (a hold talks); typing forgets it
     property var spaceTap: null
+    // the command menu "/" opens: while it shows, Up, Down, Enter, Tab and Esc are its own
+    property SlashMenu slash: null
     readonly property alias card: card
     readonly property alias text: input.text
     signal modelMenuToggled
@@ -37,6 +39,12 @@ Column {
     signal voiceToggled
 
     function focusInput() {
+        input.forceActiveFocus();
+    }
+    // a command completed or run: the field's new text, the cursor at its end
+    function setText(text) {
+        input.text = text;
+        input.cursorPosition = text.length;
         input.forceActiveFocus();
     }
     function attach(paths) {
@@ -192,7 +200,7 @@ Column {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: !input.text && !input.preeditText
-                            text: !composer.client.connected ? "BMO is waking up…" : composer.client.asks.length ? "Enter to allow, Esc to deny" : "Write to BMO…"
+                            text: !composer.client.connected ? "BMO is waking up…" : composer.client.asks.length ? "Enter to allow, Esc to deny" : composer.client.newAsked ? "A new conversation: write to BMO…" : "Write to BMO…"
                             color: Theme.surfaceVariantText
                             font: input.font
                         }
@@ -218,6 +226,16 @@ Column {
                             } else if (event.key === Qt.Key_V && (event.modifiers & Qt.ControlModifier)) {
                                 // a copied picture (or picture files) joins the message; text pastes as usual
                                 paste.running = true;
+                                event.accepted = true;
+                            } else if (composer.slash?.open && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
+                                composer.slash.move(event.key === Qt.Key_Up ? -1 : 1);
+                                event.accepted = true;
+                            } else if (composer.slash?.open && (event.key === Qt.Key_Tab || ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)))) {
+                                composer.slash.choose(event.key === Qt.Key_Tab);
+                                event.accepted = true;
+                            } else if (composer.slash?.open && event.key === Qt.Key_Escape) {
+                                // the menu closes, the text stays (Enter then sends it as it is)
+                                composer.slash.dismissed = true;
                                 event.accepted = true;
                             } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.ShiftModifier)) {
                                 input.insert(input.cursorPosition, "\n");

@@ -59,6 +59,8 @@ Item {
         item.selectedAtChanged.connect(() => root.selectedAt = item.selectedAt);
         item.lookRequested.connect(settings.setMotion);
         item.langRequested.connect(settings.setVoiceLang);
+        item.chatLangRequested.connect(settings.setChatLang);
+        item.voiceRequested.connect(settings.setVoice);
         item.modelRequested.connect(settings.setModel);
         item.voiceToggled.connect(settings.toggleVoice);
         item.poseRate = Qt.binding(() => root.poseRate);

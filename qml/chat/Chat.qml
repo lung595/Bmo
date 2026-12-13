@@ -21,8 +21,11 @@ FocusScope {
     signal attachRequested
     // Bmo asked to change his look (bmo_act's look): the plugin writes Settings › Motion
     signal lookRequested(string look)
-    // the strip's language button: the plugin writes Settings › Dictation language, which comes back in lang
+    // the strip's language button (and /lang): the plugin writes Settings › Dictation language, which comes back
+    // in lang; /lang's reply language and /voice write Settings › Reply language and Voice the same way
     signal langRequested(string lang)
+    signal chatLangRequested(string lang)
+    signal voiceRequested(string voice)
     property alias lang: daemon.lang
     // Settings › Reply language, passed on to the daemon
     property alias chatLang: daemon.chatLang
@@ -133,6 +136,28 @@ FocusScope {
     // nothing going on: no reply, no scene or move, nobody typing or talking
     function idle() {
         return !daemon.busy && !daemon.listening && !daemon.listenAsked && !composer.text && !box.face.scene && box.face.actX() >= box.face.actLen;
+    }
+    // a slash command picked in the composer's menu (slash.mjs): the field empties, then it runs
+    function runCommand(command, setting, value) {
+        composer.setText("");
+        if (command === "clear")
+            daemon.clear();
+        else if (command === "new")
+            daemon.newConversation();
+        else if (command === "model")
+            modelMenu.open = true;
+        else if (command === "dico")
+            Object(chat).openDictionary();
+        else if (command === "settings")
+            openSettings();
+        else if (setting === "chatLang")
+            chatLangRequested(value);
+        else if (setting === "voiceLang")
+            langRequested(value);
+        else if (setting === "voice")
+            voiceRequested(value);
+        else if (setting === "motion")
+            lookRequested(value);
     }
     // heyBMO's page in DMS's settings; the Island folds first
     function openSettings() {
@@ -292,6 +317,7 @@ FocusScope {
             muted: chat.muted
             menuOpen: modelMenu.open || micMenu.open || exchangeMenu.open
             micMenuOpen: micMenu.open
+            slash: slashMenu
             onModelMenuToggled: modelMenu.open = !modelMenu.open
             onMicMenuToggled: micMenu.open = !micMenu.open
             onCloseMenus: modelMenu.open = micMenu.open = exchangeMenu.open = false
@@ -337,6 +363,24 @@ FocusScope {
             modelMenu.open = false;
             chat.openSettings();
         }
+    }
+    // the composer's commands, above the field, on its left edge
+    SlashMenu {
+        id: slashMenu
+        backdrop: stage
+        text: composer.text
+        // /dico comes with the dictionary (openDictionary), when this chat has one
+        hidden: "openDictionary" in chat ? [] : ["dico"]
+        current: ({
+                "chatLang": daemon.chatLang,
+                "voiceLang": daemon.lang,
+                "voice": daemon.voice,
+                "motion": chat.comic ? "spiderverse" : "smooth"
+            })
+        x: composer.x
+        y: composer.y - height - 8
+        onRan: (command, setting, value) => chat.runCommand(command, setting, value)
+        onTextAsked: text => composer.setText(text)
     }
     // above the strip, its right edge on the field's
     MicMenu {

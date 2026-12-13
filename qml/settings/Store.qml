@@ -40,6 +40,15 @@ Item {
         if (Defaults.LANGS.includes(v))
             save("voiceLang", v);
     }
+    // The chat's /lang writes the Reply language too, and /voice the Voice
+    function setChatLang(v) {
+        if (Defaults.LANGS.includes(v))
+            save("chatLang", v);
+    }
+    function setVoice(v) {
+        if (Defaults.VOICES.includes(v))
+            save("voice", v);
+    }
     // The strip's speaker: off, or back to what it was
     function toggleVoice() {
         if (voice === "off")

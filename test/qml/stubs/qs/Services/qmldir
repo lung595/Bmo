@@ -1,0 +1,2 @@
+module qs.Services
+singleton AudioService 1.0 AudioService.qml

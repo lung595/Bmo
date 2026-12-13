@@ -11,5 +11,6 @@ __pycache__/
 !assets/voice/bmo.onnx.json
 # agent worktrees and local Claude Code files
 .claude/
-# render test frames
+# render test frames, the QML tests' pictures
 test/render/out/
+test/qml/out/

@@ -92,7 +92,8 @@ if (lint) {
   const skipped = files.filter(
     (f) => (!root && /^import qs\./m.test(needs(f))) || (!hasQuickshell && /^import Quickshell/m.test(needs(f))),
   );
-  const linted = files.filter((f) => !skipped.includes(f));
+  // the QML tests' stand-ins for DMS and Quickshell are not linted against the real ones
+  const linted = files.filter((f) => !skipped.includes(f) && !f.startsWith('test/qml/stubs/'));
   const tree = root ? mirror(root) : null;
   try {
     const r = spawnSync(qmllint, [...(tree ? ['-I', tree] : []), '--max-warnings', '0', ...linted], {
