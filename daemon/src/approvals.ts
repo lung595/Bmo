@@ -108,13 +108,15 @@ export class Approvals {
     this.broadcast({ type: 'out', id, text });
   }
 
-  ran(id: string, code: number, from: Socket): void {
+  // failed: the tool judged its answer a failure (the row turns red, the action log says so)
+  ran(id: string, code: number, from: Socket, failed?: string): void {
     if (this.runs.get(id) !== from) return;
     this.runs.delete(id);
     const cmd = this.find(id);
     if (cmd) {
       cmd.state = 'done';
       cmd.code = code;
+      if (failed) cmd.failed = failed.slice(0, 200);
       this.update(cmd);
     }
   }

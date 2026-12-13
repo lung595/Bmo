@@ -338,7 +338,8 @@ export type InstallPlan = {
 };
 
 // What a tool asked or ran during a turn; out is what it printed (kept in the history, not sent with cmd);
-// auto: it ran without a card (read-only, always allowed, or the trust level)
+// auto: it ran without a card (read-only, always allowed, or the trust level); failed: why its answer means it did
+// nothing though it may have exited 0 (a DMS call answering "No timer"), the row shows it red
 export type CmdState = 'ask' | 'running' | 'done' | 'denied';
 export type Cmd = {
   id: string;
@@ -351,6 +352,7 @@ export type Cmd = {
   code?: number;
   out: string;
   auto?: boolean;
+  failed?: string;
 };
 
 // A replacement of the voice dictionary: what whisper heard becomes what is written; learned: from the user's
@@ -518,7 +520,7 @@ export type ClientMessage =
     }
   | { type: 'run'; id: string; title: string; detail: string; why?: string; kind?: string }
   | { type: 'out'; id: string; text: string }
-  | { type: 'ran'; id: string; code: number }
+  | { type: 'ran'; id: string; code: number; failed?: string }
   // the chat answers an ask (always: yes, and remember its rule), or stops a running command
   | { type: 'answer'; id: string; yes: boolean; always?: boolean }
   | { type: 'stop'; id: string }

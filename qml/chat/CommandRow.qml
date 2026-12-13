@@ -3,7 +3,8 @@ import "../common"
 
 // A command Bmo ran for the exchange: the command, why, its state (auto: it ran without a card) and what it
 // printed (live while it runs; a click on the line shows it again afterwards). Stop ends a running shell command.
-// An action of an access category (clipboard, notifications, windows, system info) reads as its own words.
+// An action of an access category (clipboard, notifications, windows, system info) reads as its own words. A call
+// whose answer means it did nothing (failed, a DMS call answering "No timer") reads failed in red, its reason below.
 Column {
     id: cmdItem
 
@@ -38,8 +39,9 @@ Column {
             role: M3E.type.labelMedium
             anchors.verticalCenter: parent.verticalCenter
             readonly property var st: cmdItem.modelData
-            text: (st.auto ? "auto  " : "") + (st.state === "running" ? "running…" : st.state === "denied" ? "denied" : st.state === "ask" ? "waiting" : st.code === undefined || st.code === 0 ? "✓" : "✗ " + st.code)
-            color: st.state === "done" && st.code ? M3E.bmo.error : M3E.bmo.secondary
+            readonly property bool bad: st.state === "done" && (!!st.failed || !!st.code)
+            text: (st.auto ? "auto  " : "") + (st.state === "running" ? "running…" : st.state === "denied" ? "denied" : st.state === "ask" ? "waiting" : st.failed ? "✗ failed" : st.code === undefined || st.code === 0 ? "✓" : "✗ " + st.code)
+            color: bad ? M3E.bmo.error : M3E.bmo.secondary
         }
         M3Button {
             id: stopBtn
@@ -56,6 +58,14 @@ Column {
             })
             onClicked: cmdItem.stopRequested(cmdItem.modelData.id)
         }
+    }
+    M3Text {
+        role: M3E.type.bodySmall
+        width: parent.width
+        visible: !!cmdItem.modelData.failed
+        text: cmdItem.modelData.failed ?? ""
+        color: M3E.bmo.error
+        wrapMode: Text.Wrap
     }
     M3Text {
         role: M3E.type.bodySmall

@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { failureOf, readGuides } from '../../../shared/guides.ts';
 import { loadTrust } from '../../../shared/trust.ts';
 import { gate } from '../island.ts';
 import { ok, refused, stream, text } from '../run.ts';
@@ -45,11 +46,22 @@ export function registerShell(s: McpServer): void {
           : 'Bmo wants to run a command';
       const { yes, io } = await gate({ title, detail: command, why, admin, kind: 'shell', rule: d.rule }, d.auto);
       if (!yes) return refused;
+      // a plain DMS call is judged like dms_ipc's: "No timer" exits 0 yet did nothing
+      const ipc = admin ? null : command.match(/^\s*dms\s+ipc\s+call\s+(\S+)\s+(\w+)[^|;&<>`$\n]*$/);
+      const held = ipc && io ? { ...io, done: () => {} } : io;
       // pkexec runs bash as root in the same folder: the command goes as an argument, never pasted into a string
       const r = admin
         ? await stream('pkexec', ['bash', '-c', 'cd "$1" && eval "$2"', 'bmo', dir, command], HOME, io)
-        : await stream('bash', ['-c', command], dir, io);
-      return ok(r);
+        : await stream('bash', ['-c', command], dir, held);
+      if (!ipc) return ok(r);
+      const failed = failureOf(readGuides()?.targets[ipc[1]] ?? null, ipc[2], r.out, r.code);
+      io?.done(r.code, failed);
+      return failed
+        ? text(
+            `FAILED: ${failed}. Nothing was done. Use dms_ipc with target ${ipc[1]} alone for its guide, then retry once.`,
+            true,
+          )
+        : ok(r);
     },
   );
 

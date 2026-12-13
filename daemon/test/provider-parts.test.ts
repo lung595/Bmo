@@ -119,6 +119,11 @@ test('the action log: each tool with its outcome, each command with its state', 
       'run_shell `dnf upgrade` → refused by the user, not run; changed: Volume 30%]',
   );
   assert.match(actionLog(user, { role: 'bmo', text: '', at: 2, cmds: [cmd('done', 1)] }), /ran, FAILED with exit 1/);
+  // a call whose answer meant nothing was done (exit 0, "No timer"): failed, with its reason
+  assert.match(
+    actionLog(user, { role: 'bmo', text: '', at: 2, cmds: [{ ...cmd('done', 1), failed: 'No timer' }] }),
+    /`dnf upgrade` → ran, FAILED: No timer;/,
+  );
   // no command kept: the call's own outcome
   assert.match(actionLog(user), /run_shell \{"command":"dnf upgrade"\} → FAILED: Denied by the user\./);
   // an old exchange: names only; nothing done: no log

@@ -3,6 +3,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerApps } from './tools/apps.ts';
 import { registerBmo } from './tools/bmo.ts';
 import { registerClipboard } from './tools/clipboard.ts';
+import { registerDms } from './tools/dms.ts';
 import { registerMedia } from './tools/media.ts';
 import { registerMemory } from './tools/memory.ts';
 import { registerNetwork } from './tools/network.ts';
@@ -21,6 +22,7 @@ export function buildServer(): McpServer {
   registerBmo(s);
   registerSettings(s);
   registerShell(s);
+  registerDms(s);
   registerNetwork(s);
   registerScreen(s);
   registerSkills(s);

@@ -21,7 +21,8 @@ export type Island = {
   // runs without a card (allowed by the trust level or the always-allowed list): the chat still shows its row
   run(): void;
   out(t: string): void;
-  done(code: number): void;
+  // failed: why an answer that exited 0 still did nothing (the row turns red)
+  done(code: number, failed?: string): void;
   onStop(f: () => void): void;
   close(): void;
 };
@@ -89,8 +90,8 @@ export function openIsland(
             kind: card.kind ?? '',
           }),
         out: (t) => say({ type: 'out', text: t }),
-        done: (code) => {
-          say({ type: 'ran', code });
+        done: (code, failed) => {
+          say({ type: 'ran', code, ...(failed ? { failed: maskSecrets(failed) } : {}) });
           c.end();
         },
         onStop: (f) => {

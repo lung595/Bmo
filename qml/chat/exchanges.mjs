@@ -15,6 +15,7 @@ export const TOPICS = {
     list_apps: ["apps", "apps"],
     open_app: ["apps", "apps"],
     run_shell: ["terminal", "command"],
+    dms_ipc: ["dashboard", "shell"],
     system_info: ["monitor_heart", "system"],
     read_file: ["description", "file"],
     write_file: ["edit_document", "file"],
@@ -42,6 +43,7 @@ export const WIDGET_FOR = {
 // The tools whose work shows on the screen itself as a row (commands, files, the access categories), never as a chip
 export const SCREEN_TOOLS = [
     "run_shell",
+    "dms_ipc",
     "read_file",
     "write_file",
     "system_info",

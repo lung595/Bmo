@@ -79,6 +79,7 @@ function cmdLine(c: Cmd): string {
       return `${what} → started, cut before it ended`;
     default: {
       const ran = c.auto ? 'ran without a card' : 'ran';
+      if (c.failed) return `${what} → ${ran}, FAILED: ${short(c.failed, MAX_OUT)}`;
       return c.code === undefined
         ? `${what} → done${c.auto ? ' without a card' : ''}`
         : `${what} → ${c.code === 0 ? `${ran}, exit 0` : `${ran}, FAILED with exit ${c.code}`}`;

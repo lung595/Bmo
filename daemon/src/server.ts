@@ -13,6 +13,7 @@ import { BRAIN_DIR, CACHE_DIR, DATA_DIR, IDLE_MS, SOCKET_PATH, TEMPO_FILE } from
 import { Conversation } from './conversation.ts';
 import { Dictation } from './dictation.ts';
 import { Dictionary } from './dictionary.ts';
+import { refreshGuides, watchPlugins } from './guides.ts';
 import { loadHistory } from './history.ts';
 import { ITEMS } from './install/catalog.ts';
 import { power, probe } from './install/detect.ts';
@@ -227,7 +228,7 @@ export async function serve(): Promise<void> {
         approvals.out(String(m.id), String(m.text), from);
         break;
       case 'ran':
-        approvals.ran(String(m.id), Number(m.code), from);
+        approvals.ran(String(m.id), Number(m.code), from, typeof m.failed === 'string' ? m.failed : undefined);
         break;
       case 'stop':
         if (id) approvals.stop(id);
@@ -275,6 +276,13 @@ export async function serve(): Promise<void> {
   // what he knows of the PC, made again in the background: the next turn's prompt reads it
   if (process.env.BMO_PROFILE !== 'off')
     refreshProfile().catch((e) => console.error(`bmo: PC profile not made: ${e?.message}`));
+  // the PC guides: checked at the start (an unchanged source is not read again), and when a plugin comes, changes or goes
+  if (process.env.BMO_GUIDES !== 'off') {
+    const guides = () =>
+      refreshGuides().then((b) => console.error(`bmo: guides ready (${Object.keys(b.guides.targets).length} targets)`));
+    guides().catch((e) => console.error(`bmo: guides not made: ${e?.message}`));
+    watchPlugins(guides);
+  }
   await rm(SOCKET_PATH, { force: true });
   const server = createServer((c) => {
     clients.add(c);
