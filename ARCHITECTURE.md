@@ -108,7 +108,8 @@ same row). A timer plugin's calls (`start`, `stop`, `add`, `toggle`, `pause`, `r
 `status`, `list`, `panel`: `TIMER_FREE`) run without a card unless Settings › Approvals always asks; `clear`, which
 empties every timer, keeps its card. `plugins install <id>` installs a plugin of DMS's registry (`dms plugins
 install`, on a card with no Always allow), then turns it on once DMS has found it (`plugins enable`); the card of
-`plugins enable` says it turns a plugin on. `run_shell` judges a `dms ipc call` the same way. A change to a control
+`plugins enable` says it turns a plugin on. `run_shell` judges a plain `dms ipc call` the same way, a timer's going
+without a card as well (`timerFree`); a pipe or anything chained still asks. A change to a control
 a card shows listens a moment for the user's `override`, so the model learns the user kept their value.
 Everything a tool hands back to the model goes through the secret masker (`safety/mask.ts`, in `run.ts`'s
 `text()`).
@@ -190,7 +191,11 @@ model picked by default is Claude Sonnet 5.5, with plain requests going to Haiku
   state `dms_ipc` read back; "how long is left?" is the one question it answers itself. With no timer plugin, or it
   off, or DMS down, a reminder from a user systemd timer (`systemd-run --user … notify-send`, after its card),
   then Sands on its own card: installed from DMS's registry when no timer plugin is there, turned on when it is off
-  (DMS down: neither);
+  (DMS down: neither). Once Sands is there, the reminder moves into it (`moveIn`): `start` for the time left with
+  the same label (retried a few times while a plugin just loaded says no target), confirmed by the status read
+  back, and only then `systemctl --user stop bmo-timer-….timer`, which runs without a card (BMO's own units, by
+  name: `programs.ts`). A refused start, a timer the status does not show, a failed stop or a reminder under 15 s
+  from ringing keep the reminder, and the reply says why;
   several timer plugins, a time of day or more numbers go to the model.
 - **Automatic model** (`routing`): `router.ts` sends a plain request to the small model (`routing.small`, Claude
   Haiku 5.5 by default, a local model as well) and the rest (pictures, long or multi-step, why and how, fixing,

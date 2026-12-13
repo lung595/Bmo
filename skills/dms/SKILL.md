@@ -26,7 +26,8 @@ the settings, on Quickshell.
 - Wallpaper: `wallpaper set <absolute path>`, `next`, `prev`.
 - Notification center: `notifications open`; clear them all: `clearAll` (only when asked).
 - A timer: the timer plugin's guide (Sands: `smartTimer start "30 min lasagnes"`, never `add` to start one). No Sands:
-  `dms_ipc plugins install smartTimer` (a card asks).
+  `dms_ipc plugins install smartTimer` (a card asks). A reminder of BMO's (`bmo-timer-…`) still waiting once Sands is
+  there: start it in Sands for the time left, check `status`, then `systemctl --user stop bmo-timer-<n>.timer`.
 - Something looks stuck: `dms restart` restarts the shell (BMO comes back with it). Say so before.
 
 ## Files
