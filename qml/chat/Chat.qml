@@ -310,7 +310,7 @@ FocusScope {
         onRizzRequested: (line, said) => chat.rizz(line, said)
         onLookRequested: look => chat.lookRequested(look)
         onSpoke: talkHold.restart()
-        onMouth: (at, shapes, len) => box.face.speak(at, shapes, len)
+        onMouth: (at, shapes, len, mood) => box.face.speak(at, shapes, len, mood)
         onSang: song => box.face.sing(song.at, song)
         // stopped (a click, Escape): the face stops too, with Voice Off as well
         onSingingChanged: {

@@ -247,12 +247,13 @@ Item {
 
     // His voice: each sentence's mouth shapes (lipsync.mjs), on the face's clock
     property var mouthTracks: []
-    // at: when the sentence's sound starts (ms since the epoch); shapes: [ms from then, viseme]; len in ms
-    function speak(at, shapes, len) {
-        speakAt(clock + (at - Date.now()) / 1000, shapes, len);
+    // at: when the sentence's sound starts (ms since the epoch); shapes: [ms from then, viseme, how open]; len in
+    // ms; mood: the sentence's
+    function speak(at, shapes, len, mood) {
+        speakAt(clock + (at - Date.now()) / 1000, shapes, len, mood);
     }
-    function speakAt(from, shapes, len) {
-        mouthTracks = Lipsync.addTrack(mouthTracks, from, shapes, len, clock);
+    function speakAt(from, shapes, len, mood) {
+        mouthTracks = Lipsync.addTrack(mouthTracks, from, shapes, len, clock, mood);
     }
     function hush() {
         mouthTracks = [];
@@ -318,7 +319,7 @@ Item {
         if (tvW > 0.001 && ax >= actLen)
             Poses.sit(o, tvW);
         // the voice's mouth at the time this drawing stands for (a held one in Spider-Verse)
-        const voiced = mouthTracks.length ? Lipsync.mouthAt(mouthTracks, clock - (face.t - t)) : "";
+        const voiced = mouthTracks.length ? Lipsync.mouthAt(mouthTracks, clock - (face.t - t), comic && poseRate > 0 ? 1 / poseRate : 0) : null;
         if (talking && !voiced)
             Poses.talk(o, t);
         if (ax < actLen && act === "skate")
@@ -348,7 +349,7 @@ Item {
         if (sx !== null && ax >= actLen)
             Sing.pose(o, song, sx);
         if (voiced)
-            o.screen.mouth = voiced;
+            o.screen.lips = voiced;
         // the board on its own, knocked away with him
         if (looseBoard)
             Skate.loose(o, looseBoard, clock - looseBoard.at);

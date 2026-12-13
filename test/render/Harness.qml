@@ -11,6 +11,8 @@ Window {
     readonly property var args: Qt.application.arguments
     readonly property string faceUrl: args[args.length - 2]
     readonly property string outDir: args[args.length - 1]
+    // the mouths of his voice (the protocol's visemes but rest)
+    readonly property var visemes: ["closed", "fv", "open", "mid", "wide", "round", "pucker", "tongue", "th"]
 
     // Each case starts from a fresh face; setup puts it in the state to draw
     readonly property var cases: [
@@ -371,19 +373,25 @@ Window {
                 f.sceneT = SwapComic.sceneTime(SwapComic.MOMENTS[1].t, 0.88); // qmllint disable missing-property
             }
         }
-    ].concat(["closed", "open", "round", "wide", "fv"].map(v => ({
+    ].concat(harness.visemes.map(v => ({
                 "name": "talk-" + v,
                 "setup": f => {
                     f.t = 0.5;
-                    f.speakAt(-0.5, [[0, v]], 2000);
+                    f.speakAt(-0.5, [[0, v, 1]], 2000, "");
                 }
-            })), ["closed", "open", "round", "wide", "fv"].map(v => ({
+            })), harness.visemes.map(v => ({
                 "name": "sv-talk-" + v,
                 "setup": f => {
                     f.comic = true;
                     f.poseRate = 12;
                     f.t = 1.0;
-                    f.speakAt(-0.5, [[0, v]], 2000);
+                    f.speakAt(-0.5, [[0, v, 1]], 2000, "");
+                }
+            })), ["happy", "sad"].map(mood => ({
+                "name": "talk-" + mood,
+                "setup": f => {
+                    f.t = 0.5;
+                    f.speakAt(-0.5, [[0, "open", 1], [1000, "rest", 1]], 2000, mood);
                 }
             })), [["walk", 0.5], ["sway", 0], ["groove", 0.5], ["reach", 0.5], ["shy", 1], ["steps", 0.5], ["robot", 0.5], ["hands", 0.5], ["spin", 1.8]].map(m => ({
                 "name": "dance-" + m[0],
@@ -437,7 +445,7 @@ Window {
                     }
                 });
                 f.calmW = 1;
-                f.speakAt(f.clock - 0.5, [[0, "open"]], 2000);
+                f.speakAt(f.clock - 0.5, [[0, "open", 1]], 2000, "");
             }
         },
         {

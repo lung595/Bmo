@@ -30,6 +30,7 @@ import {
 import { HEY, HEY_INK, HEY_W } from "./hey-face.mjs";
 import { C, CA_C, CA_R, dots, limbTone, line, MONO, poly, ribbon, setMono, stroke } from "./ink.mjs";
 import { legK } from "./motion.mjs";
+import { drawLips } from "./mouth.mjs";
 import { bodyXf, view } from "./projection.mjs";
 import { drawSweater, sleeve, sleeveFaults, sleeveGeo, wrist } from "./sweater.mjs";
 
@@ -1257,7 +1258,9 @@ function draw(ctx, o) {
             }
             poly(ctx, F(tg), HEY_INK.m, false);
         };
-        if (mouth === "open") {
+        // his voice's mouth (lipsync.mjs)
+        if (sc.lips) drawLips(ctx, F, sc.lips, ink);
+        else if (mouth === "open") {
             // a D-shaped open mouth, flat on top
             for (k = 0; k <= 12; k++) {
                 t = Math.PI * (1 + k / 12);

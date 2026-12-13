@@ -95,8 +95,8 @@ Scope {
     signal lookRequested(string look)
     // a piece of the reply arrived: the mouth moves
     signal spoke
-    // his voice: a sentence's mouth shapes (at: ms since the epoch, shapes: [ms, viseme], len: ms)
-    signal mouth(real at, var shapes, real len)
+    // his voice: a sentence's mouth shapes (at: ms since the epoch, shapes: [ms, viseme, how open], len: ms) and mood
+    signal mouth(real at, var shapes, real len, string mood)
     // he sings: the song's act for the face (shared/protocol.ts, type sing), its mouth coming as a sentence's
     signal sang(var song)
     // a track's tempo (the music's beat): key, bpm (null: unknown), offset, energy
@@ -443,7 +443,7 @@ Scope {
             singEnd.restart();
             sang(ev);
         } else if (ev.type === "mouth") {
-            mouth(ev.at, ev.shapes, ev.len);
+            mouth(ev.at, ev.shapes, ev.len, ev.mood ?? "");
         } else if (ev.type === "tempo") {
             tempo(ev);
         } else if (ev.type === "config") {
