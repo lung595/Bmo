@@ -83,9 +83,48 @@ test('sentences: one under four words waits to go with the next, and the last on
   assert.deepEqual(new Sentences(4).push('Hi! Hello! '), []);
 });
 
+test('the first sentence goes from four words, and a long one in two at a comma', () => {
+  const s = new Sentences(8, 4);
+  assert.deepEqual(s.push('Done! BMO put it at thirty. Bye now, friend. '), ['Done! BMO put it at thirty.']);
+  assert.deepEqual(s.push('See you. '), [], 'the next ones wait for eight words again');
+  assert.deepEqual(s.push('Have fun, pal. '), ['Bye now, friend. See you. Have fun, pal.']);
+  const long = 'BMO upgraded twenty-three system packages, but I could not confirm the Flatpak apps right now, sorry. ';
+  assert.deepEqual(new Sentences(8, 4).push(long), [
+    'BMO upgraded twenty-three system packages,',
+    'but I could not confirm the Flatpak apps right now, sorry.',
+  ]);
+  // no comma with four words on each side, or fourteen words or fewer: whole
+  assert.deepEqual(new Sentences(8, 4).push('Yes, BMO can do that for you right now if you want it. '), [
+    'Yes, BMO can do that for you right now if you want it.',
+  ]);
+  assert.deepEqual(new Sentences().push(long), [long.trim()], 'without a first minimum, never cut');
+});
+
 test('what Piper reads: his name, no markdown, no emoji, no links', () => {
   assert.equal(speakable('Hey BMO! **B.M.O** is `here` 🎮 https://x.io/a'), 'Hey Beemo! Beemo is here the link');
   assert.equal(speakable('heyBMO rocks'), 'hey Beemo rocks');
+});
+
+test('numbers in words: codes and addresses digit by digit, years and models in pairs', () => {
+  for (const [text, said] of [
+    ['Connected to Livebox-1234!', 'Connected to Livebox one two three four!'],
+    ['Freebox is often 192.168.1.254.', 'Freebox is often one nine two dot one six eight dot one dot two five four.'],
+    ['It is 45% full, 4.2GB.', 'It is forty-five percent full, four point two GB.'],
+    [
+      'At 10:30 or 9:05 on the 21st, 2nd or 12th.',
+      'At ten thirty or nine oh five on the twenty-first, second or twelfth.',
+    ],
+    [
+      'In 2026 an RTX 5080, in 2005 a 1900.',
+      'In twenty twenty-six an RTX fifty eighty, in two thousand five a nineteen hundred.',
+    ],
+    [
+      'wlan0 and 5G, 12,345 files, 3000 and 100 and 7.',
+      'wlan zero and five G, twelve thousand three hundred forty-five files, three thousand and one hundred and seven.',
+    ],
+    ['See https://192.168.1.1/admin now.', 'See the link now.'],
+  ])
+    assert.equal(speakable(text), said);
 });
 
 test('the fallback: a short first English sentence, else nothing', () => {

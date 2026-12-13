@@ -98,10 +98,11 @@ export class Conversation {
   private answering: string | null = null;
   // a `set` that came during the reply, applied at its end
   private deferred: Record<string, unknown> | null = null;
-  // this turn's reply is said aloud; its <say> block as it streams, cut into sentences; the utterance saying it
+  // this turn's reply is said aloud; its <say> block as it streams, cut into sentences (the first from 4 words, so
+  // the voice starts sooner); the utterance saying it
   private speakTurn = false;
   private block = new SayFilter();
-  private sentences = new Sentences(8);
+  private sentences = new Sentences(8, 4);
   private utterance = '';
   // the tools used this turn: a turn that acted is not given to another brain
   private acted = false;
@@ -494,7 +495,7 @@ export class Conversation {
     this.speakTurn = this.voice === 'always' || (this.voice === 'dictation' && dictated);
     if (this.speakTurn) this.speaker.warm();
     this.block = new SayFilter();
-    this.sentences = new Sentences(8);
+    this.sentences = new Sentences(8, 4);
     this.utterance = '';
     this.sentAt = Date.now();
     this.firstDelta = 0;

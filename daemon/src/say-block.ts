@@ -99,13 +99,17 @@ export function splitSay(text: string): SayParts {
 
 // Cuts spoken text into sentences as it streams: a sentence is whole once its end mark is followed by a space
 // or a line break; flush() gives the rest. With minWords, a shorter sentence waits to go with the next one (short
-// sentences are where the expressive voice glitches most)
+// sentences are where the expressive voice glitches most). With a smaller firstWords, the first one goes from that
+// many words, and over LONG words it goes in two at a comma: the voice starts sooner, the rest is made meanwhile
 export class Sentences {
   private buf = '';
   private short = '';
+  private first = true;
   private readonly minWords: number;
-  constructor(minWords = 0) {
+  private readonly firstWords: number;
+  constructor(minWords = 0, firstWords = minWords) {
     this.minWords = minWords;
+    this.firstWords = firstWords;
   }
   push(text: string): string[] {
     return this.join(this.cut(text));
@@ -122,8 +126,10 @@ export class Sentences {
     const out: string[] = [];
     for (const s of list) {
       const t = this.short ? `${this.short} ${s}` : s;
-      this.short = t.split(/\s+/).length < this.minWords ? t : '';
-      if (!this.short) out.push(t);
+      this.short = t.split(/\s+/).length < (this.first ? this.firstWords : this.minWords) ? t : '';
+      if (this.short) continue;
+      out.push(...(this.first && this.firstWords < this.minWords ? halved(t, this.firstWords) : [t]));
+      this.first = false;
     }
     return out;
   }
@@ -142,11 +148,73 @@ export class Sentences {
   }
 }
 
-// Text as Piper should read it: no markdown, no code ticks, no emoji or links, and his name said "Beemo" (espeak
-// spells B-M-O otherwise)
-export function speakable(text: string): string {
+// A first sentence over LONG words in two, at its first comma with min words on each side (else whole): its first
+// part is made in half the time
+const LONG = 14;
+function halved(s: string, min: number): string[] {
+  const w = s.split(/\s+/);
+  const i = w.length > LONG ? w.findIndex((x, k) => k + 1 >= min && w.length - k - 1 >= min && x.endsWith(',')) : -1;
+  return i < 0 ? [s] : [w.slice(0, i + 1).join(' '), w.slice(i + 1).join(' ')];
+}
+
+// Numbers in words, said the way people say them: the model writes most in words already, not the codes,
+// addresses and versions it copies ("Livebox-1234", "192.168.1.254"), which the voices misread and the expressive
+// voice's check then rejects
+const ONES =
+  'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(
+    ' ',
+  );
+const TENS = ' ten twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
+function inWords(n: number): string {
+  if (n < 20) return ONES[n];
+  if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? `-${ONES[n % 10]}` : '');
+  for (const [v, name] of [
+    [1e9, 'billion'],
+    [1e6, 'million'],
+    [1e3, 'thousand'],
+    [100, 'hundred'],
+  ] as const)
+    if (n >= v) return `${inWords(Math.floor(n / v))} ${name}${n % v ? ` ${inWords(n % v)}` : ''}`;
+  return '';
+}
+const digits = (d: string) => [...d].map((c) => ONES[Number(c)]).join(' ');
+const pair = (n: number) => (n < 10 ? `oh ${ONES[n]}` : inWords(n));
+// four digits in pairs, like a year or a model ("twenty twenty-six", "fifty eighty"); longer than nine: one by one
+function number(d: string): string {
+  const n = Number(d);
+  if (d.length > 9) return digits(d);
+  if (d.length !== 4 || n < 1100 || n % 1000 === 0 || (n >= 2000 && n < 2010)) return inWords(n);
+  return `${inWords(Math.floor(n / 100))} ${n % 100 ? pair(n % 100) : 'hundred'}`;
+}
+const IRREGULAR: Record<string, string> = {
+  one: 'first',
+  two: 'second',
+  three: 'third',
+  five: 'fifth',
+  eight: 'eighth',
+  nine: 'ninth',
+  twelve: 'twelfth',
+};
+const ordinal = (n: number) =>
+  inWords(n).replace(/[a-z]+$/, (w) => IRREGULAR[w] ?? (w.endsWith('y') ? `${w.slice(0, -1)}ieth` : `${w}th`));
+
+export function spokenNumbers(text: string): string {
   return text
-    .replace(/https?:\/\/\S+/g, 'the link')
+    .replace(/\b\d+(?:\.\d+){2,}\b/g, (m) => m.split('.').map(digits).join(' dot ')) // 192.168.1.254
+    .replace(/\b(\d{1,2}):(\d{2})\b/g, (_, h, m) => `${inWords(+h)} ${m === '00' ? "o'clock" : pair(+m)}`)
+    .replace(/(\d)\s?%/g, '$1 percent')
+    .replace(/\b(\d+)(?:st|nd|rd|th)\b/gi, (_, n) => ordinal(+n))
+    .replace(/\b\d{1,3}(?:,\d{3})+\b/g, (m) => m.replaceAll(',', ''))
+    .replace(/\b(\d+)\.(\d+)([A-Za-z]*)/g, (_, a, b, w) => `${number(a)} point ${digits(b)}${w ? ` ${w}` : ''}`)
+    .replace(/\b([A-Za-z]+)-?(\d+)\b/g, (_, w, d) => `${w} ${d.length > 2 ? digits(d) : inWords(+d)}`) // a code: wlan0, Livebox-1234
+    .replace(/\b(\d+)([A-Za-z]+)\b/g, (_, d, w) => `${number(d)} ${w}`) // 5G, 10GB
+    .replace(/\d+/g, number);
+}
+
+// Text as Piper should read it: no markdown, no code ticks, no emoji or links, his name said "Beemo" (espeak
+// spells B-M-O otherwise), and numbers in words
+export function speakable(text: string): string {
+  return spokenNumbers(text.replace(/https?:\/\/\S+/g, 'the link'))
     .replace(/[`*_#>|~]/g, '')
     .replace(/\p{Extended_Pictographic}|\u{FE0F}|\u{200D}/gu, '')
     .replace(/\b(hey)\s*BMO\b/gi, '$1 Beemo')
