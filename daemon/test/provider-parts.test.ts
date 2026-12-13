@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { actionLog, withActions } from '../src/action-log.ts';
 import { systemPrompt } from '../src/prompt.ts';
-import { plainMessages } from '../src/providers/ai-sdk.ts';
+import { AiSdkBrain, plainMessages } from '../src/providers/ai-sdk.ts';
 import { transcript } from '../src/providers/claude-cli.ts';
 import { explain, scrub } from '../src/providers/errors.ts';
 import { priceOf } from '../src/providers/models-dev.ts';
@@ -63,6 +63,30 @@ test('another brain starts from the text: messages for the AI SDK, a block for t
   ]);
   assert.equal(transcript(carry), '(Our conversation so far:\nUser: hi\nBMO: beep)\n\n');
   assert.equal(transcript([]), '');
+});
+
+test("a tool's picture (a screenshot) is saved as a word, never as its data", () => {
+  const output = {
+    type: 'content',
+    value: [
+      { type: 'file', mediaType: 'image/jpeg', data: { type: 'data', data: 'AAAA'.repeat(5000) } },
+      { type: 'text', text: 'Screenshot of the screen DP-2.' },
+    ],
+  };
+  const shot = { role: 'tool', content: [{ type: 'tool-result', toolCallId: 't1', toolName: 'screenshot', output }] };
+  const brain = new AiSdkBrain(
+    PROVIDER_DEFS.openai,
+    { endpoint: async () => ({ key: '', url: '' }), tools: async () => ({}) },
+    { exchanges: [{ at: 1, messages: [shot as any] }] },
+  );
+  const saved = brain.snapshot().exchanges[0].messages[0] as any;
+  assert.deepEqual(saved.content[0].output, {
+    type: 'content',
+    value: [
+      { type: 'text', text: '[picture]' },
+      { type: 'text', text: 'Screenshot of the screen DP-2.' },
+    ],
+  });
 });
 
 test('the action log: each tool with its outcome, each command with its state', () => {

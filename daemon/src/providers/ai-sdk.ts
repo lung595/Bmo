@@ -62,7 +62,7 @@ function fromSaved(saved: Partial<AiSaved & { messages: ModelMessage[] }> | null
   return out;
 }
 
-// For the file: pictures become a word, long tool results their end
+// For the file: pictures (sent, or a tool's screenshot) become a word, long tool results their end
 function forDisk(m: ModelMessage): ModelMessage {
   if (m.role === 'user' && Array.isArray(m.content))
     return {
@@ -74,14 +74,19 @@ function forDisk(m: ModelMessage): ModelMessage {
       ...m,
       content: m.content.map((p) => {
         if (p.type !== 'tool-result') return p;
-        const o = p.output;
+        let o = p.output;
+        if (o.type === 'content')
+          o = {
+            ...o,
+            value: o.value.map((v) => (v.type === 'text' ? v : { type: 'text' as const, text: '[picture]' })),
+          };
         if ((o.type === 'text' || o.type === 'error-text') && o.value.length > SAVED_OUT)
           return { ...p, output: { ...o, value: o.value.slice(-SAVED_OUT) } };
         if (o.type === 'content' || o.type === 'json' || o.type === 'error-json') {
           const s = JSON.stringify(o.value);
           if (s.length > SAVED_OUT) return { ...p, output: { type: 'text' as const, value: s.slice(-SAVED_OUT) } };
         }
-        return p;
+        return { ...p, output: o };
       }),
     };
   return m;
