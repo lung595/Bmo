@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Shapes
 import qs.DCommon.Widgets
 import "../common"
 import "../face"
@@ -145,27 +146,48 @@ Item {
             }
         }
 
-        // a soft light behind his screen while he listens (the listening sign's glow)
-        Rectangle {
+        // a soft light behind his screen while he listens (the listening sign's glow), fading out from its middle
+        Shape {
+            id: glow
             readonly property bool on: !!stage.now?.listen && stage.now.sign !== "pill" && stage.full
             anchors.horizontalCenter: face.horizontalCenter
-            y: face.y + face.height * 0.18
-            width: face.width * 0.62
-            height: width * 0.62
-            radius: height / 2
-            color: "#7dff9a"
+            y: face.y + face.height * 0.08
+            width: face.width * 0.95
+            height: width
             visible: on
-            opacity: 0.25
+            opacity: 0.5
+            ShapePath {
+                strokeColor: "transparent"
+                fillGradient: RadialGradient {
+                    centerX: glow.width / 2
+                    centerY: glow.height / 2
+                    centerRadius: glow.width / 2
+                    focalX: centerX
+                    focalY: centerY
+                    GradientStop {
+                        position: 0
+                        color: Qt.rgba(0.49, 1, 0.6, 0.7)
+                    }
+                    GradientStop {
+                        position: 1
+                        color: Qt.rgba(0.49, 1, 0.6, 0)
+                    }
+                }
+                PathRectangle {
+                    width: glow.width
+                    height: glow.height
+                }
+            }
             SequentialAnimation on opacity {
-                running: true
+                running: glow.on
                 loops: Animation.Infinite
                 NumberAnimation {
-                    to: 0.5
+                    to: 0.9
                     duration: 900
                     easing.type: Easing.InOutSine
                 }
                 NumberAnimation {
-                    to: 0.15
+                    to: 0.35
                     duration: 900
                     easing.type: Easing.InOutSine
                 }
