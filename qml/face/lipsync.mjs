@@ -12,6 +12,14 @@ export function addTrack(tracks, from, shapes, lenMs, now) {
     return keep.concat([{ from: from, len: lenMs / 1000, shapes: shapes }]);
 }
 
+// A song's note at ms from its sound's start: [start ms, length ms] of the note sung then, or null between notes.
+// The song's mouth is a track like a sentence's (its shapes hold each vowel for its note): this tells how long the
+// note goes on, for what the face does on a long one
+export function noteAt(notes, ms) {
+    for (const n of notes) if (ms >= n[0] && ms < n[0] + n[1]) return n;
+    return null;
+}
+
 // The mouth at time x, or "" when no sentence plays then
 export function mouthAt(tracks, x) {
     let on = null;

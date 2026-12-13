@@ -26,6 +26,13 @@ function fxDraw(ctx, v, s, ink, f) {
         ctx.fill();
     };
     ctx.globalAlpha = f.a === undefined ? 1 : f.a;
+    if (f.note) {
+        // a music note (1: a quaver, 2: two beamed), black ink round it like the rest
+        noteShape(ctx, c, R, f.note, ink * 0.8, MONO || C.ink);
+        noteShape(ctx, c, R, f.note, 0, MONO || f.col);
+        ctx.globalAlpha = 1;
+        return;
+    }
     if (f.gas) {
         // a gas cloud in volume: more lumps, a darker belly, a light top, and smell lines
         lobes = [
@@ -70,6 +77,55 @@ function fxDraw(ctx, v, s, ink, f) {
         blob(0, f.col || C.dust);
     }
     ctx.globalAlpha = 1;
+}
+
+// A music note at c, R its size: the heads tilted, the stems up, the flag (or the beam of two); grow: the ink's
+// width round it
+function noteShape(ctx, c, R, kind, grow, col) {
+    var heads =
+            kind === 2
+                ? [
+                      [-0.85, 0.3],
+                      [0.85, 0],
+                  ]
+                : [[0, 0]],
+        tilt = -0.4;
+    ctx.fillStyle = col;
+    ctx.strokeStyle = col;
+    ctx.lineCap = "round";
+    ctx.lineWidth = R * 0.3 + 2 * grow;
+    ctx.beginPath();
+    heads.forEach(function (h) {
+        var hx = c[0] + h[0] * R,
+            hy = c[1] + h[1] * R;
+        for (var k = 0; k <= 16; k++) {
+            var a = (k / 16) * 2 * Math.PI,
+                ex = (R * 0.62 + grow) * Math.cos(a),
+                ey = (R * 0.45 + grow) * Math.sin(a);
+            var px = hx + ex * Math.cos(tilt) - ey * Math.sin(tilt),
+                py = hy + ex * Math.sin(tilt) + ey * Math.cos(tilt);
+            if (k) ctx.lineTo(px, py);
+            else ctx.moveTo(px, py);
+        }
+        ctx.closePath();
+    });
+    ctx.fill();
+    ctx.beginPath();
+    var top = heads.map(function (h) {
+        var x = c[0] + h[0] * R + R * 0.5,
+            y = c[1] + h[1] * R;
+        ctx.moveTo(x, y - R * 0.1);
+        ctx.lineTo(x, y - R * 2.3);
+        return [x, y - R * 2.3];
+    });
+    if (kind === 2) {
+        ctx.moveTo(top[0][0], top[0][1]);
+        ctx.lineTo(top[1][0], top[1][1]);
+    } else {
+        ctx.moveTo(top[0][0], top[0][1]);
+        ctx.quadraticCurveTo(top[0][0] + R * 0.95, top[0][1] + R * 0.55, top[0][0] + R * 0.6, top[0][1] + R * 1.4);
+    }
+    ctx.stroke();
 }
 
 // The green cloud out of his back end (rear: just off his back's bottom, in the world): it puffs out, swells,

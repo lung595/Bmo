@@ -8,6 +8,7 @@ import "lipsync.mjs" as Lipsync
 import "moves.mjs" as Moves
 import "poses.mjs" as Poses
 import "projection.mjs" as Projection
+import "sing.mjs" as Sing
 import "skate.mjs" as Skate
 import "swap.mjs" as Swap
 import "swap-comic.mjs" as SwapComic
@@ -250,6 +251,37 @@ Item {
     }
     function hush() {
         mouthTracks = [];
+        // stopped before its end: he stops singing at once (at its end the pose eases out by itself)
+        if (song && clock - songFrom < song.len / 1000 - 0.15)
+            song = null;
+    }
+
+    // A song he sings (sing.mjs), the daemon's take: its notes and pages, and when its sound starts on the clock.
+    // Its mouth comes as a sentence's does (speak)
+    property var song: null
+    property real songFrom: 0
+    // a click on him while he sings: the chat stops the song
+    signal stopRequested
+    // at: when the song's sound starts (ms since the epoch); s: the song as the daemon sends it
+    function sing(at, s) {
+        singAt(clock + (at - Date.now()) / 1000, s);
+    }
+    function singAt(from, s) {
+        songFrom = from;
+        song = s;
+    }
+    // Seconds into the song at the drawing of time x on the idle's clock, or null when he does not sing then
+    function songX(x) {
+        const sx = clock - (face.t - x) - songFrom;
+        return song && Sing.weight(song, sx) > 0 ? sx : null;
+    }
+    function singing() {
+        return songX(face.t) !== null;
+    }
+    // Spider-Verse: the song's page now ({ mo, u }), or null
+    function songMoment() {
+        const sx = songX(face.t);
+        return sx === null ? null : Sing.moment(song, sx);
     }
 
     function poseAt(t) {
@@ -306,6 +338,10 @@ Item {
             Poses.sit(seat, actSeat);
             Poses.rise(o, seat, actSeat, ax / actRise);
         }
+        // he sings: the sway on the beat, the notes, his eyes on the long notes (a move or a gag takes over)
+        const sx = songX(t);
+        if (sx !== null && ax >= actLen)
+            Sing.pose(o, song, sx);
         if (voiced)
             o.screen.mouth = voiced;
         // the board on its own, knocked away with him
@@ -606,6 +642,8 @@ Item {
 
     // A click: the button stays down a moment, his face answers for about a second
     function poke(id) {
+        if (singing())
+            stopRequested();
         pressUntil = clock + 0.15;
         reaction = Poses.REACTIONS[id] || null;
         reactUntil = clock + (id === "body" ? 0.3 : 1.0);
@@ -639,6 +677,8 @@ Item {
         const moving = scene !== "" || grab.dragging || Math.abs(yawVel) + Math.abs(pitchVel) > 0.05 || (act !== "" && clock - actFrom < actLen + holdLen() + 0.6) || tubeRunning() || (tvW > 0.001 && tvW < 0.999);
         if (moving)
             return maxFps;
+        if (singing())
+            return comic ? 12 : Math.min(maxFps, danceFps);
         // Spider-Verse draws on twos anyway; sitting in front of a video he hardly moves
         if (grooveW > 0.001)
             return comic ? 12 : Math.min(maxFps, danceFps);
@@ -803,6 +843,8 @@ Item {
                 // the dance's freeze frame holds the drawing of its beat while the music goes on
                 const gh = inScene ? null : face.grooveHold;
                 const hu = inScene ? -1 : gh ? (face.clock - gh.from) * SwapComic.COMIC_PACE : face.holdU();
+                // a song's page lives on the beat around him as he sings: the drawing goes on
+                const sm = inScene || gh || hu >= 0 ? null : face.songMoment();
                 const ct = inScene ? SwapComic.comicTime(face.sceneT) : {
                     "a": face.drawTime(),
                     "fz": -1,
@@ -818,8 +860,8 @@ Item {
                     "dt": 1 / (face.rateAt(x) || 12),
                     "scene": inScene,
                     "fz": ct.fz,
-                    "u": ct.u,
-                    "mo": gh ? gh.mo : hu >= 0 ? face.holdNow() : null,
+                    "u": sm ? sm.u : ct.u,
+                    "mo": gh ? gh.mo : hu >= 0 ? face.holdNow() : sm ? sm.mo : null,
                     "key": (inScene ? "s" : "i") + th + (from ? ":" + from.turn : ""),
                     // the lines boil when the drawing changes
                     "boil": face.boil,
