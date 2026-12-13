@@ -364,12 +364,17 @@ export async function serve(): Promise<void> {
     refreshProfile().catch((e) => console.error(`bmo: PC profile not made: ${e?.message}`));
   // the PC guides: checked at the start (an unchanged source is not read again), and when a plugin comes, changes or goes
   if (process.env.BMO_GUIDES !== 'off') {
-    // then a reminder of BMO's that waits for Sands moves into it, if it came
+    // then a reminder of BMO's that waits for Sands moves into it, if it came. One refresh at a time: they share
+    // guides.json's tmp file
+    let refreshing: Promise<unknown> = Promise.resolve();
     const guides = () =>
-      refreshGuides().then((b) => {
-        console.error(`bmo: guides ready (${Object.keys(b.guides.targets).length} targets)`);
-        return movePending(direct);
-      });
+      (refreshing = refreshing
+        .catch(() => {})
+        .then(() => refreshGuides())
+        .then((b) => {
+          console.error(`bmo: guides ready (${Object.keys(b.guides.targets).length} targets)`);
+          return movePending(direct);
+        }));
     guides().catch((e) => console.error(`bmo: guides not made: ${e?.message}`));
     watchPlugins(guides);
     // Sands turned back on in DMS's settings: its folder stays as it was
