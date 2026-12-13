@@ -77,6 +77,8 @@ Details, order and open questions: [ROADMAP.md](ROADMAP.md).
 
 ## License
 
-[MIT](LICENSE) © lung595, for the code and the docs.
+[MIT](LICENSE) © lung595, for the code and the docs. One exception: the expressive voice's files in
+[`assets/voice/expressive`](assets/voice/expressive) (interjection takes made with fish-speech 1.5, and the voice sample they
+clone) are CC-BY-NC-SA-4.0, non-commercial: see [their license](assets/voice/expressive/LICENSE).
 
 heyBMO is a fan project. BMO and _Adventure Time_ belong to Cartoon Network. No art or audio from the show is in this repository. BMO's voice (`assets/voice/bmo.onnx`) is a fan-made Piper voice by brenpoly, MIT: see [its credits](assets/voice/README.md).

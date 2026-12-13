@@ -2,3 +2,4 @@
 * text=auto
 # BMO's voice model: binary, never diffed or normalised
 *.onnx binary
+*.wav binary
