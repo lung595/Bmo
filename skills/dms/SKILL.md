@@ -1,11 +1,11 @@
 ---
 name: dms
-description: Dux Modular Shell (DMS), the bar and shell around the desktop - its IPC, notifications, do-not-disturb, theme, wallpaper, restarting it.
+description: Dux Modular Shell (DMS, formerly DankMaterialShell), the bar and shell around the desktop - its IPC, notifications, do-not-disturb, theme, wallpaper, restarting it.
 ---
 
 # DMS, the shell
 
-DMS (Dux Modular Shell, `dms` command) draws the bar, the Island where BMO lives, the notifications, the launcher and
+DMS (Dux Modular Shell, formerly DankMaterialShell; the `dms` command) draws the bar, the Island where BMO lives, the notifications, the launcher and
 the settings, on Quickshell.
 
 ## Talk to it
