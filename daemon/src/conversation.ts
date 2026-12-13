@@ -105,6 +105,8 @@ export class Conversation {
   private answering: string | null = null;
   // a `set` that came during the reply, applied at its end
   private deferred: Record<string, unknown> | null = null;
+  // the Island closed during the turn: its brains stop once it is over
+  private coolAfter = false;
   // this turn's reply is said aloud; its <say> block as it streams, cut into sentences (the first from 4 words, so
   // the voice starts sooner); the utterance saying it
   private speakTurn = false;
@@ -446,6 +448,10 @@ export class Conversation {
     const d = this.deferred;
     this.deferred = null;
     if (d) this.set(d);
+    if (this.coolAfter) {
+      this.coolAfter = false;
+      this.brains.cool();
+    }
   }
 
   // a new conversation: every brain forgets, the next message starts it; resolves once the old brains wrote their
@@ -698,9 +704,11 @@ export class Conversation {
   // turns, the session resumed at the next message. The daemon's idle quit still ends everything.
   async warm(on: boolean): Promise<void> {
     if (!on) {
-      if (!this.busy) this.brains.cool();
+      if (this.busy) this.coolAfter = true;
+      else this.brains.cool();
       return;
     }
+    this.coolAfter = false;
     if (!this.brains.settings.speed.warm) return;
     // most messages go to the small model when Automatic model is on
     const cur = this.brains.current();

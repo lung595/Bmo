@@ -109,9 +109,9 @@ test('the Island opens: the next turn finds its claude process running; closed: 
   // closed during the turn: nothing stops
   await conv.warm(false);
   assert.equal(log.includes('stop'), false);
+  // ...it stops once the turn is over
   answer();
   await tick();
-  await conv.warm(false);
   assert.equal(log.at(-1), 'stop');
   // open again: it starts again, resuming the session
   await conv.warm(true);
