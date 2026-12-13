@@ -68,7 +68,9 @@ run leaves nothing in `/tmp`. The daemon's tests also get a home and a runtime f
 The MCP tests run a fake `niri`, `dms` and `claude`; nothing touches the running shell or your history. The
 daemon's tests run it in a temp folder with fake model servers (`daemon/test/fakes.ts`), a fake `claude`, a fake
 Piper, a fake expressive worker and `pw-play` that only log (never the real expressive voice: `isolate.ts` points
-`BMO_EXPRESSIVE` at a temp folder); `test/qml/facebox.test.ts` loads the chat's FaceBox headless with Qt's `qml`
+`BMO_EXPRESSIVE` at a temp folder, and turns the PC guides off, `BMO_GUIDES=off`, unless a test wants them). The
+guides' tests build them from a fake DMS and plugins folder (`daemon/test/guides-desk.ts`) with a fake `run` and a
+fake summary; `lasagnes.test.ts` runs the whole timer request against a fake `dms` that answers as Sands does; `test/qml/facebox.test.ts` loads the chat's FaceBox headless with Qt's `qml`
 and is skipped without it. `test/qml/blocks.test.ts` draws replies with tables, bar charts and gauges the same way
 (`BlocksProbe.qml`); `BMO_BLOCKS_OUT=<dir>` keeps their PNGs to look at. A chat view that imports DMS or Quickshell
 is tested in a `test/qml/tst_*.qml` run by Qt's `qmltestrunner` (`-import test/qml/stubs`: a few stand-ins for
@@ -143,7 +145,19 @@ A phrasing in `RULES` (`daemon/src/quick.ts`), French and English, matched whole
 languages and an English `<say>` line, and the tool call it makes (`one(tool, args, texts)`). Read what you need
 first (the apps, the devices) and hand over (`null`) when nothing or several things fit; ask one question when a
 value is missing. Never a phrasing that could mean something else (a bare "stop"). Add the order and a near miss
-that must go to the model in `daemon/test/quick.test.ts`.
+that must go to the model in `daemon/test/quick.test.ts`. An order to a DMS plugin calls `dms_ipc` and finds its
+target in the guides (`timerTarget`), never by a fixed name; its words come from what the call answered and read
+back (`daemon/test/quick-timer.test.ts`).
+
+### Help BMO use a DMS plugin
+
+BMO learns a plugin from its own files (`daemon/src/guides.ts`); nothing in heyBMO names it. What reads best, in the
+plugin's README or `docs/*.md`: one line per function, `dms ipc call <target> <function> <args>   # what it does`,
+in a code block (a table row with the call in backticks and its meaning in the next cell works too). Else a
+comment right above each function of its `IpcHandler`. A function that answers in words when it did nothing
+(`return "No timer"`) teaches the failure; a read function named `status`, `list` or `get…` is what BMO reads after
+an action to check it. After a change, the guide is made again within seconds (the plugins folder is watched); see
+it with `dms_ipc` and the target alone, or in `~/.local/share/heybmo/knowledge/guides.json`.
 
 ### Add a skill
 

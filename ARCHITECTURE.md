@@ -98,7 +98,11 @@ Settings › Approvals: `system_info` (System info: the PC's state from /proc an
 `~/.cache/dms/notification_history.json`, `notify-send`, do-not-disturb through `dms ipc`); `list_windows`,
 `focus_window`, `move_window`, `screenshot` (Windows and screenshots: niri; a screen through `dms screenshot`,
 which leaves the clipboard alone, a window through niri, whose copy to the clipboard is undone; the picture goes
-to the model as an MCP image). A change to a control
+to the model as an MCP image); `dms_ipc` (DMS and its plugins, below: a target alone gives its guide; a call is
+checked against it, runs as `dms ipc call` through the same gate as `run_shell`, and its answer is judged: "No
+timer", not found, an error, a non-zero exit or nothing at all is an error for the model and a red failed row in the
+chat (`failed` on `ran` and on the `Cmd`), and after an action the target's read function shows its effect on the
+same row). `run_shell` judges a `dms ipc call` the same way. A change to a control
 a card shows listens a moment for the user's `override`, so the model learns the user kept their value.
 Everything a tool hands back to the model goes through the secret masker (`safety/mask.ts`, in `run.ts`'s
 `text()`).
@@ -147,24 +151,47 @@ model picked by default is Claude Sonnet 5.5, with plain requests going to Haiku
 
 - **Knows this PC** (`profile`): `knowledge.ts` writes `~/.local/share/heybmo/knowledge/pc.md` at the daemon's
   start from read-only commands (os-release, lscpu, pactl, bluetoothctl, nmcli, lpstat, xdg-user-dirs, dnf,
-  flatpak, `niri msg`, `dms ipc show`): about 1.7k characters, ~400 tokens, no serial, no secret, home as `~`. It
-  goes at the end of the system prompt, which stays the same between turns and is cached. `pc-detail.md` holds
-  what is too long for it (every other DMS IPC function, the screens; theme's and brightness's are in the profile
-  itself), read with `read_file` when needed. `prefs.md`
+  flatpak, `niri msg`): about 1.5k characters, ~400 tokens, no serial, no secret, home as `~`. It goes at the end
+  of the system prompt, which stays the same between turns and is cached. `pc-detail.md` holds what is too long for
+  it (the screens), read with `read_file` when needed. The DMS targets follow, one line each, from the PC guides
+  (below). `prefs.md`
   (the `memory` tool's lines) follows under "What the user asked you to remember". The prompt's "Where to look
   first" line says which tool or command answers what.
+- **The PC guides** (`guides.ts`, `shared/guides.ts`): what each DMS IPC target does, so BMO calls it right. For
+  each plugin in `~/.config/dms/plugins` with an `IpcHandler`: the `dms ipc call <target> <function> …` lines of
+  its README and `docs/` (code lines with a `# comment`, backticked calls, table rows), completed by the comment
+  above each QML function, the literal answers its source returns ("No timer" becomes a failure answer) and `dms
+  ipc show`'s typed signatures. DMS's own targets come from its QML (`/usr/share/quickshell/dms`, the user's copy,
+  or `DMS_SHELL_DIR`); `niri msg`, `nmcli`, `wpctl` and `playerctl` give their `--help`, trimmed to their commands.
+  A plugin whose doc has no IPC line and whose functions have no comment gets its doc summarised by the light
+  model: one `claude -p` call for all of them, never more per update, retried at the next refresh if it failed.
+  Each source has a fingerprint (plugin.json's version, its docs, its QML; DMS's version and QML; the help
+  text): an unchanged one is not made again. They are made at the daemon's start and when the plugins folder or a
+  plugin's folder changes (an install, an update, a removal: `watchPlugins`, 3 s after things settle), into
+  `~/.local/share/heybmo/knowledge/guides.json`: secrets masked, home as `~`, 200 characters a function, 3000 a
+  guide. The prompt lists the targets (`promptLines`, 3.6k characters at most: the plugins first, the panels on
+  one line, the targets BMO's own tools cover on another, the plugins installed but off, and a systemd reminder
+  when no timer plugin is there); `dms_ipc` with a target alone gives the whole guide.
 - **Quick commands** (`quick`): `quick.ts` matches a plain order in French or English against fixed phrasings
   (anchored whole: "monte le son de spotify" is not "monte le son"), reads what it needs (`list_apps`, the paired
   devices, the outputs, the networks) and calls the same bmo-pc tools through `Brains.call` (`PcTools.call`), so
   the gate, the cards and the access categories are the same as a model's. Something missing gets one question;
   a question mark, two orders, a name that fits nothing go to the model. The exchange is kept like a reply (`by`
   "quick command", no tokens) and the next model turn reads it before its message (`quickNote`). Each reply
-  has two or three lines in his voice, picked with the conversation's `rand` (tests: the first).
+  has two or three lines in his voice, picked with the conversation's `rand` (tests: the first). Timers read the
+  guides: the one timer plugin there is (Sands' `smartTimer`: a target whose `start` takes a text) gets `start "30
+  min lasagnes"`, `add`, `stop`, `pause`, `resume`, `undo`, `snooze`, `clear` or `status`, the reply reading the
+  state `dms_ipc` read back; "how long is left?" is the one question it answers itself. With no timer plugin, or it
+  off, or DMS down, a reminder from a user systemd timer (`systemd-run --user … notify-send`, after its card);
+  several timer plugins, a time of day or more numbers go to the model.
 - **Automatic model** (`routing`): `router.ts` sends a plain request to the small model (`routing.small`, Claude
   Haiku 5.5 by default, a local model as well) and the rest (pictures, long or multi-step, why and how, fixing,
   installing, updating, cleaning, backups, writing) to the model picked, which also stands behind the small one if
   it fails. A short follow-up stays with the model of the turn before. The reply says `<model> · auto`, and ASK THE
-  BIG MODEL sends the question again with `big` (no quick command, no routing).
+  BIG MODEL sends the question again with `big` (no quick command, no routing). A PC call of the small model that
+  fails (not one the user refused, nor a category off) stops it there: the big model takes the same turn, told what
+  failed with the target's guide (`takeOver`), the small model's words kept before its own (`handOver`); the reply
+  says `<model> · after <small> failed`.
 - **Ready when open** (`warm`): the chat sends `warm` when it opens (the Island or the window) and when it closes.
   Open, `Conversation.warm` starts the bmo-pc server of the quick commands (`PcTools`) and the claude process the
   next turn will use (`ClaudeCliBrain.warm`: the small model's when Automatic model is on, the same prompt, so the

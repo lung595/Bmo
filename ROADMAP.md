@@ -54,7 +54,8 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] Terminal and files.
 - [x] The clipboard, the notifications and do-not-disturb, the windows and screenshots, each with its own Off / Ask / Allowed in Settings › Approvals.
 - [x] Skills: his own (PC care, Fedora updates, niri, DMS), plus caveman and ponytail, for every brain.
-- [ ] Web search, timers and reminders, the calendar and a todo list.
+- [x] DMS and its plugins through their own docs (the PC guides), and timers: Sands, or a systemd reminder without it.
+- [ ] Web search, reminders, the calendar and a todo list.
 - [x] Live widgets in the chat: Wi-Fi and Bluetooth, volume and music, screen, battery and power; you always win over Bmo.
 - [ ] A "/" menu like Claude Code's, with pickers for /model, /wifi and the rest.
 - [x] Safe actions run at once. Files and shell ask with a card in the chat that shows the command and why; admin goes through pkexec. A spoken "yes" comes later.
