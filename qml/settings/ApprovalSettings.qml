@@ -7,7 +7,7 @@ import qs.Widgets
 import "../common"
 
 // Settings › Approvals: what BMO may do without a card. The trust level, the access categories (system info,
-// clipboard, notifications, windows and screenshots, Obsidian notes: off, ask or allowed) and the kinds of commands always allowed
+// clipboard, notifications, windows and screenshots, Obsidian notes, music: off, ask or allowed) and the kinds of commands always allowed
 // from a card. They live in the daemon (~/.config/heybmo/approvals.json),
 // which the PC tools read at every call. Admin and private places always ask, whatever is set here.
 Column {
@@ -44,6 +44,11 @@ Column {
             "key": "notes",
             "name": "Obsidian notes",
             "text": "Search and read the notes of your Obsidian vault. Creating, adding to, sorting, merging or summarizing notes always shows a card first, whatever is set here, and Undo puts them back. A note is never deleted: a merge moves the old one to the vault's trash."
+        },
+        {
+            "key": "music",
+            "name": "Music",
+            "text": "Play an album, a playlist, an artist or a song you ask for: in Feishin (its remote control), your music folder, YouTube Music or a Spotify link. Searching never asks."
         }
     ]
     readonly property int levelIndex: Math.max(0, levels.indexOf(link.trustLevel))

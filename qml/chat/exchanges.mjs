@@ -5,6 +5,7 @@
 // The icon and the word a tool gives an exchange on the rail
 export const TOPICS = {
     media_control: ["music_note", "music"],
+    play_music: ["library_music", "music"],
     volume: ["volume_up", "volume"],
     list_windows: ["select_window", "windows"],
     focus_window: ["select_window", "windows"],

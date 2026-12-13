@@ -1,0 +1,199 @@
+// play_music: finds an album, a playlist, an artist or a song by name and plays it. Feishin first (its server's
+// search, through its remote control), then the music folder (played by mpv), or on request YouTube Music
+// (yt-dlp finds it, mpv plays it) or a Spotify link (MPRIS OpenUri). Searching shows no card; playing does, as
+// the music category of Settings › Approvals says (off, ask, allowed).
+import { spawn } from 'node:child_process';
+import { loadTrust } from '../../../shared/trust.ts';
+import { type Answer, gate } from '../island.ts';
+import { refused, run, text } from '../run.ts';
+import { feishinRemote, openFeishin, playFeishin, searchFeishin } from './feishin.ts';
+import { type Item, type Kind, localLibrary, musicDir, rank } from './find.ts';
+
+export const SOURCES = ['feishin', 'local', 'youtube', 'spotify'] as const;
+export type Ask = {
+  action: 'play' | 'search';
+  kind: Kind | 'any';
+  name: string;
+  artist?: string;
+  source?: (typeof SOURCES)[number];
+};
+// what was found: where, the items to play, the other matches, and how to play them
+type Found = { where: string; items: Item[]; others: Item[]; play: () => Promise<string> };
+
+// a source that has nothing: why, for the answer
+function miss(notes: string[], why: string): null {
+  notes.push(why);
+  return null;
+}
+
+const line = (it: Item) => `${it.kind} "${it.name}"${it.artist && it.kind !== 'artist' ? ` by ${it.artist}` : ''}`;
+
+// A Spotify link as its URI (spotify:album:…), else ''
+export function spotifyUri(s: string): string {
+  const m =
+    s.match(/^spotify:(album|playlist|artist|track):([A-Za-z0-9]+)$/) ??
+    s.match(/^https:\/\/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(album|playlist|artist|track)\/([A-Za-z0-9]+)/);
+  return m ? `spotify:${m[1]}:${m[2]}` : '';
+}
+
+// mpv in the background, out of BMO's way (its MPRIS plugin lets media_control drive it); an error, or ''
+function mpv(target: string): Promise<string> {
+  return new Promise((done) => {
+    const p = spawn('mpv', ['--no-video', '--force-window=no', '--really-quiet', '--', target], {
+      detached: true,
+      stdio: 'ignore',
+    });
+    p.once('spawn', () => {
+      p.unref();
+      done('');
+    });
+    p.once('error', () => done('mpv is not installed (dnf install mpv).'));
+  });
+}
+
+async function fromFeishin(a: Ask, notes: string[]): Promise<Found | null> {
+  const r = feishinRemote();
+  if (!r) return miss(notes, 'Feishin is not installed.');
+  if (!r.enabled)
+    return miss(notes, "Feishin's remote control is off: the user turns it on in Feishin › Settings › Remote control.");
+  try {
+    const s = await openFeishin(r);
+    let all: Item[];
+    try {
+      const kinds: Kind[] = a.kind === 'any' ? ['album', 'playlist', 'song'] : [a.kind];
+      const term = a.kind === 'artist' ? a.artist || a.name : a.name;
+      all = (await Promise.all(kinds.map((k) => searchFeishin(s, k, term)))).flat();
+    } finally {
+      s.close();
+    }
+    let items: Item[];
+    if (a.kind === 'artist') {
+      // the albums of that artist, under the artist's name as Feishin spells it
+      const want = a.artist || a.name;
+      items = rank(
+        all.map((it) => ({ ...it, name: it.artist, artist: '' })),
+        want,
+      ).slice(0, 20);
+      items = all.filter((it) => items.some((x) => x.id === it.id));
+      if (!items.length) return miss(notes, `Feishin has no album by "${want}".`);
+      const artist: Item = { kind: 'artist', name: items[0].artist, artist: '', id: '' };
+      return { where: 'Feishin', items: [artist], others: items, play: () => withFeishin(r, items) };
+    }
+    items = rank(all, a.name, a.artist);
+    if (!items.length) return miss(notes, `Feishin found nothing for "${a.name}".`);
+    return {
+      where: 'Feishin',
+      items: items.slice(0, 1),
+      others: items.slice(1, 8),
+      play: () => withFeishin(r, items.slice(0, 1)),
+    };
+  } catch (e) {
+    return miss(notes, (e as Error).message);
+  }
+}
+
+async function withFeishin(r: NonNullable<ReturnType<typeof feishinRemote>>, items: Item[]) {
+  try {
+    const s = await openFeishin(r);
+    try {
+      return await playFeishin(s, items);
+    } finally {
+      s.close();
+    }
+  } catch (e) {
+    return (e as Error).message;
+  }
+}
+
+function fromLocal(a: Ask, notes: string[]): Found | null {
+  const all = localLibrary().filter((it) => a.kind === 'any' || it.kind === a.kind);
+  const items = a.kind === 'artist' ? rank(all, a.artist || a.name) : rank(all, a.name, a.artist);
+  if (!items.length) return miss(notes, `Nothing in the music folder (${musicDir()}) matches "${a.name}".`);
+  return {
+    where: 'the music folder',
+    items: items.slice(0, 1),
+    others: items.slice(1, 8),
+    play: () => mpv(items[0].id),
+  };
+}
+
+// YouTube Music's own search: its first album or playlist, or its songs for a song, an artist or anything
+async function fromYoutube(a: Ask, notes: string[]): Promise<Found | null> {
+  const section = a.kind === 'album' ? 'albums' : a.kind === 'playlist' ? 'community+playlists' : 'songs';
+  const q = encodeURIComponent([a.name, a.artist].filter(Boolean).join(' ')).replace(/%20/g, '+');
+  const url = `https://music.youtube.com/search?q=${q}#${section}`;
+  const name = [a.name, a.artist].filter(Boolean).join(' ');
+  if (section === 'songs') {
+    // mpv plays the search itself: the songs it finds, the best first
+    const it: Item = { kind: a.kind === 'any' ? 'song' : a.kind, name, artist: '', id: url };
+    return { where: 'YouTube Music', items: [it], others: [], play: () => mpv(url) };
+  }
+  const r = await run('yt-dlp', ['--flat-playlist', '-J', '--playlist-end', '1', url], { timeout: 30000 });
+  let first = '';
+  try {
+    first = String(JSON.parse(r.out).entries?.[0]?.url ?? '');
+  } catch {}
+  if (!first) return miss(notes, r.code ? `yt-dlp failed: ${r.out.split('\n').pop()}` : 'YouTube Music found nothing.');
+  const it: Item = { kind: a.kind as Kind, name, artist: '', id: first };
+  return { where: 'YouTube Music (its first match)', items: [it], others: [], play: () => mpv(first) };
+}
+
+function fromSpotify(a: Ask, notes: string[]): Found | null {
+  const uri = spotifyUri(a.name);
+  if (!uri)
+    return miss(
+      notes,
+      'Spotify plays only a link here (spotify:album:… or open.spotify.com/…): it has no search without its paid-account API.',
+    );
+  const kind = uri.split(':')[1] as Kind | 'track';
+  const it: Item = { kind: kind === 'track' ? 'song' : kind, name: uri, artist: '', id: uri };
+  return {
+    where: 'Spotify',
+    items: [it],
+    others: [],
+    play: async () => {
+      const r = await run('gdbus', [
+        'call',
+        '--session',
+        '--dest',
+        'org.mpris.MediaPlayer2.spotify',
+        '--object-path',
+        '/org/mpris/MediaPlayer2',
+        '--method',
+        'org.mpris.MediaPlayer2.Player.OpenUri',
+        uri,
+      ]);
+      return r.code ? 'Spotify is not running (open it first).' : '';
+    },
+  };
+}
+
+export async function playMusic(a: Ask): Promise<Answer> {
+  const access = loadTrust().music;
+  if (access === 'off')
+    return text(
+      'The user turned music off (Settings › Approvals). Say so; do not try another way, such as run_shell.',
+      true,
+    );
+  const notes: string[] = [];
+  const source = a.source ?? (spotifyUri(a.name) ? 'spotify' : undefined);
+  let f: Found | null = null;
+  if (source === 'spotify') f = fromSpotify(a, notes);
+  else if (source === 'youtube') f = await fromYoutube(a, notes);
+  else {
+    if (source !== 'local') f = await fromFeishin(a, notes);
+    if (!f && source !== 'feishin') f = fromLocal(a, notes);
+  }
+  if (!f) return text(`${notes.join('\n')}${source ? '' : '\nYouTube Music (source youtube) can look further.'}`, true);
+  const others = f.others.length ? `\nOther matches: ${f.others.map(line).join('; ')}` : '';
+  if (a.action === 'search') return text(`Found on ${f.where}: ${f.items.map(line).join('; ')}${others}`);
+  const what = `${line(f.items[0])} on ${f.where}`;
+  const { yes, io } = await gate(
+    { title: access === 'allowed' ? `Play ${what}` : `Play ${what}?`, detail: f.items[0].id || what, kind: 'music' },
+    access === 'allowed',
+  );
+  if (!yes) return refused;
+  const err = await f.play();
+  io?.done(err ? 1 : 0, err || undefined);
+  return err ? text(err, true) : text(`Playing ${what}.${others}`);
+}

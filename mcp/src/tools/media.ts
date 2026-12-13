@@ -2,6 +2,8 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { change } from '../island.ts';
+import { KINDS } from '../music/find.ts';
+import { playMusic, SOURCES } from '../music/play.ts';
 import { ok, run, text } from '../run.ts';
 
 export function registerMedia(s: McpServer): void {
@@ -13,6 +15,25 @@ export function registerMedia(s: McpServer): void {
       inputSchema: { action: z.enum(['play', 'pause', 'playPause', 'next', 'previous', 'stop', 'list']) },
     },
     async ({ action }) => ok(await run('dms', ['ipc', 'call', 'mpris', action])),
+  );
+
+  s.registerTool(
+    'play_music',
+    {
+      description:
+        "Play (or only search) a precise album, playlist, artist or song by name: Feishin, the user's main player " +
+        "(its server's library), then the music folder; YouTube Music or a Spotify link only when asked. Give the " +
+        'title in name and the artist apart ("Discovery", "Daft Punk"); for an artist, the artist in name. Leave ' +
+        'source out unless the user names a player. Playing shows the user a card first.',
+      inputSchema: {
+        action: z.enum(['play', 'search']).default('play'),
+        kind: z.enum([...KINDS, 'any']).default('any'),
+        name: z.string().min(1).max(300).describe('the title, the artist for kind artist, or a Spotify link'),
+        artist: z.string().max(200).optional(),
+        source: z.enum(SOURCES).optional(),
+      },
+    },
+    (a) => playMusic(a),
   );
 
   s.registerTool(

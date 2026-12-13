@@ -124,6 +124,7 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
       'notes',
       'notifications',
       'open_app',
+      'play_music',
       'power_profile',
       'read_file',
       'run_shell',

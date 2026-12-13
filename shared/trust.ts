@@ -6,7 +6,8 @@
 //   the access categories, each off, ask (a card) or allowed (no card; the chat still shows its row):
 //     systemRead: system_info (allowed by default); clipboard (read and write it); notifications (read, send,
 //     do-not-disturb); windows (list, focus and move windows, screenshots); notes (the Obsidian vault: reads; its
-//     changes show a card whatever it says); these four ask by default
+//     changes show a card whatever it says); music (play an album, a playlist, an artist or a song: play_music);
+//     these five ask by default
 //   allow: the commands the user always allows ("journalctl", "git status"), whatever the level but ask
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -22,6 +23,7 @@ export const CATEGORIES = {
   notifications: 'ask',
   windows: 'ask',
   notes: 'ask',
+  music: 'ask',
 } as const;
 export type Category = keyof typeof CATEGORIES;
 export const CATEGORY_KEYS = Object.keys(CATEGORIES) as Category[];
