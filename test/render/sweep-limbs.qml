@@ -11,8 +11,9 @@ import "../../qml/face/projection.mjs" as Projection
 // (the steps end "tail" seconds after it), "comic" (one line a drawing held, as Spider-Verse paints) }] }.
 // A step's line: its time, his near side, the box's corners, then each arm and leg: its points along it in body
 // heights from the sheet's origin, the pass that draws each (z: 1 before the box, 2 after), where between two points
-// the pass changes (cuts), what the box does to each point (raw: 1 hides it, 2 under it, 0 beside it) and what the
-// pose gave the limb (given).
+// the pass changes (cuts), what the box does to each point (raw: 1 hides it, 2 under it, 0 beside it), what the
+// pose gave the limb (given), how many of its first points are its stem (abreast of its socket's face) and the
+// edges of that face the stem is cut along (edges). shows: the box's six faces that face the viewer.
 Window {
     id: sweep
 
@@ -53,6 +54,8 @@ Window {
             "p": g.pts.map(p => [Math.round((p[0] - o.ox) / o.s * 1e5) / 1e5, Math.round((p[1] - o.oy) / o.s * 1e5) / 1e5]),
             "z": g.lab.join(""),
             "cuts": g.cuts,
+            "stem": g.stem,
+            "edges": g.edges.map(e => [(e[0][0] - o.ox) / o.s, (e[0][1] - o.oy) / o.s, (e[1][0] - o.ox) / o.s, (e[1][1] - o.oy) / o.s]),
             "given": [].concat(...g.given),
             "raw": g.raw.join(""),
             "d": g.dir,
@@ -76,6 +79,7 @@ Window {
         return {
             "t": face.clock,
             "near": tr.near,
+            "shows": tr.shows,
             "aw": 0.036,
             "box": box,
             "armL": limb(tr.arms[-1], o),

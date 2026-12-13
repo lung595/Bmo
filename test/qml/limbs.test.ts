@@ -1,5 +1,6 @@
 // The limbs keep their shape from one step to the next: no arm, hand, leg or foot jumps, changes length, flips its
-// bend or goes over the box or under it at once, through his turns, moves, falls, dances and tricks
+// bend or goes over the box or under it at once, through his turns, moves, falls, dances and tricks; and none grows
+// out of the face beside its socket's
 // (test/render/sweep-limbs.ts drives the real Face.qml without painting; needs Qt 6's `qml`, skipped without it).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -30,14 +31,26 @@ test('the idle wave hands the arms no jump', () => {
   }
 });
 
+// one sweep of each kind for the tests below
+const list = scenarios();
+let smooth: ReturnType<typeof sweep> | undefined, held: ReturnType<typeof sweep> | undefined;
+const swept = () => (smooth ??= sweep(list));
+const sweptHeld = () => (held ??= sweep(comicScenarios()));
+
 test('no limb jumps through the turns, moves, falls, dances and tricks', { skip: !QML }, async () => {
-  const list = scenarios();
-  const bad = await jumps(await sweep(list), list);
+  const bad = await jumps(await swept(), list);
   assert.equal(bad.length, 0, told(bad));
 });
 
 test('Spider-Verse: no drawing paints a limb on the wrong side of the box', { skip: !QML }, async () => {
-  const bad = (await sweep(comicScenarios())).filter((x) => !x.body);
+  const bad = (await sweptHeld()).filter((x) => !x.body);
+  assert.equal(bad.length, 0, told(bad));
+});
+
+// an arm leaves the box through its side, a leg through the bottom: seen edge on or turned away, that face leaves
+// the limb no room on the sheet, and its first stretch was painted on the face beside it (the front, most often)
+test('no arm or leg grows out of the face beside its socket', { skip: !QML }, async () => {
+  const bad = [...(await swept()), ...(await sweptHeld())].filter((x) => x.kind === 'socket');
   assert.equal(bad.length, 0, told(bad));
 });
 

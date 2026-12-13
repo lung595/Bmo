@@ -33,15 +33,38 @@ export type Scenario = {
   tail?: number;
   comic?: boolean;
 };
-type Limb = { p: number[][]; z: string; raw: string; given: number[]; cuts?: number[]; d?: number[]; k?: number };
-type Step = { t: number; near: number; box: number[][]; armL: Limb; armR: Limb; legL: Limb; legR: Limb };
+type Limb = {
+  p: number[][];
+  z: string;
+  raw: string;
+  given: number[];
+  cuts?: number[];
+  stem?: number;
+  edges?: number[][];
+  d?: number[];
+  k?: number;
+};
+type Step = {
+  t: number;
+  near: number;
+  shows?: boolean[];
+  box: number[][];
+  armL: Limb;
+  armR: Limb;
+  legL: Limb;
+  legR: Limb;
+};
 const LIMBS = ['armL', 'armR', 'legL', 'legR'] as const;
 
 // What a step may change beyond its neighbours, in body heights (190 px in the Island). aim: how far a hand's
 // fingertips go when it turns about the wrist; over: the length of a limb that goes over the box or under it at
 // once; wrong: the points of a limb well inside the box's outline painted on the other side of the box than where
-// they are (an arm has 25, a leg 17)
-export const LIMITS = { jump: 0.012, len: 0.012, bend: 0.012, aim: 0.012, over: 0.012, wrong: 0 };
+// they are (an arm has 25, a leg 17); socket: how far a limb's stem (the stretch still abreast of its socket's face)
+// is painted across an edge of that face, onto the face beside it: an arm that grows out of the front of the box
+export const LIMITS = { jump: 0.012, len: 0.012, bend: 0.012, aim: 0.012, over: 0.012, wrong: 0, socket: 0.004 };
+// the faces limbs leave the box through, as in a step's shows (0 and 1 the sides, 2 the bottom), and half a limb's width
+const SOCKET = { armL: 0, armR: 1, legL: 2, legR: 2 };
+const HALF = 0.018;
 // a hand's length from the wrist to its fingertips (body.mjs: 0.55 of an arm's width)
 const HAND = 0.55 * 0.036;
 export type Kind = keyof typeof LIMITS;
@@ -381,6 +404,44 @@ function beyond(c: number[], i: number): number {
   return c[i] - 2 * (near[near.length >> 1] ?? 0);
 }
 
+// How far a limb's stem is painted across an edge of its socket's face onto a face that shows beside it, or over the
+// box at all when its socket's face is turned away. The edges
+// come from the box's corners (cx, cy, cz in turn: 4, 2 and 1 in a corner's number); an edge the drawing cuts the
+// stem along (the limb's edges) lets nothing across
+function spill(st: Step, limb: (typeof LIMBS)[number]): number {
+  const l = st[limb],
+    f = SOCKET[limb],
+    a = f >> 1,
+    bit = [4, 2, 1];
+  let worst = 0;
+  if (!st.shows || !l.stem) return 0;
+  // abreast of a face turned away the limb is behind the box: none of it is painted over the box's outline
+  if (!st.shows[f]) {
+    const hl = hull(st.box);
+    for (let k = 0; k < l.stem; k++) if (l.z[k] === '2') worst = Math.max(worst, HALF + inside(hl, l.p[k]));
+    return worst;
+  }
+  for (let u = 0; u < 3; u++)
+    for (let side = 0; side < 2; side++) {
+      if (u === a || !st.shows[2 * u + side]) continue;
+      const on = (i: number, ax: number, v: number) => (i & bit[ax] ? 1 : 0) === v,
+        ends = st.box.filter((_, i) => on(i, a, f & 1) && on(i, u, side)),
+        face = st.box.filter((_, i) => on(i, u, side)),
+        c = [0, 1].map((k) => face.reduce((sum, q) => sum + q[k], 0) / 4),
+        len = Math.hypot(ends[1][0] - ends[0][0], ends[1][1] - ends[0][1]) || 1,
+        n = [-(ends[1][1] - ends[0][1]) / len, (ends[1][0] - ends[0][0]) / len],
+        away = (c[0] - ends[0][0]) * n[0] + (c[1] - ends[0][1]) * n[1] > 0 ? -1 : 1;
+      const near = (e: number[], i: number, j: number) =>
+        Math.hypot(e[i] - ends[0][0], e[i + 1] - ends[0][1]) + Math.hypot(e[j] - ends[1][0], e[j + 1] - ends[1][1]) <
+        4e-3;
+      if ((l.edges ?? []).some((e) => near(e, 0, 2) || near(e, 2, 0))) continue;
+      for (let k = 0; k < l.stem; k++)
+        if (l.z[k] === '2')
+          worst = Math.max(worst, HALF - away * ((l.p[k][0] - ends[0][0]) * n[0] + (l.p[k][1] - ends[0][1]) * n[1]));
+    }
+  return worst;
+}
+
 // Every step at which a limb does more than LIMITS over a scenario's steps. held: the steps are drawings held on
 // twos, which jump from one to the next as the style wants; only what one drawing can get wrong counts
 export function analyse(name: string, steps: Step[], held = false): Finding[] {
@@ -397,7 +458,15 @@ export function analyse(name: string, steps: Step[], held = false): Finding[] {
     return false;
   });
   for (const limb of LIMBS) {
-    const ch: Record<Kind, number[]> = { jump: [0], len: [0], bend: [0], aim: [0], over: [0], wrong: [0] },
+    const ch: Record<Kind, number[]> = {
+        jump: [0],
+        len: [0],
+        bend: [0],
+        aim: [0],
+        over: [0],
+        wrong: [0],
+        socket: [0],
+      },
       given = [0];
     let prev = measure(steps[0][limb], steps[0].box);
     for (let i = 1; i < steps.length; i++) {
@@ -426,14 +495,17 @@ export function analyse(name: string, steps: Step[], held = false): Finding[] {
       // the length inside the outline that changed pass since the step before
       ch.over.push(m.two.reduce((sum, x, k) => sum + Math.abs(x - prev.two[k]) * m.inBox[k], 0));
       ch.wrong.push(wrong);
+      ch.socket.push(spill(steps[i], limb));
       prev = m;
     }
-    for (const kind of held ? (['wrong'] as Kind[]) : (Object.keys(LIMITS) as Kind[]))
+    for (const kind of held ? (['wrong', 'socket'] as Kind[]) : (Object.keys(LIMITS) as Kind[]))
       for (let i = 1; i < steps.length; i++) {
         // a limb may move as far again as what the pose gave it moved (a hand 0.15 from its forearm's control
         // point turns 1 rad when that moves 0.15)
         const v =
-          kind === 'wrong' ? ch[kind][i] : beyond(ch[kind], i) - (kind === 'aim' ? (given[i] / 0.15) * HAND : given[i]);
+          kind === 'wrong' || kind === 'socket'
+            ? ch[kind][i]
+            : beyond(ch[kind], i) - (kind === 'aim' ? (given[i] / 0.15) * HAND : given[i]);
         if (v > LIMITS[kind])
           out.push({
             kind,
@@ -460,12 +532,15 @@ export async function sweep(list: Scenario[], face = FACE): Promise<Finding[]> {
   return found;
 }
 
+// what one step gets wrong on its own, however fine the steps
+const still = (x: Finding) => x.kind === 'wrong' || x.kind === 'socket';
+
 // The limbs' own findings that are jumps: a fast move shrinks when the steps are four times finer, a jump stays
 // (a hand that crosses the box in two frames at 60 changes more in a step than LIMITS and is still one motion)
 export async function jumps(found: Finding[], list: Scenario[], face?: string): Promise<Finding[]> {
   const own = found.filter(mine),
     fine = list
-      .filter((sc) => !sc.comic && own.some((x) => x.scenario === sc.name && x.kind !== 'wrong'))
+      .filter((sc) => !sc.comic && own.some((x) => x.scenario === sc.name && !still(x)))
       .map((sc) => ({
         ...sc,
         dt: sc.dt / 4,
@@ -476,7 +551,7 @@ export async function jumps(found: Finding[], list: Scenario[], face?: string): 
     again = (await sweep(fine, face)).filter(mine);
   return own.filter(
     (x) =>
-      x.kind === 'wrong' ||
+      still(x) ||
       again.some(
         (y) => y.scenario === x.scenario && y.kind === x.kind && y.limb === x.limb && Math.abs(y.t - x.t) < 1 / 30,
       ),
