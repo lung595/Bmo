@@ -600,12 +600,19 @@ function draw(ctx, o) {
             return up(f.n);
         }),
         all = [];
-    vis.forEach(function (f) {
+    // the silhouette is the whole box's, the faces turned away too: the rounding between two faces belongs to
+    // both, so a face that turns into view finds its corners already there and the outline never jumps
+    faces.forEach(function (f) {
         f.pts = rrect(0, 0, 2 * f.hu, 2 * f.hv, RND).map(function (q) {
             return L(onFace(f, q[0], q[1]));
         });
         all = all.concat(f.pts);
     });
+    // the buttons stand proud of his front, so in profile they show past its edge: with his front turned away
+    // they are drawn first, under the box, and leave its outline as slowly as they came into it; so is the
+    // hatch, which hangs out of his back when it is open
+    if (!flat && !up(faces[0].n)) front(faces[0], true);
+    if (!flat && !up(faces[1].n)) back(true);
     // the silhouette first, so the gaps the rounded corners leave are filled and inked
     poly(ctx, hull(all), C.side, true, ink * 2.3);
     if (!flat) {
@@ -662,7 +669,7 @@ function draw(ctx, o) {
         else if (f.id === "right" || f.id === "left") side(f.id === "right" ? 1 : -1);
     });
 
-    function front(f) {
+    function front(f, keysOnly) {
         var F = function (pts, dz) {
             return pts.map(function (q) {
                 return L(onFace(f, q[0], q[1] + 0, dz));
@@ -679,6 +686,7 @@ function draw(ctx, o) {
             poly(ctx, F(pts, rz), id === o.press ? shade(col, 0.8) : col, true, ink * 0.8);
             TOUCH.buttons.push({ id: id, pts: F(pts, rz) });
         };
+        if (keysOnly) return keys();
         fringe(function () {
             poly(ctx, F(rrect(0, 0.24, 0.46, 0.38, 0.05)), null, true, ink);
         });
@@ -736,42 +744,45 @@ function draw(ctx, o) {
             ]);
         }
         poly(ctx, F(rrect(-0.12, -0.04, 0.3, 0.025, 0.004)), C.slot, true, ink * 0.8);
-        raised(circle(0.22, -0.04, 0.018), C.blue, "blue");
-        var cx0 = -0.17,
-            cy0 = -0.16,
-            a1 = 0.065,
-            b1 = 0.022;
-        raised(
-            [
-                [cx0 - b1, cy0 + a1],
-                [cx0 + b1, cy0 + a1],
-                [cx0 + b1, cy0 + b1],
-                [cx0 + a1, cy0 + b1],
-                [cx0 + a1, cy0 - b1],
-                [cx0 + b1, cy0 - b1],
-                [cx0 + b1, cy0 - a1],
-                [cx0 - b1, cy0 - a1],
-                [cx0 - b1, cy0 - b1],
-                [cx0 - a1, cy0 - b1],
-                [cx0 - a1, cy0 + b1],
-                [cx0 - b1, cy0 + b1],
-            ],
-            C.dpad,
-            "dpad",
-        );
-        raised(
-            [
-                [0.06, -0.12],
-                [0.11, -0.12],
-                [0.085, -0.075],
-            ],
-            C.tri,
-            "tri",
-        );
-        raised(circle(0.2, -0.14, 0.034), C.green, "green");
-        raised(circle(0.1, -0.23, 0.052), C.red, "red");
-        raised(rrect(-0.2, -0.36, 0.09, 0.026, 0.013), C.blue, "pillL");
-        raised(rrect(-0.07, -0.36, 0.09, 0.026, 0.013), C.blue, "pillR");
+        keys();
+        function keys() {
+            raised(circle(0.22, -0.04, 0.018), C.blue, "blue");
+            var cx0 = -0.17,
+                cy0 = -0.16,
+                a1 = 0.065,
+                b1 = 0.022;
+            raised(
+                [
+                    [cx0 - b1, cy0 + a1],
+                    [cx0 + b1, cy0 + a1],
+                    [cx0 + b1, cy0 + b1],
+                    [cx0 + a1, cy0 + b1],
+                    [cx0 + a1, cy0 - b1],
+                    [cx0 + b1, cy0 - b1],
+                    [cx0 + b1, cy0 - a1],
+                    [cx0 - b1, cy0 - a1],
+                    [cx0 - b1, cy0 - b1],
+                    [cx0 - a1, cy0 - b1],
+                    [cx0 - a1, cy0 + b1],
+                    [cx0 - b1, cy0 + b1],
+                ],
+                C.dpad,
+                "dpad",
+            );
+            raised(
+                [
+                    [0.06, -0.12],
+                    [0.11, -0.12],
+                    [0.085, -0.075],
+                ],
+                C.tri,
+                "tri",
+            );
+            raised(circle(0.2, -0.14, 0.034), C.green, "green");
+            raised(circle(0.1, -0.23, 0.052), C.red, "red");
+            raised(rrect(-0.2, -0.36, 0.09, 0.026, 0.013), C.blue, "pillL");
+            raised(rrect(-0.07, -0.36, 0.09, 0.026, 0.013), C.blue, "pillR");
+        }
     }
 
     // The old TV's switch: what shows (the picture, his face or nothing) squeezed about the screen's centre to a
@@ -1157,20 +1168,20 @@ function draw(ctx, o) {
 
     // The back: five vents, a slot, and the battery compartment behind its hatch (hinged
     // at its bottom edge, 4 screws). The batteries sit inside: the opening clips them.
-    function back() {
+    function back(doorOnly) {
         var Bk = function (pts, dz) {
             return pts.map(function (q) {
                 return L([q[0], q[1], z0 - (dz || 0)]);
             });
         };
-        for (var i = -2; i <= 2; i++)
+        for (var i = -2; i <= 2 && !doorOnly; i++)
             poly(ctx, Bk(rrect(i * 0.1, B + 0.81, 0.036, 0.17, 0.018)), C.vent, true, ink * 0.9);
-        poly(ctx, Bk(rrect(0, B + 0.16, 0.2, 0.03, 0.012)), C.slot, true, ink * 0.8);
+        if (!doorOnly) poly(ctx, Bk(rrect(0, B + 0.16, 0.2, 0.03, 0.012)), C.slot, true, ink * 0.8);
         var hx = 0.16,
             hy0 = B + 0.3,
             hy1 = B + 0.62,
             door = rrect(0, (hy0 + hy1) / 2, 2 * hx, hy1 - hy0, 0.02);
-        if (hatch > 0.02) {
+        if (hatch > 0.02 && !doorOnly) {
             var hole = Bk(door);
             poly(ctx, hole, shade(C.hole, 0.62), false);
             ctx.save();
