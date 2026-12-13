@@ -39,9 +39,7 @@ Item {
     signal placing
 
     function play(key, value, ctx) {
-        const r = Reactions.reaction(key, value, Object.assign({
-            "listenSign": "both"
-        }, ctx ?? {}));
+        const r = Reactions.reaction(key, value, ctx);
         if (!r)
             return;
         now = r;
