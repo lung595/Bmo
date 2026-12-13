@@ -110,6 +110,47 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- Closing the Island or the window during a click-to-talk now stops the mic, so the room is no longer recorded in the background.
+- If the daemon dies or restarts, the chat no longer stays stuck listening and no longer shows approval cards for requests that are gone.
+- The approval card, command rows and the reply's tables and charts now show text exactly as written: markup cannot hide part of a command, and they never load remote pictures.
+- A long command in an approval card can be scrolled, with a hint, so you can read all of it before Allow.
+- Holding Enter no longer approves one queued request after another.
+- Skipping, pausing or seeking a song while BMO learns its tempo now makes him learn it again. Turning Dance to music off and on also gets the tempo back, so he no longer dances at a guessed 110 bpm.
+- Code blocks tagged python3, c++, Bash and similar no longer show or copy the tag as part of the code.
+- If a pick-up of BMO in the bar or the Island is cancelled (overview, lock, the bar going away), his lifted face no longer stays frozen over every window
+- A scene or settings question that could not open the Island is dropped instead of playing at some later opening (e.g. a stale battery swap hours later)
+- BMO's sleep state is checked again when his bar or Island face comes back after a sleep boundary passed
+- An API key saved while the daemon link is down stays in its field, and Test no longer stays disabled after the link drops
+- Scripts/install-whisper.sh checks the whisper model and the VAD against pinned sha256 hashes and no longer keeps a cut VAD download
+- Read-only commands that could still read all of home without a card now ask: diff -r, git --no-index, grep -d recurse, sort --files0-from and ps e. git grep -O, which could run any program, asks too.
+- A glob with a character class like [[:punct:]] can no longer hide a private file such as ~/.bash_history from the approval card.
+- Claude Code's ~/.claude/.credentials.json and a thread's /proc/<pid>/task/<tid>/environ are now private places.
+- At 'everything but admin', a command line BMO cannot parse now asks when it touches ~/.config/heybmo, ~/.config/gh and similar places written with ~ or $HOME, or when it uses mv, cp, chmod, find or rsync.
+- Stop and the 10-minute limit now end every part of a piped command (journalctl -f | grep), so the row no longer stays running forever.
+- BMO now gets the newest end of a long command output instead of a slice from the middle.
+- The chat row of a command shows secrets masked, with no broken accented characters, and updates at most ten times a second.
+- If the daemon's bmo-pc crashes, it starts again at the next PC tool or quick command.
+- Settings › Provider › Test with a wrong URL says nothing answers at that URL, instead of 'does not know the model ""'.
+- A rate limit or a model that is still loading no longer turns tools off for good for a local model.
+- Read_file reads only the start of a file, so a huge log or /dev/zero can no longer fill the memory.
+- An app hidden in ~/.local/share/applications is no longer listed or launched from its system copy.
+- An approval card for a very long command shows its start and end with a mark where it was cut, and it shows the gate's reason.
+- Opening the Island with the claude brain and Quick commands off no longer starts an unused bmo-pc.
+- Daemons started at the same time no longer leave spare copies running, and a spare one quitting no longer deletes the live daemon's socket.
+- The daemon no longer quits in the middle of a turn that runs longer than 10 minutes, or every 10 minutes while a chat is open (which reloaded the voice each time).
+- A dictation the chat lost track of no longer keeps recording. The next dictation starts over and no longer transcribes minutes of room audio. Closing the chat stops the mic.
+- Two dictations close together no longer overwrite or delete each other's recording.
+- Security: versioned interpreters (python3.15, perl5.x), luajit and command wrappers (stdbuf, flock, taskset, bwrap and others), plus flatpak run, busctl call and uv run, can no longer be always allowed. Rules already saved are dropped.
+- A reply made only of commands, with no words, now stays in the history after a reconnect or a restart.
+- Heybmo with an empty text prints its usage instead of hanging.
+- Privacy: the daemon log no longer keeps a reminder's label.
+- Faster: --start, --clear and heybmo questions no longer load the whole daemon.
+- A song or recorded line no longer goes silent about 2 s in when the expressive voice finishes loading.
+- Remove no longer runs when dnf or apt-get would also remove other packages that need the ones BMO installed (such as akmod-nvidia with make). The page lists those packages instead. zypper offers no Remove until it has the same check.
+- The expressive voice can no longer hang when a light-voice line and its load-time warm-up overlap.
+- An install asked for while a system-package removal runs now starts when the removal ends, and the daemon can idle out again.
+- The voices are found under XDG_DATA_HOME / BMO_DATA_DIR, where the installer puts them.
+- The local AI engine's disk size counts each linked library once (about 872 MB instead of 905 MB).
 - A long rizz line no longer runs out of its bubble and off the panel, the bubble no longer sits on the panel's border and over BMO's head, and BMO no longer stands high in the panel with a third of it empty under his feet.
 - A comic word no longer leaves the sheet ("CLICK !" at the right, a long song word at both sides, any word as it pops in), and the halftone dots no longer slide with BMO while he sings.
 - A comic panel no longer costs three times a frame at rest: 20 ms a paint instead of 35, and 35 ms instead of 105 on a 2× display, where it could not hold its 12 drawings a second. Its dots are tiles laid at once, sharp at any display scale, instead of about a thousand circles.
