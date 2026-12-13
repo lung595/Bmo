@@ -14,7 +14,7 @@ import { BRAIN_DIR, CACHE_DIR, DATA_DIR, IDLE_MS, SOCKET_PATH, TEMPO_FILE } from
 import { Conversation } from './conversation.ts';
 import { Dictation } from './dictation.ts';
 import { Dictionary } from './dictionary.ts';
-import { refreshGuides, watchPlugins } from './guides.ts';
+import { refreshGuides, watchPlugins, watchTurnedOn } from './guides.ts';
 import { loadHistory } from './history.ts';
 import { ITEMS } from './install/catalog.ts';
 import { power, probe } from './install/detect.ts';
@@ -25,7 +25,7 @@ import { logged } from './log.ts';
 import { showNames } from './names.ts';
 import { Brains } from './providers/hub.ts';
 import { isProvider } from './providers/registry.ts';
-import { direct, movePending } from './quick.ts';
+import { direct, movePending, SANDS } from './quick.ts';
 import { Speaker, voiceReady } from './speech.ts';
 import { TempoCache } from './tempo-cache.ts';
 import { dictationReady } from './voice.ts';
@@ -312,6 +312,8 @@ export async function serve(): Promise<void> {
       });
     guides().catch((e) => console.error(`bmo: guides not made: ${e?.message}`));
     watchPlugins(guides);
+    // Sands turned back on in DMS's settings: its folder stays as it was
+    watchTurnedOn(guides, SANDS);
   }
   await rm(SOCKET_PATH, { force: true });
   const server = createServer((c) => {

@@ -2,7 +2,8 @@
 // Sands from its registry on the card, fake systemd-run and systemctl, and the real bmo-pc. "Timer 30 min lasagnes":
 // the reminder from systemd (a card), Sands installed (a card), the timer started in Sands for the time left, read
 // back, and only then the systemd timer stopped (no card: it is BMO's own). And when its card is said no to and
-// Sands is installed later by hand, the daemon sees it come and moves the reminder with no chat. No model answers.
+// Sands is installed later by hand, or turned back on in DMS's settings, the daemon sees it come and moves the
+// reminder with no chat. No model answers.
 import assert from 'node:assert/strict';
 import { chmod, cp, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -13,14 +14,15 @@ import { makeDesk } from './guides-desk.ts';
 
 // Sands is there once installed; its status shows the time the start asked ("29 min 59 s lasagnes")
 const DMS = String.raw`here=$(dirname "$0")
+# Sands off or not there: DMS has no such target
+case "$*" in "ipc call smartTimer "*) [ -e "$here/installed" ] || { echo "Target not found."; exit 0; } ;; esac
 case "$*" in
   "ipc show")
     printf 'target plugins\n  function enable(pluginId: string): string\n  function status(pluginId: string): string\n'
-    [ -e "$here/installed" ] && printf 'target smartTimer\n  function start(text: string): string\n  function stop(): string\n  function status(): string\n' ;;
+    ! [ -e "$here/installed" ] || printf 'target smartTimer\n  function start(text: string): string\n  function stop(): string\n  function status(): string\n' ;;
   "ipc call plugins status smartTimer") echo "PLUGIN_NOT_FOUND: smartTimer" ;;
   "plugins install smartTimer") touch "$here/installed"; echo "Installed smartTimer" ;;
-  "ipc call plugins enable smartTimer") echo "PLUGIN_ENABLE_SUCCESS: smartTimer" ;;
-  "ipc call smartTimer start "*) printf '%s' "$5" > "$here/started"; echo "Started: Lasagnes" ;;
+  "ipc call plugins enable smartTimer") echo "PLUGIN_ENABLE_SUCCESS: smartTimer" ;;  "ipc call smartTimer start "*) printf '%s' "$5" > "$here/started"; echo "Started: Lasagnes" ;;
   "ipc call smartTimer status")
     t=$(awk '{t=0; for(i=1;i<NF;i++){ if($(i+1)=="min") t+=$i*60; if($(i+1)=="s") t+=$i }; print t}' "$here/started")
     echo "{\"count\":1,\"ringing\":false,\"timers\":[{\"id\":1,\"label\":\"Lasagnes\",\"phase\":\"running\",\"remaining\":$t,\"total\":$t}]}" ;;
@@ -47,7 +49,10 @@ before(async () => {
 after(() => ai.close());
 
 // a daemon with no timer plugin, the fakes in its bin, the cards answered as yes() says (their titles kept)
-async function desk(yes: (title: string) => boolean): Promise<{ d: Daemon; c: Client; bin: string; asked: string[] }> {
+async function desk(
+  yes: (title: string) => boolean,
+  off = false,
+): Promise<{ d: Daemon; c: Client; bin: string; asked: string[] }> {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-move-'));
   const bin = join(dir, 'bin');
   await mkdir(bin, { recursive: true });
@@ -55,8 +60,14 @@ async function desk(yes: (title: string) => boolean): Promise<{ d: Daemon; c: Cl
   await writeFile(join(bin, 'systemctl'), SYSTEMCTL);
   await chmod(join(bin, 'systemd-run'), 0o755);
   await chmod(join(bin, 'systemctl'), 0o755);
-  // the plugins folder the daemon watches, empty
+  // the plugins folder the daemon watches, empty; or Sands there but off in DMS's settings
   await mkdir(join(dir, 'config', 'dms', 'plugins'), { recursive: true });
+  if (off) {
+    await cp(join((await makeDesk()).plugins, 'smartTimer'), join(dir, 'config', 'dms', 'plugins', 'smartTimer'), {
+      recursive: true,
+    });
+    await writeFile(join(dir, 'config', 'dms', 'plugin_settings.json'), '{"smartTimer":{"enabled":false}}');
+  }
   await mkdir(join(dir, 'config', 'heybmo'), { recursive: true });
   await writeFile(
     join(dir, 'config', 'heybmo', 'providers.json'),
@@ -166,6 +177,37 @@ test('its card said no, Sands installed later by hand: the daemon sees it come a
     assert.equal(history.history.length, 2);
     assert.equal(asked.length, 2);
     console.error(`reminder moved once Sands came by hand: ${Date.now() - t0} ms after its folder`);
+  } finally {
+    await d.stop();
+  }
+});
+
+test("Sands there but off, its card said no, then turned on in DMS's settings: the reminder moves into it, no chat", async () => {
+  ai.script([{ text: ['no model should answer'] }]);
+  const { d, c, bin, asked } = await desk((title) => !/plugin on/.test(title), true);
+  try {
+    c.send({ type: 'say', text: 'mets un minuteur de 30 minutes pour les lasagnes' });
+    const done = await c.next('done', 30000);
+    assert.equal(done.text, "Sands est éteint : je t'envoie une notification dans 30 min pour les lasagnes.");
+    assert.deepEqual(asked, ['Bmo wants to run a command', 'Bmo wants to turn a DMS plugin on']);
+    const unit = done.cmds.find((x: any) => /^systemd-run/.test(x.command)).command.match(/--unit=(\S+)/)[1];
+    const made = d.log().match(/bmo: guides ready/g)?.length;
+    // Settings › Plugins: Sands on, DMS shows its target; the folder stays as it was
+    const t0 = Date.now();
+    await writeFile(join(bin, 'installed'), '');
+    await writeFile(join(d.dir, 'config', 'dms', 'plugin_settings.json'), '{"smartTimer":{"enabled":true}}');
+    const moved = new RegExp(`bmo: reminder ${unit} \\(lasagnes\\): moved into smartTimer, 1[78]\\d\\d s left`);
+    for (let i = 0; i < 800 && !moved.test(d.log()); i++) await new Promise((r) => setTimeout(r, 25));
+    assert.match(d.log(), moved);
+    assert.equal(d.log().match(/bmo: guides ready/g)?.length, (made ?? 0) + 1, 'the guides made again once');
+    assert.deepEqual(
+      (await readdir(bin)).filter((f) => f.startsWith('unit-')),
+      [],
+    );
+    const history = JSON.parse(await readFile(join(d.dir, 'history.json'), 'utf8'));
+    assert.equal(history.history.length, 2);
+    assert.equal(asked.length, 2);
+    console.error(`reminder moved once Sands was turned on in DMS's settings: ${Date.now() - t0} ms after the write`);
   } finally {
     await d.stop();
   }

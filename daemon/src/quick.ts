@@ -768,7 +768,7 @@ export const direct: Call = async (tool, a) => {
 // No timer plugin (or it is off, or DMS is down): a systemd timer of the user's sends a notification at the end.
 // run_shell shows the card (systemd-run is not a known safe command): the user sees what will run. Then Sands, on its
 // own card (DMS down: neither can work).
-const SANDS = 'smartTimer';
+export const SANDS = 'smartTimer';
 const reminder =
   (secs: number, name: string, shown: string, why: 'none' | 'off' | 'down', t: TargetGuide | null = null): Act =>
   async (lang, call) => {

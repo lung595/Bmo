@@ -3,7 +3,8 @@
 // fingerprint, one model call at most for the plugins without an IPC section), DMS's own targets, the commands' help,
 // the prompt's lines; and the shared checks: a call against its guide, an answer judged.
 import assert from 'node:assert/strict';
-import { appendFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -16,7 +17,15 @@ import {
   type TargetGuide,
   TIMER_FALLBACK,
 } from '../../shared/guides.ts';
-import { buildGuides, docCalls, promptLines, qmlHandlers, refreshGuides, watchPlugins } from '../src/guides.ts';
+import {
+  buildGuides,
+  docCalls,
+  promptLines,
+  qmlHandlers,
+  refreshGuides,
+  watchPlugins,
+  watchTurnedOn,
+} from '../src/guides.ts';
 import { fakeRun, makeDesk } from './guides-desk.ts';
 
 const summary = 'unclear.go: Starts the thing.\nunclear.reset: Puts everything back.';
@@ -297,6 +306,46 @@ test('a plugin installed or updated: the plugins folder watched, made again once
     // an update inside a plugin's own folder
     await appendFile(join(d.plugins, 'smartTimer', 'README.md'), '\nmore\n');
     for (let i = 0; i < 100 && n < 2; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(n, 2);
+  } finally {
+    stop();
+  }
+});
+
+test("Sands turned back on in DMS's settings: only its enabled flag going on counts, once the writes settle", async () => {
+  const file = join(await mkdtemp(join(tmpdir(), 'bmo-ps-')), 'plugin_settings.json');
+  // as DMS writes it: a new file over the old one
+  const put = async (o: object) => {
+    await writeFile(`${file}.tmp`, JSON.stringify(o));
+    await rename(`${file}.tmp`, file);
+  };
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  await put({ smartTimer: { enabled: false }, heybmo: { look: 'smooth' } });
+  let n = 0;
+  const stop = watchTurnedOn(async () => n++, 'smartTimer', file, 50);
+  try {
+    await wait(100);
+    // another plugin's setting, another setting of Sands while it is off: nothing
+    await put({ smartTimer: { enabled: false }, heybmo: { look: 'spiderverse' } });
+    await put({ smartTimer: { enabled: false, hourglassStyle: 'glassOfTime' }, heybmo: { look: 'spiderverse' } });
+    await wait(300);
+    assert.equal(n, 0);
+    // off to on: once, after a burst of writes, one of them half written
+    await put({ smartTimer: { enabled: true }, heybmo: { look: 'spiderverse' } });
+    await writeFile(file, '{"smartTimer": {"enab');
+    await put({ smartTimer: { enabled: true, hourglassStyle: 'glassOfTime' }, heybmo: { look: 'spiderverse' } });
+    for (let i = 0; i < 100 && !n; i++) await wait(20);
+    await wait(300);
+    assert.equal(n, 1);
+    // on to on: nothing
+    await put({ smartTimer: { enabled: true, hourglassStyle: 'dune' }, heybmo: { look: 'smooth' } });
+    await wait(300);
+    assert.equal(n, 1);
+    // off, then on again: once more
+    await put({ smartTimer: { enabled: false } });
+    await wait(300);
+    await put({ smartTimer: { enabled: true } });
+    for (let i = 0; i < 100 && n < 2; i++) await wait(20);
     assert.equal(n, 2);
   } finally {
     stop();

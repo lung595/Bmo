@@ -7,10 +7,10 @@
 // most one model call per refresh, every such plugin in it. Never a secret (masked), never a path of the user's beyond ~.
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { type FSWatcher, watch } from 'node:fs';
+import { type FSWatcher, readFileSync, watch } from 'node:fs';
 import { mkdir, readdir, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { maskSecrets } from '../../mcp/src/safety/mask.ts';
 import {
   argsOf,
@@ -35,6 +35,9 @@ const run: Run = (cmd, args) =>
   new Promise((done) => execFile(cmd, args, { timeout: 5000, maxBuffer: 4 << 20 }, (e, out) => done(e ? '' : out)));
 
 export const pluginsDir = (): string => join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'dms/plugins');
+// DMS's plugin settings: each plugin's enabled flag, as Settings › Plugins and `plugins enable` write it
+export const pluginSettingsFile = (): string =>
+  join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'dms/plugin_settings.json');
 
 // DMS's own QML: DMS_SHELL_DIR (dms's own override; set, it is the only place), the user's copy, the package's
 export async function shellDir(): Promise<string | null> {
@@ -581,6 +584,57 @@ export function watchPlugins(again: () => Promise<unknown>, root = pluginsDir(),
     stopped = true;
     clearTimeout(timer);
     for (const w of watchers) w.close();
+  };
+}
+
+// A plugin turned back on in DMS's settings, whose folder does not change: its enabled flag in DMS's plugin settings
+// watched, and again() only when it goes from off to on, once the writes settle. Any other change there (another
+// plugin, another setting, on to on) does nothing. Returns a stop.
+export function watchTurnedOn(
+  again: () => Promise<unknown>,
+  id: string,
+  file = pluginSettingsFile(),
+  settle = 3000,
+): () => void {
+  // null: being written (not JSON yet), read again at the next write; no file: off
+  const enabled = (): boolean | null => {
+    let text: string;
+    try {
+      text = readFileSync(file, 'utf8');
+    } catch {
+      return false;
+    }
+    try {
+      return JSON.parse(text)?.[id]?.enabled === true;
+    } catch {
+      return null;
+    }
+  };
+  let last = enabled();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const changed = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const on = enabled();
+      if (on === null) return;
+      const flipped = on && last === false;
+      last = on;
+      if (flipped) again().catch((e) => console.error(`bmo: guides not made: ${e?.message}`));
+    }, settle);
+    timer.unref?.();
+  };
+  // its folder: DMS writes the file anew (a rename), which a watch on the file itself would lose
+  let w: FSWatcher | undefined;
+  try {
+    w = watch(dirname(file), (_, name) => {
+      if (!name || name === basename(file)) changed();
+    });
+    w.on('error', () => {});
+    w.unref();
+  } catch {}
+  return () => {
+    clearTimeout(timer);
+    w?.close();
   };
 }
 

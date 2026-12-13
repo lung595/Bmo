@@ -202,9 +202,11 @@ model picked by default is Claude Sonnet 5.5, with plain requests going to Haiku
   back, and only then `systemctl --user stop bmo-timer-….timer`, which runs without a card (BMO's own units, by
   name: `programs.ts`). A refused start, a timer the status does not show, a failed stop or a reminder under 15 s
   from ringing keep the reminder, and the reply says why. A reminder that waits for Sands (none, off, its card said
-  no, DMS down) is kept in `~/.local/share/heybmo/reminders.json`; when Sands comes by itself (installed or turned
-  on from DMS's settings, the guides made again), `movePending` moves it in with the same checks, one try each, no
-  chat (only the log). The model's own `systemd-run` reminders are never kept there nor moved;
+  no, DMS down) is kept in `~/.local/share/heybmo/reminders.json`; when Sands comes by itself, the guides are made
+  again and `movePending` moves it in with the same checks, one try each, no chat (only the log). Installed: its
+  folder lands (`watchPlugins`). Turned back on in DMS's settings, its folder unchanged: `watchTurnedOn` watches
+  DMS's `plugin_settings.json` and acts only when Sands' `enabled` goes from off to on (the last value read kept,
+  3 s for the writes to settle); any other change there makes nothing again. The model's own `systemd-run` reminders are never kept there nor moved;
   several timer plugins, a time of day or more numbers go to the model.
 - **Automatic model** (`routing`): `router.ts` sends a plain request to the small model (`routing.small`, Claude
   Haiku 5.5 by default, a local model as well) and the rest (pictures, long or multi-step, why and how, fixing,
