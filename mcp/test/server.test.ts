@@ -61,6 +61,8 @@ async function stdioDesk(confirm: string, config?: object) {
     XDG_CONFIG_HOME: dir,
     XDG_RUNTIME_DIR: dir,
     XDG_CACHE_HOME: dir,
+    // Claude Code's folder, where BMO borrows two skills: the user's never reaches a test
+    CLAUDE_CONFIG_DIR: dir,
     PATH: bin + ':' + process.env.PATH,
   };
   await c.connect(
@@ -251,7 +253,7 @@ test('user wins: a change the user overrode tells Bmo so; show_widget reaches th
   }
 });
 
-test('load_skill: the full text of a skill by name, the list when unknown', async () => {
+test('load_skill: the full text of a skill by name (his own or borrowed), the list when unknown', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-skills-'));
   await mkdir(join(dir, 'songs'), { recursive: true });
   await writeFile(
@@ -259,12 +261,24 @@ test('load_skill: the full text of a skill by name, the list when unknown', asyn
     '---\nname: songs\ndescription: Make up a song\n---\nSing in 4 lines.\n',
   );
   process.env.BMO_SKILLS = dir;
-  const c = await stdioClient('no');
+  const { c, dir: claude } = await stdioDesk('no');
   try {
     assert.equal(textOf(await c.callTool({ name: 'load_skill', arguments: { name: 'songs' } })), 'Sing in 4 lines.');
     const miss: any = await c.callTool({ name: 'load_skill', arguments: { name: 'nope' } });
     assert.equal(miss.isError, true);
-    assert.match(textOf(miss), /There are: songs/);
+    assert.equal(textOf(miss), 'No skill "nope". There are: songs.');
+    // caveman, where Claude Code installed it, read at the call
+    const cave = join(claude, 'plugins/cache/caveman/4.1.0');
+    await mkdir(join(cave, 'skills/caveman'), { recursive: true });
+    await writeFile(
+      join(cave, 'skills/caveman/SKILL.md'),
+      '---\nname: caveman\ndescription: >\n  Terse.\n---\nFew words.\n',
+    );
+    await writeFile(
+      join(claude, 'plugins/installed_plugins.json'),
+      JSON.stringify({ plugins: { 'caveman@caveman': [{ installPath: cave }] } }),
+    );
+    assert.equal(textOf(await c.callTool({ name: 'load_skill', arguments: { name: 'caveman' } })), 'Few words.');
   } finally {
     await c.close();
     delete process.env.BMO_SKILLS;

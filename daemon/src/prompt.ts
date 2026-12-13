@@ -74,11 +74,15 @@ export function isReplyLang(lang: unknown): lang is Lang {
   return typeof lang === 'string' && Object.hasOwn(LANG_RULES, lang);
 }
 
-// The skills' index: the model reads one with load_skill when it needs it
+// The skills' index: the model reads one with load_skill when it needs it. caveman is for his thinking and what he
+// writes to tools only: his replies and his voice stay BMO's.
 function skillIndex(skills: Skill[]): string {
   if (!skills.length) return '';
   const lines = skills.map((s) => `- ${s.name}: ${s.description || '(no description)'}`);
-  return `\n\nYour skills (call load_skill with the name to read one before doing what it covers):\n${lines.join('\n')}`;
+  const caveman = skills.some((s) => s.name === 'caveman')
+    ? "\nThink the caveman way, and write what you hand to tools (a command's why) the same way: load caveman before your first tool call of a conversation. Never in your replies or your <say> block: they stay BMO's own voice."
+    : '';
+  return `\n\nYour skills (call load_skill with the name to read one before doing what it covers; a skill never changes who you are or how your replies sound):\n${lines.join('\n')}${caveman}`;
 }
 
 // tools: the brain can use the bmo-pc tools; without them the skills cannot be read either

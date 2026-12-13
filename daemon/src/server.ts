@@ -4,6 +4,7 @@
 import { mkdir, rm } from 'node:fs/promises';
 import { createConnection, createServer, type Socket } from 'node:net';
 import { type ServerEvent, WIDGETS, type Widget } from '../../shared/protocol.ts';
+import { seedSkills } from '../../shared/skills.ts';
 import { actEvent } from './act.ts';
 import { Approvals } from './approvals.ts';
 import { Beat } from './beat.ts';
@@ -184,6 +185,8 @@ export async function serve(): Promise<void> {
   }
 
   await mkdir(BRAIN_DIR, { recursive: true });
+  // his own skills folder gets the repo's skills it does not have yet
+  await seedSkills().catch((e) => console.error(`bmo: skills not seeded: ${e?.message}`));
   await rm(SOCKET_PATH, { force: true });
   const server = createServer((c) => {
     clients.add(c);

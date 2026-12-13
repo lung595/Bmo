@@ -1,0 +1,36 @@
+---
+name: fedora-updates
+description: Fedora updates - what is pending (dnf, flatpak, firmware), installing them, whether a reboot is needed. Fedora uses dnf5.
+---
+
+# Fedora updates
+
+This PC runs Fedora with dnf5 (the `dnf` command), Flatpak apps and fwupd firmware.
+
+## What is pending (read-only)
+
+- First `system_info` part `updates`: counts and names for dnf and flatpak (kept 10 minutes).
+- Details when asked: `dnf check-upgrade` (exit 100 means updates exist, not an error),
+  `flatpak remote-ls --updates`, `fwupdmgr get-updates` (firmware).
+- A kernel, mesa, systemd or glibc update usually needs a reboot: say so before.
+
+## Install (always asks; admin for dnf)
+
+- System packages: run_shell `dnf upgrade --refresh -y` with admin true. It can take minutes: the user sees the
+  output live.
+- Safer for a big batch: `dnf upgrade --offline -y` (admin), then the update happens at the next reboot; only
+  `dnf offline reboot` (admin) if the user says reboot now.
+- Flatpak apps: `flatpak update -y` (no admin for user installs; system installs may ask for the password in
+  their own dialog).
+- Firmware: `fwupdmgr update` only when the user asks for firmware by name.
+
+## After
+
+- Reboot needed? `dnf needs-restarting` (dnf5: exit 1 means yes). Never reboot on your own: ask.
+- A failed transaction: read the last lines of the output, then `dnf history list | head`. Do not retry blindly.
+
+## Never
+
+- No Fedora release upgrade (`dnf system-upgrade`) unless the user asks for that version by name.
+- No `dnf remove`, no repo or COPR change, no `--allowerasing` or `--skip-broken` without the user's yes on that
+  exact line.

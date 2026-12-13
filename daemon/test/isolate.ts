@@ -1,4 +1,4 @@
-// Loaded before every daemon test (package.json): the config, cache and data folders point to a fresh temp
+// Loaded before every daemon test (package.json): the config, cache, data and Claude Code folders point to a fresh temp
 // folder, so a test that forgets to set them never reads the user's providers, keys or failover chain, and a
 // daemon it starts can never call a real API with the user's key. The message's time line is off but where tested.
 import { mkdtempSync } from 'node:fs';
@@ -9,6 +9,8 @@ const root = mkdtempSync(join(tmpdir(), 'bmo-test-'));
 process.env.XDG_CONFIG_HOME = join(root, 'config');
 process.env.XDG_CACHE_HOME = join(root, 'cache');
 process.env.XDG_DATA_HOME = join(root, 'data');
+// no Claude Code plugin of the user's (BMO borrows two skills from there)
+process.env.CLAUDE_CONFIG_DIR = join(root, 'claude');
 process.env.BMO_HISTORY ??= join(root, 'history.json');
 // the brains get the exact text (conversation.test.ts checks the time line on its own)
 process.env.BMO_NOW_LINE ??= 'off';
