@@ -1,6 +1,7 @@
 // What the daemon's tests run against: a fake `secret-tool`, fake OpenAI-compatible and Anthropic servers that
 // stream like the real ones, and a daemon in its own temp folders with a client on its socket.
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createConnection, type Socket } from 'node:net';
@@ -249,9 +250,16 @@ export type Client = {
 // HOME, XDG folders, history and socket in a temp folder, with a fake `dms` (the Island is not opened), a fake
 // `secret-tool` (keyringDown: no secret service) and, when given, a fake `claude`; extra: more environment
 export async function startDaemon(
-  o: { extra?: NodeJS.ProcessEnv; dir?: string; claude?: string; keyringDown?: boolean } = {},
+  o: { extra?: NodeJS.ProcessEnv; dir?: string; claude?: string; keyringDown?: boolean; speed?: boolean } = {},
 ): Promise<Daemon> {
   const dir = o.dir ?? (await mkdtemp(join(tmpdir(), 'bmo-p-')));
+  // the brains answer every message as picked, unless a test asks for the speed settings (quick commands, the
+  // automatic model); a daemon started again on the same dir keeps the settings it saved
+  const settings = join(dir, 'config', 'heybmo', 'providers.json');
+  if (!o.speed && !existsSync(settings)) {
+    await mkdir(join(settings, '..'), { recursive: true });
+    await writeFile(settings, JSON.stringify({ speed: { quick: false, routing: { on: false } } }));
+  }
   const bin = join(dir, 'bin');
   await mkdir(bin, { recursive: true });
   await writeFile(join(bin, 'secret-tool'), SECRET_TOOL);

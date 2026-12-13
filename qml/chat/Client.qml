@@ -118,8 +118,9 @@ Scope {
     }
 
     // false when there is nothing to send or no daemon to send it to; dictated: the text came from the mic, heard:
-    // what the mic put in the field (the dictionary learns from the user's corrections)
-    function send(text, pics, dictated, heard) {
+    // what the mic put in the field (the dictionary learns from the user's corrections); big: the model picked
+    // answers, no quick command, no automatic model (the reply's "ask the big model")
+    function send(text, pics, dictated, heard, big) {
         text = text.trim();
         if ((!text && !(pics?.length)) || !socket.connected)
             return false;
@@ -128,7 +129,8 @@ Scope {
             "text": text,
             "images": pics ?? [],
             "look": comic ? "spiderverse" : "smooth",
-            "dictated": !!dictated
+            "dictated": !!dictated,
+            "big": !!big
         }, dictated && heard ? {
             "heard": heard
         } : {}));

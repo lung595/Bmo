@@ -6,7 +6,8 @@ import qs.DCommon.Widgets
 import qs.Widgets
 import "../common"
 
-// Settings › Brain: which provider BMO thinks with and how to reach it, its models, and the failover chain.
+// Settings › Brain: which provider BMO thinks with and how to reach it, its models, the failover chain and the
+// speed (quick commands, the PC profile, the automatic model).
 // Everything here lives in the daemon (BrainLink), keys in the keyring; only the provider and model in use are
 // also plugin settings, so the chat follows.
 Column {
@@ -178,6 +179,11 @@ Column {
     }
 
     FailoverList {
+        width: parent.width
+        link: brain.daemon
+    }
+
+    SpeedSettings {
         width: parent.width
         link: brain.daemon
     }

@@ -184,8 +184,9 @@ export type Message = {
 export type ClientMessage =
   // the chat or `heybmo "…"`: a message; images are absolute paths; look is the chat's Motion; dictated: it came
   // from the mic (Voice › Dictation speaks the reply); heard: what the mic put in the field, which the dictionary
-  // compares with the text to learn the user's corrections
-  | { type: 'say'; text: string; images?: string[]; look?: Look; dictated?: boolean; heard?: string }
+  // compares with the text to learn the user's corrections; big: the model the user picked answers, no quick
+  // command, no automatic model (the reply's "ask the big model")
+  | { type: 'say'; text: string; images?: string[]; look?: Look; dictated?: boolean; heard?: string; big?: boolean }
   // erase the whole timeline (reset: the same, its old name), or one exchange by its question's at
   | { type: 'clear' }
   | { type: 'reset' }

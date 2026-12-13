@@ -110,7 +110,7 @@ export async function serve(): Promise<void> {
         if (typeof m.text === 'string') {
           // a dictated text the user edited: the dictionary learns the corrections
           if (m.dictated === true && typeof m.heard === 'string') dictionary.learn(m.heard, m.text);
-          conversation.say(m.text, m.images, m.look, m.dictated === true);
+          conversation.say(m.text, m.images, m.look, m.dictated === true, m.big === true);
         }
         break;
       case 'speak':

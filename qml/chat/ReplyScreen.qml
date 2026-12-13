@@ -133,11 +133,12 @@ Rectangle {
                 fontFamily: screen.fontFamily
                 onCopyRequested: code => screen.copy(code)
             }
-            // failover: another brain answered, and which
+            // who answered when it was not the model picked: failover's brain, the small model (· auto) or a quick
+            // command, done without a model (Settings › Brain › Speed)
             Text {
                 width: parent.width
                 visible: !screen.live && !screen.ask && !!screen.client.shown?.by
-                text: "↪ answered by " + (screen.client.shown?.by ?? "")
+                text: screen.client.shown?.by === "quick command" ? "⚡ done without a model" : "↪ answered by " + (screen.client.shown?.by ?? "")
                 color: "#7fbf9a"
                 font.family: screen.fontFamily
                 font.features: {
@@ -154,6 +155,16 @@ Rectangle {
                 label: "Open settings"
                 roles: M3E.bmo
                 onClicked: screen.settingsRequested()
+            }
+            // the small model or a quick command answered: the same question again, to the model picked
+            M3Button {
+                readonly property string by: screen.client.shown?.by ?? ""
+                visible: !screen.live && !screen.ask && !screen.client.busy && (by === "quick command" || by.endsWith(" · auto"))
+                variant: "tonal"
+                icon: "replay"
+                label: "Ask the big model"
+                roles: M3E.bmo
+                onClicked: screen.client.send(screen.client.shown?.ask ?? "", [], false, "", true)
             }
             Text {
                 visible: screen.client.listening

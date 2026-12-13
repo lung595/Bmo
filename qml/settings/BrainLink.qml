@@ -42,6 +42,19 @@ Item {
             "words": [],
             "rules": []
         })
+    // Settings › Brain › Speed (shared/protocol.ts Speed): quick commands, the PC profile in his prompt, the
+    // automatic model and its small model
+    property var speed: ({
+            "quick": true,
+            "profile": true,
+            "routing": {
+                "on": true,
+                "small": {
+                    "provider": "claude",
+                    "model": "claude-haiku-5-5"
+                }
+            }
+        })
 
     function send(message) {
         if (!socket.connected)
@@ -119,6 +132,11 @@ Item {
             "model": model
         });
     }
+    function setSpeed(o) {
+        send(Object.assign({
+            "type": "speed"
+        }, o));
+    }
     function setTrust(o) {
         send(Object.assign({
             "type": "trust"
@@ -152,6 +170,8 @@ Item {
                 "on": false,
                 "chain": []
             };
+            if (ev.speed)
+                speed = ev.speed;
             const w = Object.assign({}, waiting);
             for (const p of providers)
                 if (w[p.id] && p.key)

@@ -35,6 +35,7 @@ import { isProvider, label, PROVIDER_DEFS } from './providers/registry.ts';
 import { BrainError, type Picture, type TurnEnd } from './providers/types.ts';
 import { type Call, matchQuick, type Outcome, type Quick } from './quick.ts';
 import { firstSaid, ownLine, RIZZ_NOTE, RIZZ_SAID, rizzGag } from './rizz.ts';
+import { route } from './router.ts';
 import { fallbackLine, SayFilter, Sentences, splitSay } from './say-block.ts';
 import { type Speaker, voiceReady } from './speech.ts';
 
@@ -47,6 +48,7 @@ const withNow = (text: string, at: number) =>
 
 // Tokens guessed from text when a server does not count them: about four characters each
 const guessTokens = (chars: number) => Math.ceil(chars / 4);
+const sameRef = (a: ModelRef, b: ModelRef) => a.provider === b.provider && a.model === b.model;
 // The errors the settings can fix: a button next to the message opens them
 const FIXABLE = ['auth', 'model', 'down'];
 
@@ -81,6 +83,8 @@ export class Conversation {
   private calls = new Map<string, ToolUse>();
   // a turn acted then failed: no brain's memory holds that exchange, so the next one starts from the text
   private behind = false;
+  // the automatic model: whether the small one answered the turn before (null: not routed yet in this conversation)
+  private lastSmall: boolean | null = null;
   // the quick commands of this conversation no brain has seen yet (their questions' at): the next brain's message
   // carries them. shortcut: kept in memory only, a daemon restart within the 10 minutes loses the note.
   private unseen: number[] = [];
@@ -179,11 +183,12 @@ export class Conversation {
 
   // text and the pictures' absolute paths; look is the chat's Motion (the hey gag needs Spider-Verse); dictated:
   // the message came from the mic
-  say(text: string, images: unknown = [], look?: unknown, dictated = false): Promise<void> {
+  // big: the model the user picked answers, whatever the speed settings (the reply's "ask the big model")
+  say(text: string, images: unknown = [], look?: unknown, dictated = false, big = false): Promise<void> {
     // a new message: he stops talking at once
     this.hush();
     this.queue = this.queue
-      .then(() => this.turn(text, images, look, dictated))
+      .then(() => this.turn(text, images, look, dictated, big))
       .catch((e) => {
         this.busy = false;
         console.error(`bmo: turn failed: ${e?.stack ?? e}`);
@@ -372,6 +377,7 @@ export class Conversation {
     this.lastBrain = null;
     this.behind = false;
     this.unseen = [];
+    this.lastSmall = null;
   }
 
   // an exchange of this conversation went: the brain holding it drops it, or the next message starts anew
@@ -379,7 +385,7 @@ export class Conversation {
     if (!provider || !isProvider(provider) || !this.brains.brain(provider).forget(at)) this.forget = true;
   }
 
-  private async turn(raw: string, images: unknown, look: unknown, dictated: boolean): Promise<void> {
+  private async turn(raw: string, images: unknown, look: unknown, dictated: boolean, big: boolean): Promise<void> {
     let text = raw.trim();
     const { blocks, skipped } = await readImages(images);
     for (const p of skipped) this.broadcast({ type: 'error', message: `Picture skipped: ${p}` });
@@ -447,10 +453,16 @@ export class Conversation {
     this.persist(true);
     this.touched();
     // a plain order: done without a model when it can be (quick.ts); else the model takes the message as it was
-    const quick = this.brains.settings.speed.quick && !n ? matchQuick(text, this.chatLang) : null;
+    const quick = this.brains.settings.speed.quick && !n && !big ? matchQuick(text, this.chatLang) : null;
     if (quick && (await this.quickTurn(quick, stopper))) return;
+    // automatic model: the small one leads for a plain request (router.ts), the one picked behind it if it fails
+    const routing = this.brains.settings.speed.routing;
+    const routed =
+      routing.on && !big && !sameRef(routing.small, first) && this.brains.ready(routing.small.provider)
+        ? route(text, n, this.lastSmall).small
+        : null;
     const f = this.brains.settings.failover;
-    const chain: ModelRef[] = [first];
+    const chain: ModelRef[] = routed ? [routing.small, first] : [first];
     if (f.on)
       for (const r of f.chain) if (!chain.some((c) => c.provider === r.provider && c.model === r.model)) chain.push(r);
     const failed: string[] = [];
@@ -513,7 +525,15 @@ export class Conversation {
             },
           },
         );
-        this.finish(stopper, end, ref, failed.length ? label(p, model) : undefined, carry ?? context);
+        if (routed !== null) this.lastSmall = ref === routing.small;
+        const auto = ref === routing.small && routed;
+        this.finish(
+          stopper,
+          end,
+          ref,
+          failed.length ? label(p, model) : auto ? `${model} · auto` : undefined,
+          carry ?? context,
+        );
         return;
       } catch (e) {
         last = e instanceof BrainError ? e : new BrainError('server', String((e as Error)?.message ?? e));
