@@ -11,7 +11,7 @@ export const COMMANDS = [
     { name: "look", icon: "animation", desc: "Smooth or Spider-Verse" },
     { name: "dico", icon: "menu_book", desc: "Open the dictionary" },
     { name: "settings", icon: "settings", desc: "heyBMO's page in DMS settings" },
-    { name: "clear", icon: "delete_sweep", desc: "Erase the whole history" },
+    { name: "clear", icon: "delete_forever", desc: "Erase the whole history, at once" },
 ];
 
 // A command's choices: the setting a pick writes and its value (Settings' own values); group: a heading
@@ -21,8 +21,6 @@ const langs = (setting, group, auto) => [
     { setting, group, value: "auto", label: "Auto", desc: auto },
 ];
 export const CHOICES = {
-    // the history goes for good: a second Enter, like the settings' Clear history asks first
-    clear: [{ setting: "clear", value: "all", label: "Erase everything", desc: "Every exchange, for good" }],
     lang: langs("chatLang", "Reply language", "your language").concat(
         langs("voiceLang", "Dictation language", "whisper guesses"),
     ),

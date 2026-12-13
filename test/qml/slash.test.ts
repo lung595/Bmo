@@ -21,6 +21,7 @@ const names = (text: string, hidden: string[] = []) =>
 
 test('"/" lists every command the chat has, the word typed filters them', () => {
   assert.deepEqual(names('/'), all);
+  assert.equal(all.at(-1), 'clear', 'the one that erases comes last');
   assert.deepEqual(names('/', ['dico', 'settings']), ['new', 'model', 'lang', 'voice', 'look', 'clear']);
   assert.deepEqual(names('/l'), ['lang', 'look']);
   assert.deepEqual(names('/LO'), ['look']);
@@ -57,9 +58,10 @@ test('Enter runs a command or opens its choices, Tab completes, a choice runs wi
   assert.deepEqual(tab(...at('/la', 'lang')), { text: '/lang ' });
   assert.deepEqual(pick(...at('/lang ', 'en')), { run: 'lang', setting: 'chatLang', value: 'en' });
   assert.deepEqual(tab(...at('/voice al', 'always')), { run: 'voice', setting: 'voice', value: 'always' });
-  // /clear asks a second Enter
-  assert.deepEqual(pick(...at('/clear', 'clear')), { text: '/clear ' });
-  assert.deepEqual(pick(...at('/clear ', 'all')), { run: 'clear', setting: 'clear', value: 'all' });
+  // /clear erases at the first Enter, with no second level
+  assert.deepEqual(pick(...at('/cl', 'clear')), { run: 'clear', setting: '', value: '' });
+  assert.deepEqual(tab(...at('/cl', 'clear')), { text: '/clear' });
+  assert.deepEqual(names('/clear '), ['clear']);
 });
 
 test('the menu with the keyboard: filter, Up and Down, Tab, Enter, Esc, a click; Space still talks', {

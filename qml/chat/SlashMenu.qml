@@ -62,7 +62,8 @@ GlassMenu {
             required property var modelData
             required property int index
             readonly property bool here: modelData.setting !== undefined && menu.current[modelData.setting] === modelData.value
-            readonly property bool danger: modelData.setting === "clear"
+            // /clear erases at once: it shows in the error colour
+            readonly property bool danger: modelData.name === "clear"
             width: menu.width - 16
             // a heading where a group starts (the two languages)
             Item {
@@ -88,11 +89,11 @@ GlassMenu {
                 color: menu.index === entry.index ? Qt.alpha(entry.danger ? Theme.error : Theme.primary, 0.14) : "transparent"
                 DIcon {
                     id: icon
-                    visible: !!entry.modelData.icon || entry.danger
+                    visible: !!entry.modelData.icon
                     anchors.left: parent.left
                     anchors.leftMargin: 12
                     anchors.verticalCenter: parent.verticalCenter
-                    name: entry.danger ? "delete_forever" : entry.modelData.icon ?? ""
+                    name: entry.modelData.icon ?? ""
                     size: 18
                     color: entry.danger ? Theme.error : menu.index === entry.index ? Theme.primary : Theme.surfaceVariantText
                 }

@@ -146,14 +146,14 @@ Item {
             keyClick(Qt.Key_Up);
             keyClick(Qt.Key_Return);
             compare(runs()[1], ["voice", "voice", "always"]);
-            // /clear asks a second Enter
-            type("/clear");
-            keyClick(Qt.Key_Return);
-            compare(ran.count, 2);
-            compare(composer.text, "/clear ");
+            // /clear erases at the first Enter
+            type("/cl");
+            compare(menu.items.map(i => i.name), ["clear"]);
             shot("clear");
             keyClick(Qt.Key_Return);
-            compare(runs()[2], ["clear", "clear", "all"]);
+            compare(runs()[2], ["clear", "", ""]);
+            compare(composer.text, "");
+            verify(!menu.open);
             compare(said(), [], "nothing went to BMO");
         }
         function test_4_escape_closes_and_keeps_the_text() {
