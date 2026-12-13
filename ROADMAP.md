@@ -6,14 +6,14 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 
 - [x] The states to show: idle, listening, thinking, speaking, waiting for a reply, error.
 - [x] Three directions for the Island and the chat: native Island, Console, Companion.
-- [ ] Pick one direction, then port it to QML.
+- [x] Pick one direction, then port it to QML: the native Island.
 - [x] Rendering: Bmo drawn in 2D like the show, in a QML Canvas: a projected box, flat fills, black ink, rubber-hose limbs. A 3D toon Bmo in Qt Quick 3D was tried first and dropped, then removed from the repo.
 - [ ] ~~The 3D model~~: dropped with the 3D look.
 
 ## The face in the Island
 
-- [x] A prototype: Bmo in the open Island, toggled with `dms ipc call heybmo toggle` (bind it to a key, for example `Mod+Shift+B` in niri).
-- [ ] An animated face in the Island with its states. Always visible (default) or only when called.
+- [x] A prototype: Bmo in the open Island, toggled with `dms ipc call heybmo toggle` (Ctrl+Shift+B in niri by default, rebound in Settings › General › Shortcuts).
+- [x] An animated face in the Island with its states, in the open Island and in the bar.
 - [x] BMO in the bar: a DankBar widget (Add widget, left or right) and, if asked, the closed Island by its clock. His real face at 34 x 28, Smooth or Pixel LCD; lit 10 s after an event, then his backlight fades off (standby); asleep in the night light's hours with Zz; a reaction to the notification kinds checked, a new song, a reminder, a reply ready, and a sign in his corner. Click: the chat; hold and drag: his window opens where you drop him.
 - [x] The open Island: a chat with the transcript, the reply as it streams, confirmation cards and a text field.
 - [x] Two looks for everything: Smooth, or Spider-Verse (12 drawings a second, halftone, smears) where the big moves get a comic freeze frame with English lettering. Switch in Settings › Motion or by asking BMO.
@@ -22,7 +22,7 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] Knocked over by a hard grab while he moves: seven falls, he gets up by himself with a line he says aloud.
 - [x] Skateboarding: the board rolls in, BMO jumps on and does a trick on the spot when asked (ollie, kickflip, heelflip, shove-it, 360 flip, 180, manual, pivot) or a combo, and bails now and then (1 in 6).
 - [x] A dance when music plays: MPRIS says what plays (no listening for that), the beat of each song is heard once (about 6 s, on AC only) and kept; nine moves from the show's clip in sets of 8 or 16 beats, mirrored, front or three-quarters, with the song's energy; a video gets him sitting with its thumbnail on his screen, a new song shows its cover. A living GROOVE! panel in Spider-Verse.
-- [ ] Idle life: blinks, sleep, a reaction to notifications. Tired when the battery runs low, more so under the critical threshold.
+- [ ] Idle life: sleep and reactions to notifications are in the bar; tired when the battery runs low, more so under the critical threshold, is not yet.
 - [ ] Battery swap: when you plug in the charger under the DMS low-battery threshold, Bmo changes its batteries. New ones drop from the top, it opens the hatch on its back, throws the old ones away, powers off, reboots and smiles.
   - [x] The scene, version 2, rated 8/10: 10 s at 60 fps on the show's staging, ending with Bmo falling on his back onto the new batteries. Play it with `dms ipc call heybmo swap`.
   - [x] A Spider-Verse version, picked in Settings › Motion: 12 drawings a second, halftone, smears, a glitch at the power cut, and comic-panel freezes with lettering at the catch, the throw, the fall and the leap (16.6 s).
@@ -38,6 +38,8 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] A local daemon in TypeScript (Node 22) that drives the `claude` CLI in stream-json mode: the user's Claude subscription by default, or an API key set in the settings. The model is picked in the settings or the chat's menu, and stays (default `claude-opus-5-5`). Dictation and reply languages are settings too (French by default).
 - [x] PC control as a separate MCP server in TypeScript that any AI can use: stdio and HTTP on localhost. Cloud AIs come later, behind a tunnel with authentication.
 - [x] A new conversation after 10 minutes idle, across restarts too, for every brain; the history erased whole or one exchange at a time.
+- [x] A built-in local AI: llama.cpp run by BMO, installed without root, the build for the PC's graphics card.
+- [x] Faster replies: simple requests go to a smaller model, quick commands (timers…) run without one.
 - [ ] Long chats are compacted.
 - [ ] Memory in local files, shown and erased from the settings.
 
@@ -55,24 +57,28 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] Terminal and files.
 - [x] The clipboard, the notifications and do-not-disturb, the windows and screenshots, each with its own Off / Ask / Allowed in Settings › Approvals.
 - [x] Skills: his own (PC care, Fedora updates, niri, DMS), plus caveman and ponytail, for every brain.
-- [x] DMS and its plugins through their own docs (the PC guides), and timers: Sands, or a systemd reminder without it.
+- [x] DMS and its plugins through their own docs (the PC guides), and timers: Sands, or a systemd reminder without it. A call that did nothing shows as failed.
 - [ ] Web search, reminders, the calendar and a todo list.
 - [x] Live widgets in the chat: Wi-Fi and Bluetooth, volume and music, screen, battery and power; you always win over Bmo.
-- [ ] A "/" menu like Claude Code's, with pickers for /model, /wifi and the rest.
+- [x] A "/" menu like Claude Code's, with pickers for /model, /wifi and the rest; Tab completes, Enter runs.
 - [x] Safe actions run at once. Files and shell ask with a card in the chat that shows the command and why; admin goes through pkexec. A spoken "yes" comes later.
 
 ## Voice
 
 - [x] Spoken replies in BMO's own English voice (a fan-made Piper model in `assets/voice`, run locally), whichever brain answers, with lip sync; Settings › Voice: Off, Dictation or Always.
 - [ ] A French voice: not planned for now (BMO speaks English, the screen keeps your language).
-- [ ] A more expressive voice, as light as Piper: in research (expressive takes distilled into a small Piper voice).
+- [x] A more expressive voice on a CUDA GPU: Chatterbox (M3) for the sentences, fish-speech takes for the interjections, checked by whisper; Piper stays the light voice.
+- [ ] A faster expressive voice: its first sound sooner.
 
 ## Waiting on Dux Modular Shell
+
+BMO's processes in one row of the process list: [dux-shell#4639](https://github.com/duxlabs-dev/dux-shell/pull/4639) (draft). Until then, each has its own row, with BMO's name and icon.
 
 DMS 2.1 has no plugin interface for the Island, and no plugin group in its home row ("Home compact"): BMO in the closed Island borrows a place by its clock in that row until DMS has one. `IslandActivityService` (on dux-shell `master`, in no release yet) lets plugins publish their own live activities: Bmo uses it as soon as a release has it. Until then, Bmo can borrow an Island sheet the way Sands does, checked before each use and given back after.
 
 ## Later
 
 - [x] **Other brains**: Anthropic, OpenAI and OpenRouter with a key, local models (Ollama, LM Studio, any OpenAI-compatible server), on the Vercel AI SDK with the same tools and approvals; keys in the keyring; models browsed and pinned in Settings › Brain; failover.
-- **Driving other plugins** through a generic DMS IPC tool.
+- [x] **Driving other plugins** through a generic DMS IPC tool.
+- [x] **Settings**: BMO's own Material 3 Expressive page, also in DMS's plugin settings with a rail on the left; the installer is its System › Dependencies.
 - **Drop BMO on an app** (concept C, Le Miroir): drag him from the bar onto a window and he sits in its corner and answers about it. Waits on niri exposing the positions of tiled windows; for a web page's text, the browserGlass companion.

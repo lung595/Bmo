@@ -16,12 +16,12 @@ Anything risky waits for your yes.
 
 ## What it does
 
-- **Lives in the Island**: an animated 2D BMO next to a chat. He faces you, reacts to clicks, turns when you grab him, and moves when asked (flips, up to five in a row, cartwheels, dances, or moves the model writes as keyframes). Detach him into his own window.
+- **Lives in the Island**: an animated 2D BMO next to a chat. He faces you, reacts to clicks, turns when you grab him, and moves when asked (flips, up to five in a row, cartwheels, dances, or moves the model writes as keyframes). Detach him into his own window, or keep him in the bar as a widget.
 - **Talks your language**: write, or hold Space and speak (whisper.cpp on the GPU, all local). ↑ brings back what you asked, like a shell.
-- **Speaks back**: BMO answers aloud in his own (fan-made) English voice, a short spoken version of his reply whichever brain wrote it, with his mouth in sync; the screen keeps your language. Piper on the CPU, all local. Settings › Voice: Off, Dictation (when you dictated) or Always.
+- **Speaks back**: BMO answers aloud in his own (fan-made) English voice, a short spoken version of his reply whichever brain wrote it, with his mouth in sync; the screen keeps your language. Piper on the CPU, or a livelier expressive voice on a CUDA GPU (Chatterbox and fish-speech), all local. Settings › Voice: Off, Dictation (when you dictated) or Always.
 - **Acts on your PC**: media, volume, apps and niri windows, Wi-Fi, Bluetooth, screen, power profiles, files and terminal. Live cards in the chat let you take over; you always win. He says what he really did, and what failed or you refused, even when another brain takes over.
 - **Asks when it matters**: read-only commands and ordinary files run at once, and you still see every command and its output; anything that can change something, and private files (keys, keyrings, browser profiles, `.env`), wait for _Allow_ on a card that shows the exact command and why, or _Always allow_ for its kind. Settings › Approvals sets how much he may do alone. Admin goes through the system password dialog, never through BMO, and secrets reach the model masked.
-- **Any brain**: the `claude` CLI on your subscription, Anthropic, OpenAI or OpenRouter with a key (kept in the system keyring), or a local model (Ollama, LM Studio, llama.cpp, vLLM). Pick a model in the composer, browse and pin more in Settings › Brain; speed, tokens and cost (from models.dev) show under it. Optional failover to the next brain when one fails.
+- **Any brain**: the `claude` CLI on your subscription, Anthropic, OpenAI or OpenRouter with a key (kept in the system keyring), or a local model (his own built-in llama.cpp, Ollama, LM Studio, vLLM). Pick a model in the composer, browse and pin more in Settings › Brain; speed, tokens and cost (from models.dev) show under it. Optional failover to the next brain when one fails.
 - **Dances to your music**: when a player plays music and BMO is on screen, he dances on its beat (heard once per song, locally); a video gets him sitting with its thumbnail on his screen, like a TV.
 - **A bit of fun**: the battery swap when you plug the charger in low (or ask him), skateboard tricks (and bails), comic freeze frames in Spider-Verse, and a couple of gags.
 
@@ -33,7 +33,7 @@ Anything risky waits for your yes.
   server on your PC (Ollama, LM Studio…). `secret-tool` (libsecret) keeps the keys.
 - For dictation (optional): a Vulkan GPU driver and the tools to build whisper.cpp
   (Fedora: `sudo dnf install -y glslc vulkan-tools cmake gcc-c++ git`). BMO installs them himself if you let him.
-- For his voice (optional): nothing, BMO fetches his own copy of `uv`.
+- For his voice (optional): nothing, BMO fetches his own copy of `uv`. The expressive voice needs a CUDA GPU.
 
 ## Install
 
