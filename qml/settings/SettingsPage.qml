@@ -41,8 +41,13 @@ FocusScope {
             return;
         search.text = "";
         pending = key ?? "";
-        if (id === section && body.item)
+        if (id === section && body.item) {
             revealer.restart();
+        } else {
+            // another section starts at its top at once, not at the last one's scroll (or glide) until reveal()
+            glide.stop();
+            flick.contentY = 0;
+        }
         section = id;
         content.forceActiveFocus();
     }
