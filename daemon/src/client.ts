@@ -48,6 +48,8 @@ export async function ask(text: string): Promise<void> {
       wordsCame = true;
       process.stdout.write(String(ev.text));
     } else if (ev.type === 'tool') process.stderr.write(`[${ev.name}] `);
+    // the big model took the turn: a terminal cannot take the small one's words back, its reply starts on a new line
+    else if (ev.type === 'replace') process.stdout.write('\n');
     else if (ev.type === 'error') {
       console.error(`\nbmo: ${ev.message}`);
       // a turn that failed ends with its error; a warning before the reply does not end it

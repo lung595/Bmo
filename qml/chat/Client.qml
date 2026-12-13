@@ -349,6 +349,11 @@ Scope {
                     "reply": e.reply + ev.text
                 }));
             spoke();
+        } else if (ev.type === "replace") {
+            // the big model took the turn: its reply replaces the small one's words
+            updateLast(e => Object.assign({}, e, {
+                    "reply": ev.text
+                }));
         } else if (ev.type === "tool") {
             if (Exchanges.WIDGET_FOR[ev.name])
                 write({

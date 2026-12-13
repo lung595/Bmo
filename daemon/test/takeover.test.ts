@@ -1,5 +1,6 @@
 // A PC call that fails under the small model: the big one takes the same turn (decision 7). It reads what failed,
-// the small model's words stay, the reply says who answered; a call the user refused or a category off is no reason.
+// its reply replaces the small model's words (screen, history, voice), the reply says who answered; a call the user
+// refused or a category off is no reason.
 import assert from 'node:assert/strict';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,7 +13,18 @@ import { ClaudeCliBrain, type CliFactory } from '../src/providers/claude-cli.ts'
 import type { Brains } from '../src/providers/hub.ts';
 import type { SessionHandlers } from '../src/session.ts';
 
-const silent = { warm() {}, begin: () => 'u', add() {}, end() {}, line() {}, stop() {}, close() {}, setEngine() {} };
+// his voice: what each utterance says, and each stop
+const spoken: string[] = [];
+const silent = {
+  warm() {},
+  begin: () => 'u',
+  add: (_u: string, s: string) => spoken.push(s),
+  end() {},
+  line() {},
+  stop: () => spoken.push('<stop>'),
+  close() {},
+  setEngine() {},
+};
 const tick = () => new Promise((r) => setTimeout(r, 5));
 // the next turn's prompt is made from files: a moment
 async function until(ok: () => boolean) {
@@ -84,9 +96,11 @@ async function open() {
   return { conv, sent, evs, done, on: () => on };
 }
 
-test("the small model's call fails: the big one goes on in the same reply, told what failed", async () => {
+test("the small model's call fails: the big one's reply replaces the small one's, told what failed", async () => {
   const c = await open();
-  c.conv.say('mets un minuteur de 30 minutes pour les lasagnes', [], undefined, false, false);
+  // dictated: his reply is said aloud
+  c.conv.say('mets un minuteur de 30 minutes pour les lasagnes', [], undefined, true, false);
+  spoken.length = 0;
   await until(() => c.sent.length === 1);
   // Haiku: a few words, then the wrong call
   c.on().delta('<say>Okay!</say>Je lance le minuteur.');
@@ -110,12 +124,18 @@ test("the small model's call fails: the big one goes on in the same reply, told 
   await until(() => !!c.done());
   const d = c.done();
   assert.equal(d?.by, 'claude-opus-5-5 · after claude-haiku-5-5 failed');
-  // Haiku's words stay, a blank line, then the big model's
-  const shown = c.evs
-    .filter((e) => e.type === 'delta')
-    .map((e) => (e as { text: string }).text)
-    .join('');
-  assert.equal(shown, "Je lance le minuteur.\n\nC'est parti : 30 min pour les lasagnes.");
+  // Haiku's words go at the hand-over: one clean reply, the big model's, on the screen and in the history
+  assert.deepEqual(
+    c.evs.filter((e) => e.type === 'delta' || e.type === 'replace'),
+    [
+      { type: 'delta', text: 'Je lance le minuteur.' },
+      { type: 'replace', text: '' },
+      { type: 'delta', text: "C'est parti : 30 min pour les lasagnes." },
+    ],
+  );
+  assert.equal(d?.text, "C'est parti : 30 min pour les lasagnes.");
+  // his voice: the small one's line stops, the big one's is said
+  assert.deepEqual(spoken, ['Okay!', '<stop>', 'Done!']);
 });
 
 test('a refused call, or a category the user turned off, stays with the small model', async () => {

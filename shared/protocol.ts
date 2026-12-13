@@ -576,6 +576,8 @@ export type ServerEvent =
   // a turn: the message as shown, the words as they come, each tool used, then the end
   | { type: 'user'; text: string; at: number; session: string }
   | { type: 'delta'; text: string }
+  // the reply so far is replaced (the big model took the turn after the small one's PC call failed)
+  | { type: 'replace'; text: string }
   | { type: 'tool'; name: string }
   | { type: 'done'; text: string; stats?: Stats; cmds: Cmd[]; by?: string }
   // fix: what would solve it (the brain's settings), for a button next to the message

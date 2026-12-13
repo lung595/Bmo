@@ -67,7 +67,7 @@ const FIXABLE = ['auth', 'model', 'down'];
 const fixable = (output: string) => !/Denied by the user|turned [\w ]+ off \(Settings/.test(output);
 // What the big model reads when it takes over from the small one, before the user's message
 const takeOver = (what: string) =>
-  `(The quick model started on this message and a PC call failed: ${what}\nYou take over: do what the user asked, right this time (the guide above gives the right call), check it worked, then answer. Do not repeat what it already said.)\n`;
+  `(The quick model started on this message and a PC call failed: ${what}\nYou take over: do what the user asked, right this time (the guide above gives the right call), check it worked, then answer. Its words are gone from the chat: your reply is the whole answer.)\n`;
 // The guide of the DMS target a failed call named (dms_ipc, or dms ipc call in run_shell): what the big model starts
 // from, whole (a tool's answer reaches the turn cut short)
 const guideOf = (input: string): string => {
@@ -724,17 +724,20 @@ export class Conversation {
     return PROVIDER_DEFS[first.provider].kind === 'local' ? routing.local : routing.small;
   }
 
-  // The small model's turn stops at its failed PC call and the big one goes on in the same reply: what it wrote stays,
-  // its <say> block ends there (the next one is the big model's), a blank line between them
+  // The small model's turn stops at its failed PC call and the big one takes the same reply: the big one's words replace
+  // the small one's, on the screen, in the history and in his voice
   private handOver(small: string): void {
-    const rest = this.block.end();
-    this.speak(rest.said, true);
-    this.reply += rest.shown;
-    if (rest.shown) this.broadcast({ type: 'delta', text: rest.shown });
     this.block = new SayFilter();
-    if (this.reply.slice(this.lead.length).trim()) {
-      this.reply = `${this.reply.trimEnd()}\n\n`;
-      this.broadcast({ type: 'delta', text: '\n\n' });
+    this.sentences = new Sentences(8);
+    // what he was saying of the small one's words stops at once; the big one's are said from the start
+    if (this.utterance) {
+      this.utterance = '';
+      this.speaker.stop();
+    }
+    if (this.reply !== this.lead) {
+      this.reply = this.lead;
+      this.persist();
+      this.broadcast({ type: 'replace', text: this.lead });
     }
     console.error(`bmo: ${small}'s PC call failed, the big model takes the turn`);
   }

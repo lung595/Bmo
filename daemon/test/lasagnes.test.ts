@@ -98,7 +98,8 @@ test('the lasagnes: add 30 fails red, the big model takes the turn with the guid
     const done = await c.next('done', 30000);
     const ms = Date.now() - t0;
     assert.equal(done.by, 'model-a · after model-small failed');
-    assert.equal(done.text, "Je lance le minuteur.\n\nC'est parti : 30 min pour les lasagnes.");
+    // one clean reply: the big model's replaces the small one's words
+    assert.equal(done.text, "C'est parti : 30 min pour les lasagnes.");
     // the rows: the failed one red with Sands' words, the good one with the state read back
     assert.deepEqual(
       done.cmds.map((x: any) => [x.command, x.failed]),
