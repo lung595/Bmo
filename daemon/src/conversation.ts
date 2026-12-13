@@ -27,7 +27,7 @@ import { heyFace } from './hey.ts';
 import { HistoryWriter, lastExchanges, type Saved } from './history.ts';
 import { readImages } from './images.ts';
 import { readKnowledge } from './knowledge.ts';
-import { isReplyLang, nowLine, systemPrompt } from './prompt.ts';
+import { isReplyLang, LANG_HINT, nowLine, systemPrompt } from './prompt.ts';
 import { CLAUDE_MODELS } from './providers/catalog.ts';
 import type { Brains } from './providers/hub.ts';
 import { priceOf } from './providers/models-dev.ts';
@@ -42,9 +42,13 @@ import { type Speaker, voiceReady } from './speech.ts';
 // What the conversation needs of the voice (tests give a fake)
 export type Voice = Pick<Speaker, 'warm' | 'begin' | 'add' | 'end' | 'line' | 'stop' | 'close'>;
 
-// The message as the brain gets it: the time first (BMO_NOW_LINE=off: the tests that check the exact text)
-const withNow = (text: string, at: number) =>
-  process.env.BMO_NOW_LINE === 'off' ? text : text ? `${nowLine(new Date(at))}\n${text}` : nowLine(new Date(at));
+// The message as the brain gets it: the time and the reply's language first (BMO_NOW_LINE=off: the tests that check
+// the exact text)
+const withNow = (text: string, at: number, lang: Lang) => {
+  if (process.env.BMO_NOW_LINE === 'off') return text;
+  const head = `${nowLine(new Date(at))} ${LANG_HINT[lang]}`;
+  return text ? `${head}\n${text}` : head;
+};
 
 // Tokens guessed from text when a server does not count them: about four characters each
 const guessTokens = (chars: number) => Math.ceil(chars / 4);
@@ -496,7 +500,11 @@ export class Conversation {
             model,
             // the time rides with the message, not in the prompt, which stays the same and cached; then the quick
             // commands it did not see (a brain that starts from the text sees them there)
-            text: withNow((carry ? '' : this.quickNote(context)) + (this.ownRizz ? `${RIZZ_NOTE}\n${text}` : text), at),
+            text: withNow(
+              (carry ? '' : this.quickNote(context)) + (this.ownRizz ? `${RIZZ_NOTE}\n${text}` : text),
+              at,
+              this.chatLang,
+            ),
             pictures: sees ? pictures : [],
             instructions: systemPrompt(this.chatLang, {
               tools,

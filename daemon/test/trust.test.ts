@@ -199,7 +199,11 @@ test('the time line: weekday, date, time and zone, sent before each message, nev
     conv.say('quelle heure est-il ?');
     await new Promise((r) => setTimeout(r, 20));
     const sent = written.join('');
-    assert.match(sent, /\[Now: Sunday, 13 December 2026, \d\d:30 \([^)]+\)\]\\nquelle heure est-il \?/);
+    // then the reply's language, again before each message (Settings › Reply language, French here)
+    assert.match(
+      sent,
+      /\[Now: Sunday, 13 December 2026, \d\d:30 \([^)]+\)\] \[Reply on screen in the user's language: French unless they write in another\]\\nquelle heure est-il \?/,
+    );
     conv.abort();
   } finally {
     process.env.BMO_NOW_LINE = was;

@@ -116,6 +116,15 @@ export function systemPrompt(
   );
 }
 
+// After the time, before each message (so the cached prompt never changes): the reply's language again. A long turn
+// of English tool output can pull a small model's reply into English (the brain bench: 1 reply in 30 on Haiku,
+// before and after he thought in English).
+export const LANG_HINT: Record<Lang, string> = {
+  auto: "[Reply on screen in the user's language]",
+  fr: "[Reply on screen in the user's language: French unless they write in another]",
+  en: "[Reply on screen in the user's language: English unless they write in another]",
+};
+
 // The line before each message: the local weekday, date, time and time zone, so BMO never runs a command for them
 export function nowLine(d = new Date(), timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone): string {
   const day = new Intl.DateTimeFormat('en-GB', {
