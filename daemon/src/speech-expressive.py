@@ -98,7 +98,7 @@ SPELLING = [
 # The bare interjections (a whole sentence of one word): Chatterbox glitches on most of them said alone, far less
 # at the head of a sentence. word, mood, what whisper must hear for a take to be kept
 BARE = {
-    "tada": ("Ta-da!", "neutral", r"ta[ -]?da+h?|tah[ -]?dah"),  # less exaggeration: fewer "Da-da" (review test)
+    "tada": ("Ta-da!", "neutral", r"ta-?da+h?|tah-?dah"),  # less exaggeration: fewer "Da-da"; "ta, da" is no good
     "whoa": ("Whoa!", "excited", r"whoa+|woah"),
     "yay": ("Yay!", "excited", r"ya+y+"),
     "oops": ("Oops!", "sad", r"w?hoops|oops"),
@@ -409,6 +409,9 @@ class Expressive:
         else:
             ref = letters(text).replace(" ", "")
             ok = _lev(ref, re.sub(r"[^A-Z']", "", hyp.upper())) / max(1, len(ref)) <= MAX_CER
+            h, t = hyp.split(), letters(text).split()
+            if len(h) > len(t) > 0 and _lev(h[1], t[0]) < _lev(h[0], t[0]):
+                ok = False  # a word made up before the first one ("Aye! Beemo fixed…"); CTC's split words are fine
         flags = acoustic(y, self.sr, text)
         return ok and not any(flags[k] for k in ACOUSTIC)
 
