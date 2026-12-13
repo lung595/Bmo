@@ -64,6 +64,37 @@ test('shapes go forward in time, none shorter than the minimum, and h or a stres
   assert.deepEqual(v[4], [420, 'rest']);
 });
 
+// CTC letter timings, as the expressive voice gives them for "Beemo fixed"
+test('letters: the lips shut on b and m, round on o, f on the teeth, a pause closes the mouth', () => {
+  const v = visemes(
+    [
+      ['b', 0.1, 0.06],
+      ['e', 0.16, 0.04],
+      ['e', 0.2, 0.06],
+      ['m', 0.26, 0.06],
+      ['o', 0.32, 0.12],
+      [' ', 0.44, 0.2],
+      ['f', 0.64, 0.06],
+      ['i', 0.7, 0.08],
+      ['x', 0.78, 0.06],
+      ['e', 0.84, 0.02],
+      ['d', 0.86, 0.06],
+    ],
+    true,
+  );
+  assert.deepEqual(v, [
+    [0, 'rest'],
+    [100, 'closed'],
+    [160, 'wide'],
+    [260, 'closed'],
+    [320, 'round'],
+    [440, 'rest'],
+    [640, 'fv'],
+    [700, 'wide'],
+    [920, 'rest'],
+  ]);
+});
+
 test('nothing to say: the mouth stays at rest', () => {
   assert.deepEqual(visemes([]), [[0, 'rest']]);
 });

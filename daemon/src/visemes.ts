@@ -1,5 +1,6 @@
 // Piper's phonemes (espeak IPA, each with its start and length) to the mouth shapes the face draws, the way
-// cartoon lip sync does it: a handful of shapes, held long enough to read, the lips shut on m, b and p.
+// cartoon lip sync does it: a handful of shapes, held long enough to read, the lips shut on m, b and p. The
+// expressive voice times letters instead (CTC alignment): coarser, but the lips still shut on m, b and p on time.
 import type { Viseme } from '../../shared/protocol.ts';
 
 export type Phoneme = [ipa: string, start: number, dur: number];
@@ -40,6 +41,24 @@ const TABLE: Record<string, Viseme | 'next' | 'prev'> = {
   ː: 'prev',
   ' ': 'prev',
 };
+// A letter's usual shape (the expressive voice); any other letter is wide, like most consonants
+const LETTERS: Record<string, Viseme | 'next' | 'prev'> = {
+  m: 'closed',
+  b: 'closed',
+  p: 'closed',
+  f: 'fv',
+  v: 'fv',
+  a: 'open',
+  l: 'open',
+  o: 'round',
+  u: 'round',
+  w: 'round',
+  r: 'round',
+  q: 'round',
+  h: 'next',
+  "'": 'prev',
+  ' ': 'prev',
+};
 const REST = /^[\^$_.,!?;:…—–-]+$/;
 // a word gap this long is a pause: the mouth closes
 const PAUSE = 0.12;
@@ -47,16 +66,18 @@ const PAUSE = 0.12;
 // m, b and p are kept however short, they are what makes speech read
 export const MIN_MS = 45;
 
-function shapeOf(ipa: string): Viseme | 'next' | 'prev' {
+function shapeOf(ipa: string, letters: boolean): Viseme | 'next' | 'prev' {
+  if (letters) return LETTERS[ipa.toLowerCase()] ?? 'wide';
   if (REST.test(ipa)) return 'rest';
   return TABLE[ipa] ?? TABLE[ipa.normalize('NFD')[0]] ?? 'wide';
 }
 
-// One sentence's shapes: [ms from the start of its sound, shape], starting and ending at rest
-export function visemes(phonemes: Phoneme[]): [number, Viseme][] {
+// One sentence's shapes: [ms from the start of its sound, shape], starting and ending at rest; letters: the
+// marks are letters, not phonemes
+export function visemes(phonemes: Phoneme[], letters = false): [number, Viseme][] {
   const raw: [number, Viseme | 'next' | 'prev'][] = phonemes.map(([ipa, start, dur]) => [
     Math.round(start * 1000),
-    ipa === ' ' && dur >= PAUSE ? 'rest' : shapeOf(ipa),
+    ipa === ' ' && dur >= PAUSE ? 'rest' : shapeOf(ipa, letters),
   ]);
   for (let i = raw.length - 2; i >= 0; i--) if (raw[i][1] === 'next') raw[i][1] = raw[i + 1][1];
   let last: Viseme = 'rest';
