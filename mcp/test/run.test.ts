@@ -29,6 +29,13 @@ test('Stop ends every stage of a pipeline', async () => {
   assert.ok(Date.now() - t0 < 2000, `took ${Date.now() - t0} ms`);
 });
 
+test('a command that leaves something running in the background answers when bash ends', async () => {
+  const t0 = Date.now();
+  const r = await stream('bash', ['-c', 'sleep 3 & echo hi'], '/', null);
+  assert.ok(Date.now() - t0 < 2000, `took ${Date.now() - t0} ms`);
+  assert.deepEqual(r, { code: 0, out: 'hi' });
+});
+
 test('the Island gets batched, masked output with whole characters', async () => {
   const f = fakeIsland();
   await stream(

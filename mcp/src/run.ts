@@ -42,12 +42,14 @@ export function stream(cmd: string, args: string[], cwd: string, io: Island | nu
     let out = '';
     let shown = '';
     let tick: ReturnType<typeof setTimeout> | undefined;
+    let ended = false;
     const flush = () => {
       tick = undefined;
       if (shown) io?.out(maskSecrets(shown));
       shown = '';
     };
     const take = (t: string) => {
+      if (ended) return;
       out = (out + t).slice(-2 * OUT_MAX);
       if (!io) return;
       shown = (shown + t).slice(-OUT_MAX);
@@ -58,13 +60,14 @@ export function stream(cmd: string, args: string[], cwd: string, io: Island | nu
     p.stderr.setEncoding('utf8');
     p.stdout.on('data', take);
     p.stderr.on('data', take);
-    // pkexec's root group refuses the signal (EPERM), and a failed spawn has no pid
-    const kill = () => {
+    // pkexec's root group refuses the signal (EPERM), and a failed spawn has no pid; what ignores SIGTERM gets SIGKILL
+    const kill = (sig: NodeJS.Signals = 'SIGTERM') => {
       try {
-        process.kill(-(p.pid as number), 'SIGTERM');
+        process.kill(-(p.pid as number), sig);
       } catch {
-        p.kill('SIGTERM');
+        p.kill(sig);
       }
+      if (sig === 'SIGTERM') setTimeout(kill, 3000, 'SIGKILL').unref();
     };
     const t = setTimeout(kill, ms);
     io?.onStop(kill);
@@ -72,13 +75,19 @@ export function stream(cmd: string, args: string[], cwd: string, io: Island | nu
       out += String(e.message);
       if (e.code === 'ENOENT' && !cmd.includes('/')) tell({ type: 'missing', program: cmd }).catch(() => {});
     });
-    p.on('close', (code) => {
+    const end = (code: number | null) => {
+      if (ended) return;
+      ended = true;
       clearTimeout(t);
       clearTimeout(tick);
       flush();
       io?.done(code ?? 1);
       done({ code: code ?? 1, out: out.trim() });
-    });
+    };
+    p.on('close', end);
+    // something left running in the background (firefox &, setsid) holds the pipes open: answer once bash is gone,
+    // and keep draining them so the app never gets SIGPIPE
+    p.on('exit', (code) => setTimeout(end, 500, code));
   });
 }
 
