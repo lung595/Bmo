@@ -115,6 +115,26 @@ test('silence, or the chat aborting, keeps nothing', async () => {
   assert.equal((c.events[0] as any).bpm, null);
 });
 
+test('a song skipped while heard: the next one is heard at once, the first end frees nothing', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'bmo-beat-'));
+  const ends: ((v: null) => void)[] = [];
+  const rec = (): Recording => ({ done: new Promise((r) => ends.push(r)), stop: () => {} });
+  const beat = new Beat(() => {}, new TempoCache(join(dir, 'tempo.json')), rec);
+  const tick = () => new Promise((r) => setTimeout(r, 50));
+  const a = beat.handle({ key: 'a', pos: 0, at: 0, listen: true });
+  await tick();
+  await beat.handle({ key: 'a', abort: true });
+  const b = beat.handle({ key: 'b', pos: 0, at: 0, listen: true });
+  await tick();
+  assert.equal(ends.length, 2, 'b heard');
+  ends[0](null);
+  await a;
+  await beat.handle({ key: 'c', pos: 0, at: 0, listen: true });
+  assert.equal(ends.length, 2, 'b still heard, c waits');
+  ends[1](null);
+  await b;
+});
+
 test('pw-record is read from its output, in memory', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-pw-'));
   const fake = join(dir, 'pw-record');

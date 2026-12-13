@@ -98,7 +98,11 @@ export class Beat {
     const key = typeof m.key === 'string' ? m.key.slice(0, 500) : '';
     if (!key) return;
     if (m.abort === true) {
-      if (this.hearing?.key === key) this.hearing.stop();
+      if (this.hearing?.key === key) {
+        this.hearing.stop();
+        // free at once: the next song (asked in the same tick) is heard, not dropped
+        this.hearing = null;
+      }
       return;
     }
     const known = await this.cache.get(key);
@@ -115,6 +119,8 @@ export class Beat {
     const r = this.rec(SECONDS, RATE);
     this.hearing = { key, stop: r.stop };
     const got = await r.done;
+    // aborted: the chat knows, and another song may be heard by now (its place stays)
+    if (this.hearing?.stop !== r.stop) return;
     this.hearing = null;
     const t = got ? estimateTempo(got.samples, RATE) : null;
     if (!got || !t) {

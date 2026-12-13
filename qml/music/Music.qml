@@ -138,6 +138,9 @@ Item {
                 "key": hearing,
                 "abort": true
             });
+        // a listen cut short is asked again (play resumes, the seek's ask)
+        if (hearing)
+            askedKey = "";
         hearing = "";
     }
 
@@ -145,6 +148,8 @@ Item {
         stopHearing();
         tempo = null;
         coverDue = kind === "music" && !!key;
+        // through "" (Dance to music off, no metadata a moment): the same song is asked again
+        askedKey = "";
         ask();
         sync();
     }
@@ -197,6 +202,7 @@ Item {
             const expect = music.lastPos + (Date.now() - music.lastAt) / 1000 * (music.player.rate || 1);
             if (Math.abs(music.player.position - expect) > 0.25) {
                 music.stopHearing();
+                music.ask();
                 music.sync();
             }
         }
