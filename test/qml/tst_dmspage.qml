@@ -3,8 +3,8 @@ import QtTest
 import "../../qml/common"
 import "../../qml/settings"
 
-// DMS's page for heyBMO (qml/settings/Settings.qml) in a pane as wide as DMS gives it (wide: 846 px, DMS's window at
-// its default size: 630, made narrow: 356), next to BMO's own settings page on one plugin service as in the shell:
+// DMS's page for heyBMO (qml/settings/Settings.qml) in a pane as wide as DMS gives it (measured in DMS: 880 px at
+// most, 664 in its window's default 1100 px, 388 in its narrowest 500 px window), next to BMO's own settings page on one plugin service as in the shell:
 // the search on top, the rail on the left with BMO's page's seven sections, one section at a time, the keyboard and
 // the pointer on the rail, a change on either page shows on the other, the source's link at the foot (run by
 // qmltestrunner from settings.test.ts; pictures in test/qml/out). Brain, Local AI and Permissions are still DMS's
@@ -43,7 +43,7 @@ Item {
     }
     Flickable {
         id: scroller
-        width: 846
+        width: 880
         height: parent.height
         contentHeight: dms.height
         clip: true
@@ -116,7 +116,7 @@ Item {
             wait(80);
         }
         function init() {
-            sized(846);
+            sized(880);
             dms.open("general");
             wait(80);
         }
@@ -160,7 +160,7 @@ Item {
         }
 
         function test_2_wide_and_default_names_beside_icons_narrow_icons_only() {
-            for (const [w, name] of [[846, "dms-wide"], [630, "dms-default"]]) {
+            for (const [w, name] of [[880, "dms-wide"], [664, "dms-default"]]) {
                 sized(w);
                 const r = rail();
                 verify(!r.compact, w + ": names beside the icons");
@@ -168,7 +168,7 @@ Item {
                 verify(root.find(root.railItem(dms, "permissions"), i => i.text === "Permissions" && i.visible), "the name shows");
                 shot(name);
             }
-            sized(356);
+            sized(388);
             const r = rail();
             verify(r.compact && !r.labels, "icons only");
             compare(r.width, 64);
@@ -215,7 +215,7 @@ Item {
             // the focus shows it too
             voice.forceActiveFocus(Qt.TabFocusReason);
             verify(tip.visible);
-            sized(846);
+            sized(880);
         }
 
         function test_3_the_rail_by_keyboard() {

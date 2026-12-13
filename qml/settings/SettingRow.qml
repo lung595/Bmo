@@ -24,7 +24,7 @@ Item {
     property bool first: true
     property bool last: true
     // too narrow to keep the text readable beside the control
-    readonly property bool tight: trailingBox.width > 0 && width - 72 - trailingBox.width - 16 < 120
+    readonly property bool tight: trailingBox.width > 0 && width - 72 - trailingBox.width - 16 < 160
 
     function light() {
         flash.restart();
