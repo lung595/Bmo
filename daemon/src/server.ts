@@ -230,6 +230,8 @@ export async function serve(): Promise<void> {
       // the Island opened (on) or closed: what the first message needs starts now, or stops
       case 'warm':
         if (m.on === true) {
+          // the chat's settings first: the voice it loads and the prompt claude starts with are the user's
+          conversation.set(m);
           touch();
           chats.add(from);
           conversation.warmVoice();

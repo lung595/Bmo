@@ -336,11 +336,14 @@ test('the idle quit waits for a long turn, and for an open chat', async () => {
   try {
     const a = client(join(dir, 'heybmo.sock'));
     await a.next('history');
+    await a.next('config');
     // a turn longer than the idle time (no chat open, as from the terminal)
     a.say({ type: 'say', text: 'vite' });
     assert.equal((await a.next('done')).text, 'lent');
     // an open chat with nothing said keeps the daemon up
-    a.say({ type: 'warm', on: true });
+    // with the chat's settings, applied before the voice loads
+    a.say({ type: 'warm', on: true, voice: 'off', chatLang: 'en' });
+    assert.equal((await a.next('config')).voice, 'off');
     await new Promise((r) => setTimeout(r, 2500));
     assert.equal(a.closed(), false);
     a.c.end();

@@ -425,7 +425,15 @@ export type ClientMessage =
   // the chat is open (the Island or the window): the daemon starts bmo-pc and the claude process, and loads the local
   // model (Settings › Local AI › Memory); closed: stops them;
   // open also loads his voice if it is on, so his first words are not late
-  | { type: 'warm'; on: boolean }
+  // with the chat's voice settings, applied before anything loads
+  | {
+      type: 'warm';
+      on: boolean;
+      chatLang?: Lang;
+      voice?: VoiceMode;
+      voiceEngine?: VoiceEngine;
+      expressiveVoice?: ExpressiveVoice;
+    }
   // Settings › Provider: a key goes to the keyring (never back out), a local server's URL, a check of both
   | { type: 'setKey'; provider: ProviderId; key: string }
   | { type: 'clearKey'; provider: ProviderId }
