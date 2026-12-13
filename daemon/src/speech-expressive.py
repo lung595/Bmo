@@ -1,20 +1,27 @@
-"""BMO's expressive voice: Chatterbox (its exaggeration set by the reply's mood) with safeguards, behind the same
-protocol as speech-worker.py, so speech.ts runs either one (Settings › Voice engine). speech.ts starts it on a CUDA
-GPU on AC power, and kills it after 10 minutes without a word, which frees its VRAM (about 3.5 GB, 4.5 with RVC).
+"""BMO's expressive voice, with safeguards, behind the same protocol as speech-worker.py, so speech.ts runs either
+one (Settings › Voice engine). speech.ts starts it on a CUDA GPU on AC power, and kills it after 10 minutes without
+a word, which frees its VRAM. Settings › Expressive voice (BMO_VOICE_EXPRESSIVE) picks what generates the sound:
+  m3       : Chatterbox multilingual v3 weights in English, its exaggeration set by the reply's mood (about 4 GB)
+  fish     : fish-speech 1.5 cloning the Fish Audio BMO voice's sample (speech-fish.py, a child in its own venv)
+  fish-bmo : fish-speech 1.5 cloning bmo.onnx's own voice
 
 stdin, JSON lines:  {"type": "say", "id": "u3", "text": "...", "mood": "excited"}  |  {"type": "cancel"}
 stdout, JSON lines: {"type": "ready", "sr": 24000}
                     {"type": "chunk", "id": "u3", "pcm": "<base64 s16le mono>", "phonemes": [["t", 0.1, 0.04], ...],
                      "marks": "letters", "engine": "expressive", "tries": 1}
                     {"type": "done", "id": "u3"}
-It is ready at once: until Chatterbox has loaded (about 15 s), and for a sentence that still fails its check after
+It is ready at once: until the voice has loaded (15 to 30 s), and for a sentence that still fails its check after
 the retries, the light voice says it (speech-worker.py, Piper, a child process; its chunks keep Piper's phonemes).
-Each sentence: interjections respelled (normtext), one under four words joined to the next, generated, checked
+Each sentence: interjections respelled (normtext), one under eight words joined to the next, generated, checked
 (a wav2vec2 CTC transcript against the text, and the voice lab's acoustic checks), generated again while it fails
 (RETRIES, within BUDGET_S), its letters timed by the same CTC pass for the mouth (marks: letters), then turned
-back to bmo.onnx's timbre by RVC (speech-rvc.py, a child process in RVC's own venv) when it is installed.
+back to bmo.onnx's timbre by RVC (speech-rvc.py, a child process in RVC's own venv) with BMO_VOICE_RVC=1 (off by
+default: on M3 it did not bring the timbre closer and lost interjections). A bare interjection ("Ta-da!" alone) is
+replayed from takes made once, at the head of a carrier sentence and cut there, and kept only when whisper hears the
+interjection (cache/<voice>/ in the files folder).
 Files: BMO_EXPRESSIVE (default ~/.local/share/heybmo/expressive): venv/ (this python), hf/ (HF_HOME: Chatterbox,
-wav2vec2), ref.wav (the voice prompt, bmo.onnx's own voice), rvc/ (optional: venv/, applio/, bmo.pth, bmo.index).
+wav2vec2), ref.wav (M3's voice prompt, bmo.onnx's own voice), fish/ (venv/, checkpoint/, fish.wav + fish.txt,
+bmo.wav + bmo.txt: the references and their transcripts), rvc/ (venv/, applio/, bmo.pth, bmo.index).
 """
 
 import base64
@@ -40,8 +47,9 @@ os.environ.setdefault("HF_HOME", os.path.join(HOME, "hf"))
 os.environ.setdefault("HF_HUB_OFFLINE", "1")  # the weights are installed: never download while BMO talks
 os.environ.setdefault("TQDM_DISABLE", "1")  # Chatterbox's progress bars would fill the daemon's log
 RVC = os.path.join(HOME, "rvc")
-USE_RVC = os.environ.get("BMO_VOICE_RVC", "1") != "0" and os.path.exists(os.path.join(RVC, "bmo.pth"))
-SR = 24000  # Chatterbox's rate; RVC's and Piper's sound is resampled to it
+USE_RVC = os.environ.get("BMO_VOICE_RVC") == "1" and os.path.exists(os.path.join(RVC, "bmo.pth"))
+VOICE = os.environ.get("BMO_VOICE_EXPRESSIVE") or "m3"
+SR = 24000  # what it sends: every voice's sound is resampled to it
 # Per mood (the <say mood="..."> the model writes): exaggeration and cfg weight, the voice lab's C4. Lower
 # exaggeration with a higher cfg is calmer, and it invents fewer words
 MOODS = {
@@ -79,15 +87,33 @@ def s16(y):
 
 # ── Text ──
 
-# Interjections spelled the way Chatterbox says them reliably (the voice lab's normtext)
+# Interjections spelled the way Chatterbox says them more reliably (the voice lab's normtext, without "Yaay" and
+# "Whoaa", which did worse than the plain words in the review's spelling test)
 SPELLING = [
     (r"\bTa-?da+h?\b", "Tah-dah"),
     (r"\bUh-oh\b", "Uh oh"),
     (r"\bHm+\b(\.\.\.|…)?", "Hmmm..."),
-    (r"\bWhoa+\b", "Whoaa"),
-    (r"\bYay\b", "Yaay"),
     (r"\bPss+t\b", "Psst"),
 ]
+# The bare interjections (a whole sentence of one word): Chatterbox glitches on most of them said alone, far less
+# at the head of a sentence. word, mood, what whisper must hear for a take to be kept
+BARE = {
+    "tada": ("Ta-da!", "neutral", r"ta[ -]?da+h?|tah[ -]?dah"),  # less exaggeration: fewer "Da-da" (review test)
+    "whoa": ("Whoa!", "excited", r"whoa+|woah"),
+    "yay": ("Yay!", "excited", r"ya+y+"),
+    "oops": ("Oops!", "sad", r"w?hoops|oops"),
+    "uhoh": ("Uh-oh!", "sad", r"uh-? ?oh"),
+    "hmm": ("Hmm...", "neutral", r"h*m+h*m*"),
+    "boing": ("Boing!", "excited", r"boi+ng|boeing"),
+    "psst": ("Psst.", "neutral", r"ps+t"),
+}
+CARRIER = " That is what Beemo says."
+KEEP = 3  # takes kept per interjection
+
+
+def bare(text):
+    t = re.sub(r"[.!?…\s]+$", "", text.strip()).lower()
+    return next((k for k, (w, _, _) in BARE.items() if t == re.sub(r"[.!?…]+$", "", w).lower()), None)
 
 
 def normtext(text):
@@ -96,11 +122,11 @@ def normtext(text):
     return text
 
 
-# The text's sentences, one under four words joined to the next ("Ta-da!" alone is where Chatterbox glitches most)
+# The text's sentences, one under eight words joined to the next (short ones are where Chatterbox glitches most)
 def pieces(text):
     out = []
     for s in re.split(r"(?<=[.!?…])\s+", text.strip()):
-        if out and len(out[-1].split()) < 4:
+        if out and len(out[-1].split()) < 8:
             out[-1] += " " + s
         elif s:
             out.append(s)
@@ -174,6 +200,33 @@ def acoustic(y, sr, text):
     }
 
 
+# What whisper.cpp hears in each take (lowercase, no punctuation), or None without whisper
+def whisper(takes, sr):
+    import tempfile
+
+    import soundfile as sf
+
+    cli = os.environ.get("BMO_WHISPER") or os.path.expanduser("~/.local/src/whisper.cpp/build/bin/whisper-cli")
+    model = os.environ.get("BMO_WHISPER_MODEL") or os.path.expanduser(
+        "~/.local/share/heybmo/models/ggml-large-v3-turbo-q5_0.bin"
+    )
+    if not takes or not os.path.exists(cli) or not os.path.exists(model):
+        return None
+    with tempfile.TemporaryDirectory() as d:
+        files = []
+        for i, z in enumerate(takes):
+            pad = np.zeros(6400, np.float32)  # short clips without silence around make whisper invent words
+            files.append(os.path.join(d, f"{i}.wav"))
+            sf.write(files[-1], np.concatenate([pad, resample(z, sr, 16000), pad]), 16000, subtype="PCM_16")
+        cmd = [cli, "-m", model, "-l", "en", "-nt", "-np", "-otxt"] + sum([["-f", f] for f in files], [])
+        subprocess.run(cmd, capture_output=True, timeout=120)
+        out = []
+        for f in files:
+            t = open(f + ".txt").read() if os.path.exists(f + ".txt") else ""
+            out.append(" ".join(re.sub(r"[^\w' -]", " ", t.lower()).split()))
+        return out
+
+
 # ── The light voice, for what the expressive one cannot say ──
 
 
@@ -224,18 +277,57 @@ class Rvc:
         return resample(np.frombuffer(base64.b64decode(m["pcm"]), "<i2").astype(np.float32) / 32768, m["sr"], SR)
 
 
-# ── Chatterbox, checked ──
+# ── The voices: generate(text, mood) -> float32 sound at their own rate (sr) ──
+
+
+class M3:
+    def __init__(self):
+        from chatterbox.mtl_tts import ChatterboxMultilingualTTS
+
+        self.tts = ChatterboxMultilingualTTS.from_pretrained(device="cuda", t3_model="v3")
+        self.tts.prepare_conditionals(os.path.join(HOME, "ref.wav"), exaggeration=1.0)
+        self.sr = self.tts.sr
+
+    def generate(self, text, mood):
+        ex, cfg = MOODS.get(mood, MOODS["excited"])  # no mood: C2's setting, the one the user picked by ear
+        y = self.tts.generate(text, language_id="en", exaggeration=ex, cfg_weight=cfg, temperature=0.8)
+        return y.squeeze(0).numpy()
+
+
+# fish-speech reads the mood from the words and their punctuation: it has no knob for it
+class Fish:
+    def __init__(self, ref):
+        d = os.path.join(HOME, "fish")
+        self.p = subprocess.Popen(
+            [os.path.join(d, "venv/bin/python"), os.path.join(HERE, "speech-fish.py"), d, ref],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        line = self.p.stdout.readline()
+        if not line:
+            raise RuntimeError("fish-speech did not start")
+        self.rate = json.loads(line)["sr"]
+        self.sr = SR  # its 44.1 kHz brought down at once: the checks are tuned for 24 kHz
+
+    def generate(self, text, mood):
+        self.p.stdin.write(json.dumps({"text": text}) + "\n")
+        self.p.stdin.flush()
+        m = json.loads(self.p.stdout.readline())
+        return resample(np.frombuffer(base64.b64decode(m["pcm"]), "<i2").astype(np.float32) / 32768, self.rate, SR)
+
+
+# ── The expressive voice, checked ──
 
 
 class Expressive:
     def __init__(self):
         import torch
-        from chatterbox.tts import ChatterboxTTS
         from transformers import Wav2Vec2ForCTC, Wav2Vec2Processor
 
         self.torch = torch
-        self.tts = ChatterboxTTS.from_pretrained(device="cuda")
-        self.tts.prepare_conditionals(os.path.join(HOME, "ref.wav"), exaggeration=1.0)
+        self.voice = M3() if VOICE == "m3" else Fish("bmo" if VOICE == "fish-bmo" else "fish")
+        self.sr = self.voice.sr
         self.proc = Wav2Vec2Processor.from_pretrained("facebook/wav2vec2-base-960h")
         self.ctc = Wav2Vec2ForCTC.from_pretrained("facebook/wav2vec2-base-960h").to("cuda").eval()
         self.vocab = self.proc.tokenizer.get_vocab()
@@ -246,11 +338,65 @@ class Expressive:
             except Exception as e:  # no RVC: Chatterbox's own timbre
                 print(f"bmo voice: no RVC ({e})", file=sys.stderr)
         self.say("Hi there, friend.", "neutral")  # the first generation is slower: paid before it is used
+        self.cache = os.path.join(HOME, "cache", VOICE)
+        self.fill_cache()
+
+    def generate(self, text, mood):
+        return self.voice.generate(text, mood)
+
+    # the interjection at the head of a carrier sentence, cut at the CTC timings of the gap after it; None if the
+    # whole take fails its check
+    def carried(self, word, mood):
+        text = normtext(word) + CARRIER
+        y = self.generate(text, mood)
+        lp = self.emissions(y)
+        if not self.passes(y, text, lp):
+            return None
+        gaps = [m for m in self.align(text, lp) if m[0] == " "]
+        n = len(letters(normtext(word)).split())
+        if len(gaps) < n:
+            return None
+        z = y[: int((gaps[n - 1][1] + min(gaps[n - 1][2], 0.25)) * self.sr)].copy()
+        fade = min(len(z), int(0.03 * self.sr))
+        z[len(z) - fade :] *= np.linspace(1, 0, fade)
+        return z
+
+    # once per set of weights: up to KEEP takes of each bare interjection that whisper hears right (whisper.cpp,
+    # installed for dictation; without it, takes that pass the checks)
+    def fill_cache(self):
+        import soundfile as sf
+
+        os.makedirs(self.cache, exist_ok=True)
+        for tok, (word, mood, heard) in BARE.items():
+            if any(f.startswith(tok + "_") for f in os.listdir(self.cache)):
+                continue  # made before (tok_none: no take was good, not tried again)
+            takes = []
+            for _ in range(2):  # two rounds of six takes at most
+                new = [z for z in (self.carried(word, mood) for _ in range(6)) if z is not None]
+                hyps = whisper(new, self.sr)
+                if hyps is not None:
+                    new = [z for z, h in zip(new, hyps) if re.search(rf"\b(?:{heard})\b", h) and len(h.split()) <= 2]
+                takes += new
+                if len(takes) >= KEEP:
+                    break
+            for i, z in enumerate(takes[:KEEP]):
+                sf.write(os.path.join(self.cache, f"{tok}_{i}.wav"), z, self.sr, subtype="PCM_16")
+            if not takes:
+                open(os.path.join(self.cache, f"{tok}_none"), "w").close()
+            print(f"bmo voice: {len(takes[:KEEP])} takes of {word} kept", file=sys.stderr)
+
+    def cached(self, tok):
+        import random
+
+        import soundfile as sf
+
+        files = [f for f in os.listdir(self.cache) if f.startswith(tok + "_") and f.endswith(".wav")]
+        return sf.read(os.path.join(self.cache, random.choice(files)), dtype="float32")[0] if files else None
 
     def emissions(self, y):
         import librosa
 
-        x = librosa.resample(y, orig_sr=self.tts.sr, target_sr=16000)
+        x = librosa.resample(y, orig_sr=self.sr, target_sr=16000)
         inp = self.proc(x, sampling_rate=16000, return_tensors="pt").input_values.to("cuda")
         with self.torch.inference_mode():
             return self.torch.log_softmax(self.ctc(inp).logits[0].float(), -1).cpu().numpy()  # 20 ms frames
@@ -263,7 +409,7 @@ class Expressive:
         else:
             ref = letters(text).replace(" ", "")
             ok = _lev(ref, re.sub(r"[^A-Z']", "", hyp.upper())) / max(1, len(ref)) <= MAX_CER
-        flags = acoustic(y, self.tts.sr, text)
+        flags = acoustic(y, self.sr, text)
         return ok and not any(flags[k] for k in ACOUSTIC)
 
     # letter timings by CTC forced alignment (Viterbi over the same emissions): [[letter, start, dur], ...]. CTC
@@ -304,29 +450,47 @@ class Expressive:
         ends = [a for _, a, _ in out[1:]] + [out[-1][2] + 1] if out else []
         return [[t[k].lower(), round(a * 0.02, 3), round((e - a) * 0.02, 3)] for (k, a, _), e in zip(out, ends)]
 
-    # -> (float32 sound at SR, letter timings, tries), or (None, None, tries) when no take passed in time
+    # -> (float32 sound at SR, letter timings, tries: 0 for a kept take), or (None, None, tries) when no take
+    # passed in time
     def say(self, text, mood):
-        ex, cfg = MOODS.get(mood, MOODS["neutral"])
+        # a sentence that starts with a kept interjection ("Ta-da! Beemo fixed it all.") replays it, then says the rest
+        head = re.split(r"(?<=[.!?…])\s+", text.strip(), maxsplit=1)
+        tok = bare(head[0])
+        if len(head) == 2 and tok and len(head[1].split()) >= 3 and self.cached(tok) is not None:
+            y1, m1, tries = self.say(head[1], mood)
+            if y1 is None:
+                return None, None, tries
+            y0, m0, _ = self.say(head[0], mood)
+            a, b = len(y0) / SR, 0.12
+            gap = [[" ", round(a, 3), b]]
+            return np.concatenate([y0, np.zeros(int(b * SR), np.float32), y1]), m0 + gap + [
+                [c, round(s + a + b, 3), d] for c, s, d in m1
+            ], tries
+        tok = bare(text)
+        y = self.cached(tok) if tok else None
+        lp, tries = None, 0
         t0 = time.perf_counter()
-        tries = 0
-        while True:
+        while y is None:
             tries += 1
             t1 = time.perf_counter()
-            y = self.tts.generate(text, exaggeration=ex, cfg_weight=cfg, temperature=0.8).squeeze(0).numpy()
-            lp = self.emissions(y)
-            if self.passes(y, text, lp):
-                break
+            if tok:
+                y = self.carried(BARE[tok][0], BARE[tok][1])
+            else:
+                y = self.generate(normtext(text), mood)
+                lp = self.emissions(y)
+                if not self.passes(y, normtext(text), lp):
+                    y = None
             took = time.perf_counter() - t1
-            if tries > RETRIES or time.perf_counter() - t0 + took > BUDGET_S:
+            if y is None and (tries > RETRIES or time.perf_counter() - t0 + took > BUDGET_S):
                 return None, None, tries
-        marks = self.align(text, lp)
+        marks = self.align(normtext(text), self.emissions(y) if tok else lp)
         if self.rvc:
             try:
-                y = self.rvc.convert(y, self.tts.sr)
+                y = self.rvc.convert(y, self.sr)
             except Exception as e:
                 print(f"bmo voice: RVC stopped ({e})", file=sys.stderr)
                 self.rvc = None
-        y = resample(y, self.tts.sr, SR)
+        y = resample(y, self.sr, SR)
         return y * (0.8 / max(1e-6, float(np.abs(y).max()))), marks, tries
 
 
@@ -373,7 +537,7 @@ def main():
         for text in pieces(job["text"]):
             if job["gen"] != generation:
                 break
-            y, marks, tries = engine.say(normtext(text), job.get("mood")) if engine else (None, None, 0)
+            y, marks, tries = engine.say(text, job.get("mood")) if engine else (None, None, 0)
             if job["gen"] != generation:
                 break
             if y is None:
