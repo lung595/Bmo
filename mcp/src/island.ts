@@ -164,23 +164,31 @@ const NAMES: Record<Category, string> = {
   clipboard: 'the clipboard',
   notifications: 'notifications',
   windows: 'windows and screenshots',
+  notes: 'the Obsidian notes',
 };
+
+// The answer when the user turned a category off, null when it is on
+export function accessOff(cat: Category): Answer | null {
+  if (loadTrust()[cat] !== 'off') return null;
+  return text(
+    `The user turned ${NAMES[cat]} off (Settings › Permissions). Say so; do not try another way, such as run_shell.`,
+    true,
+  );
+}
 
 // A tool of an access category of Settings › Approvals: off answers so, ask shows the card, allowed runs at once.
 // Either way the chat shows its row, with what it gave (masked), and the action log keeps it. act gives the row's
-// output and its code; answer is what the model gets when it is not that output (a picture).
+// output and its code; answer is what the model gets when it is not that output (a picture). change: it changes
+// something, so it shows the card even when the category is allowed.
 export async function withAccess(
   cat: Category,
   card: { ask: string; ran: string; detail: string },
   act: () => Promise<Run & { answer?: Answer }>,
+  change = false,
 ): Promise<Answer> {
-  const access = loadTrust()[cat];
-  if (access === 'off')
-    return text(
-      `The user turned ${NAMES[cat]} off (Settings › Permissions). Say so; do not try another way, such as run_shell.`,
-      true,
-    );
-  const auto = access === 'allowed';
+  const off = accessOff(cat);
+  if (off) return off;
+  const auto = !change && loadTrust()[cat] === 'allowed';
   const { yes, io } = await gate(
     { title: auto ? card.ran : card.ask, detail: maskSecrets(card.detail), kind: cat },
     auto,

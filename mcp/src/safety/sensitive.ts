@@ -1,7 +1,8 @@
 // Private places BMO never reads without a card, whatever the trust level: keys, keyrings, password stores,
 // browser profiles, tokens, .env files, shell histories, the system's secrets. A path is checked as written and
 // once its symlinks are resolved, so a link into ~/.ssh is as private as ~/.ssh.
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 
 // Folders private wherever they are (a component of the path)
@@ -84,9 +85,35 @@ const SYSTEM = [
   /^\/dev\/(k?mem|port)$/,
 ];
 
+// Obsidian's vaults, from its own list (~/.config/obsidian, else the Flatpak's): the first list found is the one
+type Vault = { path: string; ts?: number; open?: boolean };
+function vaults(): Vault[] {
+  const home = homedir();
+  for (const f of [
+    join(process.env.XDG_CONFIG_HOME || join(home, '.config'), 'obsidian/obsidian.json'),
+    join(home, '.var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json'),
+  ]) {
+    if (!existsSync(f)) continue;
+    try {
+      const v = Object.values(JSON.parse(readFileSync(f, 'utf8'))?.vaults ?? {}) as Vault[];
+      return v.filter((x) => typeof x?.path === 'string' && x.path.startsWith('/'));
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+// The vault the notes tool works in: the one open in Obsidian, else the last opened; null when there is none
+export function obsidianVault(): string | null {
+  const v = vaults();
+  return (v.find((x) => x.open) ?? v.sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0))[0])?.path ?? null;
+}
+
 // Why the path (absolute, normalized) is private, '' when it is not
 function lexical(p: string, home: string): string {
   for (const r of SYSTEM) if (r.test(p)) return p;
+  // the notes belong to their access category of Settings › Approvals, never to a plain read
+  if (vaults().some((v) => p === v.path || p.startsWith(v.path + sep))) return 'the Obsidian vault';
   const parts = p.split(sep).filter(Boolean);
   for (const c of parts) if (DIRS.has(c)) return c;
   if (p === home || p.startsWith(home + sep)) {
@@ -146,6 +173,7 @@ function roots(home: string): string[] {
     '/var/lib/sss',
     '/proc',
     '/dev',
+    ...vaults().map((v) => v.path),
   ];
 }
 

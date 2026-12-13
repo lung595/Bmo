@@ -507,3 +507,17 @@ test('the masker hides secrets with visible markers', () => {
   ])
     assert.equal(maskSecrets(s), s);
 });
+
+test('the Obsidian vault is private: a plain read or a command in it asks (the notes category decides)', () => {
+  const cfg = mkdtempSync(join(tmpdir(), 'bmo-cfg-'));
+  mkdirSync(join(cfg, 'obsidian'));
+  mkdirSync(join(home, 'Vault/Inbox'), { recursive: true });
+  writeFileSync(join(home, 'Vault/Inbox/a.md'), 'x');
+  writeFileSync(join(cfg, 'obsidian/obsidian.json'), JSON.stringify({ vaults: { a: { path: join(home, 'Vault') } } }));
+  process.env.XDG_CONFIG_HOME = cfg;
+  const o = { home, cwd: home, trust: trust({ level: 'all' }) };
+  assert.equal(decideRead(join(home, 'Vault/Inbox/a.md'), o).auto, false);
+  assert.equal(decideShell('cat Vault/Inbox/a.md', o).auto, false);
+  assert.equal(decideShell('grep -r salut Vault', o).auto, false);
+  assert.equal(decideRead(join(home, 'docs/notes.txt'), o).auto, true);
+});

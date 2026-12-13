@@ -159,7 +159,8 @@ for the timeline in `TOPICS` (`qml/chat/exchanges.mjs`), and extend `mcp/test/se
 
 A tool that reads or touches something personal (the clipboard, the notifications, the windows) belongs to an
 access category: wrap it in `withAccess(category, {ask, ran, detail}, act)` (`island.ts`), which refuses when it is
-off, shows the card on ask and the row on allowed, and masks its output. A new category needs its default in
+off, shows the card on ask and the row on allowed, and masks its output; pass `change` (its last argument) for an
+action that changes something, which shows the card even when the category is allowed. A new category needs its default in
 `CATEGORIES` (`shared/trust.ts`), its words in `NAMES` (`island.ts`), its row in Settings › Approvals
 (`categories`, `qml/settings/ApprovalSettings.qml`) and its default in `BrainLink.qml`. Close the ways around it:
 the shell commands and files that read the same thing ask (`programs.ts`, `sensitive.ts`).

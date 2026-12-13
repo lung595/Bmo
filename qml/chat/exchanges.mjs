@@ -27,6 +27,7 @@ export const TOPICS = {
     show_widget: ["widgets", "card"],
     bmo_settings: ["settings", "settings"],
     memory: ["bookmark", "memory"],
+    notes: ["sticky_note_2", "notes"],
 };
 
 // The live card a tool's subject shows
@@ -53,6 +54,7 @@ export const SCREEN_TOOLS = [
     "focus_window",
     "move_window",
     "screenshot",
+    "notes",
 ];
 
 // The icon and the word for an exchange: from the first tool it used, else its first words

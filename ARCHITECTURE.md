@@ -100,7 +100,13 @@ Settings › Approvals: `system_info` (System info: the PC's state from /proc an
 `~/.cache/dms/notification_history.json`, `notify-send`, do-not-disturb through `dms ipc`); `list_windows`,
 `focus_window`, `move_window`, `screenshot` (Windows and screenshots: niri; a screen through `dms screenshot`,
 which leaves the clipboard alone, a window through niri, whose copy to the clipboard is undone; the picture goes
-to the model as an MCP image); `dms_ipc` (DMS and its plugins, below: a target alone gives its guide; a call is
+to the model as an MCP image); `notes` (Obsidian notes: the vault Obsidian's own `obsidian.json` lists as open,
+under `~/.config/obsidian` or the Flatpak's, never a fixed path; search, read, list and duplicates follow the
+category, while create, append, summarize, sort, merge and undo show their card whatever it says
+(`withAccess(…, change)`); a sort is one card with the plan as a table; a merge moves the old note to the vault's
+`.trash`; nothing under a dot folder is read or changed; every change is logged, with what each note held before,
+in `~/.local/share/heybmo/notes-undo.json` (0600, the last 30) for undo, which refuses a note changed since);
+`dms_ipc` (DMS and its plugins, below: a target alone gives its guide; a call is
 checked against it, runs as `dms ipc call` through the same gate as `run_shell`, and its answer is judged: "No
 timer", not found, an error, a non-zero exit or nothing at all is an error for the model and a red failed row in the
 chat (`failed` on `ran` and on the `Cmd`), and after an action the target's read function shows its effect on the
@@ -121,7 +127,7 @@ Everything a tool hands back to the model goes through the secret masker (`safet
 
 Settings › Approvals lives in `~/.config/heybmo/approvals.json` (0600, `shared/trust.ts`): the trust level
 (`ask`, `readonly` by default, `all`), the access categories (`systemRead`, allowed by default; `clipboard`,
-`notifications`, `windows`, ask by default; each `off`, `ask` or `allowed`) and the always-allowed kinds. The daemon writes it (`Approvals.setTrust`, a card's Always allow);
+`notifications`, `windows`, `notes`, ask by default; each `off`, `ask` or `allowed`) and the always-allowed kinds. The daemon writes it (`Approvals.setTrust`, a card's Always allow);
 the tools read it at every call, so a change holds at once, for any AI. `mcp/src/safety/`:
 
 - `shell-parse.ts` reads the line like bash (quotes, escapes, `~`, globs expanded against the disk) and fails on

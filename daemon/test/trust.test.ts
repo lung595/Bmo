@@ -103,6 +103,7 @@ test('Always allow saves the kind before the tool hears yes; admin and destructi
     clipboard: 'allowed',
     notifications: 'ask',
     windows: 'off',
+    notes: 'ask',
     allow: [],
   };
   assert.deepEqual(loadTrust(), set);
@@ -119,6 +120,7 @@ test('the approvals file: broken or hand-edited, only sane values come back', as
     clipboard: 'ask',
     notifications: 'ask',
     windows: 'ask',
+    notes: 'ask',
     allow: [],
   });
   saveTrust(

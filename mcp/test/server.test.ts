@@ -53,6 +53,9 @@ const logOf = async (bin: string) => (await readFile(join(bin, 'log'), 'utf8').c
 async function stdioDesk(confirm: string, config?: object) {
   const c = new Client({ name: 'test', version: '0' });
   const dir = await mkdtemp(join(tmpdir(), 'bmo-cfg-'));
+  // Obsidian's vault list, empty: the user's vault never reaches a test
+  await mkdir(join(dir, 'obsidian'), { recursive: true });
+  await writeFile(join(dir, 'obsidian', 'obsidian.json'), '{"vaults":{}}');
   if (config) {
     await mkdir(join(dir, 'heybmo'), { recursive: true });
     await writeFile(join(dir, 'heybmo', 'approvals.json'), JSON.stringify(config));
@@ -98,6 +101,7 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
       'media_control',
       'memory',
       'move_window',
+      'notes',
       'notifications',
       'open_app',
       'power_profile',
@@ -200,7 +204,7 @@ test('http: token and host checks, then a call', async () => {
     await c.connect(
       new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { authorization: 'Bearer ' + tok } } }),
     );
-    assert.equal((await c.listTools()).tools.length, 26);
+    assert.equal((await c.listTools()).tools.length, 27);
     await c.close();
   } finally {
     srv.kill();
@@ -343,6 +347,7 @@ const every = (access: string) => ({
   clipboard: access,
   notifications: access,
   windows: access,
+  notes: access,
   allow: [],
 });
 const calls: [string, Record<string, unknown>][] = [

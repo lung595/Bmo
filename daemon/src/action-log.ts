@@ -62,7 +62,7 @@ function toolLine(t: ToolUse): string {
   return `${head} → FAILED${t.result ? `: ${t.result}` : ''}`;
 }
 
-// The tool behind a command's kind; an access category's action (clipboard, notifications, windows, systemRead) is
+// The tool behind a command's kind; an access category's action (clipboard, notifications, windows, systemRead, notes) is
 // named by its kind
 const TOOL_OF: Record<string, string> = { '': 'run_shell', shell: 'run_shell', read: 'read_file', write: 'write_file' };
 

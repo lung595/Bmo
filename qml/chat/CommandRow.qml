@@ -3,7 +3,7 @@ import "../common"
 
 // A command Bmo ran for the exchange: the command, why, its state (auto: it ran without a card) and what it
 // printed (live while it runs; a click on the line shows it again afterwards). Stop ends a running shell command.
-// An action of an access category (clipboard, notifications, windows, system info) reads as its own words. A call
+// An action of an access category (clipboard, notifications, windows, system info, notes) reads as its own words. A call
 // whose answer means it did nothing (failed, a DMS call answering "No timer") reads failed in red, its reason below;
 // one BMO made again in the same turn with success (Sands off, then on) reads fixed by BMO, in grey.
 Column {

@@ -5,7 +5,8 @@
 //          default), all (everything but admin and private files runs at once)
 //   the access categories, each off, ask (a card) or allowed (no card; the chat still shows its row):
 //     systemRead: system_info (allowed by default); clipboard (read and write it); notifications (read, send,
-//     do-not-disturb); windows (list, focus and move windows, screenshots); these three ask by default
+//     do-not-disturb); windows (list, focus and move windows, screenshots); notes (the Obsidian vault: reads; its
+//     changes show a card whatever it says); these four ask by default
 //   allow: the commands the user always allows ("journalctl", "git status"), whatever the level but ask
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -15,7 +16,13 @@ export const TRUST_LEVELS = ['ask', 'readonly', 'all'] as const;
 export type TrustLevel = (typeof TRUST_LEVELS)[number];
 export const ACCESS = ['off', 'ask', 'allowed'] as const;
 export type Access = (typeof ACCESS)[number];
-export const CATEGORIES = { systemRead: 'allowed', clipboard: 'ask', notifications: 'ask', windows: 'ask' } as const;
+export const CATEGORIES = {
+  systemRead: 'allowed',
+  clipboard: 'ask',
+  notifications: 'ask',
+  windows: 'ask',
+  notes: 'ask',
+} as const;
 export type Category = keyof typeof CATEGORIES;
 export const CATEGORY_KEYS = Object.keys(CATEGORIES) as Category[];
 export type Trust = { level: TrustLevel; allow: string[] } & Record<Category, Access>;

@@ -33,7 +33,8 @@ Item {
             "systemRead": "allowed",
             "clipboard": "ask",
             "notifications": "ask",
-            "windows": "ask"
+            "windows": "ask",
+            "notes": "ask"
         })
     property var allowed: []
     // Settings › Dictionary (daemon/src/dictionary.ts): the words given to whisper, the replacements ({heard, written,

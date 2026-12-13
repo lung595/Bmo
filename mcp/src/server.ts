@@ -7,6 +7,7 @@ import { registerDms } from './tools/dms.ts';
 import { registerMedia } from './tools/media.ts';
 import { registerMemory } from './tools/memory.ts';
 import { registerNetwork } from './tools/network.ts';
+import { registerNotes } from './tools/notes.ts';
 import { registerNotifications } from './tools/notifications.ts';
 import { registerScreen } from './tools/screen.ts';
 import { registerSettings } from './tools/settings.ts';
@@ -31,5 +32,6 @@ export function buildServer(): McpServer {
   registerClipboard(s);
   registerNotifications(s);
   registerWindows(s);
+  registerNotes(s);
   return s;
 }
