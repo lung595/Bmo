@@ -1,5 +1,6 @@
 import QtQuick
 import "defaults.mjs" as Defaults
+import "entries.mjs" as Entries
 
 // The plugin's settings as properties, read from DMS's plugin data and read again when the settings page
 // changes them. The chat changes some of them too (its look, the dictation language, the model): those go
@@ -45,21 +46,21 @@ Item {
     }
     // Bmo picks his look in the chat: it is the Motion setting
     function setMotion(v) {
-        if (Defaults.MOTIONS.includes(v))
+        if (Entries.choiceValue("motion", v) !== undefined)
             save("motion", v);
     }
     // The strip's language button is the Dictation language setting
     function setVoiceLang(v) {
-        if (Defaults.LANGS.includes(v))
+        if (Entries.choiceValue("voiceLang", v) !== undefined)
             save("voiceLang", v);
     }
     // The chat's /lang writes the Reply language too, and /voice the Voice
     function setChatLang(v) {
-        if (Defaults.LANGS.includes(v))
+        if (Entries.choiceValue("chatLang", v) !== undefined)
             save("chatLang", v);
     }
     function setVoice(v) {
-        if (Defaults.VOICES.includes(v))
+        if (Entries.choiceValue("voice", v) !== undefined)
             save("voice", v);
     }
     // The strip's speaker: off, or back to what it was

@@ -49,10 +49,3 @@ export const DEFAULTS = {
     // a reply ready shows its bubble until "click"ed or for "30s"
     miniReply: "click",
 };
-
-export const MOTIONS = ["smooth", "spiderverse"];
-export const LANGS = ["fr", "en", "auto"];
-export const VOICES = ["off", "dictation", "always"];
-export const VOICE_ENGINES = ["light", "expressive", "auto"];
-export const EXPRESSIVE_VOICES = ["hybrid-bmo", "hybrid-fish", "m3", "fish", "fast"];
-export const THINK_DANCES = ["off", "busy", "new"];
