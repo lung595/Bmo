@@ -113,31 +113,39 @@ WidgetCard {
         property bool clickable: true
         default property alias trailing: rightSlot.data
         signal clicked
+        // a list item: the one in use in the secondary container, a state layer under the pointer
+        readonly property color content: active ? M3E.color.onSecondaryContainer : M3E.color.onSurface
         width: parent?.width ?? 0
-        height: 36
+        height: 40
         Rectangle {
             anchors.fill: parent
-            radius: 8
-            color: line.active ? Qt.alpha(Theme.primary, 0.12) : lineMouse.containsMouse ? Theme.surfaceContainerHigh : "transparent"
+            radius: M3E.shape.medium
+            color: line.active ? M3E.color.secondaryContainer : "transparent"
+            Rectangle {
+                anchors.fill: parent
+                radius: parent.radius
+                color: line.content
+                opacity: lineMouse.pressed ? M3E.state.pressed : lineMouse.containsMouse ? M3E.state.hover : 0
+            }
         }
         DIcon {
             id: lineIcon
-            x: 8
+            x: 12
             anchors.verticalCenter: parent.verticalCenter
             name: line.icon
-            size: 18
-            color: line.active ? Theme.primary : Theme.surfaceVariantText
+            size: 20
+            color: line.active ? line.content : M3E.color.onSurfaceVariant
         }
         M3Text {
             id: lineText
             role: M3E.type.labelLarge
             emphasized: line.active
-            x: 36
+            x: 44
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(implicitWidth, parent.width - x - rightSlot.width - detailText.implicitWidth - 24)
             text: line.text
             elide: Text.ElideRight
-            color: line.active ? Theme.primary : Theme.surfaceText
+            color: line.content
         }
         M3Text {
             id: detailText
@@ -146,7 +154,7 @@ WidgetCard {
             anchors.leftMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             text: line.detail
-            color: Theme.surfaceVariantText
+            color: line.active ? line.content : M3E.color.onSurfaceVariant
         }
         MouseArea {
             id: lineMouse
@@ -159,7 +167,7 @@ WidgetCard {
         Row {
             id: rightSlot
             anchors.right: parent.right
-            anchors.rightMargin: 8
+            anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
             spacing: 6
         }
@@ -225,8 +233,8 @@ WidgetCard {
                     visible: root.asking === net.modelData.ssid
                     onVisibleChanged: if (visible)
                         pass.forceActiveFocus()
-                    x: 36
-                    width: parent.width - 36
+                    x: 44
+                    width: parent.width - 44
                     spacing: 8
                     DTextField {
                         id: pass

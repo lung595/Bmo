@@ -1,10 +1,8 @@
 import QtQuick
-import qs.Common
-import qs.DCommon.Common
 import qs.DCommon.Widgets
 import "../common"
 
-// A live card under Bmo's screen: flat, a hairline border, the composer's colours. Closed, it is one line:
+// A live card under Bmo's screen: an outlined card (outline variant, medium corners) on the surface container. Closed, it is one line:
 // the icon, the title and a short summary, then the card's main control (line) and an arrow that opens the
 // card's own rows under it. In a row of several cards, the ones not chosen shrink to a pill with their icon.
 Rectangle {
@@ -42,16 +40,17 @@ Rectangle {
     onFocusedChanged: if (!focused)
         full = false
     height: full ? fullHeight : 44
-    radius: 12
+    radius: M3E.shape.medium
     clip: true
-    color: Theme.surfaceContainer
+    color: M3E.color.surfaceContainer
     border.width: 1
-    border.color: focused ? Qt.alpha(Theme.primary, 0.3) : Qt.alpha(Theme.outline, 0.18)
+    border.color: M3E.color.outlineVariant
     // the same spatial spring as the strip that makes room for it, so the two move as one
     Behavior on height {
-        DAnim {
-            duration: Style.expressiveDurations.expressiveDefaultSpatial
-            easing.bezierCurve: Style.expressiveCurves.expressiveDefaultSpatial
+        NumberAnimation {
+            duration: M3E.motion.defaultSpatial.duration
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: M3E.motion.defaultSpatial.curve
         }
     }
 
@@ -73,7 +72,7 @@ Rectangle {
         y: 13
         name: card.icon
         size: 18
-        color: Theme.primary
+        color: M3E.color.primary
     }
     Column {
         id: label
@@ -90,7 +89,6 @@ Rectangle {
             width: parent.width
             text: card.title
             elide: Text.ElideRight
-            color: Theme.surfaceText
         }
         M3Text {
             id: sumText
@@ -99,7 +97,7 @@ Rectangle {
             visible: text !== ""
             text: card.summary
             elide: Text.ElideRight
-            color: Theme.surfaceVariantText
+            color: M3E.color.onSurfaceVariant
         }
     }
     Item {
@@ -110,15 +108,15 @@ Rectangle {
         clip: true
         visible: card.showLine
     }
-    DActionButton {
+    M3Button {
         id: arrow
         x: card.width - width - 6
         y: (44 - height) / 2
         visible: card.focused
-        buttonSize: 32
-        iconName: card.full ? "expand_less" : "expand_more"
-        iconColor: Theme.surfaceVariantText
-        tooltipText: card.full ? "Less" : "More"
+        variant: "standard"
+        size: "xs"
+        icon: card.full ? "expand_less" : "expand_more"
+        Accessible.name: card.full ? "Less" : "More"
         onClicked: card.toggle()
     }
     Column {

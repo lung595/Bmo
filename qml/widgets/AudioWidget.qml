@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell.Widgets
-import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 import "../common"
@@ -62,13 +61,17 @@ WidgetCard {
         width: parent?.width ?? 0
         height: parent?.height ?? 0
         spacing: 8
-        DActionButton {
+        M3Button {
             id: muteBtn
             anchors.verticalCenter: parent.verticalCenter
-            buttonSize: 32
-            iconName: AudioService.volumeIconName(AudioService.sink)
-            iconColor: root.audio?.muted ? Theme.error : Theme.surfaceText
-            tooltipText: root.audio?.muted ? "Unmute" : "Mute"
+            variant: "standard"
+            size: "xs"
+            icon: AudioService.volumeIconName(AudioService.sink)
+            // muted: the icon in the error colour
+            roles: root.audio?.muted ? Object.assign({}, M3E.color, {
+                "onSurfaceVariant": M3E.color.error
+            }) : M3E.color
+            Accessible.name: root.audio?.muted ? "Unmute" : "Mute"
             enabled: root.audio !== null
             onClicked: muteHold.set(!root.audio.muted)
         }
@@ -91,10 +94,10 @@ WidgetCard {
         }
     }
 
-    // where the sound goes: one chip per output, the current one filled
+    // where the sound goes: one filter chip per output, the current one selected (secondary container, a check)
     Flow {
         width: parent.width
-        spacing: 6
+        spacing: 8
         visible: root.outputs.length > 1
         Repeater {
             model: root.outputs
@@ -102,34 +105,46 @@ WidgetCard {
                 id: chip
                 required property var modelData
                 readonly property bool current: modelData === AudioService.sink
-                width: chipRow.implicitWidth + 20
-                height: 30
-                radius: 8
-                color: chip.current ? Qt.alpha(Theme.primary, 0.16) : "transparent"
-                border.width: 1
-                border.color: chip.current ? Qt.alpha(Theme.primary, 0.45) : Qt.alpha(Theme.outline, 0.3)
+                readonly property color content: current ? M3E.color.onSecondaryContainer : M3E.color.onSurfaceVariant
+                width: chipRow.implicitWidth + 24
+                height: M3E.size.chip
+                radius: M3E.shape.small
+                color: chip.current ? M3E.color.secondaryContainer : "transparent"
+                border.width: chip.current ? 0 : 1
+                border.color: M3E.color.outlineVariant
+                Accessible.role: Accessible.RadioButton
+                Accessible.name: AudioService.displayName(chip.modelData)
+                Accessible.checked: chip.current
+                // the state layer
+                Rectangle {
+                    anchors.fill: parent
+                    radius: parent.radius
+                    color: chip.content
+                    opacity: chipMouse.pressed ? M3E.state.pressed : chipMouse.containsMouse ? M3E.state.hover : 0
+                }
                 Row {
                     id: chipRow
                     anchors.centerIn: parent
-                    spacing: 6
+                    spacing: 8
                     DIcon {
                         anchors.verticalCenter: parent.verticalCenter
-                        name: AudioService.sinkIcon(chip.modelData)
-                        size: 15
-                        color: chip.current ? Theme.primary : Theme.surfaceVariantText
+                        name: chip.current ? "check" : AudioService.sinkIcon(chip.modelData)
+                        size: M3E.size.chipIcon
+                        color: chip.content
                     }
                     M3Text {
-                        role: M3E.type.labelMedium
-                        emphasized: chip.current
+                        role: M3E.type.labelLarge
                         anchors.verticalCenter: parent.verticalCenter
                         width: Math.min(implicitWidth, root.width - 90)
                         text: AudioService.displayName(chip.modelData)
                         elide: Text.ElideRight
-                        color: chip.current ? Theme.primary : Theme.surfaceText
+                        color: chip.content
                     }
                 }
                 MouseArea {
+                    id: chipMouse
                     anchors.fill: parent
+                    hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: outputHold.set(chip.modelData.name)
                 }
@@ -147,13 +162,13 @@ WidgetCard {
         ClippingRectangle {
             width: 56
             height: 56
-            radius: 8
-            color: Theme.surfaceContainerHigh
+            radius: M3E.shape.small
+            color: M3E.color.surfaceContainerHigh
             DIcon {
                 anchors.centerIn: parent
                 name: "music_note"
                 size: 24
-                color: Theme.surfaceVariantText
+                color: M3E.color.onSurfaceVariant
                 visible: cover.status !== Image.Ready
             }
             Image {
@@ -181,39 +196,43 @@ WidgetCard {
                         width: parent.width
                         text: root.player?.trackTitle || "Nothing playing"
                         elide: Text.ElideRight
-                        color: Theme.surfaceText
                     }
                     M3Text {
                         role: M3E.type.bodySmall
                         width: parent.width
                         text: root.player?.trackArtist ?? ""
                         elide: Text.ElideRight
-                        color: Theme.surfaceVariantText
+                        color: M3E.color.onSurfaceVariant
                     }
                 }
                 Row {
                     id: buttons
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 2
-                    DActionButton {
-                        buttonSize: 30
-                        iconName: "skip_previous"
-                        iconColor: Theme.surfaceText
+                    spacing: 4
+                    M3Button {
+                        anchors.verticalCenter: parent.verticalCenter
+                        variant: "standard"
+                        size: "xs"
+                        icon: "skip_previous"
+                        Accessible.name: "Previous"
                         enabled: root.player?.canGoPrevious ?? false
                         onClicked: MprisController.previous()
                     }
-                    DActionButton {
-                        buttonSize: 34
-                        iconName: root.player?.isPlaying ? "pause" : "play_arrow"
-                        iconColor: Theme.onPrimary
-                        backgroundColor: Theme.primary
+                    M3Button {
+                        anchors.verticalCenter: parent.verticalCenter
+                        variant: "filled"
+                        size: "xs"
+                        icon: root.player?.isPlaying ? "pause" : "play_arrow"
+                        Accessible.name: root.player?.isPlaying ? "Pause" : "Play"
                         onClicked: MprisController.playPause()
                     }
-                    DActionButton {
-                        buttonSize: 30
-                        iconName: "skip_next"
-                        iconColor: Theme.surfaceText
+                    M3Button {
+                        anchors.verticalCenter: parent.verticalCenter
+                        variant: "standard"
+                        size: "xs"
+                        icon: "skip_next"
+                        Accessible.name: "Next"
                         enabled: root.player?.canGoNext ?? false
                         onClicked: MprisController.next()
                     }
@@ -224,7 +243,7 @@ WidgetCard {
                 height: 14
                 value: root.player && root.player.length > 0 ? Math.min(1, root.player.position / root.player.length) : 0
                 isPlaying: root.player?.isPlaying ?? false
-                trackColor: Qt.alpha(Theme.outline, 0.3)
+                trackColor: M3E.color.secondaryContainer
             }
         }
     }
