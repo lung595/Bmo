@@ -65,9 +65,10 @@ In short: a client that connects gets `history` (with a reply still streaming, i
 starts a turn, which streams `user`, `delta`, `tool`, then `done` (or `error`, with `fix: settings` when the
 brain's settings can solve it); `abort` stops it (and his voice). `set` changes the brain (provider and model),
 the speed or the reply language (during a reply, at its end). `clear` erases the timeline (`history` comes back
-empty); `delete` erases one exchange, named by its question's `at` (`deleted`). Each question carries its
-conversation's `session`: a new one (after 10 minutes of quiet, or a deletion in the current one that its brain
-cannot forget) is a new conversation, which the timeline marks with a gap. The settings page talks to the daemon
+empty); `delete` erases one exchange, named by its question's `at` (`deleted`); `new` (the chat's /new) makes the
+next message start a new conversation and keeps the timeline. Each question carries its
+conversation's `session`: a new one (after 10 minutes of quiet, a deletion in the current one that its brain
+cannot forget, or `new`) is a new conversation, which the timeline marks with a gap. The settings page talks to the daemon
 too: `setKey`, `clearKey`, `setUrl`, `testProvider` (answered with `tested`), `models` (answered with the
 list), `pin`, `toolsOverride` and `failover`; every change comes back as `config`. `listen` drives the dictation
 (`listen`, `level`, `warn`, `heard`). His voice sends `speaking` and one `mouth` per sentence; `speak` (a gag's

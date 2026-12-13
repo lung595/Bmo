@@ -53,7 +53,8 @@ export class Conversation {
   private session: string;
   private turns: number;
   private conv: number;
-  // the last message or reply, and an exchange of this conversation was deleted that its brain cannot forget
+  // the last message or reply, and the next message starts a new conversation (an exchange of this one was
+  // deleted that its brain cannot forget, or the chat asked for a new one)
   private active: number;
   private forget: boolean;
   private fast = false;
@@ -224,6 +225,13 @@ export class Conversation {
     } else if (current) this.forgetExchange(at);
     this.broadcast({ type: 'deleted', at, busy: this.busy });
     if (running) this.settle();
+    return this.persist(true);
+  }
+
+  // the chat's /new: the timeline stays and the next message starts a new conversation, as after a deletion the
+  // brain cannot forget (a reply still running ends in the conversation it began in)
+  startNew(): Promise<void> {
+    this.forget = true;
     return this.persist(true);
   }
 

@@ -16,8 +16,8 @@ export const VERSION = 2;
 export type InFlight = { text: string; at: number; cmds: Cmd[]; brain?: string };
 
 // session: the conversation's id, on each of its questions; turns > 0 once it has a reply; active: the last
-// message or reply (ms); forget: an exchange of it was deleted and the brain that holds it cannot forget one, so
-// the next message starts a new conversation; brain: the provider that answered last; brains: what each brain
+// message or reply (ms); forget: the next message starts a new conversation (an exchange of it was deleted and
+// the brain that holds it cannot forget one, or the chat asked for a new one); brain: the provider that answered last; brains: what each brain
 // keeps to resume (the claude CLI: its session and turns; the AI SDK ones: their messages)
 export type Saved = {
   session: string;

@@ -117,6 +117,9 @@ export async function serve(): Promise<void> {
       case 'delete':
         if (typeof m.at === 'number') conversation.delete(m.at);
         break;
+      case 'new':
+        conversation.startNew();
+        break;
       case 'abort':
         conversation.abort();
         break;

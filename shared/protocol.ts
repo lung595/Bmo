@@ -180,6 +180,8 @@ export type ClientMessage =
   | { type: 'clear' }
   | { type: 'reset' }
   | { type: 'delete'; at: number }
+  // the chat's /new: the next message starts a new conversation; the timeline stays
+  | { type: 'new' }
   // another brain, speed or reply language: the next message resumes the conversation with it (during a reply,
   // at its end). voice applies at once, even during a reply
   | { type: 'set'; provider?: ProviderId; model?: string; fast?: boolean; chatLang?: Lang; voice?: VoiceMode }

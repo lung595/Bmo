@@ -179,6 +179,32 @@ test('clear: everything goes, from the file at once, and the next message starts
   assert.notEqual(c.starts[1][1], c.starts[0][1]);
 });
 
+test('new: the timeline stays, the next message starts a new session, even said during a reply', async () => {
+  const f = await tmp();
+  const clock = { t: 1_000_000 };
+  const c = open(f, clock);
+  await c.say('un');
+  await c.reply('r1');
+  await c.conv.startNew();
+  assert.equal((await c.saved()).forget, true);
+  await c.say('deux');
+  // asked during the reply: that reply ends in its own conversation
+  await c.conv.startNew();
+  await c.reply('r2');
+  await c.say('trois');
+  await c.reply('r3');
+  assert.equal(c.starts.length, 3);
+  assert.ok(c.starts.every((s) => s[0] === '--session-id'));
+  const users = (await c.saved()).history.filter((m: { role: string }) => m.role === 'user');
+  assert.deepEqual(
+    users.map((m: { text: string }) => m.text),
+    ['un', 'deux', 'trois'],
+  );
+  assert.equal(new Set(users.map((m: { session: string }) => m.session)).size, 3);
+  const r2 = (await c.saved()).history.find((m: { text: string }) => m.text === 'r2');
+  assert.ok(r2);
+});
+
 test('delete: one exchange from the file at once; one of the current session makes the next message start anew', async () => {
   const f = await tmp();
   const clock = { t: 1_000_000 };
