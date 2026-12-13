@@ -256,6 +256,7 @@ test("the prompt's lines: plugins first, one line each; panels, his own tools' t
       '- unclear (Unclear): go, reset',
       '- Also there, but your own tools do it better: night',
       '- Installed but off: sleepy; dms_ipc plugins enable <id> turns one on (ask first)',
+      "- A plugin of DMS's registry that is not here: dms_ipc plugins install <id> (a card asks; dms plugins browse lists them)",
       '- Command guides (dms_ipc with the command as target, then run it with run_shell): niri msg',
     ].join('\n'),
   );

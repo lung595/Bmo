@@ -23,6 +23,9 @@ const SHOW = `target smartTimer
   function stop(): string
 target newPlugin
   function ping(): string
+target plugins
+  function enable(pluginId: string): string
+  function status(pluginId: string): string
 `;
 const STATUS =
   '{"count":1,"ringing":false,"timers":[{"id":1,"label":"Lasagnes","phase":"running","remaining":1800,"total":1800}]}';
@@ -40,6 +43,14 @@ case "$*" in
   "ipc call smartTimer toggle") echo "Function not found." ;;
   "ipc call oldPlugin"*) echo "Target not found." ;;
   "ipc call clock"*) ;;
+  "ipc call plugins status smartTimer") echo loaded ;;
+  "ipc call plugins status sleepy") echo disabled ;;
+  "ipc call plugins status"*) echo "PLUGIN_NOT_FOUND: $5" ;;
+  "plugins install badone") echo " FATAL  go: Error installing plugin: plugin not found: badone" ;;
+  "plugins install"*) echo "Installing $3"; touch "$here/installed" ;;
+  "ipc call plugins enable sleepy") echo "PLUGIN_ENABLE_SUCCESS: sleepy" ;;
+  # DMS finds a new plugin a moment after it lands
+  "ipc call plugins enable"*) if [ -e "$here/installed" ] && [ -e "$here/seen" ]; then echo "PLUGIN_ENABLE_SUCCESS: $5"; else touch "$here/seen"; echo "PLUGIN_NOT_FOUND: $5"; fi ;;
   *) echo OK ;;
 esac
 `;
@@ -106,6 +117,7 @@ const GUIDES = {
 let dir = '';
 let c: Client;
 const got: any[] = [];
+let answerYes = true;
 let srv: ReturnType<typeof createServer>;
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'bmo-dms-'));
@@ -114,13 +126,13 @@ before(async () => {
   await writeFile(join(dir, 'show'), SHOW);
   await mkdir(join(dir, 'heybmo', 'knowledge'), { recursive: true });
   await writeFile(join(dir, 'heybmo', 'knowledge', 'guides.json'), JSON.stringify(GUIDES));
-  // a fake daemon: every card says yes, every row's messages kept
+  // a fake daemon: every card says yes (unless a test says no), every row's messages kept
   srv = createServer((s) => {
     s.on('error', () => {});
     createInterface({ input: s }).on('line', (l) => {
       const m = JSON.parse(l);
       got.push(m);
-      if (m.type === 'ask') s.write(`${JSON.stringify({ type: 'answer', id: m.id, yes: true })}\n`);
+      if (m.type === 'ask') s.write(`${JSON.stringify({ type: 'answer', id: m.id, yes: answerYes })}\n`);
     });
   }).listen(join(dir, 'heybmo.sock'));
   c = new Client({ name: 'test', version: '0' });
@@ -274,4 +286,82 @@ test('run_shell with a dms ipc call is judged the same: No timer is a failure', 
   assert.match(textOf(r), /FAILED: No timer.*Use dms_ipc with target smartTimer alone/s);
   const row = await lastRan();
   assert.equal(row.ran.failed, 'No timer');
+});
+
+test('a timer runs without a card, clear still asks; Settings › Approvals "always ask" asks for every call', async () => {
+  got.length = 0;
+  await call({ target: 'smartTimer', function: 'start', args: ['1 min tea'] });
+  await call({ target: 'smartTimer', function: 'stop' });
+  await call({ target: 'smartTimer', function: 'clear' });
+  assert.deepEqual(
+    got.filter((m) => m.type === 'ask' || m.type === 'run').map((m) => [m.type, m.title, m.detail]),
+    [
+      ['run', 'Bmo called DMS', "dms ipc call smartTimer start '1 min tea'"],
+      ['run', 'Bmo called DMS', 'dms ipc call smartTimer stop'],
+      ['ask', 'Bmo wants to call DMS', 'dms ipc call smartTimer clear'],
+    ],
+  );
+  await mkdir(join(dir, 'heybmo'), { recursive: true });
+  await writeFile(join(dir, 'heybmo', 'approvals.json'), JSON.stringify({ level: 'ask' }));
+  try {
+    got.length = 0;
+    await call({ target: 'smartTimer', function: 'start', args: ['1 min tea'] });
+    assert.equal(got.find((m) => m.type === 'ask' || m.type === 'run')?.type, 'ask');
+  } finally {
+    await rm(join(dir, 'heybmo', 'approvals.json'));
+  }
+});
+
+test("a plugin of DMS's registry: a card, dms plugins install, turned on once DMS finds it; never one already here", async () => {
+  await clearLog();
+  got.length = 0;
+  let r = await call({ target: 'plugins', function: 'install', args: ['../evil'] });
+  assert.equal(r.isError, true);
+  assert.match(textOf(r), /^Not run: plugins install takes one plugin id/);
+  assert.match(
+    textOf(await call({ target: 'plugins', function: 'install', args: ['smartTimer'] })),
+    /^smartTimer is installed and on already/,
+  );
+  assert.match(
+    textOf(await call({ target: 'plugins', function: 'install', args: ['sleepy'] })),
+    /^sleepy is installed but off: dms_ipc plugins enable sleepy/,
+  );
+  assert.equal(got.filter((m) => m.type === 'ask').length, 0);
+  r = await call({ target: 'plugins', function: 'install', args: ['sands2'], why: 'Sands: timers in the bar.' });
+  assert.ok(!r.isError, textOf(r));
+  assert.match(textOf(r), /Installed and on/);
+  const ask = got.find((m) => m.type === 'ask');
+  assert.equal(ask.title, 'Bmo wants to install a DMS plugin');
+  assert.equal(ask.detail, 'dms plugins install sands2');
+  assert.equal(ask.why, 'Sands: timers in the bar.');
+  assert.ok(!ask.rule, 'code from the internet is never always allowed');
+  const row = await lastRan();
+  assert.equal(row.ran.code, 0);
+  assert.match(row.outs.join(''), /PLUGIN_ENABLE_SUCCESS: sands2/);
+  assert.deepEqual(
+    (await log()).filter((l) => /install|enable/.test(l)),
+    ['plugins|install|sands2|', 'ipc|call|plugins|enable|sands2|', 'ipc|call|plugins|enable|sands2|'],
+  );
+  // the registry has no such plugin: dms says so on a FATAL line, with exit 0
+  r = await call({ target: 'plugins', function: 'install', args: ['badone'] });
+  assert.equal(r.isError, true);
+  assert.match(
+    textOf(r),
+    /^FAILED: FATAL {2}go: Error installing plugin: plugin not found: badone\. Nothing was installed/,
+  );
+  assert.match((await lastRan()).ran.failed, /plugin not found: badone/);
+  // the user says no: nothing installed
+  answerYes = false;
+  try {
+    r = await call({ target: 'plugins', function: 'install', args: ['other'] });
+    assert.equal(textOf(r), 'Denied by the user.');
+  } finally {
+    answerYes = true;
+  }
+  assert.ok(!(await log()).includes('plugins|install|other|'));
+  // turning one on has its own card
+  got.length = 0;
+  r = await call({ target: 'plugins', function: 'enable', args: ['sleepy'] });
+  assert.ok(!r.isError, textOf(r));
+  assert.equal(got.find((m) => m.type === 'ask')?.title, 'Bmo wants to turn a DMS plugin on');
 });

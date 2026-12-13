@@ -279,9 +279,10 @@ function guidesOf(
         fns
           .filter((f) => !isRead(f.name))
           .flatMap((f) => f.answers ?? [])
+          // DMS's own codes say it with underscores (PLUGIN_NOT_FOUND: …)
           .filter((a) =>
-            /^(no|not|nothing|none|unable|cannot|can't|failed|error|invalid|unknown)\b|\b(not found|not available|not supported|unavailable|must be|nothing to)\b/i.test(
-              a,
+            /^(no|not|nothing|none|unable|cannot|can't|failed|error|invalid|unknown)\b|\b(not found|not available|not supported|unavailable|must be|nothing to|failed)\b/i.test(
+              a.replace(/_/g, ' '),
             ),
           ),
       ),
@@ -629,6 +630,7 @@ export function promptLines(g: Guides | null): string {
     panels.length ? `- Panels to open, close or toggle: ${panels.map((t) => t.target).join(', ')}` : '',
     own.length ? `- Also there, but your own tools do it better: ${own.map((t) => t.target).join(', ')}` : '',
     off.length ? `- Installed but off: ${off.join(', ')}; dms_ipc plugins enable <id> turns one on (ask first)` : '',
+    "- A plugin of DMS's registry that is not here: dms_ipc plugins install <id> (a card asks; dms plugins browse lists them)",
     all.some(isTimer) ? '' : TIMER_FALLBACK,
     Object.keys(g.commands).length
       ? `- Command guides (dms_ipc with the command as target, then run it with run_shell): ${Object.keys(g.commands).join(', ')}`

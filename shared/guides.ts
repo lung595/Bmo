@@ -190,7 +190,8 @@ export function failureOf(g: TargetGuide | null, fn: string, out: string, code: 
     )
       return String(j.error ?? j.reason ?? 'it answered false');
   } catch {}
-  return FAIL_WORDS.test(first) ? first : '';
+  // DMS's own codes say it with underscores (PLUGIN_ENABLE_FAILED)
+  return FAIL_WORDS.test(first.replace(/_/g, ' ')) ? first : '';
 }
 
 // A timer plugin's target (Sands' smartTimer): its start takes a text, and its words say timer
@@ -202,6 +203,22 @@ export function isTimer(t: TargetGuide): boolean {
   );
 }
 
+// A timer plugin's calls that run without a card: a timer is harmless. clear, which empties every timer at once, and
+// the others (diagnostics) still ask
+export const TIMER_FREE = [
+  'start',
+  'stop',
+  'add',
+  'toggle',
+  'pause',
+  'resume',
+  'undo',
+  'snooze',
+  'status',
+  'list',
+  'panel',
+];
+
 // No timer plugin: a reminder from systemd and a notification, and Sands offered
 export const TIMER_FALLBACK =
-  "- No timer plugin: for a timer, run_shell systemd-run --user --on-active=<seconds>s --unit=bmo-timer-<n> notify-send -u critical -a BMO '<label>' '<duration> done' (systemctl --user list-timers 'bmo-timer-*' lists them, systemctl --user stop bmo-timer-<n>.timer cancels one); offer Sands for a visible hourglass (dms plugins install smartTimer).";
+  "- No timer plugin: for a timer, run_shell systemd-run --user --on-active=<seconds>s --unit=bmo-timer-<n> notify-send -u critical -a BMO '<label>' '<duration> done' (systemctl --user list-timers 'bmo-timer-*' lists them, systemctl --user stop bmo-timer-<n>.timer cancels one); offer Sands for a visible hourglass: dms_ipc plugins install smartTimer (a card asks).";

@@ -19,6 +19,7 @@ import {
   readGuides,
   type TargetGuide,
   TIMER_FALLBACK,
+  TIMER_FREE,
 } from '../../../shared/guides.ts';
 import { loadTrust } from '../../../shared/trust.ts';
 import { gate, type Island } from '../island.ts';
@@ -93,6 +94,59 @@ function notThere(g: TargetGuide, failed: string): string {
   }${/timer/i.test(g.about) ? ` Meanwhile, ${TIMER_FALLBACK.replace(/^- No timer plugin: /, '')}` : ''}`;
 }
 
+// A plugin of DMS's registry, installed as DMS's settings do (dms plugins install) and turned on once DMS has found
+// it. It is code from the internet: always a card, never an Always allow.
+async function install(id: string, why: string): Promise<ReturnType<typeof text>> {
+  if (!/^[A-Za-z][\w-]{0,63}$/.test(id))
+    return text(
+      "Not run: plugins install takes one plugin id of DMS's registry, e.g. plugins install smartTimer",
+      true,
+    );
+  const state = (await run('dms', ['ipc', 'call', 'plugins', 'status', id], { timeout: 5000 })).out.trim();
+  if (/DMS is not running|No running instances/i.test(state))
+    return text(`FAILED: DMS is not running. ${notThere(bare('plugins', []), 'DMS is not running')}`, true);
+  if (state === 'loaded') return text(`${id} is installed and on already.`);
+  if (state === 'disabled')
+    return text(`${id} is installed but off: dms_ipc plugins enable ${id} turns it on (ask the user first).`);
+  const { yes, io } = await gate(
+    { title: 'Bmo wants to install a DMS plugin', detail: `dms plugins install ${id}`, why, kind: 'shell' },
+    false,
+  );
+  if (!yes) return refused;
+  const held: Island | null = io && { ...io, done: () => {} };
+  const r = await stream('dms', ['plugins', 'install', id], HOME, held, 180000);
+  // dms says its errors on a FATAL line, sometimes with exit 0
+  const bad = r.out
+    .split('\n')
+    .find((l) => /\b(FATAL|error|failed)\b/i.test(l))
+    ?.trim();
+  if (r.code !== 0 || bad) {
+    const why = bad || `exit ${r.code}`;
+    io?.done(r.code || 1, why);
+    return text(
+      `FAILED: ${why}. Nothing was installed. Say so plainly; dms plugins browse lists the registry's ids.`,
+      true,
+    );
+  }
+  // DMS finds the new folder within a moment
+  let on = '';
+  for (let i = 0; i < 20; i++) {
+    on = (await run('dms', ['ipc', 'call', 'plugins', 'enable', id], { timeout: 5000 })).out.trim();
+    if (!/PLUGIN_NOT_FOUND/.test(on)) break;
+    await new Promise((ok) => setTimeout(ok, 250));
+  }
+  io?.out(maskSecrets(`\n${on}\n`));
+  if (!/PLUGIN_ENABLE_SUCCESS/.test(on)) {
+    io?.done(1, `installed, not turned on: ${on || 'DMS did not answer'}`);
+    return text(
+      `FAILED: ${id} is installed but DMS did not turn it on (${on || 'no answer'}). Settings › Plugins can.`,
+      true,
+    );
+  }
+  io?.done(0);
+  return text(`${r.out.trim()}\n${on}\nInstalled and on. Its guide comes in a few seconds; dms_ipc ${id} reads it.`);
+}
+
 export function registerDms(s: McpServer): void {
   s.registerTool(
     'dms_ipc',
@@ -114,6 +168,8 @@ export function registerDms(s: McpServer): void {
       const g = readGuides();
       const cmd = g?.commands[target];
       if (cmd) return text(`${cmd.name}: run it with run_shell.\n${cmd.text}`);
+      if (target === 'plugins' && fn === 'install')
+        return install(String((Array.isArray(args) ? args[0] : args) ?? ''), why ?? '');
       let guide = g?.targets[target] ?? null;
       let live: Record<string, IpcFn[]> | null = null;
       if (!guide) {
@@ -126,16 +182,20 @@ export function registerDms(s: McpServer): void {
       const c = checkCall(guide, fn, list);
       if (c.error !== undefined) return text(`Not run: ${c.error}`, true);
       const line = ipcLine(target, fn, c.argv);
-      const d = decideShell(line, { cwd: HOME, home: HOME, trust: loadTrust() });
+      const trust = loadTrust();
+      const d = decideShell(line, { cwd: HOME, home: HOME, trust });
+      // a timer is harmless: its calls run without a card, unless Settings › Approvals asks for everything
+      const auto = d.auto || (trust.level !== 'ask' && isTimer(guide) && TIMER_FREE.includes(fn));
+      const turnOn = target === 'plugins' && fn === 'enable';
       const { yes, io } = await gate(
         {
-          title: d.auto ? 'Bmo called DMS' : 'Bmo wants to call DMS',
+          title: auto ? 'Bmo called DMS' : turnOn ? 'Bmo wants to turn a DMS plugin on' : 'Bmo wants to call DMS',
           detail: line,
           why: why ?? '',
           kind: 'shell',
           rule: d.rule,
         },
-        d.auto,
+        auto,
       );
       if (!yes) return refused;
       // the row ends once the answer is judged and the state read back
