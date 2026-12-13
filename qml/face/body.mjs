@@ -32,6 +32,10 @@ import { C, CA_C, CA_R, dots, limbTone, line, MONO, poly, ribbon, setMono, strok
 import { legK } from "./motion.mjs";
 import { bodyXf, view } from "./projection.mjs";
 
+// A face has turned to us once its normal leans this much our way (about 5 degrees): the buttons come out of
+// his front over that much
+var SEEN = 0.09;
+
 // Where the last full drawing put him on the canvas, for the mouse: the box's outline and
 // the buttons (empty while his front faces away)
 var TOUCH = { body: [], buttons: [] };
@@ -129,11 +133,19 @@ function draw(ctx, o) {
         z1 = D / 2,
         yc = B + H / 2;
     // the boil names a point by its place on the box, without the breath's bob, so it holds while he moves
+    // (as: the place that names it, for a point that moves on the box)
+    var named = function (q, as) {
+        return v.p(xf.pt(q), [as[0], as[1] - (o.bob || 0), as[2]]);
+    };
     var L = function (q) {
-        return v.p(xf.pt(q), [q[0], q[1] - (o.bob || 0), q[2]]);
+        return named(q, q);
     };
     var up = function (n) {
         return v.facing(xf.dir(n));
+    };
+    // how much a face has turned to us: 0 seen by its edge or from behind, 1 from a few degrees on
+    var seen = function (n) {
+        return sstep(v.depth(xf.dir(n)) / SEEN);
     };
     var bodyDepth = v.depth(xf.pt([0, yc, 0]));
     var sc = o.screen || {},
@@ -693,10 +705,8 @@ function draw(ctx, o) {
         });
         all = all.concat(f.pts);
     });
-    // the buttons stand proud of his front, so in profile they show past its edge: with his front turned away
-    // they are drawn first, under the box, and leave its outline as slowly as they came into it; so is the
-    // hatch, which hangs out of his back when it is open
-    if (!flat && !up(faces[0].n)) front(faces[0], true);
+    // the hatch hangs out of his back when it is open: with his back turned away it is drawn first, under the
+    // box, and leaves its outline as slowly as it came into it
     if (!flat && !up(faces[1].n)) back(true);
     // the silhouette first, so the gaps the rounded corners leave are filled and inked
     poly(ctx, hull(all), C.side, true, ink * 2.3);
@@ -754,24 +764,27 @@ function draw(ctx, o) {
         else if (f.id === "right" || f.id === "left") side(f.id === "right" ? 1 : -1);
     });
 
-    function front(f, keysOnly) {
-        var F = function (pts, dz) {
+    function front(f) {
+        // as: the height that names the points for the boil, when theirs changes
+        var F = function (pts, dz, as) {
             return pts.map(function (q) {
-                return L(onFace(f, q[0], q[1] + 0, dz));
+                return named(onFace(f, q[0], q[1] + 0, dz), onFace(f, q[0], q[1] + 0, as === undefined ? dz : as));
             });
         };
         // a button stands a little proud of the face: its side wall in a darker tone
         // pressed (o.press is its id), it sinks almost flush with the face
+        // in profile it would show past his edge, and vanish at once as his front turns away: it sinks flush
+        // as his front comes to its edge
         var raised = function (pts, col, id) {
             var n = 4,
                 k,
-                rz = id === o.press ? KEY_RAISE * 0.15 : KEY_RAISE;
-            for (k = 0; k <= n; k++) poly(ctx, F(pts, (rz * k) / n), null, true, ink * 1.6);
-            for (k = 0; k < n; k++) poly(ctx, F(pts, (rz * k) / n), shade(col, 0.6), false);
-            poly(ctx, F(pts, rz), id === o.press ? shade(col, 0.8) : col, true, ink * 0.8);
-            TOUCH.buttons.push({ id: id, pts: F(pts, rz) });
+                rz = id === o.press ? KEY_RAISE * 0.15 : KEY_RAISE,
+                kz = seen(f.n);
+            for (k = 0; k <= n; k++) poly(ctx, F(pts, (kz * rz * k) / n, (rz * k) / n), null, true, ink * 1.6);
+            for (k = 0; k < n; k++) poly(ctx, F(pts, (kz * rz * k) / n, (rz * k) / n), shade(col, 0.6), false);
+            poly(ctx, F(pts, kz * rz, rz), id === o.press ? shade(col, 0.8) : col, true, ink * 0.8);
+            TOUCH.buttons.push({ id: id, pts: F(pts, kz * rz, rz) });
         };
-        if (keysOnly) return keys();
         fringe(function () {
             poly(ctx, F(rrect(0, 0.24, 0.46, 0.38, 0.05)), null, true, ink);
         });
@@ -829,45 +842,42 @@ function draw(ctx, o) {
             ]);
         }
         poly(ctx, F(rrect(-0.12, -0.04, 0.3, 0.025, 0.004)), C.slot, true, ink * 0.8);
-        keys();
-        function keys() {
-            raised(circle(0.22, -0.04, 0.018), C.blue, "blue");
-            var cx0 = -0.17,
-                cy0 = -0.16,
-                a1 = 0.065,
-                b1 = 0.022;
-            raised(
-                [
-                    [cx0 - b1, cy0 + a1],
-                    [cx0 + b1, cy0 + a1],
-                    [cx0 + b1, cy0 + b1],
-                    [cx0 + a1, cy0 + b1],
-                    [cx0 + a1, cy0 - b1],
-                    [cx0 + b1, cy0 - b1],
-                    [cx0 + b1, cy0 - a1],
-                    [cx0 - b1, cy0 - a1],
-                    [cx0 - b1, cy0 - b1],
-                    [cx0 - a1, cy0 - b1],
-                    [cx0 - a1, cy0 + b1],
-                    [cx0 - b1, cy0 + b1],
-                ],
-                C.dpad,
-                "dpad",
-            );
-            raised(
-                [
-                    [0.06, -0.12],
-                    [0.11, -0.12],
-                    [0.085, -0.075],
-                ],
-                C.tri,
-                "tri",
-            );
-            raised(circle(0.2, -0.14, 0.034), C.green, "green");
-            raised(circle(0.1, -0.23, 0.052), C.red, "red");
-            raised(rrect(-0.2, -0.36, 0.09, 0.026, 0.013), C.blue, "pillL");
-            raised(rrect(-0.07, -0.36, 0.09, 0.026, 0.013), C.blue, "pillR");
-        }
+        raised(circle(0.22, -0.04, 0.018), C.blue, "blue");
+        var cx0 = -0.17,
+            cy0 = -0.16,
+            a1 = 0.065,
+            b1 = 0.022;
+        raised(
+            [
+                [cx0 - b1, cy0 + a1],
+                [cx0 + b1, cy0 + a1],
+                [cx0 + b1, cy0 + b1],
+                [cx0 + a1, cy0 + b1],
+                [cx0 + a1, cy0 - b1],
+                [cx0 + b1, cy0 - b1],
+                [cx0 + b1, cy0 - a1],
+                [cx0 - b1, cy0 - a1],
+                [cx0 - b1, cy0 - b1],
+                [cx0 - a1, cy0 - b1],
+                [cx0 - a1, cy0 + b1],
+                [cx0 - b1, cy0 + b1],
+            ],
+            C.dpad,
+            "dpad",
+        );
+        raised(
+            [
+                [0.06, -0.12],
+                [0.11, -0.12],
+                [0.085, -0.075],
+            ],
+            C.tri,
+            "tri",
+        );
+        raised(circle(0.2, -0.14, 0.034), C.green, "green");
+        raised(circle(0.1, -0.23, 0.052), C.red, "red");
+        raised(rrect(-0.2, -0.36, 0.09, 0.026, 0.013), C.blue, "pillL");
+        raised(rrect(-0.07, -0.36, 0.09, 0.026, 0.013), C.blue, "pillR");
     }
 
     // The old TV's switch: what shows (the picture, his face or nothing) squeezed about the screen's centre to a

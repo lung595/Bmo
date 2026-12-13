@@ -98,12 +98,16 @@ test('the lines boil with the drawings, not with the motion', () => {
     }
 });
 
-test('his front away: the buttons are under the box, and none can be clicked', () => {
-  const m = shot({ ...idleAt(0.5), turn: 0.45 + Math.PI }, { size: 'island' });
-  assert.equal(m.buttons, 0);
-  assert.equal(shot({ ...idleAt(0.5), turn: 0.45 }, { size: 'island' }).buttons, 7);
-  // in profile, just past his front's edge, they still stand out of the outline
-  const side = shot({ ...idleAt(0.5), turn: 0.45 + Math.PI / 2 + 0.03 }, { size: 'island' });
-  assert.equal(side.buttons, 0);
-  assert.ok(Math.max(...side.keysOut) > 2, 'the buttons show past his edge');
+test('in profile the buttons sink flush: none shows past his edge from behind, none can be clicked', () => {
+  const at = (turn: number) => shot({ ...idleAt(0.5), turn }, { size: 'island' });
+  assert.equal(at(0.45).buttons, 7);
+  assert.equal(at(0.45 + Math.PI).buttons, 0);
+  // a little before his profile they still stand past his edge; as his front comes to its edge they are flush
+  const edge = 0.45 + Math.PI / 2;
+  assert.ok(Math.max(...at(edge - 0.1).keysOut) > 1, 'the buttons no longer show past his edge from the front');
+  assert.ok(Math.max(...at(edge - 0.01).keysOut) < 0.05, 'the buttons still stand out as his front turns away');
+  // just past it, his front away: none is drawn
+  const past = at(edge + 0.03);
+  assert.equal(past.buttons, 0);
+  assert.equal(Math.max(...past.keysOut), 0);
 });
