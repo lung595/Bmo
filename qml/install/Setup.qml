@@ -29,7 +29,7 @@ Item {
     readonly property int at: order.indexOf(step)
     readonly property var lines: step === "done" && link.running ? Install.LINES.working : Install.LINES[step] ?? Install.LINES.hello
     readonly property string font: vt323.name
-    // Settings › Brain (an API key goes there), or Settings › Dependencies
+    // Settings › Brain (an API key goes there)
     signal settingsAsked
     signal closed
 
@@ -155,53 +155,53 @@ Item {
         }
     }
 
-    // what BMO says, on his screen
-    Rectangle {
-        id: screen
-        y: topBar.height + 8
-        width: parent.width
-        height: said.implicitHeight + 20
-        radius: M3E.shape.large
-        color: M3E.bmo.surfaceContainer
-        Column {
-            id: said
-            x: 14
-            y: 10
-            width: parent.width - 28
-            Text {
-                text: "❯ BMO"
-                font.family: guide.font
-                font.pixelSize: 18
-                color: M3E.bmo.primary
-            }
-            Repeater {
-                model: guide.lines
-                Text {
-                    required property string modelData
-                    width: said.width
-                    text: modelData
-                    font.family: guide.font
-                    font.pixelSize: 22
-                    color: M3E.bmo.onSurface
-                    wrapMode: Text.Wrap
-                }
-            }
-        }
-    }
-
-    // the question
+    // the question, under what BMO says: his green screen is the card's top, so the question has the room
     Rectangle {
         id: card
-        y: screen.y + screen.height + 10
+        y: topBar.height + 8
         width: parent.width
         height: parent.height - y
         radius: M3E.shape.extraLarge
         color: M3E.color.surfaceContainer
 
+        // what BMO says, on his screen
+        Rectangle {
+            id: screen
+            width: parent.width
+            height: said.implicitHeight + 24
+            radius: card.radius
+            color: M3E.bmo.surfaceContainer
+            // its bottom corners square, against the question
+            Rectangle {
+                y: parent.height - card.radius
+                width: parent.width
+                height: card.radius
+                color: parent.color
+            }
+            Column {
+                id: said
+                x: 20
+                y: 12
+                width: parent.width - 40
+                Repeater {
+                    model: guide.lines
+                    Text {
+                        required property string modelData
+                        width: said.width
+                        text: (modelData === guide.lines[0] ? "❯ " : "  ") + modelData
+                        font.family: guide.font
+                        font.pixelSize: 21
+                        color: M3E.bmo.onSurface
+                        wrapMode: Text.Wrap
+                    }
+                }
+            }
+        }
+
         Flickable {
             id: scroller
             x: 16
-            y: 14
+            y: screen.height + 14
             width: parent.width - 32
             height: buttons.y - y - 8
             contentHeight: body.implicitHeight
@@ -585,7 +585,7 @@ Item {
                 M3Text {
                     visible: guide.step === "list" && !!guide.view && !Install.finishIds(guide.view).length
                     width: parent.width
-                    text: "Nothing left to install, and that is fine: BMO works as he is. Settings › Dependencies has the rest whenever you want it."
+                    text: "Nothing left to install, and that is fine: BMO works as he is. Settings › System has the rest whenever you want it."
                     color: M3E.color.onSurfaceVariant
                     wrapMode: Text.Wrap
                 }
@@ -615,7 +615,7 @@ Item {
                 M3Text {
                     visible: guide.step === "done"
                     width: parent.width
-                    text: guide.link.running ? "Settings › Dependencies shows where it is." : "Settings › Dependencies has the rest."
+                    text: guide.link.running ? "Settings › System shows where it is." : "Settings › System has the rest."
                     color: M3E.color.onSurfaceVariant
                     wrapMode: Text.Wrap
                 }
