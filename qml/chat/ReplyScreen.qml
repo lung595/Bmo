@@ -30,6 +30,9 @@ Rectangle {
     readonly property var ask: client.asks[0] ?? null
     // the command just copied, shown a moment on the screen
     property string copied: ""
+    // many rows: the reply first, the auto ones folded under a line (rowsOpen: unfolded)
+    property bool rowsOpen: false
+    readonly property var rowsView: Exchanges.rowsOf(ask ? [] : client.shown?.cmds ?? [], client.busy && client.selected === client.exchanges.length - 1, rowsOpen)
     readonly property string label: recharging ? "> RECHARGING…" : ask ? "> " + ask.title.toUpperCase() : client.listening ? "> LISTENING…" : copied ? "> COPIED ✓  " + copied : client.shown ? "> " + client.shown.ask.toUpperCase() : "> BEEP!"
 
     function copy(code) {
@@ -74,6 +77,7 @@ Rectangle {
                 target: screen.client
                 function onSelectedChanged() {
                     replyView.contentY = 0;
+                    screen.rowsOpen = false;
                     swap.restart();
                 }
             }
@@ -112,8 +116,9 @@ Rectangle {
                 elide: Text.ElideRight
             }
             Repeater {
-                model: screen.ask ? [] : screen.client.shown?.cmds ?? []
+                model: screen.rowsView.first ? [] : screen.rowsView.rows
                 CommandRow {
+                    objectName: "row-" + modelData.id
                     width: screenCol.width
                     onStopRequested: id => screen.client.stopCmd(id)
                 }
@@ -126,6 +131,7 @@ Rectangle {
             }
             // the reply cut into text and data (tables, bar charts, gauges), or the hint before the first message
             ReplyBody {
+                objectName: "replyBody"
                 width: parent.width
                 visible: !screen.live && !screen.ask
                 reply: screen.client.shown ? (screen.client.shown.reply || "") : "Write to me below, or hold Space and talk."
@@ -165,6 +171,36 @@ Rectangle {
                 label: "Ask the big model"
                 roles: M3E.bmo
                 onClicked: screen.client.send(screen.client.shown?.ask ?? "", [], false, "", true)
+            }
+            // many rows, after the reply: those that ran on their own fold under this line, a click unfolds them
+            Text {
+                id: foldLine
+                objectName: "foldLine"
+                width: parent.width
+                topPadding: 6
+                visible: !screen.live && !screen.ask && screen.rowsView.folded > 0
+                text: (screen.rowsOpen ? "▾ " : "▸ ") + screen.rowsView.folded + " auto command" + (screen.rowsView.folded === 1 ? "" : "s")
+                color: "#7fbf9a"
+                font.family: screen.fontFamily
+                font.features: {
+                    "liga": 0
+                }
+                font.pixelSize: 17
+                MouseArea {
+                    Accessible.role: Accessible.Button
+                    Accessible.name: screen.rowsOpen ? "Fold the auto commands" : "Show the auto commands"
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: screen.rowsOpen = !screen.rowsOpen
+                }
+            }
+            Repeater {
+                model: screen.rowsView.first && !screen.live ? screen.rowsView.rows : []
+                CommandRow {
+                    objectName: "row-" + modelData.id
+                    width: screenCol.width
+                    onStopRequested: id => screen.client.stopCmd(id)
+                }
             }
             Text {
                 visible: screen.client.listening

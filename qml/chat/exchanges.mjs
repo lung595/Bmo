@@ -109,6 +109,15 @@ export function withoutExchange(exchanges, selected, at) {
 }
 
 // A command of the turn changed (asked, running, done): kept on the exchange, with what it printed so far
+// A card with many rows (MANY_ROWS or more, its turn over): the reply comes first, and the rows that ran on their
+// own fold under one line (open: unfolded). A card's row and a real failure stay in sight. folded: how many hide
+export const MANY_ROWS = 5;
+export function rowsOf(cmds, live, open) {
+    if (live || cmds.length < MANY_ROWS) return { first: false, rows: cmds, folded: 0 };
+    const hides = (c) => !!c.auto && (!c.failed || !!c.fixed);
+    return { first: true, rows: open ? cmds : cmds.filter((c) => !hides(c)), folded: cmds.filter(hides).length };
+}
+
 export function withCmd(e, cmd) {
     const list = (e.cmds ?? []).slice(),
         i = list.findIndex((c) => c.id === cmd.id);
