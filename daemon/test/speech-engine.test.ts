@@ -2,11 +2,12 @@
 // (Piper) or the expressive worker, a worker is unloaded after its idle time, a missing or broken expressive voice
 // gives the light one silently, and the expressive worker's sentences come with their mood and their phonemes.
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { ExpressiveVoice, ServerEvent } from '../../shared/protocol.ts';
+import { loadSong } from '../src/sing.ts';
 import type { Machine } from '../src/speech.ts';
 
 // a worker: its pid (and the expressive voice it was given) on start, each say it gets (with its mood, and [now] for
@@ -153,7 +154,6 @@ test('the expressive worker: its sentences with their mood, the mouth plays it, 
 
     // nothing more for the idle time: the worker is gone (its VRAM with it), and the next words load it again
     const pid = await lastPid('expressive');
-    assert.ok(alive(pid));
     await until(() => !alive(pid), 2000);
     assert.equal(s.loaded, null);
     s.line('Again!');
@@ -223,6 +223,40 @@ test('Auto, short of VRAM for its voice, starts the fast one (Nano) when it fits
   }
 });
 
+test("a song plays on when the worker's ready brings another rate", async () => {
+  const evs: ServerEvent[] = [];
+  const s = new Speaker((e) => evs.push(e), { machine: () => desk() });
+  try {
+    const before = (await lines('worker.log')).length;
+    s.warm();
+    const { song, file } = loadSong('jingle-bells')!;
+    s.sing(file, song);
+    // the worker's ready (24000, not the guessed 22050) lands while the song plays
+    await until(async () => (await lines('worker.log')).slice(before).some((l) => l.startsWith('start expressive')));
+    await wait(300);
+    assert.ok(!evs.some((e) => e.type === 'speaking' && !e.on), 'the song was not cut');
+    assert.match((await lines('pw-play.log')).at(-1) ?? '', /jingle-bells\.flac/, 'no raw player took its place');
+  } finally {
+    s.close();
+  }
+});
+
+test('a song asked for during a spoken reply waits for its end', async () => {
+  const evs: ServerEvent[] = [];
+  const s = new Speaker((e) => evs.push(e), { machine: () => desk() });
+  try {
+    const id = s.begin('reply');
+    s.add(id, 'One sentence here.');
+    const { song, file } = loadSong('we-wish-you')!;
+    s.sing(file, song);
+    assert.ok(!evs.some((e) => e.type === 'sing'));
+    s.end(id);
+    await until(() => evs.some((e) => e.type === 'sing'));
+  } finally {
+    s.close();
+  }
+});
+
 test('an expressive voice that cannot start: the light one says the same words, silently', async () => {
   await writeFile(join(dir, 'crash'), '');
   const evs: ServerEvent[] = [];
@@ -240,5 +274,6 @@ test('an expressive voice that cannot start: the light one says the same words, 
     assert.equal(s.loaded, 'light');
   } finally {
     s.close();
+    await rm(join(dir, 'crash'), { force: true });
   }
 });

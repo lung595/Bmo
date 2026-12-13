@@ -464,8 +464,9 @@ export class Speaker {
     }
     if (m.type === 'ready') {
       this.ready = true;
-      if (m.sr !== this.sr && this.now?.player) {
-        // the voice has another rate than guessed: a player started at the old one is replaced before it played
+      if (m.sr !== this.sr && this.now?.player && !this.now.playEnd) {
+        // the voice has another rate than guessed: a raw player started at the old one is replaced before it played
+        // (a clip, playEnd 1, plays its file at its own rate)
         this.sr = m.sr;
         this.now.player.kill('SIGKILL');
         this.now.player = this.play();
