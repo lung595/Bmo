@@ -1,10 +1,12 @@
 // Apps: what is installed and can be launched (the windows are in windows.ts).
+import { spawn } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { ok, run, text } from '../run.ts';
+import { tell } from '../island.ts';
+import { ok, type Run, text } from '../run.ts';
 
 // Desktop entries, for open_app: only ids found here can be launched.
 async function desktopEntries(): Promise<{ id: string; name: string }[]> {
@@ -31,6 +33,18 @@ async function desktopEntries(): Promise<{ id: string; name: string }[]> {
     }
   }
   return [...seen.values()];
+}
+
+// gtk-launch hands its output to the app: only its own exit is awaited, never the app's end
+function launch(id: string): Promise<Run> {
+  return new Promise((done) => {
+    const p = spawn('gtk-launch', [id], { stdio: 'ignore' });
+    p.on('error', (e: NodeJS.ErrnoException) => {
+      if (e.code === 'ENOENT') tell({ type: 'missing', program: 'gtk-launch' }).catch(() => {});
+      done({ code: 1, out: e.message });
+    });
+    p.on('exit', (code) => done({ code: code ?? 1, out: '' }));
+  });
 }
 
 export function registerApps(s: McpServer): void {
@@ -60,7 +74,7 @@ export function registerApps(s: McpServer): void {
     async ({ id }) => {
       if (!(await desktopEntries()).some((a) => a.id === id))
         return text('unknown app id: ' + id + ' (use list_apps)', true);
-      return ok(await run('gtk-launch', [id]));
+      return ok(await launch(id));
     },
   );
 }

@@ -37,6 +37,8 @@ esac`,
 esac`,
   'wl-copy': 'cat > "$(dirname "$0")/copied"',
   'notify-send': ':',
+  // an app keeps gtk-launch's output open while it runs
+  'gtk-launch': 'sleep 30 &',
 };
 async function fakeBin() {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-bin-'));
@@ -93,10 +95,15 @@ test('list_apps: a desktop file the user hid hides the system copy of the same n
   await writeFile(join(user, 'bmo-test-hidden.desktop'), entry('Hidden one', 'Hidden=true\n'));
   await writeFile(join(sys, 'bmo-test-hidden.desktop'), entry('Hidden one'));
   await writeFile(join(sys, 'bmo-test-shown.desktop'), entry('Shown one'));
-  const { c } = await stdioDesk('no', undefined, { HOME: home, XDG_DATA_DIRS: join(home, 'sys') });
+  const { c, bin } = await stdioDesk('no', undefined, { HOME: home, XDG_DATA_DIRS: join(home, 'sys') });
   try {
     const listed = textOf(await c.callTool({ name: 'list_apps', arguments: { query: 'bmo-test' } }));
     assert.equal(listed, 'bmo-test-shown\tShown one');
+    // open_app answers once the app is launched, not when it ends
+    const t0 = Date.now();
+    assert.equal(textOf(await c.callTool({ name: 'open_app', arguments: { id: 'bmo-test-shown' } })), 'ok');
+    assert.ok(Date.now() - t0 < 5000, `took ${Date.now() - t0} ms`);
+    assert.ok((await logOf(bin)).includes('gtk-launch bmo-test-shown'));
   } finally {
     await c.close();
   }
