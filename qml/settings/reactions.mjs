@@ -17,6 +17,7 @@ const EXPRESSIVE = {
     "hybrid-fish": "Hybrid, Fish voice",
     m3: "M3 voice",
     fish: "Fish voice",
+    fast: "Fast voice",
 };
 const SIGN_TEXT = { pill: "A mic pill under him", glow: "A glow on his screen", both: "A mic pill and a glow" };
 const TRUST = {

@@ -337,7 +337,7 @@ Item {
             const r = rowOf("expressive");
             click("more_vert", r);
             tryVerify(() => r.menu, 1000, "the menu opens");
-            click("Remove · frees 11 GB", r);
+            click("Remove · frees 13 GB", r);
             shot(pageBox, "page-remove");
             compare(sent().filter(m => m.action === "remove").length, 0, "nothing before the second click");
             wait(50);

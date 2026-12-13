@@ -139,6 +139,18 @@ export const CHATTERBOX_FILES = [
   'conds.pt',
   'Cangjie5_TC.json',
 ];
+// Chatterbox Nano, the fast expressive voice (Settings › Expressive voice › Fast, and Auto's when M3 has no room)
+export const NANO_FILES = [
+  've.safetensors',
+  't3_nano_v1.safetensors',
+  's3gen_meanflow.safetensors',
+  'conds.pt',
+  'added_tokens.json',
+  'merges.txt',
+  'special_tokens_map.json',
+  'tokenizer_config.json',
+  'vocab.json',
+];
 async function expressive(c: Ctx): Promise<void> {
   const home = join(c.data, 'expressive');
   const py = join(home, 'venv', 'bin', 'python');
@@ -173,6 +185,7 @@ async function expressive(c: Ctx): Promise<void> {
   c.progress(60, 'Downloading his voice’s weights');
   const hf = join(home, 'venv', 'bin', 'hf');
   await c.run([hf, 'download', 'ResembleAI/chatterbox', ...CHATTERBOX_FILES], { env });
+  await c.run([hf, 'download', 'ResembleAI/chatterbox-nano', ...NANO_FILES], { env });
   c.progress(92, 'Downloading the speech checker');
   await c.run([hf, 'download', 'facebook/wav2vec2-base-960h'], { env });
   c.progress(98, 'Unpacking his interjections');

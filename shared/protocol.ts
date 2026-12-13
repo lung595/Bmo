@@ -63,8 +63,9 @@ export const VOICE_ENGINES = ['light', 'expressive', 'auto'] as const;
 export type VoiceEngine = (typeof VOICE_ENGINES)[number];
 // Settings › Expressive voice: Chatterbox multilingual v3 (M3) says the sentences and fish-speech 1.5 made the
 // interjection takes once, in bmo.onnx's timbre (hybrid-bmo, M3 cloning bmo.onnx, the takes through RVC) or in the
-// Fish Audio BMO voice's (hybrid-fish, M3 cloning its sample); or M3 alone (m3), or fish-speech alone (fish)
-export const EXPRESSIVE_VOICES = ['hybrid-bmo', 'hybrid-fish', 'm3', 'fish'] as const;
+// Fish Audio BMO voice's (hybrid-fish, M3 cloning its sample); or M3 alone (m3), or fish-speech alone (fish); or
+// Chatterbox Nano with hybrid-fish's takes (fast: the quickest and lightest, Auto's pick when M3 has no room)
+export const EXPRESSIVE_VOICES = ['hybrid-bmo', 'hybrid-fish', 'm3', 'fish', 'fast'] as const;
 export type ExpressiveVoice = (typeof EXPRESSIVE_VOICES)[number];
 // His mouth shapes while he speaks: lips shut (m, b, p), open (a), round (o, u, w), wide (e, i and most
 // consonants), lower lip on the teeth (f, v), and at rest between phrases

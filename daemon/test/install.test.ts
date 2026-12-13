@@ -15,7 +15,7 @@ import { copyLine, effective, ITEMS, installArgv, nameFor, removeArgv, sudoLine 
 import { found, net, osName, power, probe } from '../src/install/detect.ts';
 import { type Runner, stepError, sysError } from '../src/install/installer.ts';
 import { closure, plan, things, type View } from '../src/install/plan.ts';
-import { CHATTERBOX_FILES, shipTakes } from '../src/install/steps.ts';
+import { CHATTERBOX_FILES, NANO_FILES, shipTakes } from '../src/install/steps.ts';
 import type { Hardware } from '../src/local/hardware.ts';
 import { startDaemon } from './fakes.ts';
 import { AMD, BASE, type Fake, fake, GPU, NONE, ROOT, settle, tmp } from './install-fake.ts';
@@ -588,6 +588,7 @@ test('the expressive voice: its venv, its weights, and the takes heyBMO ships', 
       (a) => a[0].endsWith('/hf') && a[2] === 'ResembleAI/chatterbox' && CHATTERBOX_FILES.every((x) => a.includes(x)),
     ),
   );
+  assert.ok(f.ran.some((a) => a[2] === 'ResembleAI/chatterbox-nano' && NANO_FILES.every((x) => a.includes(x))));
   const takes = await readdir(join(f.data, 'expressive', 'cache', 'hybrid-fish'));
   assert.equal(takes.filter((t) => t.endsWith('.wav')).length, 85);
   assert.ok(takes.includes('done'));

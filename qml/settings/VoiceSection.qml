@@ -84,6 +84,10 @@ Column {
                     {
                         "value": "fish",
                         "label": "Fish"
+                    },
+                    {
+                        "value": "fast",
+                        "label": "Fast"
                     }
                 ]
                 value: section.store.expressiveVoice

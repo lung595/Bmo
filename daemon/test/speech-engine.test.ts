@@ -103,6 +103,7 @@ test('the engine: light when asked, or when files, a CUDA GPU or AC power are mi
   assert.ok(AUTO_FREE_MB.fish < AUTO_FREE_MB.m3);
   assert.equal(pickEngine('auto', desk({ freeMb: vram(AUTO_FREE_MB.fish) }), 'fish'), 'expressive');
   assert.equal(pickEngine('auto', desk({ freeMb: vram(AUTO_FREE_MB.fish) }), 'm3'), 'light');
+  assert.ok(AUTO_FREE_MB.fast < AUTO_FREE_MB['hybrid-fish']);
 });
 
 test('on battery: only a discharging battery of the PC itself, not a mouse, and a desktop has none', async () => {
@@ -197,6 +198,21 @@ test('Settings › Expressive voice: the worker starts again with it, and one wh
     await until(async () => (await lastStart('expressive'))[3] === 'fish');
     s.setEngine('auto', 'hybrid-bmo');
     assert.equal(s.loaded, 'light', 'hybrid-bmo is not installed here');
+  } finally {
+    s.close();
+  }
+});
+
+test('Auto, short of VRAM for its voice, starts the fast one (Nano) when it fits, else the light one', async () => {
+  let free = AUTO_FREE_MB['hybrid-fish'] - 1;
+  const s = new Speaker(() => {}, { machine: () => desk({ freeMb: () => free }) });
+  try {
+    s.warm();
+    assert.equal(s.loaded, 'expressive');
+    await until(async () => (await lastStart('expressive'))[3] === 'fast');
+    free = AUTO_FREE_MB.fast - 1;
+    s.setEngine('auto', 'm3');
+    assert.equal(s.loaded, 'light');
   } finally {
     s.close();
   }

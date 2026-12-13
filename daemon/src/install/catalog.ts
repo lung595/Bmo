@@ -32,7 +32,7 @@ export type Item = {
   dl: number;
   disk: number;
   secs: number;
-  // never in "Install all": asked for on its own (the expressive voice, ~9.6 GB)
+  // never in "Install all": asked for on its own (the expressive voice, ~11.5 GB)
   big?: boolean;
   version?: string;
 };
@@ -57,10 +57,10 @@ export const ITEMS: Item[] = [
     kind: 'user',
     name: 'Expressive voice',
     mono: 'chatterbox + takes',
-    use: 'Moods, laughs and “Ta-da!”. On the NVIDIA GPU, 4.4 GB of video memory while he talks.',
+    use: 'Moods, laughs and “Ta-da!”. On the NVIDIA GPU, about 4 GB of video memory while he talks (2.5 GB for Fast).',
     needs: ['piper', 'uv'],
-    dl: 9600,
-    disk: 11000,
+    dl: 11500,
+    disk: 13000,
     secs: 720,
     big: true,
     version: 'M3',

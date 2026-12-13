@@ -22,15 +22,17 @@ const MODEL = process.env.BMO_VOICE_MODEL || join(import.meta.dirname, '../../as
 // lab for now, an installer later
 export const EXPRESSIVE = process.env.BMO_EXPRESSIVE || join(homedir(), '.local/share/heybmo/expressive');
 const EXPRESSIVE_WORKER = join(import.meta.dirname, 'speech-expressive.py');
-// A voice not used this long is unloaded (the expressive one holds 3 to 4.4 GB of VRAM)
+// A voice not used this long is unloaded (the expressive one holds 2.5 to 4.3 GB of VRAM)
 const IDLE_MS = Number(process.env.BMO_VOICE_IDLE_MS) || 10 * 60_000;
 // Auto leaves the GPU alone below this much free VRAM (what the voice holds, and a margin): a game or a model
-// already uses it. A hybrid holds M3 alone: fish-speech only made its takes, once
+// already uses it. A hybrid holds M3 alone: fish-speech only made its takes, once. Short of it for its voice, Auto
+// takes the fast one (Chatterbox Nano) when that fits
 export const AUTO_FREE_MB: Record<ExpressiveVoice, number> = {
   'hybrid-bmo': 4500,
   'hybrid-fish': 4500,
   m3: 4500,
   fish: 3000,
+  fast: 3500,
 };
 // From a write to pw-play to the sound leaving the speakers, about: its 20 ms buffer and the graph's quantum
 const LATENCY_MS = Number(process.env.BMO_VOICE_LATENCY_MS) || 60;
@@ -103,13 +105,15 @@ const FILES: Record<ExpressiveVoice, [string[], string[]]> = {
   'hybrid-fish': [['venv/bin/python', 'hf', 'fish/fish.wav'], FISH],
   m3: [['venv/bin/python', 'hf', 'ref.wav'], []],
   fish: [['venv/bin/python', 'hf', ...FISH], []],
+  fast: [['venv/bin/python', 'hf/hub/models--ResembleAI--chatterbox-nano', 'fish/fish.wav'], FISH],
 };
 const has = (fs: string[]) => fs.every((f) => existsSync(join(EXPRESSIVE, f)));
 
 export function machine(voice: ExpressiveVoice = 'hybrid-fish'): Machine {
   const [run, make] = FILES[voice];
   return {
-    installed: has(run) && (has([`cache/${voice}/done`]) || has(make)),
+    // the fast voice replays the Fish hybrid's takes
+    installed: has(run) && (has([`cache/${voice === 'fast' ? 'hybrid-fish' : voice}/done`]) || has(make)),
     cuda: existsSync('/proc/driver/nvidia/gpus'),
     battery: onBattery(),
     freeMb: () => {
@@ -185,9 +189,22 @@ export class Speaker {
   warm(): void {
     if (!voiceReady()) return;
     if (this.worker && this.engine === 'expressive' && !this.now && this.machine(this.voice).battery) this.kill();
-    if (!this.worker)
-      this.start(this.broken ? 'light' : pickEngine(this.setting, this.machine(this.voice), this.voice));
+    if (!this.worker) {
+      const [engine, voice] = this.broken ? ['light' as const, this.voice] : this.pick();
+      this.start(engine, voice);
+    }
     this.touch();
+  }
+
+  // the engine and the voice a worker starts with: Auto, short of VRAM only for its voice, takes the fast one if
+  // that fits
+  private pick(): [Engine, ExpressiveVoice] {
+    const m = this.machine(this.voice);
+    const engine = pickEngine(this.setting, m, this.voice);
+    const vram = engine === 'light' && this.setting === 'auto' && m.installed && m.cuda && !m.battery;
+    if (vram && this.voice !== 'fast' && pickEngine('auto', this.machine('fast'), 'fast') === 'expressive')
+      return ['expressive', 'fast'];
+    return [engine, this.voice];
   }
 
   // a new utterance, after the one speaking is stopped; its id for add() and end()
@@ -245,14 +262,14 @@ export class Speaker {
     this.kill();
   }
 
-  private start(engine: Engine): void {
+  private start(engine: Engine, voice = this.voice): void {
     const w =
       engine === 'expressive'
         ? spawn(join(EXPRESSIVE, 'venv/bin/python'), [EXPRESSIVE_WORKER], {
             env: {
               ...process.env,
               BMO_EXPRESSIVE: EXPRESSIVE,
-              BMO_VOICE_EXPRESSIVE: this.voice,
+              BMO_VOICE_EXPRESSIVE: voice,
               BMO_PIPER: PIPER,
               BMO_VOICE_MODEL: MODEL,
             },
