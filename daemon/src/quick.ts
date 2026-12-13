@@ -545,10 +545,43 @@ const dmsDown = (text: string) => /DMS is not running/i.test(text);
 // the plugin's own answer, without the tool's FAILED and its guide
 const answer = (text: string) => text.replace(/^FAILED: /, '').split('\n')[0];
 
+// Sands on its card, after the reminder: installed from DMS's registry when no timer plugin is here, turned back on
+// when it is off. What the reply adds, in French and in English ('' when the user said no)
+async function sands(call: Call, why: 'none' | 'off', plugin: string): Promise<[string, string]> {
+  const r = await call(
+    'dms_ipc',
+    why === 'none'
+      ? {
+          target: 'plugins',
+          function: 'install',
+          args: ['smartTimer'],
+          why: "Sands, from DMS's plugin registry: timers you can see in the bar, to pause, lengthen or snooze.",
+        }
+      : {
+          target: 'plugins',
+          function: 'enable',
+          args: [plugin],
+          why: 'Turn Sands back on: timers you can see in the bar.',
+        },
+  );
+  if (/^Denied by the user/.test(r.text)) return ['', ''];
+  if (r.ok)
+    return [
+      ' Sands est là : les prochains minuteurs coulent dans ta barre.',
+      ' Sands is here: your next timers show in the bar.',
+    ];
+  // its first sentence, without what the tool tells the model
+  const said = r.text.replace(/^FAILED: /, '').split(/\.\s|\n/)[0];
+  return why === 'none'
+    ? [` Sands ne s'est pas installé : ${said}.`, ` Sands did not install: ${said}.`]
+    : [` Sands ne s'est pas rallumé : ${said}.`, ` Sands did not turn on: ${said}.`];
+}
+
 // No timer plugin (or it is off, or DMS is down): a systemd timer of the user's sends a notification at the end.
-// run_shell shows the card (systemd-run is not a known safe command): the user sees what will run.
+// run_shell shows the card (systemd-run is not a known safe command): the user sees what will run. Then Sands, on its
+// own card (DMS down: neither can work).
 const reminder =
-  (secs: number, name: string, shown: string, why: 'none' | 'off' | 'down'): Act =>
+  (secs: number, name: string, shown: string, why: 'none' | 'off' | 'down', plugin = 'smartTimer'): Act =>
   async (lang, call) => {
     const title = name || (lang === 'fr' ? 'Minuteur' : 'Timer');
     const body = lang === 'fr' ? `${clock(secs)} écoulées` : `${clock(secs)} are up`;
@@ -565,11 +598,10 @@ const reminder =
       off: ['Sands est éteint', 'Sands is off'],
       down: ['DMS ne tourne pas', 'DMS is not running'],
     }[why];
-    const end = {
-      none: [' Pour un sablier qui coule, je peux installer Sands.', ' For a visible hourglass, I can install Sands.'],
-      off: [' Je peux le rallumer si tu veux.', ' I can turn it back on if you want.'],
-      down: [" Elle s'affichera si DMS est revenu d'ici là.", ' It shows if DMS is back by then.'],
-    }[why];
+    const end =
+      why === 'down'
+        ? [" Elle s'affichera si DMS est revenu d'ici là.", ' It shows if DMS is back by then.']
+        : await sands(call, why, plugin);
     return pick(lang, [
       `${head[0]} : je t'envoie une notification dans ${clock(secs)}${fr}.${end[0]}`,
       `${head[1]}: I will send you a notification in ${clock(secs)}${en}.${end[1]}`,
@@ -600,7 +632,7 @@ const timerStart = (what: string, ordered: boolean): Act | null => {
     if (t === undefined) return null;
     if (!r) return reminder(d.secs, name, shown, 'none')(lang, call);
     if (!r.ok && dmsDown(r.text)) return reminder(d.secs, name, shown, 'down')(lang, call);
-    if (!r.ok && plugOff(r.text)) return reminder(d.secs, name, shown, 'off')(lang, call);
+    if (!r.ok && plugOff(r.text)) return reminder(d.secs, name, shown, 'off', t?.plugin ?? t?.target)(lang, call);
     if (!r.ok) return failed(lang, answer(r.text));
     // started, and the state read back shows it running (Sands capitalises the label)
     const timers = timersIn(r.text);

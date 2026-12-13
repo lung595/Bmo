@@ -215,11 +215,11 @@ test('the alarm: stopped when it rings, nothing stopped when nothing rings; snoo
   assert.equal(r?.out?.screen, 'Minuteur annulé. Dis « remets le minuteur » dans les 5 s pour le récupérer.');
 });
 
-test('no timer plugin, Sands off, DMS down: a reminder from systemd (the card shows it), said as such', async () => {
+test('no timer plugin, Sands off, DMS down: a reminder from systemd (the card shows it), then Sands on its card', async () => {
   setGuides(() => guides());
   try {
-    const r = await run("mets un minuteur d'une demi-heure pour les lasagnes");
-    assert.equal(r?.calls.length, 1);
+    let r = await run("mets un minuteur d'une demi-heure pour les lasagnes");
+    assert.equal(r?.calls.length, 2);
     const [tool, args] = r?.calls[0] ?? [];
     assert.equal(tool, 'run_shell');
     assert.match(
@@ -228,7 +228,24 @@ test('no timer plugin, Sands off, DMS down: a reminder from systemd (the card sh
     );
     assert.equal(
       r?.out?.screen,
-      "Pas de plugin minuteur : je t'envoie une notification dans 30 min pour les lasagnes. Pour un sablier qui coule, je peux installer Sands.",
+      "Pas de plugin minuteur : je t'envoie une notification dans 30 min pour les lasagnes. Sands est là : les prochains minuteurs coulent dans ta barre.",
+    );
+    // then Sands, from DMS's registry, on its own card
+    assert.deepEqual(strip(r?.calls.slice(1)), [
+      ['dms_ipc', { target: 'plugins', function: 'install', args: ['smartTimer'] }],
+    ]);
+    // the user said no on its card: the reminder alone; the registry failed: said so, in a sentence
+    r = await run('mets un minuteur de 30 minutes', { install: { ok: false, text: 'Denied by the user.' } });
+    assert.equal(r?.out?.screen, "Pas de plugin minuteur : je t'envoie une notification dans 30 min.");
+    r = await run('timer 30 min', {
+      install: {
+        ok: false,
+        text: 'FAILED: FATAL  go: Error installing plugin: network is unreachable. Nothing was installed. Say so plainly.',
+      },
+    });
+    assert.equal(
+      r?.out?.screen,
+      "Pas de plugin minuteur : je t'envoie une notification dans 30 min. Sands ne s'est pas installé : FATAL  go: Error installing plugin: network is unreachable.",
     );
     // a quote in the label stays inside one argument
     const q = await run("timer 5 min thé d'Anna");
@@ -243,15 +260,18 @@ test('no timer plugin, Sands off, DMS down: a reminder from systemd (the card sh
     start: { ok: false, text: 'FAILED: smartTimer is off or was removed (Target not found).' },
   });
   assert.deepEqual(
-    strip(r?.calls).map(([t]) => t),
-    ['dms_ipc', 'run_shell'],
+    strip(r?.calls).map(([t, a]) => `${t} ${a.function ?? ''}`.trim()),
+    ['dms_ipc start', 'run_shell', 'dms_ipc enable'],
   );
-  assert.match(
-    r?.out?.screen ?? '',
-    /^Sands est éteint : je t'envoie une notification dans 10 min\. Je peux le rallumer/,
+  assert.deepEqual(r?.calls[2][1].args, ['smartTimer']);
+  assert.equal(
+    r?.out?.screen,
+    "Sands est éteint : je t'envoie une notification dans 10 min. Sands est là : les prochains minuteurs coulent dans ta barre.",
   );
   r = await run('timer for 10 min', { start: { ok: false, text: 'FAILED: DMS is not running' } });
   assert.match(r?.out?.screen ?? '', /^DMS is not running: I will send you a notification in 10 min\./);
+  // DMS down: no card for Sands, it could not work
+  assert.equal(r?.calls.length, 2);
   // the reminder refused on its card
   r = await run('minuteur 10 min', {
     start: { ok: false, text: 'FAILED: DMS is not running' },
