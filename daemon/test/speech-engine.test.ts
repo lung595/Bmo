@@ -189,6 +189,20 @@ test('Settings › Voice engine and the battery swap the worker while he is quie
   }
 });
 
+test('Settings › Voice engine changed while he speaks: his next words take it', async () => {
+  const s = new Speaker(() => {}, { machine: () => desk() });
+  try {
+    s.begin('line');
+    assert.equal(s.loaded, 'expressive');
+    s.setEngine('light');
+    assert.equal(s.loaded, 'expressive', 'not mid-sentence');
+    s.begin('line');
+    assert.equal(s.loaded, 'light');
+  } finally {
+    s.close();
+  }
+});
+
 test('Settings › Expressive voice: the worker starts again with it, and one whose files are missing is light', async () => {
   const s = new Speaker(() => {}, { machine: (v: ExpressiveVoice) => desk({ installed: v !== 'hybrid-bmo' }) });
   try {

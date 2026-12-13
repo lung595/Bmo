@@ -168,6 +168,8 @@ export class Speaker {
   private setting: VoiceEngine = 'auto';
   private voice: ExpressiveVoice = 'hybrid-fish';
   private broken = false;
+  // a setting changed while he spoke: the worker is replaced at his next words
+  private stale = false;
   private idle: ReturnType<typeof setTimeout> | null = null;
   private readonly machine: (voice: ExpressiveVoice) => Machine;
   private readonly idleMs: number;
@@ -230,7 +232,7 @@ export class Speaker {
     if (this.worker && !this.now) {
       this.kill();
       this.warm();
-    }
+    } else if (this.worker) this.stale = true;
   }
 
   get speakingReply(): boolean {
@@ -242,6 +244,7 @@ export class Speaker {
   warm(): void {
     if (!voiceReady()) return;
     if (this.worker && this.engine === 'expressive' && !this.now && this.machine(this.voice).battery) this.kill();
+    if (this.worker && this.stale && !this.now) this.kill();
     if (!this.worker) {
       const [engine, voice] = this.broken ? ['light' as const, this.voice] : this.pick();
       this.start(engine, voice);
@@ -350,6 +353,7 @@ export class Speaker {
           });
     this.worker = w;
     this.engine = engine;
+    this.stale = false;
     this.ready = false;
     w.stdin.on('error', () => {});
     const gone = () => {
