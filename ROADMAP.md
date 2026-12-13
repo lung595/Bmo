@@ -14,6 +14,7 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 
 - [x] A prototype: Bmo in the open Island, toggled with `dms ipc call heybmo toggle` (bind it to a key, for example `Mod+Shift+B` in niri).
 - [ ] An animated face in the Island with its states. Always visible (default) or only when called.
+- [x] BMO in the bar: a DankBar widget (Add widget, left or right) and, if asked, the closed Island by its clock. His real face at 34 x 28, Smooth or Pixel LCD; lit 10 s after an event, then his backlight fades off (standby); asleep in the night light's hours with Zz; a reaction to the notification kinds checked, a new song, a reminder, a reply ready, and a sign in his corner. Click: the chat; hold and drag: his window opens where you drop him.
 - [x] The open Island: a chat with the transcript, the reply as it streams, confirmation cards and a text field.
 - [x] Two looks for everything: Smooth, or Spider-Verse (12 drawings a second, halftone, smears) where the big moves get a comic freeze frame with English lettering. Switch in Settings › Motion or by asking BMO.
 - [x] Gags: a fart (asked, or rarely on his own, with a spoken excuse) and a "hey" face for a bare greeting in Spider-Verse (1 in 5).
@@ -68,9 +69,10 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 
 ## Waiting on Dux Modular Shell
 
-DMS 2.1 has no plugin interface for the Island. `IslandActivityService` (on dux-shell `master`, in no release yet) lets plugins publish their own live activities: Bmo uses it as soon as a release has it. Until then, Bmo can borrow an Island sheet the way Sands does, checked before each use and given back after.
+DMS 2.1 has no plugin interface for the Island, and no plugin group in its home row ("Home compact"): BMO in the closed Island borrows a place by its clock in that row until DMS has one. `IslandActivityService` (on dux-shell `master`, in no release yet) lets plugins publish their own live activities: Bmo uses it as soon as a release has it. Until then, Bmo can borrow an Island sheet the way Sands does, checked before each use and given back after.
 
 ## Later
 
 - [x] **Other brains**: Anthropic, OpenAI and OpenRouter with a key, local models (Ollama, LM Studio, any OpenAI-compatible server), on the Vercel AI SDK with the same tools and approvals; keys in the keyring; models browsed and pinned in Settings › Brain; failover.
 - **Driving other plugins** through a generic DMS IPC tool.
+- **Drop BMO on an app** (concept C, Le Miroir): drag him from the bar onto a window and he sits in its corner and answers about it. Waits on niri exposing the positions of tiled windows; for a web page's text, the browserGlass companion.
