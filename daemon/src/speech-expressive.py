@@ -99,7 +99,6 @@ LOAD_WAIT_S = float(os.environ.get("BMO_VOICE_LOAD_WAIT_S", "40"))
 MAX_CER = 0.35
 # S3Gen's flow steps (Chatterbox: 10): the voice lab heard no difference at 5, and it halves the flow's time
 FLOW_STEPS = 5
-ACOUSTIC = ("burst", "f0jump", "dur", "gap")
 
 
 def emit(obj):
@@ -157,7 +156,6 @@ def s16(y):
 
 # a child process dies with this one (PR_SET_PDEATHSIG): unloading the voice frees all its VRAM
 def _with_parent():
-    import ctypes
     import signal
 
     ctypes.CDLL(None).prctl(1, signal.SIGKILL)
@@ -742,8 +740,7 @@ class Expressive:
             if len(h) > len(t) > 0 and _lev(h[1], t[0]) < _lev(h[0], t[0]) and _lev(h[0] + h[1], t[0]) > 1:
                 ok = False  # a word made up before the first one ("Aye! Beemo fixed…"); CTC's split words are fine
                 # ("BLUE TOOTH" for "Bluetooth")
-        flags = acoustic(y, self.sr, text)
-        return ok and not any(flags[k] for k in ACOUSTIC)
+        return ok and not any(acoustic(y, self.sr, text).values())
 
     # letter timings by CTC forced alignment (Viterbi over the same emissions): [[letter, start, dur], ...]. CTC
     # marks a letter on one frame or two, so each one lasts until the next starts, like Piper's phonemes

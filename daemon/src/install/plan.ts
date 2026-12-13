@@ -28,7 +28,6 @@ export type View = {
 
 const WANTS: InstallStatus[] = ['missing', 'failed', 'paused', 'sched'];
 export const wants = (s: InstallStatus) => WANTS.includes(s);
-export const copyOnly = (v: Pick<View, 'manager'>) => v.manager === '';
 
 // The ids and what they need that is not there yet, needs first; nothing BMO only looks for, nothing not for this PC
 export function closure(ids: string[], v: View): string[] {

@@ -210,8 +210,8 @@ export class Speaker {
     return this.worker ? this.engine : null;
   }
 
-  // Settings › Voice engine: a worker that runs is replaced now if he is quiet, else at his next words
-  // Settings › Voice engine and Expressive voice
+  // Settings › Voice engine and Expressive voice: a worker that runs is replaced now if he is quiet, else at his
+  // next words
   setEngine(v: VoiceEngine, voice: ExpressiveVoice = this.voice): void {
     if (v === this.setting && voice === this.voice) return;
     this.setting = v;
@@ -223,9 +223,6 @@ export class Speaker {
     }
   }
 
-  get speaking(): boolean {
-    return !!this.now;
-  }
   get speakingReply(): boolean {
     return this.now?.kind === 'reply';
   }
