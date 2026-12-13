@@ -6,11 +6,11 @@
 // worker loads on use and is unloaded after 10 minutes without a word, which frees the expressive one's VRAM.
 import { type ChildProcessByStdio, execFileSync, spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import type { ExpressiveVoice, ServerEvent, VoiceEngine } from '../../shared/protocol.ts';
+import { DATA_DIR } from './config.ts';
 import { cudaEnv } from './install/prefill.ts';
 import { measure } from './latency.ts';
 import { type SpokenMood, speakable } from './say-block.ts';
@@ -18,12 +18,12 @@ import { type Song, singEvent, sungShapes } from './sing.ts';
 import { envelope, type Phoneme, visemes } from './visemes.ts';
 
 // The venv's python (scripts/install-voice.sh), the worker it runs and the voice it loads
-export const PIPER = process.env.BMO_PIPER || join(homedir(), '.local/share/heybmo/piper/bin/python');
+export const PIPER = process.env.BMO_PIPER || join(DATA_DIR, 'piper/bin/python');
 const WORKER = join(import.meta.dirname, 'speech-worker.py');
 const MODEL = process.env.BMO_VOICE_MODEL || join(import.meta.dirname, '../../assets/voice/bmo.onnx');
 // The expressive voice's venv, weights and voice prompt (venv/, hf/, ref.wav, rvc/), big: symlinks into the voice
 // lab for now, an installer later
-export const EXPRESSIVE = process.env.BMO_EXPRESSIVE || join(homedir(), '.local/share/heybmo/expressive');
+export const EXPRESSIVE = process.env.BMO_EXPRESSIVE || join(DATA_DIR, 'expressive');
 export const EXPRESSIVE_WORKER = join(import.meta.dirname, 'speech-expressive.py');
 // A voice not used this long is unloaded (the expressive one holds 3 to 4.3 GB of VRAM)
 const IDLE_MS = Number(process.env.BMO_VOICE_IDLE_MS) || 10 * 60_000;
