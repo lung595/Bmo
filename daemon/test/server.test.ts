@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { access, chmod, mkdtemp, writeFile } from 'node:fs/promises';
+import { access, chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -231,6 +231,119 @@ test('widgets: show_widget is kept on the exchange, override and changes relay',
     const u = (await c.next('history')).messages[0];
     assert.deepEqual([u.widgets, u.changes], [['audio'], ['Volume 47% → 30%']]);
     for (const x of [a, b, c]) x.c.end();
+  } finally {
+    d.kill();
+  }
+});
+
+// a raw daemon of the test's own, with every event kept so one that lands before it is awaited is not lost
+function daemonDir(dir: string, idleMs: string) {
+  return {
+    ...process.env,
+    PATH: dir + ':' + process.env.PATH,
+    XDG_RUNTIME_DIR: dir,
+    XDG_CONFIG_HOME: dir,
+    XDG_CACHE_HOME: dir,
+    BMO_MODELS_DEV_URL: 'http://127.0.0.1:9/none',
+    BMO_HISTORY: join(dir, 'history.json'),
+    BMO_IDLE_MS: idleMs,
+  };
+}
+function client(sock: string) {
+  const c = createConnection(sock).on('error', () => {});
+  const evs: any[] = [];
+  let closed = false;
+  c.on('close', () => {
+    closed = true;
+  });
+  createInterface({ input: c }).on('line', (l) => evs.push(JSON.parse(l)));
+  const next = (type: string, ms = 20000) =>
+    new Promise<any>((r, no) => {
+      const end = Date.now() + ms;
+      const t = setInterval(() => {
+        const i = evs.findIndex((e) => e.type === type);
+        if (i >= 0 || closed || Date.now() > end) {
+          clearInterval(t);
+          if (i >= 0) r(evs.splice(i, 1)[0]);
+          else no(new Error(closed ? `socket closed before ${type}` : `no ${type}`));
+        }
+      }, 10);
+    });
+  return { c, next, closed: () => closed, say: (o: object) => c.write(JSON.stringify(o) + '\n') };
+}
+const exists = (p: string) =>
+  access(p).then(
+    () => true,
+    () => false,
+  );
+
+test('daemons started together: one keeps the socket, a spare one that quits never deletes it', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'bmo-d-'));
+  await writeFile(join(dir, 'claude'), FAKE);
+  await chmod(join(dir, 'claude'), 0o755);
+  const env = daemonDir(dir, '1500');
+  const sock = join(dir, 'heybmo.sock');
+  const start = async () => {
+    const d = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], {
+      env,
+      stdio: 'ignore',
+    });
+    for (let i = 0; i < 400 && !(await exists(sock)); i++) await new Promise((r) => setTimeout(r, 25));
+    return d;
+  };
+  // two started together: both saw no daemon, the second one's socket replaced the first one's
+  const ds = [await start()];
+  await rm(sock);
+  ds.push(await start());
+  try {
+    const a = client(sock);
+    await a.next('history');
+    // the chat's daemon is kept busy; a spare one quits after 1.5 s with nothing to do
+    const t = setInterval(() => a.say({ type: 'local', action: 'noop' }), 300);
+    await new Promise((r) => setTimeout(r, 3500));
+    clearInterval(t);
+    assert.equal(a.closed(), false);
+    assert.equal(await exists(sock), true);
+    const b = client(sock);
+    await b.next('history', 5000);
+    a.c.end();
+    b.c.end();
+  } finally {
+    for (const d of ds) d.kill();
+  }
+});
+
+// a claude that answers after 2.5 s
+const SLOW = `#!/usr/bin/env node
+require('readline').createInterface({ input: process.stdin }).on('line', () => {
+  const out = (o) => console.log(JSON.stringify(o));
+  setTimeout(() => {
+    out({ type: 'stream_event', event: { delta: { type: 'text_delta', text: 'lent' } } });
+    out({ type: 'result', result: 'lent', usage: { input_tokens: 1, output_tokens: 1 } });
+  }, 2500);
+});
+`;
+
+test('the idle quit waits for a long turn, and for an open chat', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'bmo-d-'));
+  await writeFile(join(dir, 'claude'), SLOW);
+  await chmod(join(dir, 'claude'), 0o755);
+  const d = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], {
+    env: daemonDir(dir, '1000'),
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  await new Promise((r) => d.stderr!.once('data', r));
+  try {
+    const a = client(join(dir, 'heybmo.sock'));
+    await a.next('history');
+    // a turn longer than the idle time (no chat open, as from the terminal)
+    a.say({ type: 'say', text: 'vite' });
+    assert.equal((await a.next('done')).text, 'lent');
+    // an open chat with nothing said keeps the daemon up
+    a.say({ type: 'warm', on: true });
+    await new Promise((r) => setTimeout(r, 2500));
+    assert.equal(a.closed(), false);
+    a.c.end();
   } finally {
     d.kill();
   }

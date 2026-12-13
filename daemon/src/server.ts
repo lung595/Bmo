@@ -2,8 +2,9 @@
 // JSON lines (shared/protocol.ts). It routes each message to the conversation (and its voice), the approvals or
 // the dictation, sends their events to every client, and quits after a while with nothing to do.
 import { spawn } from 'node:child_process';
+import { statSync } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
-import { createConnection, createServer, type Socket } from 'node:net';
+import { createServer, type Socket } from 'node:net';
 import { join } from 'node:path';
 import { type ServerEvent, WIDGETS, type Widget } from '../../shared/protocol.ts';
 import { addInclude, check, niri, setCombo, setDefault, state as shortcutState } from '../../shared/shortcut.ts';
@@ -11,6 +12,7 @@ import { seedSkills } from '../../shared/skills.ts';
 import { actEvent } from './act.ts';
 import { Approvals } from './approvals.ts';
 import { Beat } from './beat.ts';
+import { tryConnect } from './client.ts';
 import { BRAIN_DIR, CACHE_DIR, DATA_DIR, IDLE_MS, SOCKET_PATH, TEMPO_FILE } from './config.ts';
 import { Conversation } from './conversation.ts';
 import { Dictation } from './dictation.ts';
@@ -34,23 +36,35 @@ import { dictationReady } from './voice.ts';
 
 const isWidget = (name: unknown): name is Widget => WIDGETS.includes(name as Widget);
 
-// true when a daemon already answers on the socket
-function running(): Promise<boolean> {
-  return new Promise((done) => {
-    const c = createConnection(SOCKET_PATH);
-    c.once('connect', () => {
-      c.end();
-      done(true);
-    }).once('error', () => done(false));
-  });
-}
+const alreadyRunning = () => {
+  console.error('bmo: already running');
+  process.exit(0);
+};
 
 export async function serve(): Promise<void> {
   // a second daemon (two starts at once) leaves the first one its socket
-  if (await running()) {
-    console.error('bmo: already running');
-    process.exit(0);
+  const other = await tryConnect();
+  if (other) {
+    other.end();
+    alreadyRunning();
   }
+  // the socket is claimed at once, before the slow start below, so daemons started together find each other; a
+  // client waits for the start to end before its welcome
+  const ready = Promise.withResolvers<void>();
+  await rm(SOCKET_PATH, { force: true });
+  const server = createServer(
+    (c) =>
+      void ready.promise.then(() => {
+        if (!c.destroyed) welcome(c);
+      }),
+  );
+  // another daemon took it in between: it is the one
+  server.once('error', alreadyRunning);
+  await new Promise<void>((done) => server.listen(SOCKET_PATH, done));
+  server.off('error', alreadyRunning);
+  console.error(`bmo listening on ${SOCKET_PATH}`);
+  // quit removes the socket only while it is still this daemon's
+  const mine = statSync(SOCKET_PATH).ino;
   try {
     showNames();
   } catch (e) {
@@ -63,10 +77,16 @@ export async function serve(): Promise<void> {
     for (const c of clients) if (c !== except) writeLine(c, ev);
   };
   let idle: ReturnType<typeof setTimeout> | undefined;
-  // a download going on, an install (or one waiting for the charger) or a local model kept loaded keeps it up
+  // an open chat, a turn going on, a download going on, an install (or one waiting for the charger) or a local model kept loaded keeps it up
   const touch = () => {
     clearTimeout(idle);
-    idle = setTimeout(() => (brains.local.awake() || installer.awake() || prefill.awake() ? touch() : quit()), IDLE_MS);
+    idle = setTimeout(
+      () =>
+        chats.size || conversation.busy || brains.local.awake() || installer.awake() || prefill.awake()
+          ? touch()
+          : quit(),
+      IDLE_MS,
+    );
   };
   const approvals = new Approvals(broadcast);
   const dictionary = new Dictionary(broadcast);
@@ -350,8 +370,7 @@ export async function serve(): Promise<void> {
     // Sands turned back on in DMS's settings: its folder stays as it was
     watchTurnedOn(guides, SANDS);
   }
-  await rm(SOCKET_PATH, { force: true });
-  const server = createServer((c) => {
+  function welcome(c: Socket): void {
     clients.add(c);
     for (const ev of conversation.welcome()) writeLine(c, ev);
     for (const ev of approvals.pending()) writeLine(c, ev);
@@ -364,18 +383,15 @@ export async function serve(): Promise<void> {
     };
     c.on('close', gone).on('error', gone);
     readLines(c, (m) => dispatch(m, c));
-  });
-  server.listen(SOCKET_PATH, () => console.error(`bmo listening on ${SOCKET_PATH}`));
+  }
 
   function quit() {
     prefill.stop();
     dictation.cancel();
     installer.close();
-    server.close();
-    conversation
-      .close()
-      .then(() => rm(SOCKET_PATH, { force: true }))
-      .finally(() => process.exit(0));
+    // closing the server removes its socket: a spare daemon whose path another one took leaves that one's alone
+    if (statSync(SOCKET_PATH, { throwIfNoEntry: false })?.ino === mine) server.close();
+    conversation.close().finally(() => process.exit(0));
   }
   process.on('SIGTERM', quit).on('SIGINT', quit);
   // a crash leaves its trace in the log, not its message (log.ts); it still ends the daemon
@@ -384,4 +400,5 @@ export async function serve(): Promise<void> {
     process.exit(1);
   });
   touch();
+  ready.resolve();
 }

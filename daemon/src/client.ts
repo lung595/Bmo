@@ -8,7 +8,7 @@ import { readLines, writeLine } from './json-lines.ts';
 
 const MAIN = join(import.meta.dirname, 'main.ts');
 
-function tryConnect(): Promise<Socket | null> {
+export function tryConnect(): Promise<Socket | null> {
   return new Promise((done) => {
     const c = createConnection(SOCKET_PATH);
     c.once('connect', () => done(c)).once('error', () => done(null));
