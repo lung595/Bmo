@@ -930,7 +930,9 @@ export class Conversation {
       ...(estimated ? { estimated: true } : {}),
     };
     const cmds: Cmd[] = this.approvals.cmds;
-    if (text) this.history.push({ role: 'bmo', text, at: this.now(), stats, cmds, ...(by ? { by } : {}) });
+    // a reply of commands and no words is kept too: its rows come back with the history
+    if (text || cmds.length)
+      this.history.push({ role: 'bmo', text, at: this.now(), stats, cmds, ...(by ? { by } : {}) });
     this.active = this.now();
     this.persist();
     this.reply = '';
