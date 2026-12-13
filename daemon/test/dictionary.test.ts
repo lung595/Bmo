@@ -174,6 +174,18 @@ test('a learned replacement the user removed stays removed: the same corrections
   assert.equal(applyRules('ouvre nyiri', d.rules), 'ouvre niri');
 });
 
+test('an e-mail address said aloud: a manual replacement writes it (the secret filter only stops learning)', () => {
+  const events: any[] = [];
+  const f = join(tmpdir(), `bmo-dict-mail-${process.pid}-${Date.now()}.json`);
+  const dict = new Dictionary((e) => events.push(e), f);
+  dict.edit({ addRule: { heard: 'jean dupont arobase gmail', written: 'jean.dupont@gmail.com' } });
+  assert.deepEqual(events.at(-1).rules[0], { heard: 'jean dupont arobase gmail', written: 'jean.dupont@gmail.com' });
+  assert.equal(dict.heard('Écris à Jean Dupont arobase Gmail.'), 'Écris à jean.dupont@gmail.com.');
+  assert.equal(dict.heard('jean dupont arobase gmail, merci'), 'jean.dupont@gmail.com, merci');
+  // learning still refuses it: a dictated address is never learned from a correction
+  assert.deepEqual(swaps('écris à dupont', 'écris à dupont@gmail.com'), []);
+});
+
 test('the file: defaults without one, 0600, junk dropped, a broken one put aside', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-dict-'));
   const f = join(dir, 'dictionary.json');
