@@ -8,6 +8,7 @@ import "lipsync.mjs" as Lipsync
 import "moves.mjs" as Moves
 import "poses.mjs" as Poses
 import "projection.mjs" as Projection
+import "realism.mjs" as Realism
 import "sing.mjs" as Sing
 import "skate.mjs" as Skate
 import "swap.mjs" as Swap
@@ -48,6 +49,20 @@ Item {
     property real sceneT: 0
     // The idle pose the scene started from, so it leaves the idle with no pop
     property var startPose: null
+    // The realistic-motion prototype (realism.mjs): weight, balance, a living body. false draws him exactly
+    // as before
+    property bool realism: false
+    // he leans in to listen (the chat sets it; with realism, else the chat turns his whole picture)
+    property bool listening: false
+    // the lean's spring, and the pointer's hold: picked up, let go, his feet stepping after his turn
+    property var attendS: Realism.attendInit()
+    property var grabS: Realism.grabInit()
+    // the pose while he works with no dance (thinkDance "off"), and how long he has stood since a dance, his
+    // seat or the board (the idle's weight comes onto a leg again)
+    property var thinkS: Realism.attendInit()
+    property real standW: 1
+    // held with no pointer (the review clips)
+    property bool holdTest: false
     // false freezes the clocks (previews and video frames set t or sceneT themselves)
     property bool playing: true
     // Milliseconds the last paint took
@@ -291,6 +306,14 @@ Item {
     }
 
     function poseAt(t) {
+        const o = poseRaw(t, 0);
+        // the dance and the skateboard: the box and the hands trail what the hips did a moment before
+        if (realism && (o.dance || o.skTurn !== undefined))
+            Realism.follow(o, poseRaw(t - Realism.LAG, Realism.LAG), poseRaw(t - 2 * Realism.LAG, 2 * Realism.LAG));
+        return o;
+    }
+    // the pose at t on the idle's clock, back seconds earlier in the act
+    function poseRaw(t, back) {
         let o = Poses.idleAt(t);
         if (busyW > 0.001) {
             // into the dance on the spot and out of it from the idle, an arm mid-wave included
@@ -298,7 +321,7 @@ Item {
             Poses.dance(d, t);
             o = Blend.mix(o, d, 1 - busyW * busyW * (3 - 2 * busyW));
         }
-        const ax = actX();
+        const ax = actX() - back;
         // the music's dance (or the new one while he works); a move or a fall takes over, then he comes back in
         const g = grooveNow(), w = g && ax >= actLen ? grooveW * Math.min(1, actLen > 0 ? (ax - actLen) / 0.6 : 1) : 0;
         const from = grooveFrom && clock - grooveFromAt < 0.6 ? grooveFrom : null;
@@ -309,6 +332,7 @@ Item {
                 "w": w * w * (3 - 2 * w),
                 "calm": calmW,
                 "move": g.move,
+                "real": realism,
                 "from": from ? {
                     "beat": beatAt(t, from),
                     "seed": from.seed,
@@ -329,20 +353,29 @@ Item {
             Poses.keyPose(o, actTail, ax - actMain);
             Acts.dizzyEnd(o, ax - actMain);
         } else if (ax < actLen) {
-            Acts.formulaMove(o, act, (ax % actOne) / actOne);
+            if (!actKeys?.real)
+                Acts.formulaMove(o, act, (ax % actOne) / actOne);
             if (actMood)
                 Object.assign(o.screen, Poses.MOODS[actMood] || {});
-            if (actKeys)
+            if (actKeys?.real)
+                Realism.keyPose(o, actKeys, ax, restTurn + yawOff, t, standW);
+            else if (actKeys)
                 Poses.keyPose(o, actKeys, ax);
             Acts.gag(o, act, fallKind, ax);
             if (act === "fall")
                 Skate.feetFrom(o, feetFrom, ax, actLen);
         }
+        // at rest, or in a move drawn by a formula: on planted feet
+        if (realism && !o.real && o.fc === undefined && !o.dance && o.skTurn === undefined)
+            Realism.idle(o, t, restTurn + yawOff, attendS, grabS, yawOff, thinkS, standW);
         // a move started in his seat rises out of it (the skateboard's tricks are left alone: it rides under him)
         if (ax < actRise && actSeat > 0.001 && act !== "skate") {
             const seat = Poses.idleAt(t);
             Poses.sit(seat, actSeat);
             Poses.rise(o, seat, actSeat, ax / actRise);
+            // rising, his feet swing in under him and he stands up on them
+            if (realism)
+                Realism.riseFeet(o, restTurn + yawOff, actSeat, ax / actRise);
         }
         // he sings: the sway on the beat, the notes, his eyes on the long notes (a move or a gag takes over)
         const sx = songX(t);
@@ -434,7 +467,7 @@ Item {
                 "names": skate?.tricks,
                 "bail": skate?.bail
             };
-            skatePlan = Skate.plan(sk.names, sk.bail);
+            skatePlan = Skate.plan(sk.names, sk.bail, undefined, realism);
             act = "skate";
             actMood = "";
             actFrom = clock;
@@ -448,13 +481,14 @@ Item {
             return;
         }
         // keys of his own win over a named move
-        const own = Poses.tracksOf(keys);
+        const tracks = realism ? Realism.tracksOf : Poses.tracksOf;
+        const own = tracks(keys);
         act = own ? "keys" : move || "";
         actMood = mood || "";
         actFrom = clock;
         const n = own || act === "fart" || act === "hey" || act === "rizz" ? 1 : Math.max(1, Math.min(Moves.MAX_TIMES, Math.floor(+times || 1)));
-        const named = Moves.KEY_MOVES[act];
-        actKeys = own || (named && n > 1 ? Poses.tracksOf(Moves.repeatKeys(named, n), true) : Poses.tracksOf(named));
+        const named = (realism && Realism.MOVES[act]) || Moves.KEY_MOVES[act];
+        actKeys = own || (named && n > 1 ? tracks(Moves.repeatKeys(named, n), true) : tracks(named));
         actOne = actKeys ? actKeys.len : Moves.ACT_LENGTHS[act] ?? 1.5;
         actMain = actKeys ? actKeys.len : actOne * n;
         actTail = n >= Moves.DIZZY_FROM ? Poses.tracksOf(Acts.DIZZY_KEYS) : null;
@@ -493,7 +527,7 @@ Item {
                 "armL": arms[0],
                 "armR": arms[1]
             }
-        ].concat(Acts.fallKeys(fallKind, dx >= 0 ? 1 : -1));
+        ].concat((realism ? Realism : Acts).fallKeys(fallKind, dx >= 0 ? 1 : -1));
         // off the skateboard: from his height on it; the board flies off toward the pull
         const board = act === "skate" ? cur.board : null;
         if (act === "skate")
@@ -603,7 +637,7 @@ Item {
 
     // A damped spring to rest: 12 rad/s, damping ratio 0.6, so it overshoots by about a tenth
     function settle(dt) {
-        if (grab.dragging)
+        if (grab.dragging || holdTest || (realism && Realism.grabHolds(grabS)))
             return;
         yawVel += (-144 * yawOff - 14.4 * yawVel) * dt;
         yawOff += yawVel * dt;
@@ -687,7 +721,7 @@ Item {
     // a scene, a move, a drag, the turn back; at rest 30, and 12 in Spider-Verse, its drawing rate
     property real maxFps: 60
     function paintFps() {
-        const moving = scene !== "" || grab.dragging || Math.abs(yawVel) + Math.abs(pitchVel) > 0.05 || (act !== "" && clock - actFrom < actLen + holdLen() + 0.6) || tubeRunning() || (tvW > 0.001 && tvW < 0.999);
+        const moving = scene !== "" || grab.dragging || Math.abs(yawVel) + Math.abs(pitchVel) > 0.05 || (act !== "" && clock - actFrom < actLen + holdLen() + 0.6) || tubeRunning() || (tvW > 0.001 && tvW < 0.999) || (realism && (Realism.busy(attendS, grabS) || Realism.busy(thinkS, grabS)));
         if (moving)
             return maxFps;
         if (singing())
@@ -806,6 +840,12 @@ Item {
         } else {
             t += dt;
             settle(dt);
+            if (realism) {
+                Realism.attendStep(attendS, dt, listening);
+                Realism.attendStep(thinkS, dt, dancing && thinkDance === "off");
+                standW = toward(standW, grooveW > 0.001 || tvW > 0.001 || (act === "skate" && actX() < actLen) ? 0 : 1, 1.5, dt);
+                Realism.grabStep(grabS, dt, grab.dragging || holdTest, yawOff, yawVel);
+            }
         }
         ease(dt);
         // (the dizzy end after many in a row starts from the last one's pose too)
