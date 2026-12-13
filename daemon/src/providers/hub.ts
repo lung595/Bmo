@@ -106,6 +106,11 @@ export class Brains {
     return out;
   }
 
+  // a bmo-pc tool called by the daemon itself (quick.ts): the same server and gate the AI SDK brains use
+  call(name: string, args: Record<string, unknown>): Promise<{ ok: boolean; text: string }> {
+    return this.pc.call(name, args);
+  }
+
   reset(): void {
     this.saved = {};
     for (const b of this.brains.values()) b.reset();

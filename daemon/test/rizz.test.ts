@@ -173,7 +173,17 @@ async function open(rand: () => number, reply: string) {
     snapshot: () => ({}),
     close() {},
   };
-  const settings = { provider: 'claude', model: 'm', pins: [], failover: { on: false, chain: [] } };
+  const settings = {
+    provider: 'claude',
+    model: 'm',
+    pins: [],
+    failover: { on: false, chain: [] },
+    speed: {
+      quick: false,
+      profile: false,
+      routing: { on: false, small: { provider: 'claude', model: 'claude-haiku-5-5' } },
+    },
+  };
   const brains = {
     settings,
     current: () => ({ provider: 'claude', model: 'm' }),

@@ -179,14 +179,14 @@ test('abort: the reply stops, the words so far stay; a switch while it streams a
     assert.ok(!c.evs.some((e) => e.type === 'error'));
     assert.equal((await c.next('config')).model, 'model-b');
     // the next message goes on with the new model, with the cut reply in the context
-    c.send({ type: 'say', text: 'next' });
+    c.send({ type: 'say', text: 'and then' });
     assert.equal((await c.next('done')).text, 'Next.');
     assert.equal(lastBody().model, 'model-b');
     assert.deepEqual(
       lastBody()
         .messages.slice(1)
         .map((m: any) => m.content),
-      ['tell a long story', 'Once upon ', 'next'],
+      ['tell a long story', 'Once upon ', 'and then'],
     );
   } finally {
     await d.stop();

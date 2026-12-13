@@ -490,7 +490,7 @@ test('failover keeps the record of what BMO did: carried as an action log, kept 
     await c.next('config');
 
     // 1. the subscription answers, after a frontflip
-    c.send({ type: 'say', text: 'do a frontflip' });
+    c.send({ type: 'say', text: 'a frontflip for me' });
     assert.equal((await c.next('done', 20000)).text, 'Flip!');
 
     // 2. its limit: Anthropic takes the turn from the text, and the text says the flip was done
@@ -506,7 +506,7 @@ test('failover keeps the record of what BMO did: carried as an action log, kept 
     const done2 = await c.next('done', 20000);
     assert.match(done2.by, /^Anthropic/);
     const carried = an.seen[before].body.messages.map(text);
-    assert.deepEqual(carried.slice(0, 2), ['do a frontflip', 'Flip!\n[BMO did: bmo_act {"move":"frontflip"} → ok]']);
+    assert.deepEqual(carried.slice(0, 2), ['a frontflip for me', 'Flip!\n[BMO did: bmo_act {"move":"frontflip"} → ok]']);
     // the record is in the history too (written half a second later)
     await new Promise((r) => setTimeout(r, 700));
     const h = JSON.parse(await readFile(join(dir, 'history.json'), 'utf8')).history;

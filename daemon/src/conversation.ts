@@ -20,7 +20,7 @@ import {
   type Widget,
 } from '../../shared/protocol.ts';
 import { loadSkills } from '../../shared/skills.ts';
-import { inputOf, withActions } from './action-log.ts';
+import { inputOf, resultText, withActions } from './action-log.ts';
 import type { Approvals } from './approvals.ts';
 import { SESSION_GAP_MS } from './config.ts';
 import { heyFace } from './hey.ts';
@@ -33,6 +33,7 @@ import type { Brains } from './providers/hub.ts';
 import { priceOf } from './providers/models-dev.ts';
 import { isProvider, label, PROVIDER_DEFS } from './providers/registry.ts';
 import { BrainError, type Picture, type TurnEnd } from './providers/types.ts';
+import { type Call, matchQuick, type Outcome, type Quick } from './quick.ts';
 import { firstSaid, ownLine, RIZZ_NOTE, RIZZ_SAID, rizzGag } from './rizz.ts';
 import { fallbackLine, SayFilter, Sentences, splitSay } from './say-block.ts';
 import { type Speaker, voiceReady } from './speech.ts';
@@ -80,6 +81,9 @@ export class Conversation {
   private calls = new Map<string, ToolUse>();
   // a turn acted then failed: no brain's memory holds that exchange, so the next one starts from the text
   private behind = false;
+  // the quick commands of this conversation no brain has seen yet (their questions' at): the next brain's message
+  // carries them. shortcut: kept in memory only, a daemon restart within the 10 minutes loses the note.
+  private unseen: number[] = [];
   private firstDelta = 0;
   private sentAt = 0;
   // the previous greeting got the hey face
@@ -231,7 +235,7 @@ export class Conversation {
       this.busy = false;
       this.reply = '';
       this.approvals.cmds = [];
-    } else if (current) this.forgetExchange(at);
+    } else if (current && !this.unseen.includes(at)) this.forgetExchange(at);
     this.broadcast({ type: 'deleted', at, busy: this.busy });
     if (running) this.settle();
     return this.persist(true);
@@ -367,6 +371,7 @@ export class Conversation {
     this.forget = false;
     this.lastBrain = null;
     this.behind = false;
+    this.unseen = [];
   }
 
   // an exchange of this conversation went: the brain holding it drops it, or the next message starts anew
@@ -441,6 +446,9 @@ export class Conversation {
     // at once: killed before the first word, the question still comes back, marked interrupted
     this.persist(true);
     this.touched();
+    // a plain order: done without a model when it can be (quick.ts); else the model takes the message as it was
+    const quick = this.brains.settings.speed.quick && !n ? matchQuick(text, this.chatLang) : null;
+    if (quick && (await this.quickTurn(quick, stopper))) return;
     const f = this.brains.settings.failover;
     const chain: ModelRef[] = [first];
     if (f.on)
@@ -474,8 +482,9 @@ export class Conversation {
           {
             at,
             model,
-            // the time rides with the message, not in the prompt, which stays the same and cached
-            text: withNow(this.ownRizz ? `${RIZZ_NOTE}\n${text}` : text, at),
+            // the time rides with the message, not in the prompt, which stays the same and cached; then the quick
+            // commands it did not see (a brain that starts from the text sees them there)
+            text: withNow((carry ? '' : this.quickNote(context)) + (this.ownRizz ? `${RIZZ_NOTE}\n${text}` : text), at),
             pictures: sees ? pictures : [],
             instructions: systemPrompt(this.chatLang, {
               tools,
@@ -552,6 +561,48 @@ export class Conversation {
     this.touched();
   }
 
+  // A quick command's turn: its tools show and are kept as a model's would be, its words pass through onDelta (the
+  // <say> block for his voice) and it ends by 'quick command' with no tokens. false: it found nothing it could do
+  // (no app by that name...), only read, and the model takes the message.
+  private async quickTurn(q: Quick, stopper: AbortController): Promise<boolean> {
+    const call: Call = async (tool, args) => {
+      const id = randomUUID();
+      this.onTool(tool, args, id);
+      const r = await this.brains.call(tool, args);
+      const c = this.calls.get(id);
+      if (c) {
+        c.ok = r.ok;
+        if (r.text) c.result = resultText(r.text);
+      }
+      return r;
+    };
+    let out: Outcome | null = null;
+    try {
+      out = await q.run(call);
+    } catch (e) {
+      console.error(`bmo: quick command failed: ${(e as Error)?.message ?? e}`);
+    }
+    if (this.stopper !== stopper) return true;
+    if (!out) return false;
+    this.onDelta(`<say>${out.say}</say>${out.screen}`);
+    this.finish(stopper, { text: '', tokensIn: 0, tokensOut: 0, cost: 0, window: 0 }, null, 'quick command', []);
+    return true;
+  }
+
+  // The quick commands this brain did not see, as a short note before the message, with what they did
+  private quickNote(context: Message[]): string {
+    const asked = new Set(this.unseen);
+    const mine: Message[] = [];
+    let keep = false;
+    for (const m of context) {
+      if (m.role === 'user') keep = asked.has(m.at);
+      if (keep) mine.push(m);
+    }
+    if (!mine.length) return '';
+    const lines = withActions(mine).map((m) => `${m.role === 'user' ? 'User' : 'BMO'}: ${m.text}`);
+    return `(Meanwhile BMO did these quick commands himself, without you:\n${lines.join('\n')})\n\n`;
+  }
+
   // the timeline's messages of a conversation: its questions and the replies that follow them
   private conversationOf(history: Message[], session: string): Message[] {
     const out: Message[] = [];
@@ -613,14 +664,24 @@ export class Conversation {
 
   // the turn's end: its numbers, the reply kept with its commands. by: who answered, when failover picked it.
   // A turn whose exchange was deleted meanwhile only makes its brain forget it.
-  private finish(stopper: AbortController, end: TurnEnd, ref: ModelRef, by: string | undefined, context: Message[]) {
+  // ref null: a quick command, which no brain saw, costs nothing and leaves the brains' memory as it was
+  private finish(
+    stopper: AbortController,
+    end: TurnEnd,
+    ref: ModelRef | null,
+    by: string | undefined,
+    context: Message[],
+  ) {
     if (this.stopper !== stopper) {
-      if (!this.history.some((m) => m.role === 'user' && m.at === this.asked))
+      if (ref && !this.history.some((m) => m.role === 'user' && m.at === this.asked))
         this.forgetExchange(this.asked, ref.provider);
       return;
     }
-    this.lastBrain = ref.provider;
-    this.behind = false;
+    if (ref) {
+      this.lastBrain = ref.provider;
+      this.behind = false;
+      this.unseen = [];
+    } else this.unseen.push(this.asked);
     if (end.warning) this.broadcast({ type: 'error', message: end.warning });
     const rest = this.block.end();
     this.speak(rest.said, true);
@@ -646,7 +707,7 @@ export class Conversation {
     const estimated = end.tokensIn === null || end.tokensOut === null;
     const tokensIn = end.tokensIn ?? guessTokens(context.reduce((n, m) => n + m.text.length, 0) + 2000);
     const tokensOut = end.tokensOut ?? guessTokens(text.length);
-    const price = this.brains.price(ref.provider, ref.model);
+    const price = ref ? this.brains.price(ref.provider, ref.model) : null;
     const cost =
       end.cost ??
       (price && !estimated
@@ -666,7 +727,7 @@ export class Conversation {
       conv: this.conv,
       tps: secs > 0.05 ? Math.round(tokensOut / secs) : 0,
       ctx: tokensIn + tokensOut,
-      window: end.window || this.brains.window(ref.provider, ref.model),
+      window: end.window || (ref ? this.brains.window(ref.provider, ref.model) : 0),
       ...(cost === null ? { unpriced: true } : {}),
       ...(estimated ? { estimated: true } : {}),
     };
