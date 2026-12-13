@@ -24,6 +24,7 @@ export const TOPICS = {
     screen: ["brightness_medium", "screen"],
     power_profile: ["battery_std", "power"],
     show_widget: ["widgets", "card"],
+    bmo_settings: ["settings", "settings"],
     memory: ["bookmark", "memory"],
 };
 

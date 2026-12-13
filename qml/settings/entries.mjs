@@ -105,3 +105,37 @@ for (const e of ENTRIES) BY_ID[e.id] = e;
 export function section(id) {
     return SECTIONS.find((s) => s.id === id) ?? null;
 }
+
+// The settings BMO may change himself (bmo_settings, through the plugin's IPC), each with its values as the page
+// labels them; a card asks before each change. Never the brain, the permissions or the history.
+export const CHOICES = {
+    chatLang: { fr: "Français", en: "English", auto: "Auto" },
+    shortcut: { last: "Where I left him", island: "Always the Island" },
+    motion: { smooth: "Smooth", spiderverse: "Spider-Verse" },
+    danceMusic: { true: "On", false: "Off" },
+    thinkDance: { off: "Off", busy: "Current dance", new: "New dance" },
+    voice: { off: "Off", dictation: "When I dictate", always: "Always" },
+    voiceEngine: { light: "Light", expressive: "Expressive", auto: "Auto" },
+    expressiveVoice: { "hybrid-bmo": "Hybrid · bmo.onnx", "hybrid-fish": "Hybrid · Fish", m3: "M3", fish: "Fish" },
+    voiceLang: { fr: "Français", en: "English", auto: "Auto" },
+};
+
+// Those settings with their values now (values: the store), for BMO to read
+export function choicesOf(values) {
+    return Object.keys(CHOICES).map((key) => ({
+        key,
+        label: BY_ID[key].label,
+        section: section(BY_ID[key].section).name,
+        value: String(values[key]),
+        choices: CHOICES[key],
+    }));
+}
+
+// A value BMO asked for, as the store keeps it, or undefined when the setting or the value is not one of these
+export function choiceValue(key, text) {
+    // biome-ignore lint/suspicious/noPrototypeBuiltins: QML's engine has no Object.hasOwn
+    const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    const values = own(CHOICES, key) ? CHOICES[key] : null;
+    if (!values || !own(values, text)) return undefined;
+    return key === "danceMusic" ? text === "true" : text;
+}

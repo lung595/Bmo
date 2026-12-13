@@ -8,6 +8,7 @@ import qs.Services
 import qs.Widgets
 import "common/recharge.mjs" as Recharge
 import "settings"
+import "settings/entries.mjs" as Entries
 
 // heyBMO, the DMS daemon plugin, instantiated once. `dms ipc call heybmo toggle` (niri: Mod+Shift+B) shows
 // Bmo and his chat in the Island of the focused screen (IslandSlot), or brings back his own window. It also
@@ -325,6 +326,18 @@ Item {
         // player's), as JSON
         function music(): string {
             return root.chat ? JSON.stringify(root.chat.musicState()) : "not open";
+        }
+        // dms ipc call heybmo getSettings: the settings BMO may change, their values and choices, as JSON (his
+        // bmo_settings tool reads it); setSetting <key> <value> changes one (the tool asks the user first)
+        function getSettings(): string {
+            return JSON.stringify(Entries.choicesOf(settings));
+        }
+        function setSetting(key: string, value: string): string {
+            const v = Entries.choiceValue(key, value);
+            if (v === undefined)
+                return "refused: " + key + " cannot be " + value;
+            settings.save(key, v);
+            return "ok";
         }
         // dms ipc call heybmo snap /path.png: saves the open sheet as an image (a screenshot would
         // put its own notice in the Island and push Bmo out)

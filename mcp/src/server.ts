@@ -8,6 +8,7 @@ import { registerMemory } from './tools/memory.ts';
 import { registerNetwork } from './tools/network.ts';
 import { registerNotifications } from './tools/notifications.ts';
 import { registerScreen } from './tools/screen.ts';
+import { registerSettings } from './tools/settings.ts';
 import { registerShell } from './tools/shell.ts';
 import { registerSkills } from './tools/skills.ts';
 import { registerSystem } from './tools/system.ts';
@@ -18,6 +19,7 @@ export function buildServer(): McpServer {
   registerMedia(s);
   registerApps(s);
   registerBmo(s);
+  registerSettings(s);
   registerShell(s);
   registerNetwork(s);
   registerScreen(s);

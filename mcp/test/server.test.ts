@@ -26,6 +26,8 @@ const FAKES: Record<string, string> = {
 esac`,
   dms: `case "$*" in
   *getDoNotDisturb*) echo true ;;
+  *getSettings*) echo '[{"key":"voice","label":"Speak replies","section":"Voice","value":"dictation","choices":{"off":"Off","dictation":"When I dictate","always":"Always"}}]' ;;
+  *setSetting*) echo ok ;;
   screenshot*) printf JPEGDATA ;;
 esac`,
   'wl-paste': `case "$*" in
@@ -82,6 +84,7 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
       'audio_output',
       'bluetooth',
       'bmo_act',
+      'bmo_settings',
       'clipboard',
       'focus_window',
       'list_apps',
@@ -192,7 +195,7 @@ test('http: token and host checks, then a call', async () => {
     await c.connect(
       new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { authorization: 'Bearer ' + tok } } }),
     );
-    assert.equal((await c.listTools()).tools.length, 23);
+    assert.equal((await c.listTools()).tools.length, 24);
     await c.close();
   } finally {
     srv.kill();
@@ -470,6 +473,34 @@ test('a category allowed: each tool runs without a card, and what it reads is ma
     assert.equal(await readFile(join(bin, 'copied'), 'utf8'), 'token = ghp_abcdefghijklmnopqrstuvwxyz0123456789');
   } finally {
     await c.close();
+  }
+});
+
+test('bmo_settings: lists his settings, changes one only after the card, never to an unknown value', async () => {
+  for (const yes of [false, true]) {
+    const { c, bin } = await stdioDesk(yes ? 'yes' : 'no');
+    try {
+      assert.equal(
+        textOf(await c.callTool({ name: 'bmo_settings', arguments: {} })),
+        'voice: Speak replies (Voice) = dictation; choices: off (Off), dictation (When I dictate), always (Always)',
+      );
+      const bad = await c.callTool({ name: 'bmo_settings', arguments: { key: 'voice', value: 'loud' } });
+      assert.equal(bad.isError, true);
+      assert.match(textOf(bad), /Speak replies takes one of: off \(Off\)/);
+      const other = await c.callTool({ name: 'bmo_settings', arguments: { key: 'trust', value: 'all' } });
+      assert.equal(other.isError, true);
+      assert.match(textOf(other), /No setting "trust"/);
+      assert.equal(
+        textOf(await c.callTool({ name: 'bmo_settings', arguments: { key: 'voice', value: 'dictation' } })),
+        'Speak replies is already When I dictate.',
+      );
+      const r = await c.callTool({ name: 'bmo_settings', arguments: { key: 'voice', value: 'always' } });
+      assert.equal(textOf(r), yes ? 'ok: Speak replies is now Always' : 'Denied by the user.');
+      const sets = (await logOf(bin)).filter((l) => l.includes('setSetting'));
+      assert.deepEqual(sets, yes ? ['dms ipc call heybmo setSetting voice always'] : []);
+    } finally {
+      await c.close();
+    }
   }
 });
 

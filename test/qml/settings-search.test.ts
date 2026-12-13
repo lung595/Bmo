@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DEFAULTS } from '../../qml/settings/defaults.mjs';
-import { BY_ID, ENTRIES, SECTIONS } from '../../qml/settings/entries.mjs';
+import { BY_ID, CHOICES, choicesOf, choiceValue, ENTRIES, SECTIONS } from '../../qml/settings/entries.mjs';
 import { farCorner, reaction } from '../../qml/settings/reactions.mjs';
 import { GLOSSARY, group, marked, prepare, search, words } from '../../qml/settings/search.mjs';
 
@@ -145,4 +145,31 @@ test('his card goes to the corner farthest from the pointer, never over the rail
   assert.deepEqual(farCorner({ x: 600, y: 450 }, sheet, 96, card), { x: 108, y: 76 });
   assert.deepEqual(farCorner({ x: 200, y: 100 }, sheet, 96, card), { x: 492, y: 348 });
   assert.deepEqual(farCorner(null, sheet, 96, card), { x: 492, y: 348 });
+});
+
+test('what BMO may change himself: real rows with their defaults among the choices, every other value refused', () => {
+  for (const [key, values] of Object.entries(CHOICES)) {
+    assert.ok(BY_ID[key] && !BY_ID[key].soon, key);
+    assert.ok(String((DEFAULTS as Record<string, unknown>)[key]) in values, key);
+  }
+  // never the brain, the permissions or the history
+  for (const key of ['provider', 'model', 'trust', 'clipboard', 'history'])
+    assert.equal(choiceValue(key, 'x'), undefined);
+  assert.equal(choiceValue('voice', 'always'), 'always');
+  assert.equal(choiceValue('voice', 'loud'), undefined);
+  assert.equal(choiceValue('voice', 'constructor'), undefined);
+  assert.equal(choiceValue('toString', 'x'), undefined);
+  assert.equal(choiceValue('danceMusic', 'false'), false);
+  assert.equal(choiceValue('danceMusic', 'true'), true);
+  const list = choicesOf({ ...DEFAULTS, danceMusic: false });
+  assert.deepEqual(
+    list.find((x: { key: string }) => x.key === 'danceMusic'),
+    {
+      key: 'danceMusic',
+      label: 'Dance to music',
+      section: 'Appearance',
+      value: 'false',
+      choices: { true: 'On', false: 'Off' },
+    },
+  );
 });
