@@ -32,8 +32,8 @@ Anything risky waits for your yes.
 - A brain: the `claude` CLI signed in to your subscription, an API key (Anthropic, OpenAI, OpenRouter), or a model
   server on your PC (Ollama, LM Studio…). `secret-tool` (libsecret) keeps the keys.
 - For dictation (optional): a Vulkan GPU driver and the tools to build whisper.cpp
-  (Fedora: `sudo dnf install -y glslc vulkan-tools cmake gcc-c++ git`).
-- For his voice (optional): `uv`, or Python 3.11/3.12.
+  (Fedora: `sudo dnf install -y glslc vulkan-tools cmake gcc-c++ git`). BMO installs them himself if you let him.
+- For his voice (optional): nothing, BMO fetches his own copy of `uv`.
 
 ## Install
 
@@ -43,11 +43,10 @@ git clone https://github.com/lung595/heyBMO.git ~/.config/dms/plugins/heyBMO
 cd ~/.config/dms/plugins/heyBMO
 npm install
 
-# 2. Dictation (hold Space): builds whisper.cpp with Vulkan and fetches its model (about 600 MB)
-scripts/install-whisper.sh
-
-# 3. His voice: Piper in its own venv (about 210 MB); the voice itself is in the repo
-scripts/install-voice.sh
+# 2 and 3, dictation and his voice: BMO's first run offers them when he first opens, and so does
+# Settings › heyBMO › Dependencies. From a terminal instead:
+scripts/install-whisper.sh   # dictation: builds whisper.cpp with Vulkan, fetches its model (about 600 MB)
+scripts/install-voice.sh     # his voice: Piper in its own venv (about 210 MB); the voice is in the repo
 
 # 4. The terminal command (optional): heybmo "text" asks BMO from a shell
 ln -s "$PWD/scripts/heybmo" ~/.local/bin/heybmo
@@ -66,7 +65,9 @@ ln -s "$PWD/scripts/heybmo" ~/.local/bin/heybmo
    choose a local server. Everything he keeps (history, models, tempo of your songs) lives in
    `~/.local/share/heybmo`; his settings for the brains in `~/.config/heybmo`.
 
-To update later: `git pull && npm install` in the plugin's folder, then `dms restart`. Developers: see
+To update later: `git pull && npm install` in the plugin's folder, then `dms restart`. To remove heyBMO, delete
+its folder: BMO removes what he downloaded and his cache by himself (Settings › Dependencies can also remove it
+all first); the conversations stay in `~/.local/share/heybmo` until you delete them. Developers: see
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## How it is built
