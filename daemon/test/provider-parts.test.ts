@@ -12,7 +12,7 @@ import { transcript } from '../src/providers/claude-cli.ts';
 import { explain, scrub } from '../src/providers/errors.ts';
 import { priceOf } from '../src/providers/models-dev.ts';
 import { PROVIDER_DEFS } from '../src/providers/registry.ts';
-import { loadSettings } from '../src/providers/settings.ts';
+import { defaults, loadSettings } from '../src/providers/settings.ts';
 import { BrainError } from '../src/providers/types.ts';
 
 const o = { url: 'http://localhost:11434/v1', model: 'm', key: 'sk-secret-key-123456' };
@@ -23,6 +23,8 @@ test('errors: in words, by cause, never with the key', () => {
   assert.match(explain(api(401), PROVIDER_DEFS.openai, o).message, /^OpenAI refused the key \(401\)/);
   assert.equal(explain(api(401), PROVIDER_DEFS.openai, o).kind, 'auth');
   assert.match(explain(api(401), PROVIDER_DEFS.ollama, o).message, /may need a key/);
+  // listing the models (no model yet) at a wrong URL points at the URL
+  assert.match(explain(api(404), PROVIDER_DEFS.openai, { ...o, model: '' }).message, /^Nothing answers at /);
   const leak = explain(
     api(400, JSON.stringify({ error: { message: `bad key sk-secret-key-123456` } })),
     PROVIDER_DEFS.openai,
@@ -174,7 +176,7 @@ test('settings: a broken or odd file gives safe values', async () => {
   const s = await loadSettings(f);
   assert.deepEqual(s, {
     provider: 'claude',
-    model: s.model,
+    model: defaults().model,
     urls: { ollama: 'http://x' },
     pins: [{ provider: 'openai', model: 'gpt-x' }],
     overrides: { 'openai/gpt-x': 'off' },

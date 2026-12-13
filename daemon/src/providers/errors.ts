@@ -59,7 +59,7 @@ export function explain(e: unknown, p: ProviderDef, o: { url: string; model: str
   if (status === 404)
     return new BrainError(
       'model',
-      /model/i.test(said) || !local
+      o.model && (/model/i.test(said) || !local)
         ? `${name} does not know the model "${o.model}". Pick another one in the menu.`
         : `Nothing answers at ${o.url} (404). Check the URL in Settings › Provider.`,
     );
