@@ -151,6 +151,12 @@ Item {
             compare(dms.section, "appearance");
             verify(root.row(dms, "motion"));
             verify(!root.row(dms, "chatLang"));
+            // Bar & Island, BMO in the bar's own section
+            mouseClick(items[2]);
+            compare(dms.section, "bar");
+            for (const key of ["miniWidget", "miniIsland", "miniScreens", "miniStyle", "miniStandby", "miniWakeDelay", "miniSleep", "miniKinds"])
+                verify(root.row(dms, key), key);
+            shot("dms-bar");
             mouseClick(items[3]);
             for (const key of ["voice", "voiceEngine", "expressiveVoice", "voiceLang", "conversation", "dictWords"])
                 verify(root.row(dms, key), key);

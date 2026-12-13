@@ -81,7 +81,7 @@ export const GLOSSARY = {
     vitesse: "speed", rapide: "quick speed", rapides: "quick speed", abonnement: "subscription",
     serveur: "server url", adresse: "url server", tester: "test", essai: "test", epingler: "pin pinned",
     outils: "tools", lent: "speed", branchement: "charger plug", depot: "github source",
-    source: "source github", propos: "about", lien: "link github", veille: "sleep idle",
+    source: "source github", propos: "about", lien: "link github", veille: "standby sleep idle",
 };
 
 // Accents are dropped and case is folded one character at a time, so every letter keeps the offset it has in the

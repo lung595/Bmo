@@ -47,6 +47,27 @@ test('French words find the English settings through the glossary, and say how',
   for (const k of Object.keys(GLOSSARY)) assert.equal(words(k)[0].t, k, k);
 });
 
+test('Bar & Island: its own section after Appearance, found in French and English', () => {
+  assert.equal(SECTIONS[2].id, 'bar');
+  for (const [q, id] of [
+    ['veille', 'miniStandby'],
+    ['standby', 'miniStandby'],
+    ['survol', 'miniWakeDelay'],
+    ['hover', 'miniWakeDelay'],
+    ['pixel', 'miniStyle'],
+    ['barre', 'miniWidget'],
+    ['widget', 'miniWidget'],
+    ['écrans', 'miniScreens'],
+    ['mode nuit', 'miniSleep'],
+    ['dormir', 'miniSleep'],
+    ['notifications', 'miniKinds'],
+  ])
+    assert.equal(first(q).id, id, q);
+  // every one of BMO in the bar's settings is a row of it
+  for (const key of Object.keys(DEFAULTS).filter((k) => k.startsWith('mini')))
+    assert.equal(BY_ID[key].section, 'bar', key);
+});
+
 test('the small words carry nothing: a sentence finds what its meaningful words find', () => {
   assert.deepEqual(ids('comment changer la langue'), ids('langue'));
   assert.deepEqual(ids('langue'), ['chatLang', 'voiceLang']);
