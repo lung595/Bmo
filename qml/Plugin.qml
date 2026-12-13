@@ -373,6 +373,14 @@ Item {
             settings.save(key, v);
             return "ok";
         }
+        // setModel <provider> <model>: the brain's model, in Settings › Brain as the chat's menu sets it (bmo_settings,
+        // after its card; the open chat then tells the daemon)
+        function setModel(provider: string, model: string): string {
+            if (!/^[a-z]{1,30}$/.test(provider) || !/^\S{1,200}$/.test(model))
+                return "refused: " + provider + "/" + model;
+            settings.setModel(provider, model);
+            return "ok";
+        }
         // dms ipc call heybmo snap /path.png: saves the open sheet as an image (a screenshot would
         // put its own notice in the Island and push Bmo out)
         function snap(path: string): string {

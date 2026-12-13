@@ -1,9 +1,15 @@
 // BMO's own settings (bmo_settings): the ones the settings page's General, Appearance and Voice show, read and
-// changed through the plugin's IPC (getSettings, setSetting), which says what they are and checks every value.
-// A card asks the user before each change. The brain, the permissions and the history are not among them.
+// changed through the plugin's IPC (getSettings, setSetting), which says what they are and checks every value; and
+// the model, one of the chat's menu as the daemon lists it, changed in both stores: DMS's plugin settings
+// (setModel) and the daemon's providers.json (a set message). A card asks the user before each change. The keys,
+// the permissions and the history are not among them.
+import { createConnection } from 'node:net';
+import { createInterface } from 'node:readline';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { confirm } from '../island.ts';
+import type { ProviderId, ServerEvent } from '../../../shared/protocol.ts';
+import { socketPath } from '../../../shared/socket.ts';
+import { confirm, tell } from '../island.ts';
 import { run, text } from '../run.ts';
 
 type Setting = { key: string; label: string; section: string; value: string; choices: Record<string, string> };
@@ -17,6 +23,37 @@ async function read(): Promise<Setting[] | null> {
     return null;
   }
 }
+type Brain = Extract<ServerEvent, { type: 'config' }>;
+
+// The brain in use and the chat's model menu (the pinned models and the one in use), as the daemon tells a chat that
+// connects; null: no daemon
+function brain(): Promise<Brain | null> {
+  return new Promise((res) => {
+    const c = createConnection(socketPath());
+    const done = (b: Brain | null) => {
+      clearTimeout(t);
+      c.destroy();
+      res(b);
+    };
+    const t = setTimeout(() => done(null), 3000);
+    c.once('error', () => done(null));
+    createInterface({ input: c })
+      .on('error', () => {})
+      .on('line', (l) => {
+        try {
+          const m = JSON.parse(l);
+          if (m?.type === 'config') done(m);
+        } catch {}
+      });
+  });
+}
+// The model as one more setting: provider/model, its choices the menu's
+function modelSetting(b: Brain): Setting {
+  const choices: Record<string, string> = {};
+  for (const m of b.models) choices[`${m.provider}/${m.id}`] = m.name || m.id;
+  return { key: 'model', label: 'Model', section: 'Brain', value: `${b.provider}/${b.model}`, choices };
+}
+
 const choicesOf = (s: Setting) =>
   Object.entries(s.choices)
     .map(([v, label]) => `${v} (${label})`)
@@ -27,15 +64,16 @@ export function registerSettings(s: McpServer): void {
     'bmo_settings',
     {
       description:
-        "Your own settings, as the user's settings page shows them: the reply language, the dictation language, when you speak aloud, your voice engine and expressive voice, your look, your dances, what the shortcut opens. Without key: lists them with their values and choices. With key and value: changes one, after the user says yes on a card. Use it when the user asks to change one of these, or asks where a setting is. Never for the brain, the permissions or the history: point to the settings page for those.",
+        'Your own settings, as the user\'s settings page shows them: the reply language, the dictation language, when you speak aloud, your voice engine and expressive voice, your look, your dances, what the shortcut opens, and the model you think with (key model, one of the user\'s pinned models, as provider/model). Without key: lists them with their values and choices. With key and value: changes one, after the user says yes on a card. Use it when the user asks to change one of these ("switch to Opus"), or asks where a setting is. Never for the keys, the permissions or the history: point to the settings page for those.',
       inputSchema: {
         key: z.string().optional().describe('The setting, as the list names it (chatLang, voice…)'),
         value: z.string().optional().describe('One of its choices, as the list names it'),
       },
     },
     async ({ key, value }) => {
-      const list = await read();
+      const [list, b] = await Promise.all([read(), brain()]);
       if (!list) return text("BMO's settings cannot be read (is DMS running with heyBMO?).", true);
+      if (b) list.push(modelSetting(b));
       if (!key)
         return text(
           list.map((x) => `${x.key}: ${x.label} (${x.section}) = ${x.value}; choices: ${choicesOf(x)}`).join('\n'),
@@ -48,6 +86,17 @@ export function registerSettings(s: McpServer): void {
       const was = one.choices[one.value] ?? one.value;
       if (!(await confirm('Bmo wants to change a setting', `${one.label}: ${was} → ${one.choices[value]}`)))
         return text('Denied by the user.', true);
+      if (key === 'model') {
+        const i = value.indexOf('/');
+        const provider = value.slice(0, i) as ProviderId;
+        const model = value.slice(i + 1);
+        // DMS's store first: an open chat follows it, and would put an older one back on the daemon
+        const m = await run('dms', ['ipc', 'call', 'heybmo', 'setModel', provider, model]);
+        if (m.out.trim() !== 'ok') return text(m.out.trim() || 'the model did not change', true);
+        // then the daemon's own (providers.json), from the next message; without a daemon the chat tells it later
+        await tell({ type: 'set', provider, model });
+        return text(`ok: the model is now ${one.choices[value]}, from your next message`);
+      }
       const r = await run('dms', ['ipc', 'call', 'heybmo', 'setSetting', key, value]);
       return r.out.trim() === 'ok'
         ? text(`ok: ${one.label} is now ${one.choices[value]}`)

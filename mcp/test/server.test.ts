@@ -28,6 +28,7 @@ esac`,
   *getDoNotDisturb*) echo true ;;
   *getSettings*) echo '[{"key":"voice","label":"Speak replies","section":"Voice","value":"dictation","choices":{"off":"Off","dictation":"When I dictate","always":"Always"}}]' ;;
   *setSetting*) echo ok ;;
+  *setModel*) echo ok ;;
   screenshot*) printf JPEGDATA ;;
 esac`,
   'wl-paste': `case "$*" in
@@ -500,6 +501,76 @@ test('bmo_settings: lists his settings, changes one only after the card, never t
       assert.deepEqual(sets, yes ? ['dms ipc call heybmo setSetting voice always'] : []);
     } finally {
       await c.close();
+    }
+  }
+});
+
+test('bmo_settings: the model, from the menu the daemon lists, changed in both stores after the card', async () => {
+  for (const yes of [false, true]) {
+    const { c, dir, bin } = await stdioDesk(yes ? 'yes' : 'no');
+    const got: any[] = [];
+    // a fake daemon: what it tells a chat that connects (the timeline, then the brain and its menu), and what it hears
+    const srv = createServer((s) => {
+      s.on('error', () => {});
+      s.write(JSON.stringify({ type: 'history', messages: [] }) + '\n');
+      s.write(
+        JSON.stringify({
+          type: 'config',
+          provider: 'claude',
+          model: 'claude-sonnet-5-5',
+          models: [
+            { provider: 'claude', id: 'claude-sonnet-5-5', name: 'Sonnet 5.5' },
+            { provider: 'claude', id: 'claude-opus-5-5', name: 'Opus 5.5' },
+            { provider: 'openrouter', id: 'meta/llama-5', name: '' },
+          ],
+        }) + '\n',
+      );
+      createInterface({ input: s }).on('line', (l) => got.push(JSON.parse(l)));
+    }).listen(join(dir, 'heybmo.sock'));
+    try {
+      const list = textOf(await c.callTool({ name: 'bmo_settings', arguments: {} }));
+      assert.match(
+        list,
+        /\nmodel: Model \(Brain\) = claude\/claude-sonnet-5-5; choices: claude\/claude-sonnet-5-5 \(Sonnet 5\.5\), claude\/claude-opus-5-5 \(Opus 5\.5\), openrouter\/meta\/llama-5 \(meta\/llama-5\)$/,
+      );
+      const bad = await c.callTool({ name: 'bmo_settings', arguments: { key: 'model', value: 'claude/gpt-9' } });
+      assert.equal(bad.isError, true);
+      assert.equal(
+        textOf(
+          await c.callTool({ name: 'bmo_settings', arguments: { key: 'model', value: 'claude/claude-sonnet-5-5' } }),
+        ),
+        'Model is already Sonnet 5.5.',
+      );
+      const r = await c.callTool({
+        name: 'bmo_settings',
+        arguments: { key: 'model', value: 'claude/claude-opus-5-5' },
+      });
+      assert.equal(textOf(r), yes ? 'ok: the model is now Opus 5.5, from your next message' : 'Denied by the user.');
+      // a model id with a slash keeps it
+      await c.callTool({ name: 'bmo_settings', arguments: { key: 'model', value: 'openrouter/meta/llama-5' } });
+      for (let i = 0; i < 50 && got.length < (yes ? 2 : 0); i++) await new Promise((w) => setTimeout(w, 20));
+      const sets = (await logOf(bin)).filter((l) => l.includes('setModel'));
+      assert.deepEqual(
+        sets,
+        yes
+          ? [
+              'dms ipc call heybmo setModel claude claude-opus-5-5',
+              'dms ipc call heybmo setModel openrouter meta/llama-5',
+            ]
+          : [],
+      );
+      assert.deepEqual(
+        got,
+        yes
+          ? [
+              { type: 'set', provider: 'claude', model: 'claude-opus-5-5' },
+              { type: 'set', provider: 'openrouter', model: 'meta/llama-5' },
+            ]
+          : [],
+      );
+    } finally {
+      await c.close();
+      srv.close();
     }
   }
 });

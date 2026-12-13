@@ -116,7 +116,8 @@ export function section(id) {
 }
 
 // The settings BMO may change himself (bmo_settings, through the plugin's IPC), each with its values as the page
-// labels them; a card asks before each change. Never the brain, the permissions or the history.
+// labels them; a card asks before each change. The model is his too, from the daemon's list (not here); never the
+// keys, the permissions or the history.
 export const CHOICES = {
     chatLang: { fr: "Français", en: "English", auto: "Auto" },
     shortcut: { last: "Where I left him", island: "Always the Island" },
