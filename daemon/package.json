@@ -5,7 +5,7 @@
   "description": "Bmo's brain: keeps a claude session and talks to the Island over a Unix socket",
   "scripts": {
     "start": "node src/main.ts --serve",
-    "test": "node --import ./test/isolate.ts --test 'test/*.test.ts'"
+    "test": "node --import ./test/isolate.ts --test --test-timeout=120000 'test/*.test.ts'"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.120",
