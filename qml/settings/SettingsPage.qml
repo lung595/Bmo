@@ -23,6 +23,8 @@ FocusScope {
     property string section: "general"
     // another Dependencies component for System (null: SystemSection's own, qml/install)
     property Component dependencies: null
+    // the plugin's Wardrobe, in the chat (DMS's page has none): his sweater's scene played here counts as played
+    property var wardrobe: null
     readonly property alias query: search.text
     readonly property bool searching: query.trim() !== ""
     readonly property var index: Search.prepare(Entries.ENTRIES)
@@ -337,6 +339,7 @@ FocusScope {
         id: stage
         store: page.store
         link: daemonLink
+        wardrobe: page.wardrobe
         docked: !page.compact
         seat: page.compact ? Qt.point(pane.x + 20, pane.y + 20) : Qt.point(14, page.height - 150 - 12)
         onPlacing: {

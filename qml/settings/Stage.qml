@@ -6,6 +6,7 @@ import qs.DCommon.Widgets
 import "../common"
 import "../face"
 import "reactions.mjs" as Reactions
+import "../face/sweater.mjs" as Sweater
 
 // BMO in the settings page, his real face (qml/face), playing the setting you just changed for 4 s (reactions.mjs),
 // then back to his idle; his look (Smooth or Spider-Verse) stays on him. In the window he stands in a scene at the
@@ -28,6 +29,10 @@ Item {
     property var now: null
     readonly property var caption: now ?? Reactions.IDLE
     readonly property bool comic: store.motion === "spiderverse"
+    // his winter sweater: worn in winter with the setting on; the plugin's Wardrobe (in the chat) is told when he
+    // plays its scenes here
+    readonly property bool winter: Sweater.winterSeason(new Date())
+    property var wardrobe: null
     // the card's size in the Island
     readonly property size card: Qt.size(200, 160)
     // asked where the card goes, just before it pops out
@@ -42,6 +47,8 @@ Item {
         now = r;
         if (r.act)
             face.doAct(r.act, r.mood ?? "");
+        if (r.act === "sweater" || r.act === "sweaterOff")
+            wardrobe?.played();
         if (!docked) {
             placing();
             popped = true;
@@ -206,6 +213,7 @@ Item {
             dancing: !!stage.now?.dance
             thinkDance: stage.now?.think ?? stage.store.thinkDance
             talking: !!stage.now?.talk
+            sweater: stage.store.winterOutfit && stage.winter
             // the Island's seat is small: he idles slower there
             maxFps: stage.full ? 30 : 12
             rotation: stage.now?.listen ? 7 : 0
@@ -400,6 +408,11 @@ Item {
         }
         function onShortcutChanged() {
             stage.play("shortcut", stage.store.shortcut);
+        }
+        function onWinterOutfitChanged() {
+            stage.play("winterOutfit", stage.store.winterOutfit, {
+                "winter": stage.winter
+            });
         }
         function onModelChanged() {
             const s = stage.store, l = stage.link;

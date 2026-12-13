@@ -19,6 +19,8 @@ Item {
     property alias art: face.art
     property alias artPlaying: face.artPlaying
     property alias danceFps: face.danceFps
+    // his winter sweater, worn
+    property alias sweater: face.sweater
     // a click on his screen while he watches: prev, toggle or next
     signal screenClicked(string what)
     property bool listening: false

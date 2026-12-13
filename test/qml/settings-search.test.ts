@@ -148,6 +148,7 @@ test('BMO plays every setting the page changes, and the brain and trust from the
   for (const [key, values] of [
     ['motion', ['smooth', 'spiderverse']],
     ['danceMusic', [true, false]],
+    ['winterOutfit', [true, false]],
     ['thinkDance', ['off', 'busy', 'new']],
     ['voice', ['off', 'dictation', 'always']],
     ['voiceEngine', ['light', 'expressive', 'auto']],
@@ -167,6 +168,10 @@ test('BMO plays every setting the page changes, and the brain and trust from the
     reaction('brain', 'claude', { model: 'Claude Sonnet 5.5', provider: 'Claude' })!.title,
     'Claude Sonnet 5.5',
   );
+  // in winter he puts his sweater on or takes it off; out of it, he nods
+  assert.equal(reaction('winterOutfit', true, { winter: true })!.act, 'sweater');
+  assert.equal(reaction('winterOutfit', false, { winter: true })!.act, 'sweaterOff');
+  assert.equal(reaction('winterOutfit', true, {})!.act, 'nod');
   assert.equal(reaction('nothing', 1, {}), null);
 });
 

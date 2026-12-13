@@ -39,6 +39,15 @@ export function reaction(key, value, ctx) {
             return value
                 ? { dance: true, title: "Dances to music", sub: "On the beat of your player" }
                 : { act: "shrug", title: "Stands still", sub: "No dance to music" };
+        case "winterOutfit":
+            // in winter he puts it on or takes it off; out of it, he only nods
+            if (!c.winter)
+                return value
+                    ? { act: "nod", mood: "content", title: "Winter sweater", sub: "From December to February" }
+                    : { act: "nod", title: "No winter sweater", sub: "Not even in December" };
+            return value
+                ? { act: "sweater", title: "Winter sweater", sub: "BMO is so warm!" }
+                : { act: "sweaterOff", title: "No winter sweater", sub: "Put away till you want it" };
         case "thinkDance":
             return {
                 dance: true,

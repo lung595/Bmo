@@ -11,6 +11,8 @@ export const DEFAULTS = {
     shortcut: "last",
     // he dances to the music that plays (MPRIS), and watches a video on his screen
     danceMusic: true,
+    // he wears his winter sweater from December to February (face/sweater.mjs)
+    winterOutfit: true,
     // while he works on a reply: "off", "busy" (the dance on the spot) or "new" (the music's dance, fixed tempo)
     thinkDance: "busy",
     // "off", "dictation" (says the reply to a dictated message) or "always"; gags and falls speak unless off

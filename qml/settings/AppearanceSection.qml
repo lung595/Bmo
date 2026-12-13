@@ -55,7 +55,8 @@ Column {
         SettingRow {
             settingKey: "winterOutfit"
             trailing: M3Switch {
-                checked: true
+                checked: section.store.winterOutfit
+                onToggled: on => section.store.save("winterOutfit", on)
             }
         }
     }

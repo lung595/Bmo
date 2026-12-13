@@ -185,11 +185,21 @@ Item {
             compare(service.data.danceMusic, false);
             compare(settings.danceMusic, false);
             service.savePluginData("heybmo", "danceMusic", true);
+            // the winter outfit, on by default
+            const winter = root.row(wide, "winterOutfit");
+            verify(!winter.soon);
+            const sw = root.find(winter, i => i.checked !== undefined && i.toggled !== undefined);
+            verify(sw.checked);
+            // below the fold: its signal, as a click sends it
+            sw.toggled(false);
+            compare(service.data.winterOutfit, false);
+            compare(settings.winterOutfit, false);
+            service.savePluginData("heybmo", "winterOutfit", true);
         }
 
         function test_6_soon_rows_are_greyed_and_do_nothing() {
             wide.open("appearance");
-            for (const key of ["winterOutfit", "swapClosed", "swapEvery"]) {
+            for (const key of ["swapClosed", "swapEvery"]) {
                 const r = root.row(wide, key);
                 verify(r.soon, key);
                 const control = root.find(r, i => i.checked !== undefined && i.toggled !== undefined);

@@ -17,6 +17,8 @@ PanelWindow { // qmllint disable uncreatable-type
     property string style: "smooth"
     property bool comic: false
     property real poseRate: 0
+    // his winter sweater, worn
+    property bool sweater: false
 
     anchors {
         top: true
@@ -53,6 +55,7 @@ PanelWindow { // qmllint disable uncreatable-type
         sourceComponent: Face {
             comic: win.comic
             poseRate: win.poseRate
+            sweater: win.sweater
         }
     }
 }

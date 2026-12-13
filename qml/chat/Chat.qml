@@ -56,6 +56,8 @@ FocusScope {
     property bool onAC: true
     // the plugin's settings, for the settings page that opens in the chat's place (⚙, /settings, Open settings)
     property Store store: null
+    // his winter sweater (the plugin's Wardrobe): worn or not, and the scene due when he next shows
+    property var wardrobe: null
     property bool settingsOpen: false
     property string settingsSection: "general"
 
@@ -80,7 +82,7 @@ FocusScope {
     function play(name) {
         if (name.startsWith("sing"))
             daemon.sing(name.split(":")[1]);
-        else if (name === "fart" || name === "hey" || name === "rizz")
+        else if (name === "fart" || name === "hey" || name === "rizz" || name === "sweater" || name === "sweaterOff")
             doAct(name, "");
         else if (name.startsWith("skate"))
             doAct("skate", "", null, {
@@ -106,6 +108,29 @@ FocusScope {
             box.sayLater("Hey!", 1150, false);
         else if (box.face.act === "fart")
             box.sayLater(box.pick(box.fartLines), 2300);
+        else
+        // the sweater on, he says it (assets/voice/warm.wav): his bubble in Smooth, the comic's own in Spider-Verse
+        if (box.face.act === "sweater")
+            box.sayLater("BMO is so warm!", 2000, !box.comic);
+    }
+    // the sweater's scene due (Wardrobe): played once he shows and is free, a moment after the Island opens
+    readonly property string wardrobeDue: shown && !settingsOpen ? (wardrobe?.due ?? "") : ""
+    onWardrobeDueChanged: if (wardrobeDue)
+        wardrobeWait.restart()
+    Timer {
+        id: wardrobeWait
+        interval: 900
+        onTriggered: {
+            const due = chat.wardrobeDue, f = box.face;
+            if (!due)
+                return;
+            if (f.scene !== "" || (f.act !== "" && f.actX() < f.actLen)) {
+                restart();
+                return;
+            }
+            chat.wardrobe.played();
+            chat.doAct(due, "");
+        }
     }
     // the rizz gag: his face, his line in his bubble (in Spider-Verse the comic draws its own) and what he says
     function rizz(line, said) {
@@ -339,6 +364,7 @@ FocusScope {
             // his voice moves his mouth when he speaks; the words arriving do otherwise
             talking: talkHold.running && !daemon.speaking
             listening: daemon.listening
+            sweater: chat.wardrobe?.wear ?? false
             onSaid: text => daemon.speakLine(text)
             tv: music.watching
             art: music.picture
@@ -536,6 +562,7 @@ FocusScope {
         height: chat.windowed ? parent.height : chat.sheetHeight
         sourceComponent: SettingsPage {
             store: chat.store
+            wardrobe: chat.wardrobe
             compact: !chat.windowed
             section: chat.settingsSection
             onClosed: chat.closeSettings()

@@ -68,6 +68,13 @@ Item {
         }
     }
 
+    // his winter sweater: worn from December to February with Settings › Appearance › Winter outfit on, its scenes
+    // once (Wardrobe.qml)
+    Wardrobe {
+        id: wardrobe
+        setting: settings.winterOutfit
+    }
+
     IslandSlot {
         id: island
         sheet: islandSheet
@@ -85,6 +92,7 @@ Item {
         item.showAt(selectedAt);
         item.selectedAtChanged.connect(() => root.selectedAt = item.selectedAt);
         item.store = settings;
+        item.wardrobe = wardrobe;
         item.lookRequested.connect(settings.setMotion);
         item.langRequested.connect(settings.setVoiceLang);
         item.chatLangRequested.connect(settings.setChatLang);
@@ -368,6 +376,7 @@ Item {
             style: settings.miniStyle
             comic: settings.comic
             poseRate: root.poseRate
+            sweater: wardrobe.wear
         }
     }
     // once the window is mapped, niri moves it there
@@ -534,6 +543,14 @@ Item {
         // dms ipc call heybmo sing jingle-bells|we-wish-you|random: he sings it (the daemon plays its take)
         function sing(song: string): string {
             return root.play("sing:" + song);
+        }
+        // dms ipc call heybmo sweater / sweaterOff: the winter sweater's scenes, put on and taken off (they come by
+        // themselves once a winter: Wardrobe.qml)
+        function sweater(): string {
+            return root.play("sweater");
+        }
+        function sweaterOff(): string {
+            return root.play("sweaterOff");
         }
         // dms ipc call heybmo fall back|belly|side|roll|head|dizzy|sit: knocks him over, to test the falls
         function fall(kind: string): string {

@@ -5,6 +5,7 @@ import qs.DCommon.Widgets
 import "../common"
 import "../face"
 import "entries.mjs" as Entries
+import "../face/sweater.mjs" as Sweater
 
 // Settings › Appearance › Look: Smooth or Spider-Verse, two cards each with BMO drawn that way (his real face, still)
 // in a scene; the one in use in the secondary container with a check. It is the motion row of entries.mjs, so the
@@ -112,6 +113,7 @@ Item {
                         y: -backdrop.height * 0.06
                         comic: card.comic
                         playing: false
+                        sweater: picker.store.winterOutfit && Sweater.winterSeason(new Date())
                         rotation: card.comic ? -8 : 0
                     }
                     M3Text {
