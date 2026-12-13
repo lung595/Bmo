@@ -9,11 +9,6 @@ const MODS = [
     [0x08000000, "Alt"],
     [0x02000000, "Shift"],
 ];
-// Shift, Ctrl, Meta, Alt, Caps Lock, Num Lock, Scroll Lock, Super L and R, Hyper L and R, AltGr
-const ALONE = [
-    0x01000020, 0x01000021, 0x01000022, 0x01000023, 0x01000024, 0x01000025, 0x01000026, 0x01000053, 0x01000054,
-    0x01000056, 0x01000057, 0x01001103,
-];
 const NAMED = {
     32: "Space",
     16777217: "Tab",
@@ -80,7 +75,6 @@ export function keyName(key) {
 }
 
 export function comboOf(key, modifiers) {
-    if (ALONE.includes(key)) return null;
     const name = keyName(key);
     if (!name) return null;
     return MODS.filter(([bit]) => modifiers & bit)
