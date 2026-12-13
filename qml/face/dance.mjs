@@ -9,7 +9,8 @@ import { HOME } from "./swap.mjs";
 
 // P: view (the stance's turn from his rest, the three-quarter view; FRONT faces the viewer), tw (the body's own
 // turn on top), x, z (the hips' shift in the stance), bob (the box's height: below 0 the knees bend), hop (off
-// the ground, the feet with him), roll (his top to his left > 0), lean (forward > 0); aL, aR the arms: a (raise
+// the ground, the feet with him), roll (his top to his left > 0), lean (forward > 0), sq (the box squashed
+// under 1, stretched over it); aL, aR the arms: a (raise
 // in the side plane), fw (swing forward), bend, r (more reach), tilt (the hand at the wrist); fL, fR the feet:
 // x, z (from under the hip, in the stance), h (lift), v (the stance view this foot stands in); eyes and mouth.
 var FRONT = -0.45;
@@ -30,6 +31,7 @@ function neutral(view) {
         hop: 0,
         roll: 0,
         lean: 0,
+        sq: 1,
         aL: arm(0.45),
         aR: arm(0.45),
         fL: foot(0, 0, view),
@@ -46,15 +48,6 @@ function smooth(u) {
     u = clamp01(u);
     return u * u * (3 - 2 * u);
 }
-// a sine that lingers at its extremes, as a dancer holds each side a moment
-function soft(x, p) {
-    return (x < 0 ? -1 : 1) * Math.pow(Math.abs(x), p);
-}
-// 1 on each beat, 0 between: the bounce, down on the beat
-function onBeat(b) {
-    var c = Math.cos(Math.PI * b);
-    return c * c;
-}
 function frac(x) {
     return x - Math.floor(x);
 }
@@ -67,25 +60,67 @@ function sing(b) {
 // The moves: b beats into the move (0 is a bar's first beat), E the energy (0 calm, 1 wild), k the amplitude
 // it gives. Each returns P for a dancer facing his own way (mirror() makes the other side). period: beats in a
 // cycle, so a move cut anywhere on its period joins the next one on the same foot.
+// They have weight: he drops into each beat and the ground stops him, his hips go over the foot he stands on
+// before the other one leaves the ground, the box follows the hips a moment later and his arms later still, a
+// foot is put down faster than it came up, each side is held.
+// hit: the bounce. He drops into the beat faster and faster (1 on the beat), his knees take it just after
+// (a little over 1), he comes up, a little past his height (below 0), and settles before the next drop
+function hit(b) {
+    var f = frac(b),
+        u;
+    if (f > 0.6) {
+        u = (f - 0.6) / 0.4;
+        return u * u;
+    }
+    if (f < 0.05) return 1 + 5 * f - 50 * f * f;
+    if (f < 0.34) return 1.125 - 1.245 * smooth((f - 0.05) / 0.29);
+    return -0.12 * (1 - smooth((f - 0.34) / 0.26));
+}
+// side: his weight from one foot to the other, a beat each way (1: his right, on the even beats). He holds a
+// side, goes over to the other into the beat, still moving as he gets there, a little past it and back
+function side(b) {
+    var n = Math.floor(b),
+        f = b - n,
+        s = n & 1 ? -1 : 1;
+    if (f < 0.24) return s * (1 + 0.14 * Math.sin((Math.PI * f) / 0.24));
+    if (f < 0.7) return s;
+    // (he arrives at the speed the step past it starts with: his hips never stop dead)
+    var u = (f - 0.7) / 0.3;
+    return s * (1 - 2 * u * u * (2.725 - 1.725 * u));
+}
+// a step's height through its beat: the foot peels off once his weight has left it, comes up, hangs, and is
+// put down faster and faster, onto the beat. [his left, his right]: the left on the even beats
+function stepLR(b) {
+    var n = Math.floor(b),
+        u = (b - n - 0.08) / 0.92,
+        h = u <= 0 ? 0 : u < 0.42 ? smooth(u / 0.42) : 1 - Math.pow((u - 0.42) / 0.58, 2);
+    return n & 1 ? [0, h] : [h, 0];
+}
+// snapped to a pose: a little past it, then back
+function pop(u) {
+    return smooth(u / 0.75) + 0.08 * Math.sin(Math.PI * clamp01((u - 0.45) / 0.55));
+}
 var MOVES = {
     // (1) the bouncy walk toward the camera, singing: steps on the spot, arms swinging against the legs
     walk: {
         view: FRONT,
         period: 2,
         f: function (b, E, k) {
-            var s = Math.sin(Math.PI * b),
-                H = 0.06 + 0.03 * E,
+            var sd = side(b),
+                top = side(b - 0.1),
+                st = stepLR(b),
+                sw = Math.sin(Math.PI * (b - 0.2)),
+                H = 0.07 + 0.03 * E,
                 P = neutral(FRONT);
-            var l = Math.pow(Math.max(0, s), 0.9),
-                r = Math.pow(Math.max(0, -s), 0.9);
-            P.fL = foot(H * l, 0.08 * l, FRONT, -0.05 * l, 0.9);
-            P.fR = foot(H * r, 0.08 * r, FRONT, 0.05 * r, 0.9);
-            P.bob = -0.022 * k * onBeat(b) + 0.006;
-            P.x = 0.026 * k * s;
-            P.roll = -0.045 * k * s;
-            P.tw = 0.07 * k * s;
-            P.aL = arm(0.4, -0.5 * k * s, 0.35);
-            P.aR = arm(0.4, 0.5 * k * s, 0.35);
+            P.fL = foot(H * st[0], 0.09 * st[0], FRONT, -0.05 * st[0], 0.9);
+            P.fR = foot(H * st[1], 0.09 * st[1], FRONT, 0.05 * st[1], 0.9);
+            P.bob = -0.03 * k * hit(b) - 0.006;
+            P.sq = 1 - 0.055 * k * hit(b);
+            P.x = 0.055 * k * sd;
+            P.roll = -0.06 * k * top;
+            P.tw = 0.08 * k * top;
+            P.aL = arm(0.4, -0.55 * k * sw, 0.35);
+            P.aR = arm(0.4, 0.55 * k * sw, 0.35);
             P.mouth = sing(b);
             return P;
         },
@@ -95,42 +130,47 @@ var MOVES = {
         view: FRONT,
         period: 2,
         f: function (b, _E, k) {
-            var c = soft(Math.cos(Math.PI * b), 0.7),
+            var sd = side(b),
+                top = side(b - 0.12),
+                late = side(b - 0.22),
                 P = neutral(FRONT);
-            P.x = 0.035 * k * c;
-            P.roll = -0.07 * k * c;
-            P.tw = 0.06 * k * c;
-            P.bob = -0.016 * k * onBeat(b);
-            P.aL = arm(0.8 - 0.12 * c, 0.1, 0.25 + 0.15 * c, 0, -0.25 * c);
-            P.aR = arm(0.8 + 0.12 * c, 0.1, 0.25 - 0.15 * c, 0, 0.25 * c);
-            P.fL = foot(0.022 * Math.max(0, c), 0, FRONT);
-            P.fR = foot(0.022 * Math.max(0, -c), 0, FRONT);
+            P.x = 0.06 * k * sd;
+            P.roll = -0.085 * k * top;
+            P.tw = 0.07 * k * top;
+            P.bob = -0.022 * k * hit(b);
+            P.sq = 1 - 0.055 * k * hit(b);
+            P.aL = arm(0.8 - 0.14 * late, 0.1, 0.25 + 0.18 * late, 0, -0.3 * late);
+            P.aR = arm(0.8 + 0.14 * late, 0.1, 0.25 - 0.18 * late, 0, 0.3 * late);
+            // the heel of the foot his weight has left comes up
+            P.fL = foot(0.03 * Math.max(0, sd - 0.3), 0, FRONT);
+            P.fR = foot(0.03 * Math.max(0, -sd - 0.3), 0, FRONT);
             P.mouth = sing(b);
             return P;
         },
     },
-    // (3) the signature: three-quarters, eyes closed in bliss, the hips rocking, a knee up on each beat in turn,
-    // bent arms swinging against each other, the whole box leaning one way then the other
+    // (3) the signature: three-quarters, eyes closed in bliss, a knee up on each beat in turn, his hips well over
+    // the foot he stands on and the box leaning the other way over them, bent arms swinging against each other
     groove: {
         view: 0,
         period: 2,
         f: function (b, E, k, view) {
-            var s = Math.sin(Math.PI * b),
-                Hk = 0.06 + 0.03 * E,
+            var sd = side(b),
+                top = side(b - 0.1),
+                st = stepLR(b),
+                sw = Math.sin(Math.PI * (b - 0.18)),
+                Hk = 0.07 + 0.03 * E,
                 P = neutral(view);
-            var l = Math.pow(Math.max(0, s), 1.3),
-                r = Math.pow(Math.max(0, -s), 1.3);
-            P.fL = foot(Hk * l, (0.2 + 0.06 * E) * l, view, -0.03 * l, 0.4);
-            P.fR = foot(Hk * r, (0.2 + 0.06 * E) * r, view, 0.03 * r, 0.4);
-            P.x = 0.045 * k * s;
-            P.roll = 0.13 * k * s;
+            P.fL = foot(Hk * st[0], (0.2 + 0.06 * E) * st[0], view, -0.03 * st[0], 0.4);
+            P.fR = foot(Hk * st[1], (0.2 + 0.06 * E) * st[1], view, 0.03 * st[1], 0.4);
+            P.x = 0.075 * k * sd;
+            P.roll = 0.11 * k * top;
             P.lean = 0.04;
-            P.tw = 0.1 * k * s;
-            P.bob = -0.03 * k * onBeat(b);
-            P.aL = arm(0.75, -0.75 * k * s, 1.15, 0.03, 0.25 * s);
-            P.aR = arm(0.75, 0.75 * k * s, 1.15, 0.03, -0.25 * s);
+            P.tw = 0.1 * k * top;
+            P.bob = -0.035 * k * hit(b) - 0.01;
+            P.sq = 1 - 0.055 * k * hit(b);
+            P.aL = arm(0.75, -0.8 * k * sw, 1.15, 0.03, 0.25 * sw);
+            P.aR = arm(0.75, 0.8 * k * sw, 1.15, 0.03, -0.25 * sw);
             P.eyes = "closed";
-            // now and then the mouth opens, singing along with his eyes shut
             P.mouth = Math.floor(b / 4) % 2 ? sing(b) : "smile";
             return P;
         },
@@ -140,36 +180,42 @@ var MOVES = {
         view: FRONT,
         period: 2,
         f: function (b, _E, k) {
-            var c = soft(Math.cos(Math.PI * b), 0.7),
+            var sd = side(b),
+                top = side(b - 0.12),
+                late = side(b - 0.25),
                 P = neutral(FRONT);
-            P.x = 0.03 * k * c;
-            P.roll = -0.06 * k * c;
-            P.tw = 0.05 * k * c;
-            P.bob = -0.018 * k * onBeat(b);
-            P.aR = arm(1.6 + 0.08 * c, 0.15, -0.05, 0.1, 0.3 * Math.sin(Math.PI * b));
-            P.aL = arm(0.35, 0.25, 0.4);
-            P.fL = foot(0.02 * Math.max(0, c), 0, FRONT);
-            P.fR = foot(0.02 * Math.max(0, -c), 0, FRONT);
+            // (his hand is at the sheet's edge: the hips go less far than in the other moves)
+            P.x = 0.035 * k * sd;
+            P.roll = -0.07 * k * top;
+            P.tw = 0.06 * k * top;
+            P.bob = -0.024 * k * hit(b);
+            P.sq = 1 - 0.055 * k * hit(b);
+            P.aR = arm(1.6 + 0.1 * late, 0.15, -0.05, 0.1, 0.35 * Math.sin(Math.PI * (b - 0.25)));
+            P.aL = arm(0.35 - 0.08 * late, 0.25, 0.4);
+            P.fL = foot(0.028 * Math.max(0, sd - 0.3), 0, FRONT);
+            P.fR = foot(0.028 * Math.max(0, -sd - 0.3), 0, FRONT);
             P.eyes = "happy";
             P.mouth = sing(b);
             return P;
         },
     },
-    // (5) hands clasped in front, a shy sway, the box tilting slowly
+    // (5) hands clasped in front, a shy sway, two beats each way: his top tilts, his hips go the other way under it
     shy: {
         view: FRONT,
         period: 4,
         f: function (b, _E, k, view) {
-            var c = soft(Math.sin((Math.PI * b) / 2), 0.8),
+            var c = side((b - 1) / 2),
+                top = side((b - 1.3) / 2),
                 P = neutral(view);
-            P.roll = 0.11 * k * c;
-            P.tw = 0.14 * k * c;
-            P.x = -0.02 * k * c;
-            P.bob = -0.018 * k * onBeat(b);
+            P.roll = 0.11 * k * top;
+            P.tw = 0.14 * k * top;
+            P.x = 0.03 * k * c;
+            P.bob = -0.016 * k * hit(b) - 0.012;
+            P.sq = 1 - 0.055 * k * hit(b);
             P.aL = arm(-0.7, 1.15, -0.6, 0.2);
             P.aR = arm(-0.7, 1.15, -0.6, 0.2);
-            P.fL = foot(0.03 * Math.max(0, -c), 0, view);
-            P.fR = foot(0.03 * Math.max(0, c), 0, view);
+            P.fL = foot(0.03 * Math.max(0, c - 0.3), 0, view);
+            P.fR = foot(0.03 * Math.max(0, -c - 0.3), 0, view);
             P.eyes = Math.floor(b / 2) % 2 ? "closed" : "happy";
             P.mouth = "smile";
             return P;
@@ -180,25 +226,27 @@ var MOVES = {
         view: FRONT,
         period: 2,
         f: function (b, E, k) {
-            var s = Math.sin(Math.PI * b),
-                H = 0.1 + 0.04 * E,
+            var sd = side(b),
+                top = side(b - 0.1),
+                late = side(b - 0.2),
+                st = stepLR(b),
+                H = 0.11 + 0.04 * E,
                 P = neutral(FRONT);
-            var l = Math.pow(Math.max(0, s), 1.1),
-                r = Math.pow(Math.max(0, -s), 1.1);
-            P.fL = foot(H * l, 0.1 * l, FRONT, -0.08 * l, 1);
-            P.fR = foot(H * r, 0.1 * r, FRONT, 0.08 * r, 1);
-            P.roll = -0.1 * k * s;
-            P.x = 0.03 * k * s;
-            P.tw = -0.06 * k * s;
-            P.bob = -0.028 * k * onBeat(b);
-            P.aL = arm(0.95 + 0.2 * s, 0.2, 0.7, 0, 0.2 * s);
-            P.aR = arm(0.95 - 0.2 * s, 0.2, 0.7, 0, 0.2 * s);
+            P.fL = foot(H * st[0], 0.1 * st[0], FRONT, -0.08 * st[0], 1);
+            P.fR = foot(H * st[1], 0.1 * st[1], FRONT, 0.08 * st[1], 1);
+            P.roll = -0.09 * k * top;
+            P.x = 0.055 * k * sd;
+            P.tw = -0.06 * k * top;
+            P.bob = -0.034 * k * hit(b) - 0.006;
+            P.sq = 1 - 0.055 * k * hit(b);
+            P.aL = arm(0.95 + 0.22 * late, 0.2, 0.7, 0, 0.25 * late);
+            P.aR = arm(0.95 - 0.22 * late, 0.2, 0.7, 0, 0.25 * late);
             P.eyes = "happy";
             P.mouth = sing(b);
             return P;
         },
     },
-    // robot arms: stiff, each pose snapped onto the beat and held
+    // robot arms: stiff, each pose snapped onto the beat, past its place and back, and held; the box drops on the beat
     robot: {
         view: FRONT,
         period: 4,
@@ -212,7 +260,7 @@ var MOVES = {
             ];
             var i = Math.floor(b) & 3,
                 j = (i + 3) & 3,
-                u = smooth(frac(b) / 0.3),
+                u = pop(frac(b) / 0.4),
                 q = KEYS[i],
                 p = KEYS[j];
             var at = function (n) {
@@ -224,49 +272,72 @@ var MOVES = {
             P.aL = arm(at(0), 0.15, at(1));
             P.aR = arm(at(2), 0.15, at(3));
             P.tw = 0.16 * k * (was + (side - was) * u);
-            P.bob = -0.02 * k * (1 - u) * (frac(b) < 0.3 ? 1 : 0) - 0.006;
+            P.bob = -0.026 * k * hit(b) - 0.006;
+            P.sq = 1 - 0.055 * k * hit(b);
             P.eyes = "open";
             P.mouth = i === 2 ? "o" : "flat";
             return P;
         },
     },
-    // both arms up, waving side to side; small hops when the song is wild
+    // both arms up, waving side to side; wild, he leaves the ground between the beats (a throw's parabola) and
+    // lands on the beat
     hands: {
         view: FRONT,
         period: 2,
         f: function (b, E, k) {
-            var c = soft(Math.cos(Math.PI * b), 0.7),
+            var sd = side(b),
+                top = side(b - 0.12),
+                late = side(b - 0.24),
+                u = clamp01((frac(b) - 0.12) / 0.88),
                 P = neutral(FRONT);
-            P.aL = arm(2.65 - 0.2 * c, -0.1, 0.25, 0.04, -0.4 * c);
-            P.aR = arm(2.65 + 0.2 * c, -0.1, 0.25, 0.04, 0.4 * c);
-            P.x = 0.03 * k * c;
-            P.roll = -0.07 * k * c;
-            P.bob = -0.03 * k * onBeat(b);
-            P.hop = Math.max(0, E - 0.55) * 0.14 * Math.abs(Math.sin(Math.PI * b));
+            P.aL = arm(2.65 - 0.22 * late, -0.1, 0.25, 0.04, -0.45 * late);
+            P.aR = arm(2.65 + 0.22 * late, -0.1, 0.25, 0.04, 0.45 * late);
+            P.x = 0.045 * k * sd;
+            P.roll = -0.075 * k * top;
+            P.bob = -0.032 * k * hit(b);
+            P.sq = 1 - 0.055 * k * hit(b);
+            P.hop = Math.max(0, E - 0.55) * 0.16 * 4 * u * (1 - u);
             P.eyes = "happy";
             P.mouth = "open";
             return P;
         },
     },
-    // a little spin on the spot: down, a hop all the way round, the landing
+    // round once on his feet: he winds up the other way, knees bent, then six quick steps take him round, each
+    // foot put down ahead of the box, his arms flung out; he goes past the turn and comes back
     spin: {
         view: FRONT,
         period: 4,
         once: true,
-        f: function (b, E, _k, view) {
+        f: function (b, _E, _k, view) {
             var P = neutral(view),
-                hi = 0.07 + 0.06 * E,
-                u = clamp01((b - 1.1) / 1.3);
-            // down on beat 1, up from 1.1 to 2.4, round while he is in the air; the knees unbend as he leaves the
-            // ground and bend again as he lands, never at once
-            P.bob =
-                -0.05 * smooth(b / 1.1) * (1 - smooth((b - 1.1) / 0.15)) -
-                0.045 * smooth((b - 2.4) / 0.15) * (1 - smooth((b - 2.55) / 0.65));
-            P.hop = b > 1.1 && b < 2.4 ? hi * 4 * u * (1 - u) : 0;
-            P.tw = 2 * Math.PI * smooth((b - 1.25) / 1.0);
-            var up = smooth((b - 0.6) / 0.6) * (1 - smooth((b - 2.5) / 0.9));
-            P.aL = arm(0.5 + 2.0 * up, 0, 0.3, 0.03, 0);
-            P.aR = arm(0.5 + 2.0 * up, 0, 0.3, 0.03, 0);
+                TAU = 2 * Math.PI,
+                turn = function (x) {
+                    return TAU * smooth((x - 1) / 1.7);
+                };
+            P.tw =
+                -0.3 * smooth(b / 0.9) * (1 - smooth((b - 0.9) / 0.4)) +
+                turn(b) +
+                0.2 * Math.sin(Math.PI * clamp01((b - 2.5) / 0.9));
+            P.bob = -0.05 * smooth(b / 0.9) * (1 - smooth((b - 2.7) / 0.7));
+            var v = [view, view],
+                h = [0, 0],
+                at = [0, 0];
+            for (var j = 0; j < 6; j++) {
+                // the foot on the turn's side first (his right)
+                var i = 1 - (j & 1),
+                    a = 1 + 0.27 * j,
+                    u = clamp01((b - a) / 0.42),
+                    to = j > 3 ? TAU : turn(a + 0.52);
+                v[i] += (to - at[i]) * smooth(u);
+                h[i] = Math.max(h[i], 0.05 * Math.sin(Math.PI * u));
+                at[i] = to;
+            }
+            // round once: each foot is back where it stood
+            P.fL = foot(h[0], 0, v[0] - view > TAU - 1e-6 ? view : v[0]);
+            P.fR = foot(h[1], 0, v[1] - view > TAU - 1e-6 ? view : v[1]);
+            var out = Math.sin(Math.PI * clamp01((b - 1.15) / 1.9));
+            P.aL = arm(0.5 + 1.1 * out, 0, 0.3, 0.03, 0);
+            P.aR = arm(0.5 + 1.1 * out, 0, 0.3, 0.03, 0);
             P.eyes = b > 1 && b < 2.8 ? "happy" : "open";
             P.mouth = b > 1 && b < 2.8 ? "open" : "smile";
             return P;
@@ -274,228 +345,6 @@ var MOVES = {
     },
 };
 var MOVE_NAMES = Object.keys(MOVES);
-
-// The same moves with weight (Face.realism; opt.real in pose()): he drops into each beat and the ground stops
-// him, his hips go over the foot he stands on before the other one leaves the ground, the box follows the hips
-// a moment later and his arms later still, a foot is put down faster than it came up, each side is held.
-// hit: the bounce. He drops into the beat faster and faster (1 on the beat), comes up slowing, a little past
-// his height (below 0), and settles before the next drop
-function hit(b) {
-    var f = frac(b),
-        u;
-    if (f > 0.6) {
-        u = (f - 0.6) / 0.4;
-        return u * u;
-    }
-    if (f < 0.32) {
-        u = 1 - f / 0.32;
-        return 1.12 * u * u - 0.12;
-    }
-    return -0.12 * (1 - smooth((f - 0.32) / 0.28));
-}
-// side: his weight from one foot to the other, a beat each way (1: his right, on the even beats). He holds a
-// side, falls to the other into the beat, goes a little past it and comes back
-function side(b) {
-    var n = Math.floor(b),
-        f = b - n,
-        s = n & 1 ? -1 : 1;
-    if (f < 0.24) return s * (1 + 0.14 * Math.sin((Math.PI * f) / 0.24));
-    if (f < 0.62) return s;
-    return s * (1 - 2 * Math.pow((f - 0.62) / 0.38, 2));
-}
-// a step's height through its beat: the foot peels off once his weight has left it, comes up fast, hangs,
-// and is put down faster and faster, onto the beat. [his left, his right]: the left on the even beats
-function stepLR(b) {
-    var n = Math.floor(b),
-        u = (b - n - 0.08) / 0.92,
-        h = u <= 0 ? 0 : u < 0.42 ? 1 - Math.pow(1 - u / 0.42, 2) : 1 - Math.pow((u - 0.42) / 0.58, 2);
-    return n & 1 ? [0, h] : [h, 0];
-}
-// snapped to a pose: past it, then back
-function pop(u) {
-    if (u >= 1) return 1;
-    var v = u - 1;
-    return 1 + 2.70158 * v * v * v + 1.70158 * v * v;
-}
-var REAL = {
-    walk: function (b, E, k) {
-        var sd = side(b),
-            top = side(b - 0.1),
-            st = stepLR(b),
-            sw = Math.sin(Math.PI * (b - 0.2)),
-            H = 0.07 + 0.03 * E,
-            P = neutral(FRONT);
-        P.fL = foot(H * st[0], 0.09 * st[0], FRONT, -0.05 * st[0], 0.9);
-        P.fR = foot(H * st[1], 0.09 * st[1], FRONT, 0.05 * st[1], 0.9);
-        P.bob = -0.03 * k * hit(b) - 0.006;
-        P.x = 0.055 * k * sd;
-        P.roll = -0.06 * k * top;
-        P.tw = 0.08 * k * top;
-        P.aL = arm(0.4, -0.55 * k * sw, 0.35);
-        P.aR = arm(0.4, 0.55 * k * sw, 0.35);
-        P.mouth = sing(b);
-        return P;
-    },
-    sway: function (b, _E, k) {
-        var sd = side(b),
-            top = side(b - 0.12),
-            late = side(b - 0.22),
-            P = neutral(FRONT);
-        P.x = 0.06 * k * sd;
-        P.roll = -0.085 * k * top;
-        P.tw = 0.07 * k * top;
-        P.bob = -0.022 * k * hit(b);
-        P.aL = arm(0.8 - 0.14 * late, 0.1, 0.25 + 0.18 * late, 0, -0.3 * late);
-        P.aR = arm(0.8 + 0.14 * late, 0.1, 0.25 - 0.18 * late, 0, 0.3 * late);
-        // the heel of the foot his weight has left comes up
-        P.fL = foot(0.03 * Math.max(0, sd - 0.3), 0, FRONT);
-        P.fR = foot(0.03 * Math.max(0, -sd - 0.3), 0, FRONT);
-        P.mouth = sing(b);
-        return P;
-    },
-    // the signature: his hips well over the foot he stands on, the box leaning the other way over them
-    groove: function (b, E, k, view) {
-        var sd = side(b),
-            top = side(b - 0.1),
-            st = stepLR(b),
-            sw = Math.sin(Math.PI * (b - 0.18)),
-            Hk = 0.07 + 0.03 * E,
-            P = neutral(view);
-        P.fL = foot(Hk * st[0], (0.2 + 0.06 * E) * st[0], view, -0.03 * st[0], 0.4);
-        P.fR = foot(Hk * st[1], (0.2 + 0.06 * E) * st[1], view, 0.03 * st[1], 0.4);
-        P.x = 0.075 * k * sd;
-        P.roll = 0.11 * k * top;
-        P.lean = 0.04;
-        P.tw = 0.1 * k * top;
-        P.bob = -0.035 * k * hit(b) - 0.01;
-        P.aL = arm(0.75, -0.8 * k * sw, 1.15, 0.03, 0.25 * sw);
-        P.aR = arm(0.75, 0.8 * k * sw, 1.15, 0.03, -0.25 * sw);
-        P.eyes = "closed";
-        P.mouth = Math.floor(b / 4) % 2 ? sing(b) : "smile";
-        return P;
-    },
-    reach: function (b, _E, k) {
-        var sd = side(b),
-            top = side(b - 0.12),
-            late = side(b - 0.25),
-            P = neutral(FRONT);
-        P.x = 0.05 * k * sd;
-        P.roll = -0.07 * k * top;
-        P.tw = 0.06 * k * top;
-        P.bob = -0.024 * k * hit(b);
-        P.aR = arm(1.6 + 0.1 * late, 0.15, -0.05, 0.1, 0.35 * Math.sin(Math.PI * (b - 0.25)));
-        P.aL = arm(0.35 - 0.08 * late, 0.25, 0.4);
-        P.fL = foot(0.028 * Math.max(0, sd - 0.3), 0, FRONT);
-        P.fR = foot(0.028 * Math.max(0, -sd - 0.3), 0, FRONT);
-        P.eyes = "happy";
-        P.mouth = sing(b);
-        return P;
-    },
-    // two beats each way: his top tilts, his hips go the other way under it
-    shy: function (b, _E, k, view) {
-        var c = side((b - 1) / 2),
-            top = side((b - 1.3) / 2),
-            P = neutral(view);
-        P.roll = 0.11 * k * top;
-        P.tw = 0.14 * k * top;
-        P.x = 0.03 * k * c;
-        P.bob = -0.016 * k * hit(b) - 0.012;
-        P.aL = arm(-0.7, 1.15, -0.6, 0.2);
-        P.aR = arm(-0.7, 1.15, -0.6, 0.2);
-        P.fL = foot(0.03 * Math.max(0, c - 0.3), 0, view);
-        P.fR = foot(0.03 * Math.max(0, -c - 0.3), 0, view);
-        P.eyes = Math.floor(b / 2) % 2 ? "closed" : "happy";
-        P.mouth = "smile";
-        return P;
-    },
-    steps: function (b, E, k) {
-        var sd = side(b),
-            top = side(b - 0.1),
-            late = side(b - 0.2),
-            st = stepLR(b),
-            H = 0.11 + 0.04 * E,
-            P = neutral(FRONT);
-        P.fL = foot(H * st[0], 0.1 * st[0], FRONT, -0.08 * st[0], 1);
-        P.fR = foot(H * st[1], 0.1 * st[1], FRONT, 0.08 * st[1], 1);
-        P.roll = -0.09 * k * top;
-        P.x = 0.055 * k * sd;
-        P.tw = -0.06 * k * top;
-        P.bob = -0.034 * k * hit(b) - 0.006;
-        P.aL = arm(0.95 + 0.22 * late, 0.2, 0.7, 0, 0.25 * late);
-        P.aR = arm(0.95 - 0.22 * late, 0.2, 0.7, 0, 0.25 * late);
-        P.eyes = "happy";
-        P.mouth = sing(b);
-        return P;
-    },
-    // each pose snapped past its place and back, with a drop of the box on the beat
-    robot: function (b, _E, k) {
-        var P = MOVES.robot.f(b, _E, k),
-            Q = MOVES.robot.f(Math.floor(b) + 0.999, _E, k),
-            R = MOVES.robot.f(Math.floor(b) - 0.001, _E, k),
-            u = pop(frac(b) / 0.3);
-        ["aL", "aR"].forEach(function (c) {
-            P[c] = arm(R[c].a + (Q[c].a - R[c].a) * u, 0.15, R[c].bend + (Q[c].bend - R[c].bend) * u);
-        });
-        P.tw = R.tw + (Q.tw - R.tw) * u;
-        P.bob = -0.026 * k * hit(b) - 0.006;
-        return P;
-    },
-    // wild, he leaves the ground between the beats (a throw's parabola) and lands on the beat
-    hands: function (b, E, k) {
-        var sd = side(b),
-            top = side(b - 0.12),
-            late = side(b - 0.24),
-            u = clamp01((frac(b) - 0.12) / 0.88),
-            P = neutral(FRONT);
-        P.aL = arm(2.65 - 0.22 * late, -0.1, 0.25, 0.04, -0.45 * late);
-        P.aR = arm(2.65 + 0.22 * late, -0.1, 0.25, 0.04, 0.45 * late);
-        P.x = 0.045 * k * sd;
-        P.roll = -0.075 * k * top;
-        P.bob = -0.032 * k * hit(b);
-        P.hop = Math.max(0, E - 0.55) * 0.16 * 4 * u * (1 - u);
-        P.eyes = "happy";
-        P.mouth = "open";
-        return P;
-    },
-    // round once on his feet: he winds up the other way, knees bent, then six quick steps take him round, each
-    // foot put down ahead of the box, his arms flung out; he goes past the turn and comes back
-    spin: function (b, _E, _k, view) {
-        var P = neutral(view),
-            TAU = 2 * Math.PI,
-            turn = function (x) {
-                return TAU * smooth((x - 1) / 1.7);
-            };
-        P.tw =
-            -0.3 * smooth(b / 0.9) * (1 - smooth((b - 0.9) / 0.4)) +
-            turn(b) +
-            0.2 * Math.sin(Math.PI * clamp01((b - 2.5) / 0.9));
-        P.bob = -0.05 * smooth(b / 0.9) * (1 - smooth((b - 2.7) / 0.7));
-        var v = [view, view],
-            h = [0, 0],
-            at = [0, 0];
-        for (var j = 0; j < 6; j++) {
-            // the foot on the turn's side first (his right)
-            var i = 1 - (j & 1),
-                a = 1 + 0.27 * j,
-                u = clamp01((b - a) / 0.42),
-                to = j > 3 ? TAU : turn(a + 0.52);
-            v[i] += (to - at[i]) * smooth(u);
-            h[i] = Math.max(h[i], 0.05 * Math.sin(Math.PI * u));
-            at[i] = to;
-        }
-        // round once: each foot is back where it stood
-        P.fL = foot(h[0], 0, v[0] - view > TAU - 1e-6 ? view : v[0]);
-        P.fR = foot(h[1], 0, v[1] - view > TAU - 1e-6 ? view : v[1]);
-        var out = Math.sin(Math.PI * clamp01((b - 1.15) / 1.9));
-        P.aL = arm(0.5 + 1.1 * out, 0, 0.3, 0.03, 0);
-        P.aR = arm(0.5 + 1.1 * out, 0, 0.3, 0.03, 0);
-        P.eyes = b > 1 && b < 2.8 ? "happy" : "open";
-        P.mouth = b > 1 && b < 2.8 ? "open" : "smile";
-        return P;
-    },
-};
-// which ones play: set by pose()
-var real = false;
 
 // Mirrored: his left for his right
 function mirror(P) {
@@ -517,10 +366,15 @@ function mirror(P) {
 function lerp(a, b, u) {
     return a + (b - a) * u;
 }
+// Two turns mixed as the directions they point in, so one that sweeps round (the spin) never flips the mix to
+// the other way round as it passes the far side: the mix follows the one that weighs more (given as its turn
+// nearest to that one)
 function lerpAngle(a, b, u) {
-    var d = b - a;
-    d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
-    return a + d * u;
+    var x = (1 - u) * Math.cos(a) + u * Math.cos(b),
+        y = (1 - u) * Math.sin(a) + u * Math.sin(b),
+        near = u < 0.5 ? a : b,
+        d = Math.atan2(y, x) - near;
+    return near + d - 2 * Math.PI * Math.round(d / (2 * Math.PI));
 }
 function mixArm(a, b, u) {
     return {
@@ -537,8 +391,8 @@ function mixFoot(a, b, u) {
         o: lerp(a.o, b.o, u),
         x: lerp(a.x, b.x, smooth(u)),
         z: lerp(a.z, b.z, smooth(u)),
-        v: lerp(a.v, b.v, smooth(u)),
-        h: Math.max(lerp(a.h, b.h, u), Math.min(1, moved / 0.04) * 0.06 * Math.sin(Math.PI * clamp01(u))),
+        v: lerpAngle(a.v, b.v, smooth(u)),
+        h: Math.max(lerp(a.h, b.h, u), Math.min(1, moved / 0.12) * 0.06 * Math.sin(Math.PI * clamp01(u))),
     };
 }
 function mix(P, Q, u) {
@@ -553,6 +407,7 @@ function mix(P, Q, u) {
         hop: lerp(P.hop, Q.hop, u),
         roll: lerp(P.roll, Q.roll, u),
         lean: lerp(P.lean, Q.lean, u),
+        sq: lerp(P.sq, Q.sq, u),
         aL: mixArm(P.aL, Q.aL, u),
         aR: mixArm(P.aR, Q.aR, u),
         fL: mixFoot(P.fL, Q.fL, clamp01(2 * u)),
@@ -677,7 +532,7 @@ function moveP(mv, x, E) {
         k = 0.6 + 0.6 * E;
     // a move done once holds its start before it and its end after it; the others go on cycling either way
     var b = def.once ? Math.max(0, Math.min(x, def.period)) : x;
-    var P = (real ? REAL[mv.name] : def.f)(b, E, k, mv.view);
+    var P = def.f(b, E, k, mv.view);
     return mv.m < 0 ? mirror(P) : P;
 }
 // The blend across a boundary lasts a beat, two when he turns to another view
@@ -720,11 +575,15 @@ function danceP(seed, E, b) {
     return P;
 }
 
-// The idle pose o as P, so the dance can come in from it and go back to it
-function idleP(o) {
-    // the idle's sway is his stance's: his feet turn with him, as they do out of the dance
-    var P = neutral(o.turn || 0);
-    P.bob = o.bob || 0;
+// The idle pose o as P, so the dance can come in from it and go back to it. sway: his weight on a leg (the
+// hips' shift, realism.mjs's idle)
+function idleP(o, sway) {
+    // the idle's sway is a twist over his planted feet, as realism.mjs stands him
+    var P = neutral(0);
+    P.tw = o.turn || 0;
+    P.x = sway || 0;
+    P.roll = 0.9 * P.x;
+    P.bob = (o.bob || 0) - 0.2 * Math.abs(P.x);
     var a = function (q) {
         return arm(q.a === undefined ? 0.45 : q.a, 0, q.bend || 0, 0, q.tilt || 0);
     };
@@ -737,7 +596,7 @@ function idleP(o) {
 
 // While he speaks: a gentle sway, the mouth left to his voice
 function calmP(b) {
-    var P = (real ? REAL.sway : MOVES.sway.f)(b, 0, 0.45);
+    var P = MOVES.sway.f(b, 0, 0.45);
     P.aL = arm(0.55, 0.05, 0.2, 0, P.aL.tilt * 0.5);
     P.aR = arm(0.55, 0.05, 0.2, 0, P.aR.tilt * 0.5);
     P.eyes = "open";
@@ -773,6 +632,7 @@ function apply(o, P) {
     o.bob = P.bob;
     o.roll = P.roll;
     o.lean = P.lean;
+    o.sq = P.sq;
     // he rocks about his hips, and leans about his feet
     o.fc = LEG;
     o.pv = [LEG, 0];
@@ -830,12 +690,11 @@ function norm3(v) {
 
 // The dance on the idle pose o at beat b. opt: seed, energy (0 to 1), w (how far he is into the dance, from the
 // idle: 0 to 1), calm (how far into the gentle sway he does while he speaks), from (another beat it comes from:
-// beat, seed, energy, k 0 to 1 of the way), move (one move alone, for tests: name, m, view), real (the moves
-// with weight)
+// beat, seed, energy, k 0 to 1 of the way), move (one move alone, for tests: name, m, view), sway (the
+// idle's weight on a leg: its hips' shift, realism.mjs)
 function pose(o, b, opt) {
     var E = opt.energy === undefined ? 0.5 : opt.energy,
         P;
-    real = !!opt.real;
     if (opt.move) {
         var def = MOVES[opt.move.name];
         P = moveP(
@@ -851,7 +710,7 @@ function pose(o, b, opt) {
     }
     if (opt.calm > 0) P = mix(P, calmP(b), opt.calm);
     var w = opt.w === undefined ? 1 : opt.w;
-    if (w < 1) P = mix(idleP(o), P, w);
+    if (w < 1) P = mix(idleP(o, opt.sway), P, w);
     apply(o, P);
     o.dance.w = w;
 }

@@ -1,11 +1,11 @@
-// The realistic-motion prototype (Face.realism): weight, balance and a living body for BMO's moves, with no
-// state so a drawing can be made at any time. keyPose() plays a move's keys like poses.mjs does, but standing
+// Weight, balance and a living body for BMO's moves, with no state so a drawing can be made at any time.
+// keyPose() plays a move's keys (moves.mjs, acts.mjs's falls, bmo_act's own) like poses.mjs does, but standing
 // he keeps his feet where they are and his hips go the other way from his top (his weight stays over his feet,
 // the lean starts from the hips and the box follows on a spring), his feet step when he turns, his arms trail
-// and swing with what the body does; in the air or lying he is free as before. Its own keys (MOVES, fallKeys)
-// add what the plain ones lack: a wind-up, a fall that speeds up, a squash at the hit, a bounce, a settle.
+// and swing with what the body does; in the air or lying he is free. The keys bring the rest: a wind-up, a
+// fall that speeds up, a squash at the hit, a bounce, a settle.
 // idle() plants the idle the same way (and the lean to listen, the pose while he thinks, the pick-up by the
-// pointer); follow() makes the box and the hands trail the hips in the dance and on the skateboard.
+// pointer). The dance (dance.mjs) and the skateboard (skate.mjs) have their own weight.
 import { D, H, LEG, W } from "./dimensions.mjs";
 import { mix3, n3 } from "./geometry.mjs";
 import { EASE, idleArm, legK, lowest, smooth, step, track } from "./motion.mjs";
@@ -13,10 +13,9 @@ import { MOODS, tracksOf as plainTracks } from "./poses.mjs";
 import { bodyXf } from "./projection.mjs";
 import { HOME } from "./swap.mjs";
 
-const TAU = 2 * Math.PI,
-    P = Math.PI / 2;
+const TAU = 2 * Math.PI;
 // a straight leg, from the hip to the ankle, and the ankle's height over the sole (as body.mjs draws them)
-const LEG_MAX = LEG + 0.035,
+const LEG_MAX = LEG + 0.042,
     ANKLE = 0.019;
 // how much of the top's lean the hips take back (1: his middle stays right over his feet), and the most they move
 const BALANCE = 0.75,
@@ -80,7 +79,6 @@ const EXTRA = { dip: [-0.05, 0.16], sway: [-0.45, 0.45], fwd: [-0.45, 0.45], hop
 export function tracksOf(keys, own) {
     const K = plainTracks(keys, own);
     if (!K) return null;
-    K.real = true;
     const ks = [];
     let last = -1;
     for (const k of own ? keys : keys.slice(0, 24))
@@ -101,18 +99,22 @@ export function tracksOf(keys, own) {
             if (i > 0) K[c][i - 1][2] = e;
         }
     }
-    K.feet = steps(K.turn);
+    const high = (c, t) => (K[c] ? track(K[c], t) : 0) > 0.06;
+    K.feet = steps(K.turn, (t) => high("lift", t) || high("hop", t));
+    // he turns over in it: its arms are given at the wrist (armsClear)
+    K.over = ["flip", "roll"].some((c) => K[c] && K[c].some((p) => Math.abs(p[1]) > 1));
     return K;
 }
 
 // Where his feet stand while he turns: each turn of more than STEP_MIN is two steps, the foot on the turn's
 // side first, to where the turn comes to rest (so an overshoot is a twist over planted feet). Per foot (his
-// left, his right): a, the stance's turn, and h, the foot's height in its step
-function steps(pts) {
+// left, his right): a, the stance's turn, and h, the foot's height in its step. air(t): he is off the ground
+function steps(pts, air) {
     if (!pts) return null;
-    const feet = [0, 1].map(() => ({ a: [[0, 0]], h: [[0, 0]] }));
+    // (a move that starts turned, a fall out of another move: his feet are under him as it starts)
+    let at = pts[0][0] <= 0 ? pts[0][1] : 0;
+    const feet = [0, 1].map(() => ({ a: [[0, at]], h: [[0, 0]] }));
     const push = (list, t, v) => list.push([Math.max(t, list[list.length - 1][0] + 0.001), v]);
-    let at = 0;
     for (let i = 1; i < pts.length; i++) {
         if (Math.abs(pts[i][1] - pts[i - 1][1]) <= STEP_MIN) continue;
         let j = i;
@@ -123,12 +125,16 @@ function steps(pts) {
             len = Math.max(pts[i][0] - t0, 0.12),
             lead = d > 0 ? 1 : 0;
         if (Math.abs(d) < 0.02) continue;
+        // a turn off the ground (a jump that spins him, a fall): no steps, his feet go round with him
+        let up = false;
+        for (let t = t0; !up && t <= pts[i][0]; t += 0.02) up = air(t);
         [lead, 1 - lead].forEach((f, n) => {
             // one after the other: a foot is always on the ground
-            const a = t0 + len * (n ? 0.5 : 0),
-                b = t0 + len * (n ? 1 : 0.5);
+            const a = up ? t0 : t0 + len * (n ? 0.5 : 0),
+                b = up ? pts[i][0] : t0 + len * (n ? 1 : 0.5);
             push(feet[f].a, a, at);
             push(feet[f].a, b, to);
+            if (up) return;
             push(feet[f].h, a, 0);
             push(feet[f].h, (a + b) / 2, clamp(0.02 + 0.03 * Math.abs(d), 0.02, 0.055));
             push(feet[f].h, b, 0);
@@ -145,34 +151,31 @@ function boxLow(xf, B) {
     return lo;
 }
 
-// An arm whose wrist would go into the ground turns to the nearest angle that keeps it out
-function armsClear(o, xf) {
+// In a move that turns him over, an arm never goes into the ground: its wrist stops on it and the hand lies
+// down. Through the whole move the arms are given at the wrist, at the point their swing puts them, so nothing
+// pops as one touches (and blend.mjs carries one form of arm from the move's first frame to its last)
+function armsClear(o, xf, up) {
+    // (upright his arms swing free: a hand that brushes the ground in a crouch is left alone)
+    const floor = 0.02 - 0.4 * up;
     [-1, 1].forEach((sx) => {
         const c = sx > 0 ? "armR" : "armL",
             q = o[c];
         if (!q || q.a === undefined) return;
-        const high = (a) => xf.pt(idleArm(sx, a, q.bend).p)[1] >= 0.02;
-        if (high(q.a)) return;
-        for (let d = 0.15; d < 3.4; d += 0.15)
-            for (const to of [q.a + d, q.a - d]) {
-                if (to < -0.3 || to > 3.1 || !high(to)) continue;
-                // between the last angle in the ground and this one: the edge
-                let bad = to > q.a ? to - 0.15 : to + 0.15,
-                    ok = to;
-                for (let n = 0; n < 5; n++) {
-                    const mid = (bad + ok) / 2;
-                    if (high(mid)) ok = mid;
-                    else bad = mid;
-                }
-                o[c] = Object.assign({}, q, { a: ok });
-                return;
-            }
+        const I = idleArm(sx, q.a, q.bend),
+            p = xf.pt([I.p[0], I.p[1] + (o.bob || 0), I.p[2]]),
+            deep = Math.max(0, floor - p[1]);
+        const hd = xf.dir(I.hd),
+            w = [p[0], p[1] + deep, p[2]],
+            wr = xf.inv(w),
+            // the hand's tip stays over the ground too: the hand lies down as the wrist comes to it
+            tip = xf.inv([w[0] + hd[0], w[1] + Math.max(hd[1], (floor - 0.01 - w[1]) / 0.1), w[2] + hd[2]]);
+        o[c] = { wr: wr, hd: n3([tip[0] - wr[0], tip[1] - wr[1], tip[2] - wr[2]]), tilt: q.tilt || 0 };
     });
 }
 
 // The idle's slow shift of his weight from one leg to the other (the hips' sway, in body heights): he stays
 // a while on each
-function weight(t) {
+export function weight(t) {
     return 0.04 * Math.tanh(2.2 * Math.sin((TAU * t) / 11));
 }
 
@@ -199,8 +202,6 @@ function stand(o, base, R) {
     const air = Math.max(R.lift - lowest(Object.assign({}, oo, { armL: undefined, armR: undefined })), R.hop ?? -9);
     if (g < 0.001) {
         o.pos[1] = air;
-        oo.pos = o.pos;
-        armsClear(o, bodyXf(oo));
         return;
     }
     const xf = bodyXf(oo),
@@ -218,10 +219,10 @@ function stand(o, base, R) {
     });
     // the box never goes into the ground
     y = Math.max(y, -boxLow(xf, B));
-    o.pos[1] = g * y + (1 - g) * air;
+    // (leaving the ground and coming back to it, his hop is whole: the throw's parabola down to his feet)
+    o.pos[1] = g * (y + Math.max(0, R.hop ?? 0)) + (1 - g) * air;
     oo.pos = o.pos;
     const xf2 = bodyXf(oo);
-    if (g < 0.999) armsClear(o, xf2);
     [-1, 1].forEach((sx, i) => {
         const kl = legK(o, sx),
             f = feet[i];
@@ -235,9 +236,8 @@ function stand(o, base, R) {
     });
 }
 
-// A move's tracks K (tracksOf) at x seconds on the idle pose o, t seconds into the idle; base as stand()'s,
-// up as idle()'s
-export function keyPose(o, K, x, base, t, up) {
+// A move's tracks K (tracksOf) at x seconds on the idle pose o, t seconds into the idle; base as stand()'s
+export function keyPose(o, K, x, base, t) {
     const at = (c, d) => (K[c] ? track(K[c], x) : d);
     const flip = at("flip", 0),
         rollK = at("roll", 0),
@@ -247,10 +247,10 @@ export function keyPose(o, K, x, base, t, up) {
         legs = at("legs", 0);
     // on his feet: not in the air, not turned over, not sitting
     const g =
-        (1 - s01(lift / 0.04)) *
+        (1 - s01(lift / 0.08)) *
         (1 - s01(hop / 0.08)) *
-        (1 - s01((Math.abs(near(flip)) - 0.3) / 0.8)) *
-        (1 - s01((Math.abs(near(rollK)) - 0.3) / 0.8)) *
+        (1 - s01((Math.abs(near(flip)) - 0.2) / 1.1)) *
+        (1 - s01((Math.abs(near(rollK)) - 0.2) / 1.1)) *
         (1 - s01(legs / 0.5));
     o.turn += at("turn", 0);
     o.flip = flip;
@@ -269,21 +269,24 @@ export function keyPose(o, K, x, base, t, up) {
                 clamp(-0.45 * vy, -0.35, 0.8) +
                 clamp(sx * 0.07 * vr, -0.5, 0.5) +
                 clamp(0.06 * Math.abs(vt), 0, 0.6);
-        o[c] = Object.assign({}, K[c] ? { bend: 0.15 - clamp(0.07 * vel(K[c], x, 0.08), -0.5, 0.5) } : cur, {
-            a: clamp(a, -0.3, 3.1),
+        o[c] = Object.assign({}, K[c] ? { bend: 0.15 - clamp(0.07 * vel(K[c], x, 0.16), -0.5, 0.5) } : cur, {
+            // (up to straight overhead, where it slows to a stop: an arm thrown up comes back down with no snap)
+            a: Math.max(-0.3, a < 2.7 ? a : 2.7 + 0.4 * Math.tanh((a - 2.7) / 0.4)),
         });
     });
     Object.assign(o.screen, MOODS[step(K.mood, x)] || {});
+    // standing, his weight is on a leg as in the idle: a move starts from it and ends on it
+    const ws = g * weight(t);
     stand(o, base, {
         g: g,
         // the hips answer the lean at once, the box follows on its spring: the lean starts from below
-        roll: K.roll ? rollK + g * (sprung(K.roll, x, BOX_SPRING) - rollK) : 0,
+        roll: (K.roll ? rollK + g * (sprung(K.roll, x, BOX_SPRING) - rollK) : 0) + 0.9 * ws,
         lean: K.lean ? leanK + g * (sprung(K.lean, x, BOX_SPRING) - leanK) : 0,
         rollLead: rollK,
         leanLead: leanK,
-        sway: at("sway", 0) + g * (up ?? 1) * weight(t),
+        sway: at("sway", 0) + ws,
         fwd: at("fwd", 0),
-        dip: at("dip", 0),
+        dip: at("dip", 0) + 0.2 * Math.abs(ws),
         lift: lift,
         hop: hop,
         vx: vel(K.sway, x, 0.1),
@@ -291,23 +294,31 @@ export function keyPose(o, K, x, base, t, up) {
         footA: K.feet ? [track(K.feet[0].a, x), track(K.feet[1].a, x)] : [0, 0],
         footH: K.feet ? [track(K.feet[0].h, x), track(K.feet[1].h, x)] : [0, 0],
     });
+    if (K.over)
+        armsClear(
+            o,
+            bodyXf(Object.assign({}, o, { turn: o.turn + base })),
+            (1 - s01(Math.abs(near(flip)) / 0.3)) * (1 - s01(Math.abs(near(rollK)) / 0.3)),
+        );
     o.real = true;
     // his shadow comes in and goes with the move
     o.shadow = smooth(Math.min(1, x / 0.25, (K.len - x) / 0.25));
 }
 
 // The idle pose o (t seconds in) on planted feet: his sway is a twist over them, his weight shifts from a leg
-// to the other. A: the lean to listen (attendStep), G: the pointer's hold (grabStep), yaw: the drag's turn,
-// T: the pose while he thinks (attendStep too), up: how long he has stood (0 just up from a dance, a seat or
-// the board: his weight is still in the middle; 1 after a moment)
+// to the other; a pose that lifts the box (a formula's hop, the dance on the spot) takes his feet up with it.
+// A: the lean to listen (attendStep), G: the pointer's hold (grabStep), yaw: the drag's turn, T: the pose while
+// he thinks (attendStep too)
 const CHIN = [0.19, LEG + 0.2, D / 2 + 0.07];
-export function idle(o, t, base, A, G, yaw, T, up) {
+export function idle(o, t, base, A, G, yaw, T) {
     const aw = A ? A.w : 0,
         top = A ? A.top : 0,
         th = T ? T.w : 0,
         thTop = T ? T.top : 0,
         thArm = T ? clamp(T.arm, 0, 1) : 0,
-        ws = (up ?? 1) * (1 - thArm) * weight(t),
+        ws = (1 - thArm) * weight(t),
+        // over his breath's rise, the box goes up with his feet under it
+        hop = Math.max(0, (o.bob || 0) - 0.008),
         held = G ? G.arm : 0,
         g = G ? 1 - s01(G.lift / 0.03) : 1;
     // listening: he leans to the chat he faces, his head cocked, a hand up by his ear
@@ -347,7 +358,7 @@ export function idle(o, t, base, A, G, yaw, T, up) {
         vx: 0,
         vz: 0,
         footA: G ? [G.fy[0] - yaw, G.fy[1] - yaw] : [0, 0],
-        footH: [(G ? G.fh[0] : 0) + tap, G ? G.fh[1] : 0],
+        footH: [(G ? G.fh[0] : 0) + tap + hop, (G ? G.fh[1] : 0) + hop],
     });
 }
 
@@ -395,6 +406,7 @@ export function attendStep(S, dt, on) {
 // The pointer picks him up and lets him go: lift (off the ground), sq and dip (the landing's squash, the
 // knees taking it), arm (startled), and his feet: fy, each foot's turn (they trail in the air, and step
 // after his turn on the ground), fh its height
+const FOOT_LAG = 1.1;
 export function grabInit() {
     return {
         held: false,
@@ -458,8 +470,10 @@ export function grabStep(S, dt, held, yaw, yawVel) {
             S.last = s.i;
             S.st = null;
         }
-        return;
     }
+    // a turn faster than his steps drags his feet round: a leg is never left further behind than it reaches
+    for (const i of [0, 1]) S.fy[i] = clamp(S.fy[i], yaw - FOOT_LAG, yaw + FOOT_LAG);
+    if (s) return;
     // a foot too far from his turn steps after it, the other one next
     const e = [Math.abs(yaw - S.fy[0]), Math.abs(yaw - S.fy[1])],
         i = e[S.last] > e[1 - S.last] + 0.05 ? S.last : 1 - S.last;
@@ -483,195 +497,4 @@ export function busy(A, G) {
         Math.abs(G.vs) + Math.abs(G.vd) + Math.abs(G.va) + Math.abs(A.v) > 0.02 ||
         Math.abs(A.w - A.arm) > 0.01
     );
-}
-
-// The dance and the skateboard: the box trails what the hips do, he stretches as he flies and squashes as the
-// ground stops him, his hands trail. p1 and p2: the same pose LAG and 2 LAG seconds earlier
-export const LAG = 0.05;
-export function follow(o, p1, p2) {
-    if (!o.pos || !p1.pos || !p2.pos) return;
-    const hy = (q) => q.pos[1] + (q.bob || 0),
-        vx = (o.pos[0] - p1.pos[0]) / LAG,
-        vz = (o.pos[2] - p1.pos[2]) / LAG,
-        vy = (hy(o) - hy(p1)) / LAG,
-        acc = (vy - (hy(p1) - hy(p2)) / LAG) / LAG;
-    // the hips' speed in his own frame (x to his right, z to his front)
-    const c = Math.cos(o.turn),
-        s = Math.sin(o.turn),
-        bx = vx * c - vz * s,
-        bz = vx * s + vz * c;
-    o.roll = (o.roll || 0) + clamp(0.09 * bx, -0.08, 0.08);
-    o.lean = (o.lean || 0) - clamp(0.07 * bz, -0.06, 0.06);
-    o.sq = clamp((o.sq || 1) * (1 + clamp(0.05 * Math.abs(vy), 0, 0.06) - clamp(0.003 * acc, 0, 0.1)), 0.7, 1.3);
-    for (const k of ["armL", "armR"]) {
-        const q = o[k];
-        if (q?.wr)
-            o[k] = Object.assign({}, q, {
-                wr: [
-                    q.wr[0] - clamp(0.03 * bx, -0.04, 0.04),
-                    q.wr[1] - clamp(0.04 * vy, -0.05, 0.05),
-                    q.wr[2] - clamp(0.03 * bz, -0.04, 0.04),
-                ],
-            });
-        else if (q?.a !== undefined) o[k] = Object.assign({}, q, { a: clamp(q.a - 0.35 * vy, -0.3, 3.1) });
-    }
-}
-
-// The named moves played with weight (the others keep moves.mjs's keys, and still get keyPose's balance): the
-// same lengths and the same moments (the faces of the gags, the comic freeze frames) as moves.mjs's
-// biome-ignore format: tables of keys and data read best as rows
-export const MOVES = {
-    // hey: winds up away from the viewer, whips round past him and settles; breathes in, back and down, then
-    // throws the HEY ! at him, arms flying, and holds
-    "hey": [{ "t": 0.12, "turn": 0.12, "dip": 0.035, "sq": 0.96, "armL": 0.3, "armR": 0.3 },
-            { "t": 0.32, "turn": -1.02, "dip": 0, "sq": 1.04, "armL": 0.8, "armR": 0.8 },
-            { "t": 0.46, "turn": -0.86, "sq": 0.98, "armL": 0.4, "armR": 0.4 },
-            { "t": 0.6, "turn": -0.9, "sq": 1, "roll": 0, "lean": 0 },
-            { "t": 1.12, "turn": -0.9, "lean": 0, "dip": 0, "sq": 1 },
-            { "t": 1.26, "lean": -0.1, "dip": 0.04, "sq": 0.94, "armL": 0.25, "armR": 0.25 },
-            { "t": 1.36, "lean": 0.17, "dip": 0, "sq": 1.08, "roll": 0.1, "armL": 1.5, "armR": 1.9, "ease": "out" },
-            { "t": 1.5, "lean": 0.11, "sq": 0.98, "roll": 0.08, "armL": 1.2, "armR": 1.6 },
-            { "t": 1.62, "lean": 0.12, "sq": 1 },
-            { "t": 1.9, "turn": -0.9, "roll": 0.07, "lean": 0.1, "armL": 1.1, "armR": 1.5 }],
-    // rizz: a small wind-up, the pivot past the viewer and back, then as the face lands he drops back into the
-    // cool lean, hips first, a hand on his hip
-    "rizz": [{ "t": 0.12, "turn": 0.07, "dip": 0.03, "sq": 0.97 },
-             { "t": 0.3, "turn": -0.4, "dip": 0, "sq": 1.02 },
-             { "t": 0.44, "turn": -0.3 },
-             { "t": 0.55, "turn": -0.32, "roll": 0, "lean": 0 },
-             { "t": 0.68, "lean": -0.13, "roll": 0.1, "sq": 0.97, "dip": 0.02, "armL": 0.3, "armR": 0.85 },
-             { "t": 0.84, "lean": -0.08, "roll": 0.07, "sq": 1.01, "dip": 0.01 },
-             { "t": 1.5, "lean": -0.09, "roll": 0.075, "sq": 1, "armR": 0.8 },
-             { "t": 2.1, "turn": -0.32, "roll": 0.06, "lean": -0.07, "dip": 0.01, "armL": 0.3, "armR": 0.85 }],
-    // looks one way then the other: each time a small wind-up, his feet step round, he cranes to see
-    "look_around": [{ "t": 0.12, "turn": 0.1, "dip": 0.02 },
-                    { "t": 0.42, "turn": -0.92, "dip": 0, "lean": 0.12, "roll": -0.05, "armL": 0.7, "armR": 0.5 },
-                    { "t": 0.58, "turn": -0.8, "lean": 0.1 },
-                    { "t": 1.0, "turn": -0.84, "lean": 0.11, "roll": -0.04, "dip": 0 },
-                    { "t": 1.14, "turn": -0.95, "dip": 0.025, "lean": 0.03 },
-                    { "t": 1.58, "turn": 0.92, "dip": 0, "lean": 0.14, "roll": 0.05, "armL": 0.5, "armR": 0.8 },
-                    { "t": 1.74, "turn": 0.8, "lean": 0.11 },
-                    { "t": 2.2, "turn": 0.85, "lean": 0.13, "roll": 0.04, "mood": "surprised" },
-                    { "t": 2.45, "turn": 0.9, "lean": -0.05, "sq": 1.04 },
-                    { "t": 2.7, "turn": 0, "lean": 0, "roll": 0, "sq": 1, "mood": "happy" }],
-    // spin: winds up the other way, knees bent, then round once on his feet in quick steps, the foot on the
-    // turn's side first each time, his arms flung out; he goes past the turn (a twist over planted feet), and
-    // comes back
-    "spin": [{ "t": 0.15, "turn": -0.24, "dip": 0.05, "sq": 0.94, "armL": 0.9, "armR": 0.25 },
-             { "t": 0.34, "turn": 1.57, "dip": 0.02, "sq": 1.03, "armL": 0.6, "armR": 0.9 },
-             { "t": 0.5, "turn": 3.14, "dip": 0.03, "sq": 1 },
-             { "t": 0.66, "turn": 4.71, "dip": 0.02 },
-             { "t": 0.84, "turn": 6.5, "dip": 0.045, "sq": 0.95, "roll": -0.05, "armL": 1.1, "armR": 0.7 },
-             { "t": 0.98, "turn": 6.25, "dip": 0, "sq": 1.03, "roll": 0.02 },
-             { "t": 1.1, "turn": 6.283, "sq": 1, "roll": 0 }],
-    "backflip": flipKeys(-1),
-    "frontflip": flipKeys(1),
-};
-// A flip (s: 1 forward, -1 backward): the crouch on bent knees, arms back; he explodes up stretched, arms
-// thrown; his middle flies a throw's parabola (hop) while he turns about it, legs tucked; down faster and
-// faster, feet first; the knees take the landing, squashed, a little past upright; up out of it, arms out
-// for his balance
-// biome-ignore format: tables of keys and data read best as rows
-function flipKeys(s) {
-    const up = s < 0 ? 2.9 : 0.3, mood = s < 0 ? "happy" : "surprised";
-    return [{ "t": 0.3, "dip": 0.09, "sq": 0.86, "hop": 0, "legs": 0, "flip": -s * 0.14, "armL": 3 - up, "armR": 3 - up },
-            { "t": 0.4, "dip": 0, "sq": 1.14, "hop": 0, "legs": 0, "flip": s * 0.2, "armL": up, "armR": up, "mood": mood },
-            { "t": 0.56, "legs": 0.9 },
-            { "t": 0.76, "hop": 0.2, "flip": s * 3.2, "sq": 1, "armL": 2.3, "armR": 2.3, "ease": { "hop": "out" } },
-            { "t": 0.93, "legs": 0.9 },
-            { "t": 1.07, "legs": 0 },
-            { "t": 1.12, "hop": 0, "legs": 0, "flip": s * 6.12, "sq": 1.08, "armL": 2.6, "armR": 2.6, "mood": "happy", "ease": { "hop": "in" } },
-            { "t": 1.19, "dip": 0.09, "sq": 0.84, "flip": s * 6.38, "armL": 0.9, "armR": 0.9 },
-            { "t": 1.36, "dip": 0, "sq": 1.05, "flip": s * 6.22, "armL": 1.7, "armR": 1.7 },
-            { "t": 1.6, "sq": 1, "flip": s * 6.283, "armL": 0.45, "armR": 0.45 }];
-}
-
-// The falls, as acts.mjs's fallKeys (s: the side of the pull; the hit at the same time, up again at the same
-// time) with weight: he tips slowly, arms windmilling, then faster and faster; the hit squashes him for a few
-// frames, he bounces once, his legs and arms keep going and flop; he lies there; to get up he winds up the
-// other way, rocks onto his feet past upright, knees bent, and settles
-// biome-ignore format: tables of keys and data read best as rows
-export function fallKeys(kind, s) {
-    // the bounce after a hit at t on the channel c (its value lying: v), then lying still until t1
-    const thud = (t, c, v, back) => [{ "t": t + 0.04, "sq": 0.8 },
-                                     { "t": t + 0.14, "sq": 1.07, "lift": 0.05, [c]: v - back, "ease": { "lift": "out" } },
-                                     { "t": t + 0.26, "sq": 0.93, "lift": 0, [c]: v, "ease": { "lift": "in" } },
-                                     { "t": t + 0.38, "sq": 1.02, "armL": 2.5, "armR": 2.5 },
-                                     { "t": t + 0.5, "sq": 1, "mood": "tired" }];
-    // up from lying on c at v, between t and t + 0.8: the wind-up (further over by w), the swing onto his
-    // feet past upright (to end + over), back, and still
-    const up = (t, c, v, w, end, over) => [{ "t": t + 0.18, [c]: v + w, "sq": 0.97, "armL": 2.95, "armR": 2.95 },
-                                           { "t": t + 0.48, [c]: end + over, "lift": 0, "legs": 0, "dip": 0.06, "sq": 0.93, "armL": 1.3, "armR": 1.3, "sway": 0, "fwd": 0 },
-                                           { "t": t + 0.64, [c]: end - over * 0.35, "dip": 0, "sq": 1.04, "armL": 0.8, "armR": 0.8 },
-                                           { "t": t + 0.8, [c]: end, "sq": 1, "armL": 0.45, "armR": 0.45 }];
-    switch (kind) {
-    case "back": return [{ "t": 0.15, "flip": -0.16, "sq": 1.03, "armL": 2.2, "armR": 1.6, "mood": "surprised" },
-                         { "t": 0.4, "flip": -P, "lift": 0, "sq": 0.84, "legs": 0.3, "fwd": -0.14, "armL": 2.9, "armR": 2.9, "ease": "in" }]
-                 .concat(thud(0.4, "flip", -P, -0.1), [{ "t": 0.56, "legs": 0.75 }, { "t": 1.0, "legs": 0.1 },
-                         { "t": 1.5, "flip": -P, "lift": 0, "sq": 1, "legs": 0.1, "fwd": -0.14, "armL": 2.4, "armR": 2.4, "mood": "tired" },
-                         { "t": 1.6, "legs": 0.5 }], up(1.5, "flip", -P, -0.28, 0, 0.16)).sort((a, b) => a.t - b.t);
-    case "belly": return [{ "t": 0.15, "flip": 0.16, "sq": 1.03, "armL": 1.6, "armR": 2.2, "mood": "surprised" },
-                          { "t": 0.4, "flip": P, "lift": 0, "sq": 0.84, "fwd": 0.14, "armL": 2.7, "armR": 2.7, "ease": "in" }]
-                  .concat(thud(0.4, "flip", P, 0.09),
-                          [{ "t": 1.5, "flip": P, "lift": 0, "sq": 1, "fwd": 0.14, "armL": 2.4, "armR": 2.4, "mood": "tired" }],
-                          up(1.5, "flip", P, 0.06, 0, -0.14));
-    case "side": return [{ "t": 0.15, "roll": s * 0.18, "sq": 1.03, "armL": s > 0 ? 1.0 : 2.3, "armR": s > 0 ? 2.3 : 1.0, "mood": "surprised" },
-                         { "t": 0.4, "roll": s * P, "lift": 0, "sq": 0.84, "sway": -s * 0.14, "armL": 2.9, "armR": 2.9, "ease": "in" }]
-                 .concat(thud(0.4, "roll", s * P, s * 0.1),
-                         [{ "t": 1.5, "roll": s * P, "lift": 0, "sq": 1, "sway": -s * 0.14, "armL": 2.4, "armR": 2.4, "mood": "tired" }],
-                         up(1.5, "roll", s * P, s * 0.24, 0, -s * 0.15));
-    // he is thrown up, rolls over once about his middle as it flies its parabola, legs tucked (he goes
-    // through upright lower than he stands), and lands on his side
-    case "roll": return [{ "t": 0.07, "roll": s * 0.12, "hop": 0, "legs": 0, "sq": 1.04, "armL": 2.0, "armR": 2.0, "mood": "surprised" },
-                         { "t": 0.25, "roll": s * 2.4, "hop": 0.14, "legs": 0.9, "sq": 1, "sway": -s * 0.06, "ease": { "hop": "out" } },
-                         { "t": 0.47, "legs": 0.9 },
-                         { "t": 0.55, "roll": s * (TAU + P), "hop": -0.42, "lift": 0, "legs": 0.3, "sq": 0.84, "sway": -s * 0.16, "armL": 2.9, "armR": 2.9, "ease": { "hop": "in" } }]
-                 .concat(thud(0.55, "roll", s * (TAU + P), s * 0.08),
-                         [{ "t": 0.8, "legs": 0 }, { "t": 1.5, "roll": s * (TAU + P), "hop": -0.42, "lift": 0, "sq": 1, "sway": -s * 0.16, "armL": 2.4, "armR": 2.4, "mood": "tired" }],
-                         up(1.5, "roll", s * (TAU + P), s * 0.24, s * TAU, -s * 0.15)).sort((a, b) => a.t - b.t);
-    // head first: he wobbles on his head, legs kicking (gag()), topples onto his back and the swing takes him
-    // up onto his feet
-    case "head": return [{ "t": 0.14, "flip": 0.2, "sq": 1.03, "dip": 0.02, "armL": 2.0, "armR": 2.0, "mood": "surprised" },
-                         { "t": 0.4, "flip": Math.PI, "turn": 0.6, "lift": 0, "sq": 0.82, "fwd": 0.1, "armL": 2.9, "armR": 2.9, "ease": "in" },
-                         { "t": 0.44, "sq": 0.78 },
-                         { "t": 0.54, "sq": 1.08, "lift": 0.04, "roll": 0, "ease": { "lift": "out" } },
-                         { "t": 0.64, "sq": 0.94, "lift": 0, "roll": 0.09, "ease": { "lift": "in" } },
-                         { "t": 0.8, "sq": 1.01, "roll": -0.07 }, { "t": 0.98, "sq": 1, "roll": 0.05 }, { "t": 1.16, "roll": -0.03 },
-                         { "t": 1.35, "flip": Math.PI, "turn": 0.6, "roll": 0, "fwd": 0.1, "mood": "tired" },
-                         { "t": 1.5, "flip": Math.PI - 0.1 },
-                         { "t": 1.72, "flip": 3 * P - 0.25, "sq": 0.9, "armL": 2.6, "armR": 2.6, "ease": "in" },
-                         { "t": 2.0, "flip": TAU + 0.15, "turn": 0.2, "lift": 0, "dip": 0.07, "sq": 0.92, "fwd": 0, "armL": 1.3, "armR": 1.3 },
-                         { "t": 2.1, "flip": TAU - 0.05, "dip": 0, "sq": 1.04 },
-                         { "t": 2.2, "flip": TAU, "turn": 0, "sq": 1, "armL": 0.45, "armR": 0.45 }];
-    // on his back with a big bounce and a small one, stars round his head; up on wobbly legs
-    case "dizzy": return [{ "t": 0.15, "flip": -0.16, "sq": 1.03, "armL": 2.2, "armR": 1.6, "mood": "surprised" },
-                          { "t": 0.4, "flip": -P, "lift": 0, "sq": 0.82, "legs": 0.3, "fwd": -0.14, "armL": 2.9, "armR": 2.9, "ease": "in" },
-                          { "t": 0.44, "sq": 0.78 },
-                          { "t": 0.58, "lift": 0.14, "flip": -1.28, "sq": 1.08, "legs": 0.8, "armL": 3.05, "armR": 3.05, "ease": { "lift": "out" } },
-                          { "t": 0.74, "lift": 0, "flip": -P, "sq": 0.88, "mood": "dizzy", "ease": { "lift": "in" } },
-                          { "t": 0.82, "lift": 0.035, "sq": 1.04, "legs": 0.5, "ease": { "lift": "out" } },
-                          { "t": 0.9, "lift": 0, "sq": 0.96, "ease": { "lift": "in" } },
-                          { "t": 1.02, "sq": 1, "legs": 0.15, "armL": 2.5, "armR": 2.5 },
-                          { "t": 2.0, "flip": -P, "lift": 0, "sq": 1, "legs": 0.1, "fwd": -0.14, "armL": 2.4, "armR": 2.4, "mood": "dizzy" },
-                          { "t": 2.18, "flip": -P - 0.26, "legs": 0.85, "sq": 0.97, "armL": 3.0, "armR": 3.0 },
-                          { "t": 2.42, "flip": 0.14, "roll": 0.1, "legs": 0, "lift": 0, "dip": 0.06, "sq": 0.93, "fwd": 0, "armL": 1.4, "armR": 1.0 },
-                          { "t": 2.56, "flip": -0.04, "roll": -0.08, "dip": 0, "sq": 1.03, "armL": 0.9, "armR": 1.3 },
-                          { "t": 2.7, "flip": 0, "roll": 0, "sq": 1, "armL": 0.45, "armR": 0.45 }];
-    // on his bottom: his feet shoot out from under him, he lands sitting with a small bounce, his arms after;
-    // up: he rocks back, pops up off his hands, tucks his legs under and drops onto bent knees
-    default: return [{ "t": 0.12, "flip": -0.1, "sq": 1.03, "armL": 1.9, "armR": 1.9, "mood": "surprised" },
-                     { "t": 0.24, "lift": 0.14, "legs": 0.6, "flip": -0.16, "ease": { "lift": "out" } },
-                     { "t": 0.4, "lift": 0, "legs": 1, "flip": -0.12, "sq": 0.82, "armL": 1.2, "armR": 1.2, "ease": { "lift": "in" } },
-                     { "t": 0.44, "sq": 0.78 },
-                     { "t": 0.53, "sq": 1.06, "lift": 0.03, "armL": 1.9, "armR": 1.9, "ease": { "lift": "out" } },
-                     { "t": 0.63, "sq": 0.95, "lift": 0, "ease": { "lift": "in" } },
-                     { "t": 0.75, "sq": 1.01, "armL": 0.7, "armR": 0.7 }, { "t": 0.86, "sq": 1, "flip": -0.05, "mood": "tired" },
-                     { "t": 1.5, "lift": 0, "legs": 1, "flip": -0.05, "sq": 1, "armL": 0.6, "armR": 0.6, "mood": "tired" },
-                     { "t": 1.66, "flip": -0.16, "sq": 0.9, "armL": 0.2, "armR": 0.2 },
-                     { "t": 1.84, "lift": 0.17, "legs": 0.7, "flip": 0.06, "sq": 1.1, "armL": 2.2, "armR": 2.2, "ease": { "lift": "out" } },
-                     { "t": 2.04, "lift": 0, "legs": 0, "flip": 0.04, "sq": 1.04, "ease": { "lift": "in" } },
-                     { "t": 2.1, "dip": 0.07, "sq": 0.86, "armL": 0.8, "armR": 0.8 },
-                     { "t": 2.22, "dip": 0, "sq": 1.04, "flip": 0 },
-                     { "t": 2.3, "sq": 1, "armL": 0.45, "armR": 0.45 }];
-    }
 }

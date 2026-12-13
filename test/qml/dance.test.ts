@@ -90,8 +90,11 @@ test('nothing jumps from one frame to the next, between moves or between sets', 
           for (const k of ['a', 'fw', 'bend', 'r', 'tilt'])
             assert.ok(Math.abs(P[s][k] - prev[s][k]) < 0.4, `${s}.${k} jumps at beat ${b.toFixed(2)}`);
         for (const s of ['fL', 'fR'])
-          for (const k of ['x', 'z', 'h', 'v'])
+          for (const k of ['x', 'z', 'h', 'v']) {
+            // (a foot in the air turns as fast as the spin's steps take it round)
+            if (k === 'v' && (P[s].h > 0 || prev[s].h > 0)) continue;
             assert.ok(Math.abs(P[s][k] - prev[s][k]) < 0.06, `${s}.${k} jumps at beat ${b.toFixed(2)}`);
+          }
         prev = P;
       }
     }

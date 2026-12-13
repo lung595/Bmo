@@ -10,8 +10,6 @@ Item {
     // Settings › Motion, and what the chat is doing
     property alias poseRate: face.poseRate
     property alias comic: face.comic
-    // the realistic-motion prototype (Face.realism): he leans to listen on his own feet
-    property alias realism: face.realism
     property alias dancing: face.dancing
     property alias talking: face.talking
     // the music: Dance while thinking, a video on (he sits and watches), its picture, playing or paused, and
@@ -127,14 +125,7 @@ Item {
                 font.weight: Font.Bold
             }
         }
+        // he leans in on his own feet (realism.mjs)
         listening: box.listening
-        rotation: box.listening && !face.realism ? 7 : 0
-        transformOrigin: Item.Bottom
-        Behavior on rotation {
-            SpringAnimation {
-                spring: 3
-                damping: 0.3
-            }
-        }
     }
 }

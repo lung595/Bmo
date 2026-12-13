@@ -9,8 +9,9 @@ import { D, H, LEG, W } from "./dimensions.mjs";
 import { clamp, lerp, n3, sstep } from "./geometry.mjs";
 import { textWidth } from "./lettering.mjs";
 import { legK, smooth, track } from "./motion.mjs";
-import { keyPose, MOODS, tracksOf } from "./poses.mjs";
+import { MOODS } from "./poses.mjs";
 import { bodyXf } from "./projection.mjs";
+import { keyPose, tracksOf } from "./realism.mjs";
 import { HOME } from "./swap.mjs";
 
 var PI = Math.PI,
@@ -50,7 +51,7 @@ function fitSize(word) {
 
 // The act laid out: names (tricks, or none for one at random), bail (the index of the trick that fails, -1
 // none, undefined: each fails one time in six), rnd (Math.random or a test's). Times in seconds into the act
-function plan(names, bail, rnd, real) {
+function plan(names, bail, rnd) {
     rnd = rnd || Math.random;
     var list = (Array.isArray(names) ? names : names ? [names] : [])
         .filter(function (n) {
@@ -78,7 +79,7 @@ function plan(names, bail, rnd, real) {
         br += k.roll || 0;
         t += k.len + GAP;
     });
-    var P = { segs: segs, exit: t, h: h, bh: bh, br: br, bail: null, len: t + EXIT, moments: [], real: !!real };
+    var P = { segs: segs, exit: t, h: h, bh: bh, br: br, bail: null, len: t + EXIT, moments: [] };
     if (bail >= 0) {
         var sg = segs[bail],
             tk = TRICKS[sg.name],
@@ -150,8 +151,7 @@ function easeOut(u) {
 
 // The state x seconds into the act (outside a fall): the body (y: his feet's height when they stand,
 // turn, lean, roll, sq, arms, mood), each foot (c: on what is under it, raise: tucked up, dx: out along
-// the board), the board in this frame and w (how much the act holds him rather than the idle). P.real
-// (Face.realism): the same act with weight (crouch: how far his knees bend)
+// the board), the board in this frame and w (how much the act holds him rather than the idle); crouch: how far his knees bend
 function stateAt(P, x) {
     var S = {
         y: DECK_Y,
@@ -176,43 +176,73 @@ function stateAt(P, x) {
         S.board.p = [d, DECK_Y, 0];
         S.board.spin = (d + 2.5) / 0.03;
         var v = clamp((x - 0.3) / 0.65, 0, 1);
-        S.y = x < 0.3 ? 0 : DECK_Y * smooth(v) + 0.2 * Math.sin(PI * v);
+        // he bends his knees and swings his arms back, jumps (his middle flies a throw's
+        // parabola, knees up), lands on bent knees, squashed, his arms dropping after him, and finds
+        // his balance
+        var kn = 0.018 * bump(x, 0.36, 0.93);
+        S.y = x < 0.3 ? 0 : DECK_Y * v + 0.2 * 4 * v * (1 - v) + kn;
+        S.crouch =
+            kn +
+            tr(
+                [
+                    [0, 0],
+                    [0.26, 0.04],
+                    [0.34, 0],
+                    [0.94, 0],
+                    [1.03, 0.045],
+                    [1.2, -0.005],
+                    [1.4, 0],
+                ],
+                x,
+            );
         S.sq = tr(
             [
                 [0, 1],
-                [0.1, 1],
-                [0.28, 0.88],
-                [0.38, 1.06],
-                [0.65, 1],
-                [0.93, 1],
-                [1.01, 0.9],
-                [1.3, 1],
+                [0.26, 0.9],
+                [0.36, 1.1],
+                [0.62, 1.02],
+                [0.93, 1.05],
+                [1.0, 0.88],
+                [1.16, 1.04],
+                [1.4, 1],
             ],
             x,
         );
         S.lean = tr(
             [
                 [0, 0],
-                [0.28, 0.1],
-                [0.45, -0.03],
-                [0.93, 0],
-                [1.01, 0.06],
-                [1.35, 0],
+                [0.26, 0.12],
+                [0.4, -0.05],
+                [0.9, 0.02],
+                [1.03, 0.11],
+                [1.2, -0.02],
+                [1.4, 0],
             ],
             x,
         );
-        var a = tr(
+        S.roll = tr(
+            [
+                [0, 0],
+                [0.95, 0],
+                [1.06, -0.05],
+                [1.22, 0.025],
+                [1.4, 0],
+            ],
+            x,
+        );
+        S.armL = tr(
             [
                 [0, 0.45],
-                [0.28, 0.3],
-                [0.45, 1.7],
-                [0.92, 1.3],
-                [1.4, 0.5],
+                [0.26, 0.12],
+                [0.5, 1.9],
+                [0.93, 1.35],
+                [1.04, 0.75],
+                [1.18, 1.3],
+                [1.42, 0.5],
             ],
             x,
         );
-        S.armL = a;
-        S.armR = a + 0.15 * bump(x, 0.35, 1.2);
+        S.armR = S.armL + 0.3 * bump(x, 0.95, 1.42);
         var c = tr(
             [
                 [0, 1],
@@ -228,75 +258,6 @@ function stateAt(P, x) {
         S.w = smooth(clamp(x / 0.3, 0, 1));
         S.mood = x < 0.35 ? "" : "happy";
         S.fx = dust(x - 0.95, [0, 0, 0], 0.6);
-        if (P.real) {
-            // with weight: he bends his knees and swings his arms back, jumps (his middle flies a throw's
-            // parabola, knees up), lands on bent knees, squashed, his arms dropping after him, and finds
-            // his balance
-            var kn = 0.05 * bump(x, 0.36, 0.93);
-            S.y = x < 0.3 ? 0 : DECK_Y * v + 0.2 * 4 * v * (1 - v) + kn;
-            S.crouch =
-                kn +
-                tr(
-                    [
-                        [0, 0],
-                        [0.26, 0.08],
-                        [0.34, 0],
-                        [0.94, 0],
-                        [1.03, 0.085],
-                        [1.2, -0.006],
-                        [1.4, 0],
-                    ],
-                    x,
-                );
-            S.sq = tr(
-                [
-                    [0, 1],
-                    [0.26, 0.9],
-                    [0.36, 1.1],
-                    [0.62, 1.02],
-                    [0.93, 1.05],
-                    [1.0, 0.86],
-                    [1.16, 1.04],
-                    [1.4, 1],
-                ],
-                x,
-            );
-            S.lean = tr(
-                [
-                    [0, 0],
-                    [0.26, 0.12],
-                    [0.4, -0.05],
-                    [0.9, 0.02],
-                    [1.03, 0.11],
-                    [1.2, -0.02],
-                    [1.4, 0],
-                ],
-                x,
-            );
-            S.roll = tr(
-                [
-                    [0, 0],
-                    [0.95, 0],
-                    [1.06, -0.05],
-                    [1.22, 0.025],
-                    [1.4, 0],
-                ],
-                x,
-            );
-            S.armL = tr(
-                [
-                    [0, 0.45],
-                    [0.26, 0.12],
-                    [0.5, 1.9],
-                    [0.93, 1.35],
-                    [1.04, 0.75],
-                    [1.18, 1.3],
-                    [1.42, 0.6],
-                ],
-                x,
-            );
-            S.armR = S.armL + 0.3 * bump(x, 0.95, 1.42);
-        }
         return S;
     }
     for (var i = 0; i < P.segs.length; i++) {
@@ -305,7 +266,7 @@ function stateAt(P, x) {
             S.turn = sg.h;
             S.board.yaw = sg.bh;
             S.board.roll = sg.br;
-            if (x >= sg.t0) trick(S, TRICKS[sg.name], x - sg.t0, sg, P.real);
+            if (x >= sg.t0) trick(S, TRICKS[sg.name], x - sg.t0, sg);
             return S;
         }
     }
@@ -323,36 +284,48 @@ function dust(u, p, k) {
 }
 
 // One trick, x seconds into it, from where the segment sg starts (his heading h, the board's bh and br)
-function trick(S, k, x, sg, real) {
+function trick(S, k, x, sg) {
     var h = sg.h;
     if (k.ground) {
-        groundTrick(S, k, x, sg, real);
+        groundTrick(S, k, x, sg);
         return;
     }
     var L = k.len;
-    // the jump: up just before the pop (0.2), back on the deck at LAND; a flat top, so he hangs while the
-    // board turns well under his feet, his legs long under him. With weight: his middle flies a throw's
-    // parabola, and his knees come up under him while the board turns
-    var hang = real
-            ? function (x) {
-                  var u = clamp((x - 0.22) / (LAND - 0.22), 0, 1);
-                  return 1.1 * k.air * 4 * u * (1 - u) + 0.06 * bump(x, 0.3, LAND - 0.02);
-              }
-            : function (x) {
-                  var u = clamp((x - 0.2) / (LAND - 0.2), 0, 1);
-                  return k.air * (1 - Math.pow(1 - 2 * u, 4));
-              },
+    // the jump: his middle flies a throw's parabola to the deck (LAND), from the push of his legs: he is well
+    // up when the tail snaps down, and his knees come up under him while the board turns
+    var hang = function (x) {
+            var u = clamp((x - 0.12) / (LAND - 0.12), 0, 1);
+            return (k.air - 0.03) * 4 * u * (1 - u) + 0.03 * bump(x, 0.3, LAND - 0.02);
+        },
         lift = hang(x);
     S.y = DECK_Y + lift;
+    // a deep crouch, arms swung back; he throws himself up stretched, his arms after him; they
+    // float at the top; he reaches for the deck with his legs, his knees take the landing a moment after the
+    // squash, his arms drop and come out again for his balance, and he rises a little past his height
+    S.crouch =
+        0.03 * bump(x, 0.3, LAND - 0.02) +
+        tr(
+            [
+                [0, 0],
+                [0.1, 0.045],
+                [0.18, -0.006],
+                [0.3, 0],
+                [LAND - 0.02, 0],
+                [LAND + 0.08, 0.045],
+                [L - 0.07, -0.005],
+                [L, 0],
+            ],
+            x,
+        );
     S.sq = tr(
         [
             [0, 1],
-            [0.22, 0.88],
-            [0.3, 1.08],
-            [0.5, 1],
-            [LAND - 0.02, 1],
-            [LAND + 0.04, 0.88],
-            [1.02, 1.04],
+            [0.1, 0.88],
+            [0.2, 1.1],
+            [0.5, 1.02],
+            [LAND - 0.03, 1.06],
+            [LAND + 0.05, 0.87],
+            [L - 0.09, 1.04],
             [L, 1],
         ],
         x,
@@ -360,27 +333,33 @@ function trick(S, k, x, sg, real) {
     S.lean = tr(
         [
             [0, 0],
-            [0.22, 0.12],
-            [0.32, -0.04],
-            [0.6, 0.04],
-            [LAND, 0.1],
+            [0.1, 0.13],
+            [0.22, -0.06],
+            [0.5, 0.03],
+            [LAND - 0.02, 0.05],
+            [LAND + 0.07, 0.13],
+            [L - 0.07, -0.02],
             [L, 0],
         ],
         x,
     );
+    S.roll =
+        (k.turn ? (k.turn > 0 ? 0.07 : -0.07) : 0.03) * bump(x, LAND, L) * Math.cos((2 * PI * (x - LAND)) / (L - LAND));
     var a = tr(
         [
             [0, 0.5],
-            [0.22, 0.25],
-            [0.34, 2.1],
-            [0.6, 1.6],
-            [LAND, 1.1],
+            [0.1, 0.1],
+            [0.34, 2.3],
+            [0.58, 1.85],
+            [LAND, 1.5],
+            [LAND + 0.1, 0.8],
+            [L - 0.08, 1.25],
             [L, 0.5],
         ],
         x,
     );
     S.armL = a;
-    S.armR = a + 0.25 * bump(x, 0.3, LAND);
+    S.armR = a + 0.3 * bump(x, 0.3, L);
     S.mood = x < 0.24 ? "happy" : x < 0.8 ? (k.roll || k.yaw ? "surprised" : "happy") : "happy";
     // the turn of a 180: a wind-up the other way first, then he and the board turn together
     var turn =
@@ -436,72 +415,10 @@ function trick(S, k, x, sg, real) {
     S.c = [c, c];
     S.raise = [0.03 * tuck * (1 - c), 0.03 * tuck * (1 - c)];
     S.fx = dust(x - LAND, [0, 0, 0], 1);
-    if (!real) return;
-    // with weight: a deep crouch, arms swung back; he throws himself up stretched, his arms after him; they
-    // float at the top; he reaches for the deck with his legs, his knees take the landing a moment after the
-    // squash, his arms drop and come out again for his balance, and he rises a little past his height
-    S.crouch =
-        0.06 * bump(x, 0.3, LAND - 0.02) +
-        tr(
-            [
-                [0, 0],
-                [0.2, 0.085],
-                [0.28, -0.01],
-                [0.4, 0],
-                [LAND - 0.02, 0],
-                [LAND + 0.08, 0.09],
-                [L - 0.07, -0.008],
-                [L, 0],
-            ],
-            x,
-        );
-    S.sq = tr(
-        [
-            [0, 1],
-            [0.2, 0.88],
-            [0.3, 1.1],
-            [0.56, 1.02],
-            [LAND - 0.03, 1.06],
-            [LAND + 0.05, 0.84],
-            [L - 0.09, 1.04],
-            [L, 1],
-        ],
-        x,
-    );
-    S.lean = tr(
-        [
-            [0, 0],
-            [0.2, 0.13],
-            [0.32, -0.06],
-            [0.6, 0.03],
-            [LAND - 0.02, 0.05],
-            [LAND + 0.07, 0.13],
-            [L - 0.07, -0.02],
-            [L, 0],
-        ],
-        x,
-    );
-    S.roll =
-        (k.turn ? (k.turn > 0 ? 0.07 : -0.07) : 0.03) * bump(x, LAND, L) * Math.cos((2 * PI * (x - LAND)) / (L - LAND));
-    var ar = tr(
-        [
-            [0, 0.5],
-            [0.2, 0.1],
-            [0.42, 2.3],
-            [0.62, 1.85],
-            [LAND, 1.5],
-            [LAND + 0.1, 0.8],
-            [L - 0.08, 1.25],
-            [L, 0.55],
-        ],
-        x,
-    );
-    S.armL = ar;
-    S.armR = ar + 0.3 * bump(x, 0.3, L);
 }
 
 // manual (on the back wheels, leaning back) and pivot (the nose up, a half turn on the spot)
-function groundTrick(S, k, x, sg, real) {
+function groundTrick(S, k, x, sg) {
     var b = S.board,
         h = sg.h;
     S.fromFeet = true;
@@ -642,21 +559,19 @@ function groundTrick(S, k, x, sg, real) {
         );
     }
     S.mood = x < 0.3 ? "happy" : x < k.len - 0.3 ? "content" : "happy";
-    // with weight: he rides it low on bent knees, and they take the wheels coming down
-    if (real) {
-        var down = k.turn ? 1.4 : 1.82;
-        S.crouch = tr(
-            [
-                [0, 0],
-                [0.3, 0.06],
-                [down - 0.05, 0.045],
-                [down + 0.09, 0.085],
-                [k.len - 0.04, -0.005],
-                [k.len, 0],
-            ],
-            x,
-        );
-    }
+    // he rides it low on bent knees, and they take the wheels coming down
+    var down = k.turn ? 1.4 : 1.82;
+    S.crouch = tr(
+        [
+            [0, 0],
+            [0.3, 0.012],
+            [down - 0.05, 0.01],
+            [down + 0.09, 0.03],
+            [k.len - 0.04, -0.005],
+            [k.len, 0],
+        ],
+        x,
+    );
 }
 
 // The way off: a hop down to the ground, the front foot kicks the board away along its nose, then he turns
@@ -666,25 +581,43 @@ function exit(S, x, P) {
         bh = P.bh,
         u = clamp((x - 0.18) / 0.38, 0, 1),
         back = 2 * PI * Math.round(h / (2 * PI));
-    S.y = x < 0.18 ? DECK_Y : DECK_Y * (1 - smooth(u)) + 0.16 * Math.sin(PI * u);
+    // the hop down is a throw's parabola from bent knees, and they take the ground
+    var kn = 0.018 * bump(x, 0.22, 0.54);
+    S.y = x < 0.18 ? DECK_Y : DECK_Y * (1 - u) + 0.16 * 4 * u * (1 - u) + kn;
+    S.crouch =
+        kn +
+        tr(
+            [
+                [0, 0],
+                [0.16, 0.04],
+                [0.24, 0],
+                [0.55, 0],
+                [0.64, 0.045],
+                [0.84, -0.005],
+                [1.0, 0],
+            ],
+            x,
+        );
     S.sq = tr(
         [
             [0, 1],
-            [0.18, 0.9],
-            [0.28, 1.06],
-            [0.5, 1],
-            [0.56, 0.9],
-            [0.75, 1],
+            [0.16, 0.9],
+            [0.26, 1.08],
+            [0.5, 1.04],
+            [0.6, 0.88],
+            [0.78, 1.04],
+            [1.0, 1],
         ],
         x,
     );
     S.lean = tr(
         [
             [0, 0],
-            [0.18, 0.08],
+            [0.16, 0.1],
             [0.3, -0.05],
-            [0.56, 0.06],
-            [0.8, 0],
+            [0.64, 0.1],
+            [0.82, -0.02],
+            [1.0, 0],
         ],
         x,
     );
@@ -708,79 +641,17 @@ function exit(S, x, P) {
     S.armL = tr(
         [
             [0, 0.5],
-            [0.18, 0.3],
-            [0.34, 1.5],
-            [0.56, 1.0],
+            [0.16, 0.15],
+            [0.38, 1.8],
+            [0.56, 1.3],
+            [0.66, 0.7],
+            [0.82, 1.15],
             [1.4, 0.45],
         ],
         x,
     );
-    S.armR = tr(
-        [
-            [0, 0.5],
-            [0.18, 0.3],
-            [0.34, 1.7],
-            [0.56, 1.1],
-            [1.4, 0.45],
-        ],
-        x,
-    );
+    S.armR = S.armL + 0.25 * bump(x, 0.2, 1.3);
     S.mood = x < 1.0 ? "happy" : "proud";
-    if (P.real) {
-        // with weight: the hop down is a throw's parabola from bent knees, and they take the ground
-        var kn = 0.04 * bump(x, 0.22, 0.54);
-        S.y = x < 0.18 ? DECK_Y : DECK_Y * (1 - u) + 0.16 * 4 * u * (1 - u) + kn;
-        S.crouch =
-            kn +
-            tr(
-                [
-                    [0, 0],
-                    [0.16, 0.07],
-                    [0.24, 0],
-                    [0.55, 0],
-                    [0.64, 0.085],
-                    [0.84, -0.006],
-                    [1.0, 0],
-                ],
-                x,
-            );
-        S.sq = tr(
-            [
-                [0, 1],
-                [0.16, 0.9],
-                [0.26, 1.08],
-                [0.5, 1.04],
-                [0.6, 0.86],
-                [0.78, 1.04],
-                [1.0, 1],
-            ],
-            x,
-        );
-        S.lean = tr(
-            [
-                [0, 0],
-                [0.16, 0.1],
-                [0.3, -0.05],
-                [0.64, 0.1],
-                [0.82, -0.02],
-                [1.0, 0],
-            ],
-            x,
-        );
-        S.armL = tr(
-            [
-                [0, 0.55],
-                [0.16, 0.15],
-                [0.38, 1.8],
-                [0.56, 1.3],
-                [0.66, 0.7],
-                [0.82, 1.15],
-                [1.4, 0.45],
-            ],
-            x,
-        );
-        S.armR = S.armL + 0.25 * bump(x, 0.2, 1.3);
-    }
     S.w = 1 - smooth(clamp((x - 1.1) / 0.5, 0, 1));
     var d = 3.2 * easeOut((x - 0.27) / 1.2);
     S.board = { p: [d * Math.cos(bh), DECK_Y, -d * Math.sin(bh)], yaw: bh, roll: P.br, pitch: 0, spin: d / 0.03 };
@@ -807,8 +678,6 @@ function apply(o, S, idleTurn) {
     o.lean = S.lean;
     o.roll = S.roll;
     o.sq = S.sq;
-    // (with weight) his knees bend: the box comes down over his feet
-    if (S.crouch) o.bob = (o.bob || 0) - S.crouch * w;
     o.legs = 0;
     o.fc = CENTRE;
     o.pv = [CENTRE - 0.5, 0];
@@ -838,6 +707,8 @@ function apply(o, S, idleTurn) {
     o.pos = [HOME[0], lp.pos[1], HOME[2]];
     o.skLift = lp.pos[1];
     o.skFeet = {};
+    // how far his knees may bend: his legs stay long enough to read as legs
+    var room = 1;
     [-1, 1].forEach(function (sx, i) {
         var q = restFoot(sx);
         q = [q[0] + S.dx[i], S.raise[i], 0];
@@ -847,13 +718,18 @@ function apply(o, S, idleTurn) {
         if (top !== null) y = Math.max(y, top + 0.004);
         y = Math.max(y, 0);
         o.skFeet[sx] = xf.inv([f[0], y, f[2]]);
+        var hip = xf.pt([(sx * W) / 4, (LEG + (o.bob || 0)) * o.sq + 0.05, 0]);
+        room = Math.min(room, Math.hypot(hip[0] - f[0], hip[1] - y, hip[2] - f[2]) - 0.21);
     });
+    // his knees bend: the box comes down over his feet
+    o.bob = (o.bob || 0) - clamp((S.crouch || 0) * w, -0.01, Math.max(0, room) / o.sq);
     o.skBoard = b;
     o.skFx = S.fx;
 }
 
-// The act's pose x seconds in, on the idle pose o
-function pose(o, P, x) {
+// The act's pose x seconds in, on the idle pose o. base (the turn the face adds after: his rest turn and the
+// drag) and t (seconds into the idle): what realism.mjs needs to play a fall
+function pose(o, P, x, base, t) {
     var idleTurn = o.turn;
     if (!P.bail || x < P.bail.at) {
         apply(o, stateAt(P, x), idleTurn);
@@ -864,7 +740,19 @@ function pose(o, P, x) {
         u = x - B.at,
         K = B.tracks;
     o.turn = idleTurn * sstep((u - (K.len - 0.5)) / 0.5);
-    keyPose(o, K, u);
+    if (B.dy === undefined) {
+        // the fall starts from where the trick left him: his knees as bent, his feet as high
+        var was = Object.assign({}, o, { screen: {} });
+        apply(was, B.from, idleTurn);
+        B.bob = was.bob - (o.bob || 0);
+        var now = Object.assign({}, o, { screen: {}, bob: was.bob });
+        keyPose(now, K, 0, base || 0, t || 0);
+        B.dy = was.pos[1] - now.pos[1];
+    }
+    var left = 1 - smooth(clamp(u / 0.3, 0, 1));
+    o.bob = (o.bob || 0) + B.bob * left;
+    keyPose(o, K, u, base || 0, t || 0);
+    o.pos[1] += B.dy * left;
     gag(o, "fall", B.kind, u);
     o.shadow = Math.min(1, (K.len - u) / 0.25);
     o.cam = camFor(1 - sstep((u - (K.len - 0.5)) / 0.5));

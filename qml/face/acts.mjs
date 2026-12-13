@@ -2,7 +2,6 @@
 // face, the rizz face, the fart, the dizzy stars) and the falls a hard pull knocks him into.
 import { H, LEG } from "./dimensions.mjs";
 import { dizzyStars, fartCloud } from "./effects.mjs";
-import { smooth } from "./motion.mjs";
 import { REAR } from "./poses.mjs";
 import { HOME } from "./swap.mjs";
 import { putOn, takeOff } from "./sweater.mjs";
@@ -10,9 +9,7 @@ import { putOn, takeOff } from "./sweater.mjs";
 // A named move drawn by a formula, u (0 to 1) of the way through it
 export function formulaMove(o, act, u) {
     const k = 2 * Math.PI * u;
-    if (act === "spin") o.turn += 2 * Math.PI * smooth(u);
-    else if (act === "jump") o.bob += 0.14 * Math.abs(Math.sin(2 * k));
-    else if (act === "dance") {
+    if (act === "dance") {
         o.turn += 0.3 * Math.sin(3 * k);
         o.bob += 0.025 * Math.abs(Math.sin(3 * k));
         o.armL = { a: 1.5 + 0.5 * Math.sin(3 * k), bend: 0.35 * Math.sin(3 * k - 0.8) };
@@ -74,35 +71,111 @@ export function fallMoment(kind, dx) {
     };
 }
 
-// s: the side of the pull (1 his left, to the screen's right). Each fall: the hit at 0.4 s,
-// lying there, then up again; keys as bmo_act's, the end goes back to rest by itself
+// s: the side of the pull (1 his left, to the screen's right). Each fall, with weight (keys as bmo_act's and
+// realism.mjs's): he tips slowly, arms windmilling, then faster and faster; the hit (at 0.4 s; the roll's at
+// 0.55) squashes him for a few frames, he bounces once, his legs and arms keep going and flop; he lies there;
+// to get up he winds up the other way, rocks onto his feet past upright, knees bent, and settles. The end goes
+// back to rest by itself. over: he is turned over already (mid-flip, mid-cartwheel): no wind-up, he goes down
+// at once
+export function fallKeys(kind, s, over) {
+    const keys = uprightFallKeys(kind, s),
+        put = (t, more) => {
+            const k = keys.find((k) => k.t === t);
+            if (k) Object.assign(k, more);
+            else keys.push(Object.assign({ t: t }, more));
+        };
+    // however he was leaning when it took him, he is flat on the ground at the hit; and turned over the other
+    // way (out of a cartwheel onto his back), he comes round on the ground before he gets up
+    put(0.3, { lean: 0 });
+    put({ head: 1.35, dizzy: 2.0 }[kind] ?? 1.5, { [kind === "side" || kind === "roll" ? "flip" : "roll"]: 0 });
+    return keys.filter((k) => !over || k.t >= 0.3).sort((a, b) => a.t - b.t);
+}
+// into the hit he goes faster and faster; his arms, thrown up, are there before him
+const FALLS_IN = { flip: "in", roll: "in", lift: "in", sq: "in", legs: "in", fwd: "in", sway: "in" };
 // biome-ignore format: tables of keys and data read best as rows
-export function fallKeys(kind, s) {
-    const P = Math.PI / 2, hit = { "sq": 0.88, "armL": 2.9, "armR": 2.9, "mood": "surprised" };
-    const lie = (c, v, more) => [Object.assign({ "t": 0.4, "lift": 0 }, hit, { [c]: v }, more || {}),
-                                 { "t": 0.5, "sq": 1.05, "lift": 0.03 }, { "t": 0.62, "sq": 1, "lift": 0 },
-                                 Object.assign({ "t": 1.7, "lift": 0, "armL": 2.4, "armR": 2.4, "mood": "tired" }, { [c]: v }, more || {})];
+function uprightFallKeys(kind, s) {
+    const P = Math.PI / 2, TAU = 4 * P;
+    // the bounce after a hit at t on the channel c (its value lying: v), then lying still until t1
+    const thud = (t, c, v, back) => [{ "t": t + 0.04, "sq": 0.8 },
+                                     { "t": t + 0.14, "sq": 1.07, "lift": 0.05, [c]: v - back, "ease": { "lift": "out" } },
+                                     { "t": t + 0.26, "sq": 0.93, "lift": 0, [c]: v, "ease": { "lift": "in" } },
+                                     { "t": t + 0.38, "sq": 1.02, "armL": 2.5, "armR": 2.5 },
+                                     { "t": t + 0.5, "sq": 1, "mood": "tired" }];
+    // up from lying on c at v, between t and t + 0.8: the wind-up (he gathers himself, flat on the ground: w,
+    // further over, stays 0, a box that rocks back across its flat side slaps down on it), the swing onto
+    // his feet past upright (to end + over), back, and still
+    const up = (t, c, v, w, end, over) => [{ "t": t + 0.18, [c]: v + w, "sq": 0.97, "armL": 2.95, "armR": 2.95 },
+                                           { "t": t + 0.48, [c]: end + over, "lift": 0, "legs": 0, "dip": 0.06, "sq": 0.93, "armL": 1.3, "armR": 1.3, "sway": 0, "fwd": 0 },
+                                           { "t": t + 0.64, [c]: end - over * 0.35, "dip": 0, "sq": 1.04, "armL": 0.8, "armR": 0.8 },
+                                           { "t": t + 0.8, [c]: end, "sq": 1, "armL": 0.45, "armR": 0.45 }];
     switch (kind) {
-    case "back": return lie("flip", -P).concat([{ "t": 2.3, "flip": 0, "armL": 0.45, "armR": 0.45 }]);
-    case "belly": return lie("flip", P).concat([{ "t": 2.3, "flip": 0, "armL": 0.45, "armR": 0.45 }]);
-    case "side": return lie("roll", s * P).concat([{ "t": 2.3, "roll": 0, "armL": 0.45, "armR": 0.45 }]);
-    // he rolls over once and lands on his side, then rolls up the rest of the way
-    case "roll": return [{ "t": 0.25, "roll": s * 2, "lift": 0.12, "mood": "surprised" }, { "t": 0.55, "roll": s * (2 * Math.PI + P), "lift": 0, "sq": 0.9, "armL": 2.9, "armR": 2.9 },
-                         { "t": 0.7, "sq": 1 }, { "t": 1.7, "roll": s * (2 * Math.PI + P), "mood": "tired" }, { "t": 2.3, "roll": s * 2 * Math.PI, "armL": 0.45, "armR": 0.45 }];
-    // head first, the legs kicking in the air (one after the other: gag()), then a roll forward back onto his feet
-    case "head": return [{ "t": 0.4, "flip": Math.PI, "turn": 0.6, "lift": 0, "sq": 0.85, "armL": 2.9, "armR": 2.9, "mood": "surprised" }, { "t": 0.55, "sq": 1 },
-                         { "t": 1.35, "flip": Math.PI, "turn": 0.6, "mood": "tired" }, { "t": 2.2, "flip": 2 * Math.PI, "armL": 0.45, "armR": 0.45 }];
-    // on his back with a bounce, stars round his head
-    case "dizzy": return [Object.assign({ "t": 0.4, "flip": -P, "lift": 0 }, hit), { "t": 0.55, "lift": 0.13, "flip": -1.3, "sq": 1.06 },
-                          { "t": 0.72, "lift": 0, "flip": -P, "sq": 0.95, "mood": "dizzy" }, { "t": 0.82, "sq": 1 },
-                          { "t": 2.1, "flip": -P, "armL": 2.4, "armR": 2.4, "mood": "dizzy" }, { "t": 2.7, "flip": 0, "armL": 0.45, "armR": 0.45 }];
-    // on his bottom, legs out in front, like the show's sitting BMO
-    // the legs swing out and back in the air (a small hop each way), never through the box or the ground
-    default: return [{ "t": 0.2, "lift": 0.16, "legs": 0.15, "armL": 1.8, "armR": 1.8, "mood": "surprised" },
-                     { "t": 0.32, "lift": 0.1, "legs": 1 },
-                     { "t": 0.4, "lift": 0, "legs": 1, "flip": -0.12, "sq": 0.84, "armL": 1.4, "armR": 1.4 },
-                     { "t": 0.52, "sq": 1.04 }, { "t": 0.64, "sq": 1 }, { "t": 1.6, "lift": 0, "legs": 1, "flip": -0.05, "armL": 0.6, "armR": 0.6, "mood": "tired" },
-                     { "t": 1.72, "lift": 0, "sq": 0.9 }, { "t": 1.86, "lift": 0.16, "legs": 1, "sq": 1.06, "flip": 0 },
-                     { "t": 1.98, "lift": 0.14, "legs": 0 }, { "t": 2.12, "lift": 0, "sq": 0.92 }, { "t": 2.3, "sq": 1, "armL": 0.45, "armR": 0.45 }];
+    case "back": return [{ "t": 0.15, "flip": -0.16, "sq": 1.03, "armL": 2.2, "armR": 1.6, "mood": "surprised" },
+                         { "t": 0.4, "flip": -P, "lift": 0, "sq": 0.84, "legs": 0.3, "fwd": -0.14, "armL": 2.9, "armR": 2.9, "ease": FALLS_IN }]
+                 .concat(thud(0.4, "flip", -P, -0.1), [{ "t": 0.56, "legs": 0.75 }, { "t": 1.0, "legs": 0.1 },
+                         { "t": 1.5, "flip": -P, "lift": 0, "sq": 1, "legs": 0.1, "fwd": -0.14, "armL": 2.4, "armR": 2.4, "mood": "tired" },
+                         { "t": 1.6, "legs": 0.5 }], up(1.5, "flip", -P, 0, 0, 0.16)).sort((a, b) => a.t - b.t);
+    case "belly": return [{ "t": 0.15, "flip": 0.16, "sq": 1.03, "armL": 1.6, "armR": 2.2, "mood": "surprised" },
+                          { "t": 0.4, "flip": P, "lift": 0, "sq": 0.84, "fwd": 0.14, "armL": 2.7, "armR": 2.7, "ease": FALLS_IN }]
+                  .concat(thud(0.4, "flip", P, 0.09),
+                          [{ "t": 1.5, "flip": P, "lift": 0, "sq": 1, "fwd": 0.14, "armL": 2.4, "armR": 2.4, "mood": "tired" }],
+                          up(1.5, "flip", P, 0, 0, -0.14));
+    case "side": return [{ "t": 0.15, "roll": s * 0.18, "sq": 1.03, "armL": s > 0 ? 1.0 : 2.3, "armR": s > 0 ? 2.3 : 1.0, "mood": "surprised" },
+                         { "t": 0.4, "roll": s * P, "lift": 0, "sq": 0.84, "sway": -s * 0.14, "armL": 2.9, "armR": 2.9, "ease": "in" }]
+                 .concat(thud(0.4, "roll", s * P, s * 0.1),
+                         [{ "t": 1.5, "roll": s * P, "lift": 0, "sq": 1, "sway": -s * 0.14, "armL": 2.4, "armR": 2.4, "mood": "tired" }],
+                         up(1.5, "roll", s * P, 0, 0, -s * 0.15));
+    // he is thrown up, rolls over once about his middle as it flies its parabola, legs tucked (he goes
+    // through upright lower than he stands), and lands on his side
+    case "roll": return [{ "t": 0.07, "roll": s * 0.12, "hop": 0, "legs": 0, "sq": 1.04, "armL": 2.0, "armR": 2.0, "mood": "surprised" },
+                         { "t": 0.25, "roll": s * 2.4, "hop": 0.14, "legs": 0.9, "sq": 1, "sway": -s * 0.06, "ease": { "hop": "out" } },
+                         { "t": 0.47, "legs": 0.9 },
+                         { "t": 0.55, "roll": s * (TAU + P), "hop": -0.42, "lift": 0, "legs": 0.3, "sq": 0.84, "sway": -s * 0.16, "armL": 2.9, "armR": 2.9, "ease": { "hop": "in" } }]
+                 .concat(thud(0.55, "roll", s * (TAU + P), s * 0.08),
+                         [{ "t": 0.8, "legs": 0 }, { "t": 1.5, "roll": s * (TAU + P), "hop": -0.42, "lift": 0, "sq": 1, "sway": -s * 0.16, "armL": 2.4, "armR": 2.4, "mood": "tired" }],
+                         up(1.5, "roll", s * (TAU + P), 0, s * TAU, -s * 0.15)).sort((a, b) => a.t - b.t);
+    // head first: he wobbles on his head, legs kicking (gag()), topples onto his back and the swing takes him
+    // up onto his feet
+    case "head": return [{ "t": 0.14, "flip": 0.2, "sq": 1.03, "dip": 0.02, "armL": 2.0, "armR": 2.0, "mood": "surprised" },
+                         { "t": 0.4, "flip": Math.PI, "turn": 0.6, "lift": 0, "sq": 0.82, "fwd": 0.1, "armL": 2.9, "armR": 2.9, "ease": "in" },
+                         { "t": 0.44, "sq": 0.78 },
+                         { "t": 0.54, "sq": 1.08, "lift": 0.04, "roll": 0, "ease": { "lift": "out" } },
+                         { "t": 0.64, "sq": 0.94, "lift": 0, "roll": 0.09, "ease": { "lift": "in" } },
+                         { "t": 0.8, "sq": 1.01, "roll": -0.07 }, { "t": 0.98, "sq": 1, "roll": 0.05 }, { "t": 1.16, "roll": -0.03 },
+                         { "t": 1.35, "flip": Math.PI, "turn": 0.6, "roll": 0, "fwd": 0.1, "mood": "tired" },
+                         { "t": 1.5, "flip": Math.PI - 0.1 },
+                         { "t": 1.72, "flip": 3 * P - 0.25, "sq": 0.9, "armL": 2.6, "armR": 2.6, "ease": "in" },
+                         { "t": 2.0, "flip": TAU + 0.15, "turn": 0.2, "lift": 0, "dip": 0.07, "sq": 0.92, "fwd": 0, "armL": 1.3, "armR": 1.3 },
+                         { "t": 2.1, "flip": TAU - 0.05, "dip": 0, "sq": 1.04 },
+                         { "t": 2.2, "flip": TAU, "turn": 0, "sq": 1, "armL": 0.45, "armR": 0.45 }];
+    // on his back with a big bounce and a small one, stars round his head; up on wobbly legs
+    case "dizzy": return [{ "t": 0.15, "flip": -0.16, "sq": 1.03, "armL": 2.2, "armR": 1.6, "mood": "surprised" },
+                          { "t": 0.4, "flip": -P, "lift": 0, "sq": 0.82, "legs": 0.3, "fwd": -0.14, "armL": 2.9, "armR": 2.9, "ease": FALLS_IN },
+                          { "t": 0.44, "sq": 0.78 },
+                          { "t": 0.58, "lift": 0.14, "flip": -1.28, "sq": 1.08, "legs": 0.8, "armL": 3.05, "armR": 3.05, "ease": { "lift": "out" } },
+                          { "t": 0.74, "lift": 0, "flip": -P, "sq": 0.88, "mood": "dizzy", "ease": { "lift": "in" } },
+                          { "t": 0.82, "lift": 0.035, "sq": 1.04, "legs": 0.5, "ease": { "lift": "out" } },
+                          { "t": 0.9, "lift": 0, "sq": 0.96, "ease": { "lift": "in" } },
+                          { "t": 1.02, "sq": 1, "legs": 0.15, "armL": 2.5, "armR": 2.5 },
+                          { "t": 2.0, "flip": -P, "lift": 0, "sq": 1, "legs": 0.1, "fwd": -0.14, "armL": 2.4, "armR": 2.4, "mood": "dizzy" },
+                          { "t": 2.18, "flip": -P, "legs": 0.85, "sq": 0.97, "armL": 3.0, "armR": 3.0 },
+                          { "t": 2.42, "flip": 0.14, "roll": 0.1, "legs": 0, "lift": 0, "dip": 0.06, "sq": 0.93, "fwd": 0, "armL": 1.4, "armR": 1.0 },
+                          { "t": 2.56, "flip": -0.04, "roll": -0.08, "dip": 0, "sq": 1.03, "armL": 0.9, "armR": 1.3 },
+                          { "t": 2.7, "flip": 0, "roll": 0, "sq": 1, "armL": 0.45, "armR": 0.45 }];
+    // on his bottom: his feet shoot out from under him, he lands sitting with a small bounce, his arms after;
+    // up: he rocks back, pops up off his hands, tucks his legs under and drops onto bent knees
+    default: return [{ "t": 0.12, "flip": -0.05, "lift": 0, "legs": 0, "sq": 1.03, "armL": 1.9, "armR": 1.9, "mood": "surprised" },
+                     { "t": 0.26, "lift": 0.14, "legs": 0.6, "flip": -0.12 },
+                     { "t": 0.4, "lift": 0, "legs": 1, "flip": -0.12, "sq": 0.82, "armL": 1.2, "armR": 1.2, "ease": { "lift": "in" } },
+                     { "t": 0.44, "sq": 0.78 },
+                     { "t": 0.53, "sq": 1.06, "lift": 0.03, "armL": 1.9, "armR": 1.9, "ease": { "lift": "out" } },
+                     { "t": 0.63, "sq": 0.95, "lift": 0, "ease": { "lift": "in" } },
+                     { "t": 0.75, "sq": 1.01, "armL": 0.7, "armR": 0.7 }, { "t": 0.86, "sq": 1, "flip": -0.05, "mood": "tired" },
+                     { "t": 1.5, "lift": 0, "legs": 1, "flip": -0.05, "sq": 1, "armL": 0.6, "armR": 0.6, "mood": "tired" },
+                     { "t": 1.66, "flip": -0.16, "sq": 0.9, "armL": 0.2, "armR": 0.2 },
+                     { "t": 1.84, "lift": 0.16, "legs": 0.7, "flip": 0.06, "sq": 1.08, "armL": 2.2, "armR": 2.2, "ease": { "lift": "out" } },
+                     { "t": 2.04, "lift": 0, "legs": 0, "dip": 0, "flip": 0.04, "sq": 1.04, "ease": { "lift": "in" } },
+                     { "t": 2.1, "dip": 0.07, "sq": 0.86, "armL": 0.8, "armR": 0.8 },
+                     { "t": 2.22, "dip": 0, "sq": 1.04, "flip": 0 },
+                     { "t": 2.3, "sq": 1, "armL": 0.45, "armR": 0.45 }];
     }
 }

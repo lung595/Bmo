@@ -17,8 +17,8 @@ test('five frontflips: one long move turning forward five times, no jump between
   assert.equal(keys.length, one.length * 5);
   const T: any = tracksOf(keys, true);
   assert.equal(T.len, one.at(-1)!.t * 5 + 0.5);
-  // landed after each one: a whole number of turns
-  for (let i = 1; i <= 5; i++) assert.ok(Math.abs(track(T.flip, 1.25 + (i - 1) * 1.6) - i * TAU) < 0.01);
+  // settled after each one (he lands a little past upright and comes back): a whole number of turns
+  for (let i = 1; i <= 5; i++) assert.ok(Math.abs(track(T.flip, i * 1.6) - i * TAU) < 0.01);
   assert.ok(Math.abs(track(T.flip, T.len) - 5 * TAU) < 1e-9);
   let prev = 0;
   for (let x = 0; x <= T.len; x += 1 / 120) {

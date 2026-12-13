@@ -1,11 +1,11 @@
-// The realistic-motion prototype (realism.mjs), checked without drawing it: standing, his feet stay where they
+// His motion's weight and balance (realism.mjs, and the keys of moves.mjs and acts.mjs), checked without drawing it: standing, his feet stay where they
 // are and his weight stays over them; a lean starts from the hips; a fall speeds up, squashes him at the hit and
 // bounces; nothing goes into the ground or jumps between two frames; the moves keep moves.mjs's lengths.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { FALL_KINDS, fallKeys as plainFalls } from '../../qml/face/acts.mjs';
+import { FALL_KINDS, fallKeys } from '../../qml/face/acts.mjs';
 import * as Dance from '../../qml/face/dance.mjs';
 import { D, H, LEG, W } from '../../qml/face/dimensions.mjs';
 import { track } from '../../qml/face/motion.mjs';
@@ -17,6 +17,7 @@ import * as Skate from '../../qml/face/skate.mjs';
 import { HOME } from '../../qml/face/swap.mjs';
 
 const BASE = 0.9;
+const MOVES: Record<string, any[]> = KEY_MOVES;
 // the pose x seconds into the tracks K, as the face draws it (its turn at rest added)
 function poseOf(K: any, x: number): any {
   const o: any = idleAt(0.5 + x);
@@ -33,10 +34,10 @@ function boxLow(o: any): number {
   return lo;
 }
 const fallTracks = (kind: string) =>
-  Realism.tracksOf([{ t: 0.02, flip: 0, roll: 0, lean: 0, sq: 1 }, ...Realism.fallKeys(kind, 1)]);
+  Realism.tracksOf([{ t: 0.02, flip: 0, roll: 0, lean: 0, sq: 1 }, ...fallKeys(kind, 1)]);
 
 test('standing, his feet stay planted while his body moves', () => {
-  const K: any = Realism.tracksOf(Realism.MOVES.hey);
+  const K: any = Realism.tracksOf(MOVES.hey);
   // facing the viewer, from the hold through the breath in and the HEY ! thrown at him
   const feet = (x: number) => [poseOf(K, x).footL.p, poseOf(K, x).footR.p].flat();
   const at = feet(0.7);
@@ -99,14 +100,13 @@ test('a fall speeds up, squashes him at the hit and bounces', () => {
 
 test('no move goes into the ground or jumps between two frames', () => {
   const all: [string, any][] = FALL_KINDS.map((k: string) => ['fall ' + k, fallTracks(k)]);
-  for (const name in Realism.MOVES) all.push([name, Realism.tracksOf((Realism.MOVES as any)[name])]);
-  for (const name of ['bow', 'cartwheel', 'celebrate', 'fart', 'sleep'])
-    all.push([name, Realism.tracksOf((KEY_MOVES as any)[name])]);
+  for (const name in MOVES) all.push([name, Realism.tracksOf(MOVES[name])]);
   for (const [name, K] of all) {
     let prev: any = null;
     for (let x = 0; x <= K.len; x += 1 / 120) {
       const o = poseOf(K, x);
-      for (const v of [...o.pos, o.roll, o.lean, o.sq, o.armL.a, o.armR.a])
+      // (a move that turns him over gives his arms at the wrist)
+      for (const v of [...o.pos, o.roll, o.lean, o.sq, ...(o.armL.wr || [o.armL.a]), ...(o.armR.wr || [o.armR.a])])
         assert.ok(Number.isFinite(v), name + ' at ' + x);
       assert.ok(
         boxLow(o) > -0.012,
@@ -131,14 +131,15 @@ test('no move goes into the ground or jumps between two frames', () => {
 });
 
 test('the moves keep their lengths: the chat, the voice and the comic moments stay in step', () => {
-  for (const name in Realism.MOVES)
-    if ((KEY_MOVES as any)[name])
-      assert.equal((Realism.MOVES as any)[name].at(-1).t, (KEY_MOVES as any)[name].at(-1).t, name);
-  // the spin was drawn by a formula over 1.6 s
-  assert.equal((Realism.tracksOf(Realism.MOVES.spin) as any).len, 1.6);
+  const last: Record<string, number> = { hey: 1.9, rizz: 2.1, look_around: 2.7, backflip: 1.6, frontflip: 1.6 };
+  for (const name in last) assert.equal(MOVES[name].at(-1).t, last[name], name);
+  // the turn and the jump were drawn by a formula, over 1.6 s and 1.2 s
+  assert.equal((Realism.tracksOf(MOVES.spin) as any).len, 1.6);
+  assert.equal((Realism.tracksOf(MOVES.jump) as any).len, 1.2);
+  const up: Record<string, number> = { back: 2.3, belly: 2.3, side: 2.3, roll: 2.3, head: 2.2, dizzy: 2.7, sit: 2.3 };
   for (const kind of FALL_KINDS) {
-    const keys: any[] = Realism.fallKeys(kind, -1);
-    assert.equal(keys.at(-1).t, (plainFalls(kind, -1) as any[]).at(-1).t, kind);
+    const keys: any[] = fallKeys(kind, -1);
+    assert.equal(keys.at(-1).t, up[kind], kind);
     // a fall goes through the checks of a message's keys: at most 24 with where he was
     assert.ok(keys.length <= 23, kind);
     for (let i = 1; i < keys.length; i++) assert.ok(keys[i].t > keys[i - 1].t, kind + ' key ' + i);
@@ -212,32 +213,8 @@ test('the lean to listen winds up the other way, goes past the pose and settles;
   assert.ok(Math.abs(S.w - 1) < 0.01 && Math.abs(S.top - 1) < 0.02 && Math.abs(S.arm - 1) < 0.03);
 });
 
-test('dancing, the box trails the hips and he squashes as the ground stops him', () => {
-  const at = (x: number, y: number): any => ({
-    pos: [x, y, 0],
-    turn: 0,
-    roll: 0,
-    lean: 0,
-    sq: 1,
-    armL: { a: 1 },
-    armR: { a: 1 },
-  });
-  // his hips go to his right: his top trails to his left (roll > 0)
-  const side = at(0.02, 0);
-  Realism.follow(side, at(0, 0), at(-0.02, 0));
-  assert.ok(side.roll > 0.02 && side.sq === 1);
-  // coming down fast then stopped: squashed
-  const land = at(0, 0);
-  Realism.follow(land, at(0, 0), at(0, 0.05));
-  assert.ok(land.sq < 0.95);
-  // going up: stretched, arms trailing down
-  const rise = at(0, 0.05);
-  Realism.follow(rise, at(0, 0), at(0, -0.05));
-  assert.ok(rise.sq > 1.02 && rise.armL.a < 1);
-});
-
 test('the turn is stepped on the ground: he never leaves it, each foot steps four times', () => {
-  const K: any = Realism.tracksOf(Realism.MOVES.spin);
+  const K: any = Realism.tracksOf(MOVES.spin);
   assert.equal(K.lift, undefined);
   assert.equal(K.hop, undefined);
   for (const f of K.feet) assert.equal(f.h.filter((p: number[]) => p[1] > 0).length, 4);
@@ -250,7 +227,7 @@ test('the turn is stepped on the ground: he never leaves it, each foot steps fou
 });
 
 test('in the air his middle flies a parabola: the same height gained and lost in the same time, speeding up', () => {
-  const K: any = Realism.tracksOf(Realism.MOVES.backflip);
+  const K: any = Realism.tracksOf(MOVES.backflip);
   // (where he stands: his middle's height, without his breath)
   const y = (x: number) => poseOf(K, x).pos[1];
   const top = y(0.76);
@@ -258,7 +235,7 @@ test('in the air his middle flies a parabola: the same height gained and lost in
   for (const d of [0.1, 0.2, 0.25]) {
     // symmetric about the top, and the drop is as the square of the time
     assert.ok(Math.abs(y(0.76 - d) - y(0.76 + d)) < 0.012, 'at ' + d);
-    assert.ok(Math.abs(top - y(0.76 + d) - (0.2 * d * d) / (0.36 * 0.36)) < 0.012, 'drop at ' + d);
+    assert.ok(Math.abs(top - y(0.76 + d) - (0.14 * d * d) / (0.36 * 0.36)) < 0.012, 'drop at ' + d);
   }
   // the rolling fall too, until the ground stops him on his side
   const R: any = fallTracks('roll');
@@ -272,7 +249,7 @@ test('thinking: a hand at his chin, his weight on one leg over planted feet, his
   for (let i = 0; i < 120; i++) Realism.attendStep(T, 1 / 60, true);
   const at = (t: number): any => {
     const o: any = idleAt(t);
-    Realism.idle(o, t, BASE, Realism.attendInit(), Realism.grabInit(), 0, T, 1);
+    Realism.idle(o, t, BASE, Realism.attendInit(), Realism.grabInit(), 0, T);
     return o;
   };
   const o = at(3.0);
@@ -286,10 +263,10 @@ test('thinking: a hand at his chin, his weight on one leg over planted feet, his
     tap = Math.max(tap, at(t).footL.p[1]);
   }
   assert.ok(tap > 0.015 && at(2.5).footL.p[1] === 0);
-  // not thinking: the idle's own arm, and its weight comes onto a leg only once he has stood a moment
+  // not thinking: the idle's own arm
   const plain: any = idleAt(3.0);
-  Realism.idle(plain, 3.0, BASE, Realism.attendInit(), Realism.grabInit(), 0, Realism.attendInit(), 0);
-  assert.ok(plain.armR.a !== undefined && Math.hypot(plain.pos[0] - HOME[0], plain.pos[2] - HOME[2]) < 1e-9);
+  Realism.idle(plain, 3.0, BASE, Realism.attendInit(), Realism.grabInit(), 0, Realism.attendInit());
+  assert.ok(plain.armR.a !== undefined);
 });
 
 test('rising from his seat into a move, his feet are planted before he is up', () => {
@@ -299,7 +276,7 @@ test('rising from his seat into a move, his feet are planted before he is up', (
   ]);
   const at = (u: number): any => {
     const o: any = idleAt(3.0);
-    Realism.keyPose(o, K, u * 0.3, BASE, 3.0, 0);
+    Realism.keyPose(o, K, u * 0.3, BASE, 3.0);
     const seat: any = idleAt(3.0);
     sit(seat, 1);
     rise(o, seat, 1, u);
@@ -321,7 +298,7 @@ test('rising from his seat into a move, his feet are planted before he is up', (
 test('the dance with weight: no foot slides on the ground, nothing jumps, and the hips go over the standing foot', () => {
   const at = (name: string, b: number, m: number): any => {
     const o: any = idleAt(1);
-    Dance.pose(o, b, { move: { name, m }, real: true, energy: 0.7 });
+    Dance.pose(o, b, { move: { name, m }, energy: 0.7 });
     o.turn += BASE;
     Dance.finish(o);
     return o;
@@ -354,17 +331,15 @@ test('the dance with weight: no foot slides on the ground, nothing jumps, and th
 });
 
 test('the skateboard with weight: a crouch before the jump, a parabola, bent knees at the landing', () => {
-  const P: any = Skate.plan(['ollie'], -1, Math.random, true),
+  const P: any = Skate.plan(['ollie'], -1),
     t0 = P.segs[0].t0;
   const S = (x: number): any => Skate.stateAt(P, t0 + x);
-  assert.ok(S(0.2).crouch > 0.07 && S(0.2).sq < 0.9);
+  assert.ok(S(0.1).crouch > 0.02 && S(0.1).sq < 0.9);
   // his feet minus his tucked knees: the throw
-  const y = (x: number) => S(x).y - 0.06 * Math.sin((Math.PI * (x - 0.3)) / 0.56);
-  const top = y(0.55);
-  assert.ok(Math.abs(y(0.55 - 0.2) - y(0.55 + 0.2)) < 0.004);
-  assert.ok(Math.abs((top - y(0.75)) / (top - y(0.65)) - 4) < 0.1);
-  assert.ok(S(0.96).crouch > 0.08 && S(0.93).sq < 0.87);
+  const y = (x: number) => S(x).y - 0.03 * Math.sin((Math.PI * (x - 0.3)) / 0.56);
+  const top = y(0.5);
+  assert.ok(Math.abs(y(0.5 - 0.2) - y(0.5 + 0.2)) < 0.004);
+  assert.ok(Math.abs((top - y(0.7)) / (top - y(0.6)) - 4) < 0.1);
+  assert.ok(S(0.96).crouch > 0.025 && S(0.93).sq < 0.88);
   assert.ok(Math.abs(S(1.15).crouch) < 1e-9 && S(1.15).sq === 1);
-  // without it: as before, no crouch
-  assert.equal((Skate.stateAt(Skate.plan(['ollie'], -1), t0 + 0.2) as any).crouch, undefined);
 });

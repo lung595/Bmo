@@ -68,6 +68,7 @@ function track(keys, t, conv) {
     return herm(g(im), g(i), g(i + 1), g(i2), keys[im][0], keys[i][0], keys[i + 1][0], keys[i2][0], t);
 }
 // How far his lowest point (box corners, soles, wrists) is above the ground, for a pose with pos at height 0
+// (a foot the pose gives in the world counts where it is)
 // how far a leg swings out in front (0 under the hip, 1 straight out): legsL/legsR, else legs
 function legK(o, sx) {
     var k = sx > 0 ? o.legsR : o.legsL;
@@ -85,9 +86,14 @@ function lowest(o) {
             at([(sx * W) / 2, y, -D / 2]);
             at([(sx * W) / 2, y, D / 2]);
         });
-        var kl = legK(o, sx);
-        at([(sx * W) / 4, kl * B, kl * (D / 2 + LEG * 1.2)]);
-        at([(sx * W) / 4, kl * (B + 0.09), (1 - kl) * 0.09 + kl * (D / 2 + LEG * 1.2)]);
+        var kl = legK(o, sx),
+            f = sx > 0 ? o.footR : o.footL;
+        // a foot given in the world is where it stands (his knees bend over it), not under its hip
+        if (f) lo = Math.min(lo, f.p[1]);
+        else {
+            at([(sx * W) / 4, kl * B, kl * (D / 2 + LEG * 1.2)]);
+            at([(sx * W) / 4, kl * (B + 0.09), (1 - kl) * 0.09 + kl * (D / 2 + LEG * 1.2)]);
+        }
         var q = (sx > 0 ? o.armR : o.armL) || {};
         if (q.a !== undefined) at(idleArm(sx, q.a, q.bend).p);
     });

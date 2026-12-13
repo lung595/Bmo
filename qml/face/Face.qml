@@ -49,18 +49,13 @@ Item {
     property real sceneT: 0
     // The idle pose the scene started from, so it leaves the idle with no pop
     property var startPose: null
-    // The realistic-motion prototype (realism.mjs): weight, balance, a living body. false draws him exactly
-    // as before
-    property bool realism: false
-    // he leans in to listen (the chat sets it; with realism, else the chat turns his whole picture)
+    // he leans in to listen, on his own feet (the chat sets it; realism.mjs)
     property bool listening: false
     // the lean's spring, and the pointer's hold: picked up, let go, his feet stepping after his turn
     property var attendS: Realism.attendInit()
     property var grabS: Realism.grabInit()
-    // the pose while he works with no dance (thinkDance "off"), and how long he has stood since a dance, his
-    // seat or the board (the idle's weight comes onto a leg again)
+    // the pose while he works with no dance (thinkDance "off")
     property var thinkS: Realism.attendInit()
-    property real standW: 1
     // held with no pointer (the review clips)
     property bool holdTest: false
     // false freezes the clocks (previews and video frames set t or sceneT themselves)
@@ -306,14 +301,10 @@ Item {
     }
 
     function poseAt(t) {
-        const o = poseRaw(t, 0);
-        // the dance and the skateboard: the box and the hands trail what the hips did a moment before
-        if (realism && (o.dance || o.skTurn !== undefined))
-            Realism.follow(o, poseRaw(t - Realism.LAG, Realism.LAG), poseRaw(t - 2 * Realism.LAG, 2 * Realism.LAG));
-        return o;
+        return carriedOn(poseRaw(t));
     }
-    // the pose at t on the idle's clock, back seconds earlier in the act
-    function poseRaw(t, back) {
+    // the pose at t on the idle's clock, before what the pose he was in still carries on
+    function poseRaw(t) {
         let o = Poses.idleAt(t);
         if (busyW > 0.001) {
             // into the dance on the spot and out of it from the idle, an arm mid-wave included
@@ -321,7 +312,7 @@ Item {
             Poses.dance(d, t);
             o = Blend.mix(o, d, 1 - busyW * busyW * (3 - 2 * busyW));
         }
-        const ax = actX() - back;
+        const ax = actX();
         // the music's dance (or the new one while he works); a move or a fall takes over, then he comes back in
         const g = grooveNow(), w = g && ax >= actLen ? grooveW * Math.min(1, actLen > 0 ? (ax - actLen) / 0.6 : 1) : 0;
         const from = grooveFrom && clock - grooveFromAt < 0.6 ? grooveFrom : null;
@@ -332,7 +323,8 @@ Item {
                 "w": w * w * (3 - 2 * w),
                 "calm": calmW,
                 "move": g.move,
-                "real": realism,
+                // the idle's weight on a leg, which the dance comes from and goes back to (none in his seat)
+                "sway": tvW > 0.001 ? 0 : Realism.weight(t),
                 "from": from ? {
                     "beat": beatAt(t, from),
                     "seed": from.seed,
@@ -347,35 +339,32 @@ Item {
         if (talking && !voiced)
             Poses.talk(o, t);
         if (ax < actLen && act === "skate")
-            Skate.pose(o, skatePlan, ax);
+            Skate.pose(o, skatePlan, ax, restTurn + yawOff, t);
         else if (ax < actLen && actTail && ax >= actMain) {
             // dizzy after many in a row
-            Poses.keyPose(o, actTail, ax - actMain);
+            Realism.keyPose(o, actTail, ax - actMain, restTurn + yawOff, t);
             Acts.dizzyEnd(o, ax - actMain);
         } else if (ax < actLen) {
-            if (!actKeys?.real)
+            if (!actKeys)
                 Acts.formulaMove(o, act, (ax % actOne) / actOne);
             if (actMood)
                 Object.assign(o.screen, Poses.MOODS[actMood] || {});
-            if (actKeys?.real)
-                Realism.keyPose(o, actKeys, ax, restTurn + yawOff, t, standW);
-            else if (actKeys)
-                Poses.keyPose(o, actKeys, ax);
+            if (actKeys)
+                Realism.keyPose(o, actKeys, ax, restTurn + yawOff, t);
             Acts.gag(o, act, fallKind, ax);
             if (act === "fall")
                 Skate.feetFrom(o, feetFrom, ax, actLen);
         }
-        // at rest, or in a move drawn by a formula: on planted feet
-        if (realism && !o.real && o.fc === undefined && !o.dance && o.skTurn === undefined)
-            Realism.idle(o, t, restTurn + yawOff, attendS, grabS, yawOff, thinkS, standW);
+        // at rest, or in a move drawn by a formula (not in his seat): on planted feet
+        if (!o.real && !o.dance && o.skTurn === undefined && !(tvW > 0.001 && ax >= actLen))
+            Realism.idle(o, t, restTurn + yawOff, attendS, grabS, yawOff, thinkS);
         // a move started in his seat rises out of it (the skateboard's tricks are left alone: it rides under him)
         if (ax < actRise && actSeat > 0.001 && act !== "skate") {
             const seat = Poses.idleAt(t);
             Poses.sit(seat, actSeat);
             Poses.rise(o, seat, actSeat, ax / actRise);
             // rising, his feet swing in under him and he stands up on them
-            if (realism)
-                Realism.riseFeet(o, restTurn + yawOff, actSeat, ax / actRise);
+            Realism.riseFeet(o, restTurn + yawOff, actSeat, ax / actRise);
         }
         // he sings: the sway on the beat, the notes, his eyes on the long notes (a move or a gag takes over)
         const sx = songX(t);
@@ -412,7 +401,7 @@ Item {
         if (reaction && clock < reactUntil)
             Object.assign(o.screen, reaction);
         Skate.finish(o);
-        return carriedOn(o);
+        return o;
     }
 
     // Something Bmo does when asked (the bmo_act tool): a move, and a face, for a moment
@@ -467,7 +456,7 @@ Item {
                 "names": skate?.tricks,
                 "bail": skate?.bail
             };
-            skatePlan = Skate.plan(sk.names, sk.bail, undefined, realism);
+            skatePlan = Skate.plan(sk.names, sk.bail);
             act = "skate";
             actMood = "";
             actFrom = clock;
@@ -481,17 +470,17 @@ Item {
             return;
         }
         // keys of his own win over a named move
-        const tracks = realism ? Realism.tracksOf : Poses.tracksOf;
+        const tracks = Realism.tracksOf;
         const own = tracks(keys);
         act = own ? "keys" : move || "";
         actMood = mood || "";
         actFrom = clock;
         const n = own || act === "fart" || act === "hey" || act === "rizz" ? 1 : Math.max(1, Math.min(Moves.MAX_TIMES, Math.floor(+times || 1)));
-        const named = (realism && Realism.MOVES[act]) || Moves.KEY_MOVES[act];
+        const named = Moves.KEY_MOVES[act];
         actKeys = own || (named && n > 1 ? tracks(Moves.repeatKeys(named, n), true) : tracks(named));
         actOne = actKeys ? actKeys.len : Moves.ACT_LENGTHS[act] ?? 1.5;
         actMain = actKeys ? actKeys.len : actOne * n;
-        actTail = n >= Moves.DIZZY_FROM ? Poses.tracksOf(Acts.DIZZY_KEYS) : null;
+        actTail = n >= Moves.DIZZY_FROM ? tracks(Acts.DIZZY_KEYS) : null;
         actLen = actMain + (actTail ? actTail.len : 0);
         let hold = comic ? Moves.ACT_MOMENTS[act] ?? (own ? Moves.keyMoment(keys) : null) ?? (actMood === "surprised" ? Moves.ACT_MOMENTS.surprised : null) : null;
         // the rizz bubble says the line of the moment (none: no bubble)
@@ -527,7 +516,7 @@ Item {
                 "armL": arms[0],
                 "armR": arms[1]
             }
-        ].concat((realism ? Realism : Acts).fallKeys(fallKind, dx >= 0 ? 1 : -1));
+        ].concat(Acts.fallKeys(fallKind, dx >= 0 ? 1 : -1, Math.abs(Blend.near(cur.flip || 0)) > 0.5 || Math.abs(Blend.near(cur.roll || 0)) > 0.5));
         // off the skateboard: from his height on it; the board flies off toward the pull
         const board = act === "skate" ? cur.board : null;
         if (act === "skate")
@@ -637,7 +626,7 @@ Item {
 
     // A damped spring to rest: 12 rad/s, damping ratio 0.6, so it overshoots by about a tenth
     function settle(dt) {
-        if (grab.dragging || holdTest || (realism && Realism.grabHolds(grabS)))
+        if (grab.dragging || holdTest || Realism.grabHolds(grabS))
             return;
         yawVel += (-144 * yawOff - 14.4 * yawVel) * dt;
         yawOff += yawVel * dt;
@@ -721,7 +710,7 @@ Item {
     // a scene, a move, a drag, the turn back; at rest 30, and 12 in Spider-Verse, its drawing rate
     property real maxFps: 60
     function paintFps() {
-        const moving = scene !== "" || grab.dragging || Math.abs(yawVel) + Math.abs(pitchVel) > 0.05 || (act !== "" && clock - actFrom < actLen + holdLen() + 0.6) || tubeRunning() || (tvW > 0.001 && tvW < 0.999) || (realism && (Realism.busy(attendS, grabS) || Realism.busy(thinkS, grabS)));
+        const moving = scene !== "" || grab.dragging || Math.abs(yawVel) + Math.abs(pitchVel) > 0.05 || (act !== "" && clock - actFrom < actLen + holdLen() + 0.6) || tubeRunning() || (tvW > 0.001 && tvW < 0.999) || Realism.busy(attendS, grabS) || Realism.busy(thinkS, grabS);
         if (moving)
             return maxFps;
         if (singing())
@@ -820,7 +809,9 @@ Item {
         }
         // a move about to end, or his rise from the seat: the pose it leaves, to go on from
         const ax = actX(), acting = !scene && act !== "" && ax < actLen, rising = !scene && tvW > 0.001 && tvW < 0.12;
-        const was = acting || rising ? poseAt(t) : null;
+        // the music's dance about to start or to end: the same (from the pose while he thinks, his lean to listen)
+        const grooving = grooveW > 0.001, turning = !scene && (grooving ? grooveW < 0.05 && !grooveTarget() : !!grooveTarget() && !watching);
+        const was = acting || rising || turning ? poseAt(t) : null;
         clock += dt;
         sincePaint += dt;
         if (scene) {
@@ -840,16 +831,13 @@ Item {
         } else {
             t += dt;
             settle(dt);
-            if (realism) {
-                Realism.attendStep(attendS, dt, listening);
-                Realism.attendStep(thinkS, dt, dancing && thinkDance === "off");
-                standW = toward(standW, grooveW > 0.001 || tvW > 0.001 || (act === "skate" && actX() < actLen) ? 0 : 1, 1.5, dt);
-                Realism.grabStep(grabS, dt, grab.dragging || holdTest, yawOff, yawVel);
-            }
+            Realism.attendStep(attendS, dt, listening);
+            Realism.attendStep(thinkS, dt, dancing && thinkDance === "off");
+            Realism.grabStep(grabS, dt, grab.dragging || holdTest, yawOff, yawVel);
         }
         ease(dt);
         // (the dizzy end after many in a row starts from the last one's pose too)
-        if (was && !scene && (acting ? actX() >= (actTail && ax < actMain ? actMain : actLen) : tvW <= 0.001))
+        if (was && !scene && (acting ? actX() >= (actTail && ax < actMain ? actMain : actLen) : rising ? tvW <= 0.001 : grooving !== (grooveW > 0.001)))
             carry(was);
         // the lines boil when the drawing changes
         pose = Math.floor((scene ? sceneT : t) * boilRate);

@@ -14,7 +14,7 @@ const DT = 1 / 120;
 // the face's pose at x seconds into the act, at rest turned 0.9 like the face
 function at(P: any, x: number) {
   const o: any = idleAt(0.5 + x);
-  pose(o, P, x);
+  pose(o, P, x, 0.9, 0.5 + x);
   o.turn += 0.9;
   finish(o);
   return o;
@@ -36,14 +36,14 @@ function check(P: any, label: string) {
     if (b) assert.ok(boardLow(b) >= -0.003, `${where}: the board under the ground (${boardLow(b)})`);
     if (x < end && b && o.footL) {
       const xf = bodyXf(o),
-        hipY = (s: number) => xf.pt([(s * W) / 4, LEG * (o.sq || 1) + 0.05, 0])[1];
+        hipY = (s: number) => xf.pt([(s * W) / 4, (LEG + (o.bob || 0)) * (o.sq || 1) + 0.05, 0])[1];
       for (const [s, f] of [
         [-1, o.footL],
         [1, o.footR],
       ] as const) {
         assert.ok(f.p[1] >= -0.003, `${where}: a foot under the ground`);
         // the legs stay long enough to read as legs, never folded up into stubs
-        const hip = xf.pt([(s * W) / 4, LEG * (o.sq || 1) + 0.05, 0]);
+        const hip = xf.pt([(s * W) / 4, (LEG + (o.bob || 0)) * (o.sq || 1) + 0.05, 0]);
         const len = Math.hypot(hip[0] - f.p[0], hip[1] - f.p[1], hip[2] - f.p[2]);
         assert.ok(len > 0.2, `${where}: a leg too short to read (${len.toFixed(3)})`);
         assert.ok(hipY(s) - f.p[1] > 0.12, `${where}: a foot up at the hip (${hipY(s) - f.p[1]})`);
@@ -76,8 +76,10 @@ function check(P: any, label: string) {
         assert.ok(p[1] > 12 && p[1] < 348, `${where}: the board out of the sheet (${p})`);
       }
     if (prev) {
-      // nothing pops: no jump bigger than a fast move covers in one frame at 120 Hz
-      const jump = (a: number[], c: number[]) => Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]);
+      // nothing pops: no jump bigger than a fast move covers in one frame at 120 Hz (a fall speeds up into
+      // the hit: half as much again)
+      const jump = (a: number[], c: number[]) =>
+        Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]) / (x < end ? 1 : 1.5);
       assert.ok(Math.abs(o.turn - prev.turn) < 0.2, `${where}: his turn jumps`);
       assert.ok(jump(o.pos, prev.pos) < 0.05, `${where}: he jumps (${jump(o.pos, prev.pos)})`);
       if (o.footL && prev.footL) {
@@ -93,7 +95,7 @@ function check(P: any, label: string) {
           assert.ok(Math.abs(b[k] - prev.board[k]) < 0.25, `${where}: the board's ${k} pops`);
       }
       for (const k of ['sq', 'lean', 'roll'])
-        assert.ok(Math.abs((o[k] ?? 1) - (prev[k] ?? 1)) < 0.08, `${where}: his ${k} pops`);
+        assert.ok(Math.abs((o[k] ?? 1) - (prev[k] ?? 1)) < (x < end ? 0.08 : 0.12), `${where}: his ${k} pops`);
     }
     prev = o;
   }

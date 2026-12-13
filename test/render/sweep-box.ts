@@ -16,8 +16,9 @@ import { D, H, LEG, W } from '../../qml/face/dimensions.mjs';
 import { shade } from '../../qml/face/geometry.mjs';
 import { C } from '../../qml/face/ink.mjs';
 import { ACT_LENGTHS, KEY_MOVES, repeatKeys } from '../../qml/face/moves.mjs';
-import { dance as busyDance, idleAt, keyPose, MOODS, sit, tracksOf } from '../../qml/face/poses.mjs';
+import { dance as busyDance, idleAt, MOODS, sit } from '../../qml/face/poses.mjs';
 import { bodyXf, frame, view } from '../../qml/face/projection.mjs';
+import { idle, keyPose, tracksOf, weight } from '../../qml/face/realism.mjs';
 import {
   feetFrom,
   NAMES as SKATE,
@@ -278,12 +279,13 @@ export function actOf(move: string, times = 1, keys?: any[]): any {
 export function fallOf(kind: string, side: number, t = 0.5, from?: any): any {
   const cur = facePose({ t, x: 0, ...(from || {}) });
   const first = { t: 0.02, flip: cur.flip || 0, roll: cur.roll || 0, lean: cur.lean || 0, sq: cur.sq || 1 };
-  return { ...actOf('', 1, [first].concat(fallKeys(kind, side))), act: 'fall', fallKind: kind };
+  return { ...actOf('', 1, [first as any].concat(fallKeys(kind, side))), act: 'fall', fallKind: kind };
 }
 export function facePose(st: any) {
   const t = st.t,
     ax = st.act !== undefined ? st.x : Infinity,
     len = st.len ?? 0,
+    base = REST + (st.yawOff || 0),
     o: any = idleAt(t);
   if (st.dancing) busyDance(o, t);
   const g = st.groove,
@@ -296,22 +298,26 @@ export function facePose(st: any) {
       w: w * w * (3 - 2 * w),
       calm: 0,
       move: g.move,
+      sway: weight(t),
       from: null,
     });
   }
   if (st.tvW > 0.001 && ax >= len) sit(o, st.tvW);
-  if (ax < len && st.act === 'skate') skatePose(o, st.plan, ax);
+  if (ax < len && st.act === 'skate') skatePose(o, st.plan, ax, base, t);
   else if (ax < len && st.tail && ax >= st.main) {
-    keyPose(o, st.tail, ax - st.main);
+    keyPose(o, st.tail, ax - st.main, base, t);
     dizzyEnd(o, ax - st.main);
   } else if (ax < len) {
-    formulaMove(o, st.act, (ax % st.one) / st.one);
+    if (!st.keys) formulaMove(o, st.act, (ax % st.one) / st.one);
     if (st.mood) Object.assign(o.screen, (MOODS as any)[st.mood] || {});
-    if (st.keys) keyPose(o, st.keys, ax);
+    if (st.keys) keyPose(o, st.keys, ax, base, t);
     gag(o, st.act, st.fallKind, ax);
     if (st.act === 'fall') feetFrom(o, null, ax, len);
   }
-  o.turn += REST + (st.yawOff || 0);
+  // at rest, or in a move drawn by a formula (not in his seat): on planted feet (realism.mjs)
+  if (!o.real && !o.dance && o.skTurn === undefined && !(st.tvW > 0.001 && ax >= len))
+    idle(o, t, base, null, null, st.yawOff || 0, null);
+  o.turn += base;
   danceFinish(o);
   o.camTilt = (o.camTilt || 0) + (st.pitchOff || 0);
   skateFinish(o);

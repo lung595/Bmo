@@ -16,6 +16,11 @@ const KNOWN: [RegExp, number, string][] = [
   [/^sv-groove-(long|seek)/, 200, "Spider-Verse: the dance's freeze frame cuts back onto the beat, on purpose"],
   [/-jump-cut-|^sv-groove-hey$/, 40, "the idle's wave has pops of its own (poses.mjs idleAt)"],
   [/-skate-(manual|combo-a)$/, 5, "a toe on the tilted deck: its height is read off the deck's points (board.mjs)"],
+  [
+    /^sv-.*-fall-(back|belly|side|head|dizzy)(-late)?$/,
+    20,
+    "Spider-Verse: the fall's freeze frame holds on the hit, and a fall goes faster and faster into its hit (its weight): the drawing before the hold is the fastest one, a hand thrown up most of all",
+  ],
 ];
 
 test('no point of him jumps in any move, fall, trick, dance, seat or scene, nor from one to the next', {
@@ -98,7 +103,7 @@ test('skate: each way a trick fails, to each side, with no jump', () => {
         for (let x = 0; x < P.len; x += 1 / 60) {
           // the face's pose at x seconds into the act, at rest turned 0.9 like the face
           const o: any = idleAt(5 + x);
-          pose(o, P, x);
+          pose(o, P, x, 0.9, 5 + x);
           o.turn += 0.9;
           finish(o);
           frames.push({ c: x, o });
