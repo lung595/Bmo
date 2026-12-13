@@ -24,7 +24,9 @@ back to bmo.onnx's timbre by RVC (speech-rvc.py, a child process in RVC's own ve
 default: on M3 it did not bring the timbre closer and lost interjections). A bare interjection ("Ta-da!" alone) is
 replayed from takes made once (at the first load, or by `--takes` when installing), at the head of a carrier sentence
 and cut there, and kept only when whisper hears the interjection (cache/<voice>/ in the files folder, a file "done"
-once all are made), alone or at the head of a sentence, at random without the same take twice in a row.
+once all are made; one added later is made at the next load), alone or at the head of a sentence, without the same
+take twice in a row, from its first sound: at its sentence's loudness (LOUDER), the take whose last pitch is nearest
+the sentence's first.
 Files: BMO_EXPRESSIVE (default ~/.local/share/heybmo/expressive): venv/ (this python), hf/ (HF_HOME: Chatterbox,
 wav2vec2), ref.wav (M3's voice prompt, bmo.onnx's own voice), fish/ (venv/, checkpoint/: fish-speech 1.5, whose
 weights are CC-BY-NC-SA-4.0; fish.wav + fish.txt: the Fish Audio BMO voice's sample and its transcript), rvc/ (venv/,
@@ -91,6 +93,42 @@ def resample(y, sr_from, sr_to):
     return resample_poly(y, sr_to // g, sr_from // g).astype(np.float32)
 
 
+# Loudness (dB) of a replayed interjection against the sentence it starts: a whisper or a hum a touch under, an
+# exclamation a touch over. Alone, against LINE_DB: a sentence's usual level (sentences all end at one peak)
+LOUDER = {"psst": -4, "hmm": -2, "tada": 2, "whoa": 2}
+LINE_DB = 1.3
+_F2 = np.fft.rfftfreq(512, 1 / SR) ** 2
+_A = 12194**2 * _F2**2 / ((_F2 + 20.6**2) * np.sqrt((_F2 + 107.7**2) * (_F2 + 737.9**2)) * (_F2 + 12194**2))
+_A2 = (_A / _A[np.argmin(abs(_F2 - 1e6))]) ** 2  # A-weighting: a whisper's hiss counts as loud as it sounds
+
+
+# active speech level, A-weighted (dB): the mean power of the 10 ms frames within 35 dB of the loudest
+def level(y):
+    y = np.pad(y, (0, max(0, 512 - len(y))))
+    n = (len(y) - 512) // 240 + 1
+    fr = np.stack([y[i * 240 : i * 240 + 512] for i in range(n)]) * np.hanning(512)
+    p = (np.abs(np.fft.rfft(fr, axis=1)) ** 2 * _A2).sum(1) / 512 + 1e-12
+    db = 10 * np.log10(p)
+    return float(10 * np.log10(p[db > db.max() - 35].mean()))
+
+
+# y brought to db, never clipped
+def fitted(y, db):
+    return y * min(10 ** ((db - level(y)) / 20), 0.98 / max(1e-6, float(np.abs(y).max())))
+
+
+# median F0 (Hz) of the first or last (end) 0.15 s that is voiced; None when unvoiced
+def edge_f0(y, end, sr=SR):
+    import parselmouth
+
+    p = parselmouth.Sound(y.astype(np.float64), sr).to_pitch(time_step=0.01, pitch_floor=90, pitch_ceiling=700)
+    f = p.selected_array["frequency"]
+    t = p.xs()[f > 0]
+    if len(t) < 2:
+        return None
+    return float(np.median(f[f > 0][t >= t[-1] - 0.15 if end else t <= t[0] + 0.15]))
+
+
 def s16(y):
     return (np.clip(y, -1, 1) * 32767).astype("<i2").tobytes()
 
@@ -119,9 +157,14 @@ BARE = {
 }
 CARRIER = " That is what Beemo says."
 KEEP = 6  # takes kept per interjection
-# hybrid-fish's Ta-da (the user heard its takes flat): spelled as written, not "Tah-dah", made in rounds of 16 until
-# KEEP of them score this on ta_da_shape (about 2 semitones up to a full "da"; 4 rounds at most), the best kept
-TADA_GOOD = 1.2
+# hybrid-fish's Ta-da: like the take the user picked by ear (round 5's i01_tada_s2), whose "da" falls: it starts
+# about 5 semitones over the "ta", goes 2 up at once, comes back down and stays level to its end, held 0.57 s.
+# TADA_REF, that take as ta_da_shape measures it: the "ta"'s pitch (Hz), the "da"'s length (s), the "da"'s pitch at
+# 10 even steps in semitones over the "ta". About 1 take in 100 comes out within TADA_NEAR of it: made in rounds of 16
+# until KEEP do (8 rounds at most), and only those kept, fewer if so; none: the nearest whose "da" falls
+TADA_SPELL = "Ta-daaa!"
+TADA_REF = (223.0, 0.57, [4.6, 6.38, 7.3, 6.71, 5.16, 4.99, 5.01, 4.76, 4.96, 5.39])
+TADA_NEAR = 2.6
 # CTC splits his name ("BE MO"): one word for the checks
 NAME_SPLIT = re.compile(r"\b(?:BE|BEE|BI|B) ?(?:MO|MOE|MOW|EMO|MORE|MOH)\b")
 
@@ -355,7 +398,7 @@ class Expressive:
         self.proc = Wav2Vec2Processor.from_pretrained("facebook/wav2vec2-base-960h")
         self.ctc = Wav2Vec2ForCTC.from_pretrained("facebook/wav2vec2-base-960h").to("cuda").eval()
         self.vocab = self.proc.tokenizer.get_vocab()
-        self.rvc, self.last = None, {}
+        self.rvc, self.last, self.ends = None, {}, {}
         self.cache = os.path.join(HOME, "cache", VOICE)
         if HYBRID:
             self.fill_cache()  # before M3 loads: fish-speech and M3 are never in VRAM together for long
@@ -396,24 +439,37 @@ class Expressive:
         z[len(z) - fade :] *= np.linspace(1, 0, fade)
         return z
 
-    # an ear proxy for a Ta-da: the "da" higher than the "ta" (semitones), longer and not quieter, the whole under 1 s
-    def ta_da_shape(self, z, spell):
+    # how far a Ta-da is from TADA_REF (lower is nearer), and whether its "da" falls like it: at its highest in its
+    # first half, a semitone or more under that by the end, and not going up again over its last 15% (s2's own end
+    # rises 0.3 semitone as it fades). The "ta" and the "da" are split at the stop between them (the longest stretch
+    # 20 dB under the loudest); none: not a Ta-da like it
+    @staticmethod
+    def ta_da_shape(z, sr=SR):
         import parselmouth
 
-        dur = len(z) / self.sr
-        d = next((m[1] for m in self.align(spell, self.emissions(z)) if m[0] == "d"), dur / 2)
-        snd = parselmouth.Sound(z.astype(np.float64), self.sr)
-        pitch = snd.to_pitch(time_step=0.01, pitch_floor=90, pitch_ceiling=700)
-        f0, ts = pitch.selected_array["frequency"], pitch.xs()
-        ta, da = f0[(ts < d) & (f0 > 0)], f0[(ts >= d) & (f0 > 0)]
-        rise = 12 * np.log2(np.median(da) / np.median(ta)) if len(ta) > 1 and len(da) > 1 else -4
-
-        def db(s):
-            return 20 * np.log10(np.sqrt(np.mean(s**2)) + 1e-9) if len(s) else -90
-
-        loud = db(z[int(d * self.sr) :]) - db(z[: int(d * self.sr)])
-        longer = min((dur - d) / max(d, 0.02), 2)
-        return min(max(rise, -4), 8) / 4 + longer / 4 - 2 * max(0, dur - 1) - max(0, -3 - loud) / 3
+        hop = int(0.01 * sr)
+        n = len(z) // hop
+        db = 10 * np.log10((z[: n * hop].reshape(n, hop) ** 2).mean(1) + 1e-12)
+        db -= db.max()
+        on = np.flatnonzero(db > -35)
+        quiet = np.flatnonzero(db[on[0] : on[-1]] < -20) + on[0]
+        stop = max(np.split(quiet, np.flatnonzero(np.diff(quiet) > 1) + 1), key=len)
+        if len(stop) < 3:
+            return 99.0, False
+        p = parselmouth.Sound(z.astype(np.float64), sr).to_pitch(time_step=0.01, pitch_floor=90, pitch_ceiling=700)
+        f, i = p.selected_array["frequency"], np.minimum((p.xs() / 0.01).astype(int), n - 1)
+        strong = (f > 0) & (db[i] > -15)  # the voiced frames, not the fading ends
+        ta, da = f[strong & (i < stop[0])], np.flatnonzero(strong & (i > stop[-1]))
+        if len(ta) < 3 or len(da) < 8:
+            return 99.0, False
+        ta_hz, ref_hz, ref_len, ref = float(np.median(ta)), *TADA_REF
+        st, u = 12 * np.log2(f[da] / ta_hz), (da - da[0]) / (da[-1] - da[0])
+        c, length = np.interp(np.linspace(0, 1, 10), u, st), (da[-1] - da[0] + 1) * 0.01
+        near = float(np.sqrt(np.mean((c - ref) ** 2)) + 4 * abs(np.log(length / ref_len)))
+        near += abs(12 * np.log2(ta_hz / ref_hz)) / 3
+        end = np.median(st[u >= 0.85]) - np.median(st[(u >= 0.6) & (u < 0.85)])
+        falls = u[np.argmax(st)] <= 0.5 and st.max() - np.median(st[u >= 0.75]) >= 1 and end <= 0.6
+        return near, bool(falls)
 
     # once per voice: up to KEEP takes of each bare interjection that whisper hears right (whisper.cpp, installed for
     # dictation; without it, takes that pass the checks). A hybrid's come from fish-speech (through RVC for
@@ -422,8 +478,9 @@ class Expressive:
         import soundfile as sf
 
         os.makedirs(self.cache, exist_ok=True)
-        if os.path.exists(os.path.join(self.cache, "done")):
-            return
+        made = os.listdir(self.cache)
+        if all(any(f.startswith(tok + "_") for f in made) for tok in BARE):
+            return  # each one made before (tok_none: no take was good, not tried again)
         maker = rvc = None
         try:
             if HYBRID:
@@ -444,12 +501,14 @@ class Expressive:
                 takes = []
                 if VOICE == "hybrid-fish" and tok == "tada":
                     scored = []
-                    for _ in range(4):
-                        new = [z for z in (self.carried(word, mood, maker, word) for _ in range(16)) if z is not None]
-                        scored += [(self.ta_da_shape(z, word), z) for z in heard_right(new)]
-                        if sum(s >= TADA_GOOD for s, _ in scored) >= KEEP:
+                    for _ in range(8):
+                        new = [self.carried(word, mood, maker, TADA_SPELL) for _ in range(16)]
+                        scored += [(*self.ta_da_shape(z), z) for z in heard_right([z for z in new if z is not None])]
+                        if sum(near <= TADA_NEAR and falls for near, falls, _ in scored) >= KEEP:
                             break
-                    takes = [z for _, z in sorted(scored, key=lambda p: p[0], reverse=True)]
+                    scored.sort(key=lambda p: p[0])
+                    takes = [z for near, falls, z in scored if near <= TADA_NEAR and falls]
+                    takes = takes or [z for _, falls, z in scored if falls][:1]
                 for _ in range(0 if takes else 3):  # three rounds of six takes at most
                     new = [z for z in (self.carried(word, mood, maker) for _ in range(6)) if z is not None]
                     takes += heard_right(new)
@@ -461,6 +520,8 @@ class Expressive:
                     open(os.path.join(self.cache, f"{tok}_none"), "w").close()
                 print(f"bmo voice: {len(takes[:KEEP])} takes of {word} kept", file=sys.stderr)
             open(os.path.join(self.cache, "done"), "w").close()
+        except Exception as e:  # an interjection added later, and fish-speech gone: said like any word instead
+            print(f"bmo voice: interjection takes not made ({e})", file=sys.stderr)
         finally:
             for child in (getattr(maker, "voice", maker), rvc):
                 if child:
@@ -471,18 +532,32 @@ class Expressive:
         files = os.listdir(self.cache) if os.path.isdir(self.cache) else []
         return sorted(f for f in files if f.startswith(tok + "_") and f.endswith(".wav"))
 
-    # a kept take at random, never the one played last time
-    def cached(self, tok):
+    # a kept take of tok, not the one played last; before a sentence (after: its sound), one whose last pitch is
+    # near the sentence's first
+    def cached(self, tok, after=None):
         import random
 
         import soundfile as sf
 
-        files = self.takes(tok)
+        files = [f for f in self.takes(tok) if f != self.last.get(tok)] or self.takes(tok)
         if not files:
             return None
-        f = random.choice([f for f in files if f != self.last.get(tok)] or files)
+        start = edge_f0(after, end=False) if after is not None else None
+
+        def miss(f):  # semitones from the take's end to the sentence's start
+            if f not in self.ends:
+                y, sr = sf.read(os.path.join(self.cache, f), dtype="float32")
+                self.ends[f] = edge_f0(y, True, sr)
+            return abs(12 * np.log2(start / self.ends[f])) if self.ends[f] else 99
+
+        if start:  # at random among those within 2 semitones of the nearest: still not always the same take
+            best = min(map(miss, files))
+            files = [f for f in files if miss(f) <= best + 2]
+        f = random.choice(files)
         self.last[tok] = f
-        return sf.read(os.path.join(self.cache, f), dtype="float32")[0]
+        y = sf.read(os.path.join(self.cache, f), dtype="float32")[0]
+        on = np.flatnonzero(np.abs(y) > 0.03 * np.abs(y).max())  # from its first sound: an Ouch lands on the hit
+        return y[max(0, on[0] - int(0.02 * SR)) :]
 
     def emissions(self, y):
         import librosa
@@ -546,7 +621,7 @@ class Expressive:
 
     # -> (float32 sound at SR, letter timings, tries: 0 for a kept take), or (None, None, tries) when no take
     # passed in time
-    def say(self, text, mood):
+    def say(self, text, mood, after=None):
         # a sentence that starts with a kept interjection ("Ta-da! Beemo fixed it.", "Whoa, that's a lot!") replays
         # it, then says the rest
         head = re.split(r"(?<=[.!?…,])\s+", text.strip(), maxsplit=1)
@@ -555,14 +630,14 @@ class Expressive:
             y1, m1, tries = self.say(head[1], mood)
             if y1 is None:
                 return None, None, tries
-            y0, m0, _ = self.say(head[0], mood)
-            a, b = len(y0) / SR, 0.12
+            y0, m0, _ = self.say(head[0], mood, y1)
+            a, b = len(y0) / SR, 0.12  # with the take's own tail, about the pause M3 makes there itself (0.3 s)
             gap = [[" ", round(a, 3), b]]
             return np.concatenate([y0, np.zeros(int(b * SR), np.float32), y1]), m0 + gap + [
                 [c, round(s + a + b, 3), d] for c, s, d in m1
             ], tries
         tok = bare(text)
-        y = self.cached(tok) if tok else None
+        y = self.cached(tok, after) if tok else None
         lp, tries = None, 0
         t0 = time.perf_counter()
         while y is None:
@@ -586,6 +661,8 @@ class Expressive:
                 print(f"bmo voice: RVC stopped ({e})", file=sys.stderr)
                 self.rvc = None
         y = resample(y, self.sr, SR)
+        if tok:  # an interjection at its sentence's loudness (alone: a sentence's usual one), a touch over or under
+            return fitted(y, (level(after[:SR]) if after is not None else LINE_DB) + LOUDER.get(tok, 0)), marks, tries
         return y * (0.8 / max(1e-6, float(np.abs(y).max()))), marks, tries
 
 

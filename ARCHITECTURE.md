@@ -273,10 +273,16 @@ with the rate, a `chunk` per sentence, `done`), so another engine is one more wo
   count and a time budget (CTC's split "BE MO" counts as his name); a sentence that still fails is said by the
   light voice, never glitched. A bare interjection ("Ta-da!", "Whoa!", "Uh-oh!"…) is said at the head of a carrier
   sentence and cut there, kept when whisper.cpp hears it (`cache/<voice>/`, six takes each, made by the installer
-  with `--takes` or at the first load), then replayed at random, never the same take twice in a row, alone or at the
-  head of a sentence (before a comma too). The Fish voice hybrid's Ta-da is spelled as written and made in rounds of
-  16 until six score well on `ta_da_shape`, an ear proxy (the "da" about 2 semitones or more above the "ta", longer
-  and not quieter, under a second): fish-speech's first takes often fell flat. RVC (`speech-rvc.py`, the voice lab's bmo-light model) turns the hybrid's
+  with `--takes` or at the first load; one added later is made at the next load), then replayed at random, never the
+  same take twice in a row, alone or at the head of a sentence (before a comma too). At the head of a sentence the
+  sentence is made first: the take is one whose last pitch is within 2 semitones of the nearest to the sentence's
+  first, brought to the sentence's loudness (A-weighted active level) with a per-interjection offset (`LOUDER`: Psst
+  4 dB and Hmm 2 dB under, Ta-da and Whoa 2 dB over), then about 0.3 s of silence; alone, to a sentence's usual
+  level. A take starts at its first sound (a fall's Ouch lands on the hit). The Fish voice hybrid's Ta-da is
+  spelled "Ta-daaa!" and made in rounds of 16 (8 at most) until six are near the take the user picked by ear
+  (`TADA_REF`, `ta_da_shape`: the "da" starts about 5 semitones over the "ta", goes 2 up at once, comes back down
+  and stays level, held 0.57 s: it falls, it never rises at the end), only those kept, fewer if so: about one take
+  in a hundred comes out so (2 in 123 on 2026-12-13). RVC (`speech-rvc.py`, the voice lab's bmo-light model) turns the hybrid's
   takes to bmo.onnx's timbre; on M3's sentences it is off (`BMO_VOICE_RVC=1`: it lost interjections and brought the
   timbre no closer). A swapped word ("her phone") passes the CTC check: wav2vec2-base misspells too much to compare
   words one by one. Its
