@@ -128,6 +128,20 @@ const NVIDIA: Hardware = {
 
 // ── Hardware ──
 
+// a stopped server is gone (reaped) within 3 s
+const stopped = async (pid: number) => {
+  const alive = () => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  for (let i = 0; i < 150 && alive(); i++) await new Promise((done) => setTimeout(done, 20));
+  assert.ok(!alive(), `llama-server ${pid} still runs`);
+};
+
 test('nvidia-smi is read, and the builds to try follow the driver, the GPU and glibc', async () => {
   const nv = parseNvidia('NVIDIA GeForce RTX 5080, 16303, 620.85.02, 12.0\n');
   assert.deepEqual(nv.nvidia, { driver: 620, cap: 12 });
@@ -414,8 +428,7 @@ test('llama-server starts on use with the idle time, serves the models and stops
   assert.equal(argv[argv.indexOf('--models-dir') + 1], join(dir, 'models'));
   const pid = Number(await readFile(join(dir, 'server.pid'), 'utf8'));
   r.stop();
-  await new Promise((done) => setTimeout(done, 300));
-  assert.throws(() => process.kill(pid, 0));
+  await stopped(pid);
   assert.ok(argv.join(' ').includes('-c 16384 -np 1'));
   // kept loaded (always, or while the chat shows): no idle sleep
   for (const keep of ['always', 'island'] as const)
@@ -472,9 +485,7 @@ test('the llama brain answers through llama-server, loaded while the chat shows'
   // the speed settings as they come: quick commands and the automatic model on
   const d = await startDaemon({ extra: { BMO_LLAMA_DIR: llama }, speed: true });
   const gone = async () => {
-    const pid = Number(await readFile(join(llama, 'server.pid'), 'utf8'));
-    await new Promise((done) => setTimeout(done, 300));
-    assert.throws(() => process.kill(pid, 0));
+    await stopped(Number(await readFile(join(llama, 'server.pid'), 'utf8')));
   };
   const lines = async (f: string, n: number) => {
     for (let i = 0; i < 50; i++) {
