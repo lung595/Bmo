@@ -121,23 +121,14 @@ Rectangle {
                 ask: screen.ask
                 onAnswered: (yes, always) => screen.client.answer(yes, always)
             }
-            // the reply, or the hint before the first message
-            Text {
-                id: replyText
+            // the reply cut into text and data (tables, bar charts, gauges), or the hint before the first message
+            ReplyBody {
                 width: parent.width
                 visible: !screen.live && !screen.ask
-                readonly property var r: Exchanges.richText(screen.client.shown ? (screen.client.shown.reply || "") : "Write to me below, or hold Space and talk.")
-                textFormat: Text.RichText
-                text: "<style>a { color: #ffcf7a; text-decoration: none; font-family: monospace; font-size: 15px; }</style>" + r.html + (screen.client.busy && screen.client.selected === screen.client.exchanges.length - 1 ? " █" : "")
-                onLinkActivated: link => screen.copy(r.codes[Number(link.slice(5))] ?? "")
-                HoverHandler {
-                    cursorShape: replyText.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor
-                }
-                color: "#b9f5cf"
-                font.family: screen.fontFamily
-                font.pixelSize: 23
-                wrapMode: Text.Wrap
-                lineHeight: 0.95
+                reply: screen.client.shown ? (screen.client.shown.reply || "") : "Write to me below, or hold Space and talk."
+                streaming: screen.client.busy && screen.client.selected === screen.client.exchanges.length - 1
+                fontFamily: screen.fontFamily
+                onCopyRequested: code => screen.copy(code)
             }
             // failover: another brain answered, and which
             Text {

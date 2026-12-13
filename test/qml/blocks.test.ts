@@ -1,8 +1,19 @@
 // The reply's data blocks: tables, ```bars and ```gauge, cut out of the text the green screen shows; anything
-// they cannot draw, malformed or still streaming, stays text.
+// they cannot draw, malformed or still streaming, stays text. Then the reply drawn headless (BlocksProbe.qml, needs
+// Qt 6's `qml`, skipped without it): `BMO_BLOCKS_OUT=<dir>` keeps its PNGs to look at.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { blocks as cut } from '../../qml/chat/exchanges.mjs';
+
+const here = import.meta.dirname;
+const QML = [process.env.QML_BIN, '/usr/lib64/qt6/bin/qml', '/usr/lib/qt6/bin/qml', '/usr/bin/qml6'].find(
+  (p) => p && existsSync(p),
+);
 
 const blocks = (s: string, streaming = false): any[] => cut(s, streaming);
 const bars = (b: { items: { label: string; value: number }[] }) => b.items.map((i) => [i.label, i.value]);
@@ -89,4 +100,37 @@ test('other code blocks stay in the text (copyable)', () => {
   const b = blocks('Run:\n```sh\nfree -h\n```');
   assert.equal(b.length, 1);
   assert.equal(b[0].kind, 'text');
+});
+
+test('the reply draws headless: text, bars, gauges and tables, cut mid-stream or malformed', { skip: !QML }, () => {
+  const out = process.env.BMO_BLOCKS_OUT ?? mkdtempSync(join(tmpdir(), 'bmo-blocks-'));
+  try {
+    const run = spawnSync(
+      QML!,
+      [join(here, 'BlocksProbe.qml'), '--', pathToFileURL(join(here, '../../qml/chat/ReplyBody.qml')).href, out],
+      {
+        env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', QT_FORCE_STDERR_LOGGING: '1' },
+        encoding: 'utf8',
+        timeout: 60000,
+      },
+    );
+    assert.equal(run.status, 0, run.stderr);
+    assert.doesNotMatch(run.stderr, /Error|Warning|warning/, run.stderr);
+    const drawn = new Map<string, { height: number; parts: string[] }>();
+    for (const m of run.stderr.matchAll(/BLOCK (.*)/g)) {
+      const r = JSON.parse(m[1]);
+      drawn.set(r.name, r);
+    }
+    assert.equal(drawn.size, 12, run.stderr);
+    for (const [name, r] of drawn) assert.ok(r.height > 20, `${name}: ${r.height} px`);
+    assert.deepEqual(drawn.get('narrow')?.parts, ['text', 'bars', 'text', 'gauge', 'text', 'table']);
+    assert.deepEqual(drawn.get('stream-cut')?.parts, ['text', 'bars']);
+    assert.deepEqual(drawn.get('stream-fence')?.parts, ['text']);
+    assert.deepEqual(drawn.get('malformed')?.parts, ['text', 'gauge', 'text', 'text']);
+    // a narrow screen wraps the table's long cells instead of hiding them
+    assert.ok((drawn.get('narrow')?.height ?? 0) > (drawn.get('table-long')?.height ?? 0) * 3);
+    assert.equal(readdirSync(out).filter((f) => f.endsWith('.png')).length, 12);
+  } finally {
+    if (!process.env.BMO_BLOCKS_OUT) rmSync(out, { recursive: true, force: true });
+  }
 });
