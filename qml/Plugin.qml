@@ -136,11 +136,6 @@ Item {
         item.attachRequested.connect(attach);
         item.focusFace();
     }
-    // The Island calls this once it gave the sheet the keyboard
-    function focusChat(item) {
-        item?.focusFace();
-    }
-
     // Island → window: the Island closes, the window opens with the same conversation (the daemon keeps it)
     function detach() {
         hide();
@@ -479,7 +474,7 @@ Item {
         Loader {
             // the Island calls this once it gave the sheet the keyboard
             function focusFace() {
-                root.focusChat(item);
+                item?.focusFace();
             }
             focus: true
             source: root.chatUrl

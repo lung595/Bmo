@@ -190,7 +190,7 @@ FocusScope {
         }
         Column {
             id: title
-            x: page.compact ? 76 : 76
+            x: 76
             anchors.verticalCenter: shape.verticalCenter
             M3Text {
                 text: page.current.name
