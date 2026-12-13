@@ -286,6 +286,6 @@ runs llama-server in router mode on 127.0.0.1 and a free port (16k context, one 
 chat opens. The chat says when it shows with `warm` (the message that also starts the claude process); the memory
 setting (`local` in providers.json) decides the rest: `island` (the default) loads the model in use as a chat opens
 and stops the server once the last one closed and no reply runs, `onUse` unloads it after the idle time (`--sleep-idle-seconds`), `always` keeps it and the daemon up.
-llama.cpp is installed only by the page's Install button. With it as the brain, the automatic model's small one is its
-own (`ROUTER`, Qwen 3.5 4B, `Conversation.small`), its prompt is `systemPrompt`'s `short` one, and the chat's `warm` has
-both models read it into llama-server's cache (`AiSdkBrain.warm`).
+llama.cpp is installed only by the page's Install button. A local brain (Local AI, Ollama, LM Studio) has its own small model for the automatic model,
+`speed.routing.local`, none by default (`Conversation.small`): nothing leaves the PC. Its prompt is `systemPrompt`'s `short`
+one, and for Local AI the chat's `warm` has the models in use read it into llama-server's cache (`AiSdkBrain.warm`).
