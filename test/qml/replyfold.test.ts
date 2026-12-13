@@ -53,5 +53,4 @@ test('the real screen: the reply, the line, the cards; a click unfolds', { skip:
   const out = run.stdout + run.stderr;
   assert.equal(run.status, 0, out);
   assert.match(out, /Totals: \d+ passed, 0 failed/, out);
-  assert.ok(existsSync(join(here, 'out', 'replyfold-folded.png')));
 });

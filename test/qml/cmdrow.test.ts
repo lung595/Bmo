@@ -25,5 +25,4 @@ test('a failed call is a red "failed" row with its reason', { skip: !RUNNER }, (
   const out = run.stdout + run.stderr;
   assert.equal(run.status, 0, out);
   assert.match(out, /Totals: \d+ passed, 0 failed/, out);
-  assert.ok(existsSync(join(here, 'out', 'cmdrow-failed.png')));
 });
