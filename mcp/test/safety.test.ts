@@ -448,10 +448,12 @@ test('files: ordinary reads run at once, private ones ask, writes ask but at the
     '.cache/dms/notification_history.json',
     '.cache/dms/clipboard/1796233019371224006.png',
     '.cache/cliphist/db',
+    '.claude/.credentials.json',
   ])
     assert.equal(decideRead(join(home, f), o).auto, false, f);
   assert.equal(decideRead(join(home, '.cache/dms/cache.json'), o).auto, true);
   assert.equal(decideRead('/etc/shadow', o).auto, false);
+  assert.equal(decideRead('/proc/self/task/1234/environ', o).auto, false);
   assert.equal(decideWrite(join(home, 'docs/new.txt'), o).auto, false);
   assert.equal(decideWrite(join(home, 'docs/new.txt'), { home, trust: trust({ level: 'all' }) }).auto, true);
   assert.equal(decideWrite(join(home, '.ssh/authorized_keys'), { home, trust: trust({ level: 'all' }) }).auto, false);

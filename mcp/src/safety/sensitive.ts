@@ -63,7 +63,7 @@ const NAMES = [
   /^\.npmrc$/,
   /^\.pypirc$/,
   /^\.(X|ICE)authority$/,
-  /^credentials(\.json)?$/,
+  /^\.?credentials(\.json)?$/,
   /^secrets?\.(ya?ml|json|toml|env)$/i,
   /_history$/,
   /^\.histfile$/,
@@ -80,7 +80,7 @@ const SYSTEM = [
   /^\/etc\/wireguard(\/|$)/,
   /^\/root(\/|$)/,
   /^\/var\/lib\/(sss|iwd|bluetooth)(\/|$)/,
-  /^\/proc\/[^/]+\/(environ|mem)$/,
+  /^\/proc\/[^/]+\/(task\/[^/]+\/)?(environ|mem)$/,
   /^\/proc\/kcore$/,
   /^\/dev\/(k?mem|port)$/,
 ];
