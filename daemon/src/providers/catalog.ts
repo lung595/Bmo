@@ -93,12 +93,10 @@ type Cached = { at: number; models: Listed[] };
 export class Catalog {
   private readonly lists = new Map<ProviderId, Cached>();
   private probes: Record<string, boolean> | null = null;
-  private readonly dir: string;
   private readonly dev: ModelsDev;
 
-  constructor(dev: ModelsDev, dir = CACHE_DIR) {
+  constructor(dev: ModelsDev) {
     this.dev = dev;
-    this.dir = dir;
   }
 
   // the list (fetched when older than a day, or refresh); on failure the copy on disk and why
@@ -223,7 +221,7 @@ export class Catalog {
     const mem = this.lists.get(p);
     if (mem) return mem;
     try {
-      const c: Cached = JSON.parse(await readFile(join(this.dir, 'models', `${p}.json`), 'utf8'));
+      const c: Cached = JSON.parse(await readFile(join(CACHE_DIR, 'models', `${p}.json`), 'utf8'));
       if (Array.isArray(c.models)) {
         this.lists.set(p, c);
         return c;
@@ -240,14 +238,14 @@ export class Catalog {
   private async loadProbes(): Promise<void> {
     if (this.probes) return;
     try {
-      this.probes = JSON.parse(await readFile(join(this.dir, 'probes.json'), 'utf8'));
+      this.probes = JSON.parse(await readFile(join(CACHE_DIR, 'probes.json'), 'utf8'));
     } catch {
       this.probes = {};
     }
   }
 
   private async write(name: string, data: unknown): Promise<void> {
-    const file = join(this.dir, name);
+    const file = join(CACHE_DIR, name);
     await mkdir(join(file, '..'), { recursive: true });
     await writeFile(`${file}.tmp`, JSON.stringify(data));
     await rename(`${file}.tmp`, file);

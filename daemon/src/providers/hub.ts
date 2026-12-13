@@ -30,25 +30,15 @@ export class Brains {
   readonly local: LocalAI;
   private readonly brains = new Map<ProviderId, Brain>();
   private saved: Record<string, unknown>;
-  private readonly keys: Keys;
-  private readonly dev: ModelsDev;
-  private readonly catalog: Catalog;
-  private readonly pc: PcTools;
-  private readonly file: string | undefined;
+  private readonly keys = new Keys();
+  private readonly dev = new ModelsDev();
+  private readonly catalog = new Catalog(this.dev);
+  private readonly pc = new PcTools();
   private saving = Promise.resolve();
 
-  private constructor(
-    settings: BrainSettings,
-    saved: Record<string, unknown>,
-    o: { keys: Keys; dev: ModelsDev; catalog: Catalog; pc: PcTools; file?: string },
-  ) {
+  private constructor(settings: BrainSettings, saved: Record<string, unknown>) {
     this.settings = settings;
     this.saved = saved;
-    this.keys = o.keys;
-    this.dev = o.dev;
-    this.catalog = o.catalog;
-    this.pc = o.pc;
-    this.file = o.file;
     this.local = new LocalAI({
       memory: () => ({ ...this.settings.local }),
       setMemory: (m) => {
@@ -67,18 +57,10 @@ export class Brains {
   }
 
   // saved: what each brain kept in the history (the CLI's session and turns for an old file)
-  static async open(saved: Record<string, unknown> = {}, o: { file?: string } = {}): Promise<Brains> {
-    const dev = new ModelsDev();
-    const catalog = new Catalog(dev);
-    const b = new Brains(await loadSettings(o.file), saved, {
-      keys: new Keys(),
-      dev,
-      catalog,
-      pc: new PcTools(),
-      file: o.file,
-    });
-    await dev.load();
-    await catalog.warm([...PROVIDERS]);
+  static async open(saved: Record<string, unknown> = {}): Promise<Brains> {
+    const b = new Brains(await loadSettings(), saved);
+    await b.dev.load();
+    await b.catalog.warm([...PROVIDERS]);
     await b.local.load();
     b.local.warm();
     return b;
@@ -326,7 +308,7 @@ export class Brains {
   // one write at a time, each with the latest settings
   private save(): void {
     this.saving = this.saving
-      .then(() => saveSettings(this.settings, this.file))
+      .then(() => saveSettings(this.settings))
       .catch((e) => console.error(`bmo: settings not saved: ${e.code}`));
   }
 }

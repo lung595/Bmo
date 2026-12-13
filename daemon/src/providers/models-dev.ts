@@ -67,30 +67,22 @@ function slim(raw: any): Slim['providers'] {
 export class ModelsDev {
   private data: Slim = { at: 0, providers: {} };
   private loading: Promise<void> | null = null;
-  private readonly file: string;
-  private readonly url: string;
+  private readonly file = join(CACHE_DIR, 'models.dev.json');
 
-  constructor(file = join(CACHE_DIR, 'models.dev.json'), url = MODELS_DEV_URL) {
-    this.file = file;
-    this.url = url;
-  }
-
-  // the copy on disk at once, then a fetch when it is a day old (wait: for that fetch too)
-  load(wait = false): Promise<void> {
+  // the copy on disk at once, then a fetch when it is a day old
+  load(): Promise<void> {
     this.loading ??= (async () => {
       try {
         this.data = JSON.parse(await readFile(this.file, 'utf8'));
       } catch {}
-      const fresh = Date.now() - (this.data.at || 0) < DAY;
-      const fetching = fresh ? Promise.resolve() : this.refresh();
-      if (wait) await fetching;
+      if (Date.now() - (this.data.at || 0) >= DAY) this.refresh();
     })();
     return this.loading;
   }
 
   async refresh(): Promise<void> {
     try {
-      const r = await fetch(this.url, { signal: AbortSignal.timeout(20000) });
+      const r = await fetch(MODELS_DEV_URL, { signal: AbortSignal.timeout(20000) });
       if (!r.ok) return;
       const providers = slim(await r.json());
       if (!Object.keys(providers).length) return;
