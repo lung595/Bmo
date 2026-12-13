@@ -26,6 +26,7 @@ import { SESSION_GAP_MS } from './config.ts';
 import { heyFace } from './hey.ts';
 import { HistoryWriter, lastExchanges, type Saved } from './history.ts';
 import { readImages } from './images.ts';
+import { readKnowledge } from './knowledge.ts';
 import { isReplyLang, nowLine, systemPrompt } from './prompt.ts';
 import { CLAUDE_MODELS } from './providers/catalog.ts';
 import type { Brains } from './providers/hub.ts';
@@ -339,6 +340,7 @@ export class Conversation {
       providers: this.brains.providers(),
       overrides: this.brains.overrides(),
       failover: this.brains.settings.failover,
+      speed: this.brains.settings.speed,
       voice: this.voice,
       voiceReady: voiceReady(),
     };
@@ -464,6 +466,7 @@ export class Conversation {
         // a local model just asked whether it takes tools: the menu's badge follows
         if (shownTools === null && ref === first) this.broadcast(this.config());
         const skills = tools ? await loadSkills() : [];
+        const known = readKnowledge();
         const sees = this.brains.vision(p, model) !== false;
         const carry = this.behind || (this.lastBrain && this.lastBrain !== p) ? withActions(context) : null;
         this.answering = p;
@@ -474,7 +477,12 @@ export class Conversation {
             // the time rides with the message, not in the prompt, which stays the same and cached
             text: withNow(this.ownRizz ? `${RIZZ_NOTE}\n${text}` : text, at),
             pictures: sees ? pictures : [],
-            instructions: systemPrompt(this.chatLang, { tools, skills }),
+            instructions: systemPrompt(this.chatLang, {
+              tools,
+              skills,
+              profile: this.brains.settings.speed.profile ? known.profile : '',
+              prefs: known.prefs,
+            }),
             tools,
             fast: this.fast,
             carry,

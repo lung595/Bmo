@@ -3,7 +3,7 @@
 // Never a key: those live in the keyring (keys.ts).
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Failover, ModelRef, ProviderId, ToolsOverride } from '../../../shared/protocol.ts';
+import type { Failover, ModelRef, ProviderId, Speed, ToolsOverride } from '../../../shared/protocol.ts';
 import { CONFIG_DIR } from '../config.ts';
 import { CLAUDE_MODELS } from './catalog.ts';
 import { isProvider } from './registry.ts';
@@ -16,6 +16,7 @@ export type BrainSettings = {
   // "provider/model" → on or off (auto is not kept)
   overrides: Record<string, ToolsOverride>;
   failover: Failover;
+  speed: Speed;
   // what the settings show of each key ("•••• 1a2b"), so the keyring is only opened when a key is used
   masks: Partial<Record<ProviderId, string>>;
 };
@@ -29,6 +30,12 @@ export const defaults = (): BrainSettings => ({
   pins: CLAUDE_MODELS.map((m) => ({ provider: 'claude', model: m.id })),
   overrides: {},
   failover: { on: false, chain: [] },
+  // on by default: the user asked for quick commands and routing; the small model is the subscription's lightest
+  speed: {
+    quick: true,
+    profile: true,
+    routing: { on: true, small: { provider: 'claude', model: 'claude-haiku-5-5' } },
+  },
   masks: {},
 });
 
@@ -56,6 +63,7 @@ export async function loadSettings(file = SETTINGS_FILE): Promise<BrainSettings>
   for (const [p, m] of Object.entries((j.masks as object) ?? {}))
     if (isProvider(p) && typeof m === 'string' && /^•••• [\x21-\x7e]{0,4}$/.test(m)) masks[p] = m;
   const f = (j.failover ?? {}) as Partial<Failover>;
+  const s = (j.speed ?? {}) as Partial<Speed>;
   return {
     provider: isProvider(j.provider) ? j.provider : d.provider,
     model: isModelId(j.model) ? j.model : d.model,
@@ -63,6 +71,14 @@ export async function loadSettings(file = SETTINGS_FILE): Promise<BrainSettings>
     pins: Array.isArray(j.pins) ? j.pins.filter(isRef) : d.pins,
     overrides,
     failover: { on: f.on === true, chain: Array.isArray(f.chain) ? f.chain.filter(isRef).slice(0, 8) : [] },
+    speed: {
+      quick: typeof s.quick === 'boolean' ? s.quick : d.speed.quick,
+      profile: typeof s.profile === 'boolean' ? s.profile : d.speed.profile,
+      routing: {
+        on: typeof s.routing?.on === 'boolean' ? s.routing.on : d.speed.routing.on,
+        small: isRef(s.routing?.small) ? s.routing.small : d.speed.routing.small,
+      },
+    },
     masks,
   };
 }

@@ -127,6 +127,10 @@ export type ToolsOverride = 'auto' | 'on' | 'off';
 export type ModelRef = { provider: ProviderId; model: string };
 // Off by default: when on, a request that fails goes to the next brain of the chain
 export type Failover = { on: boolean; chain: ModelRef[] };
+// Settings › Brain › Speed: quick (a plain command like "coupe le bluetooth" is done without a model), profile (what
+// BMO knows of this PC goes into his prompt), routing (a simple message goes to the small model, the rest to the
+// chosen one)
+export type Speed = { quick: boolean; profile: boolean; routing: { on: boolean; small: ModelRef } };
 
 // What a tool asked or ran during a turn; out is what it printed (kept in the history, not sent with cmd);
 // auto: it ran without a card (read-only, always allowed, or the trust level)
@@ -206,6 +210,7 @@ export type ClientMessage =
   | { type: 'pin'; provider: ProviderId; model: string; on: boolean }
   | { type: 'toolsOverride'; provider: ProviderId; model: string; value: ToolsOverride }
   | { type: 'failover'; on?: boolean; chain?: ModelRef[] }
+  | { type: 'speed'; quick?: boolean; profile?: boolean; routing?: { on?: boolean; small?: ModelRef } }
   // Space held in the chat: start (lang: the Dictation language), stop and transcribe, or cancel
   | { type: 'listen'; on: true; lang?: Lang }
   | { type: 'listen'; on: false }
@@ -280,6 +285,7 @@ export type ServerEvent =
       providers: ProviderInfo[];
       overrides: Record<string, ToolsOverride>;
       failover: Failover;
+      speed: Speed;
       voice: VoiceMode;
       voiceReady: boolean;
     }

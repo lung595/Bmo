@@ -16,3 +16,5 @@ process.env.BMO_HISTORY ??= join(root, 'history.json');
 process.env.BMO_NOW_LINE ??= 'off';
 // the replies stay exactly the model's: the rizz gag's dice never roll (rizz.test.ts gives its own)
 process.env.BMO_RIZZ ??= 'off';
+// a daemon a test starts never reads the real PC for its profile (bluetoothctl, nmcli, dms…)
+process.env.BMO_PROFILE ??= 'off';

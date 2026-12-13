@@ -22,7 +22,17 @@ const silent = { warm() {}, begin: () => 'u', add() {}, end() {}, line() {}, sto
 // the brains, as the conversation sees them: the claude CLI only, on the subscription's first model
 function fakeBrains(saved: Record<string, unknown>, cli: CliFactory): Brains {
   let brain: ClaudeCliBrain | null = null;
-  const settings = { provider: 'claude', model: 'claude-opus-5-5', pins: [], failover: { on: false, chain: [] } };
+  const settings = {
+    provider: 'claude',
+    model: 'claude-opus-5-5',
+    pins: [],
+    failover: { on: false, chain: [] },
+    speed: {
+      quick: false,
+      profile: true,
+      routing: { on: false, small: { provider: 'claude', model: 'claude-haiku-5-5' } },
+    },
+  };
   const make = () => {
     brain ??= new ClaudeCliBrain((saved.claude ?? null) as Partial<ClaudeSaved> | null, 'mcp', cli);
     return brain;

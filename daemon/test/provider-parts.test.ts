@@ -161,6 +161,7 @@ test('settings: a broken or odd file gives safe values', async () => {
       pins: [{ provider: 'openai', model: 'gpt-x' }, { provider: 'zz', model: 'a' }, null],
       overrides: { 'openai/gpt-x': 'off', 'a/b': 'maybe' },
       failover: { on: 'yes', chain: [{ provider: 'ollama', model: 'q' }] },
+      speed: { quick: 'no', routing: { on: false, small: { provider: 'zz', model: 'a' } } },
       masks: { openai: '•••• 1a2b', anthropic: 'sk-full-key-leaked' },
     }),
   );
@@ -172,6 +173,11 @@ test('settings: a broken or odd file gives safe values', async () => {
     pins: [{ provider: 'openai', model: 'gpt-x' }],
     overrides: { 'openai/gpt-x': 'off' },
     failover: { on: false, chain: [{ provider: 'ollama', model: 'q' }] },
+    speed: {
+      quick: true,
+      profile: true,
+      routing: { on: false, small: { provider: 'claude', model: 'claude-haiku-5-5' } },
+    },
     masks: { openai: '•••• 1a2b' },
   });
   await writeFile(f, '{ broken');

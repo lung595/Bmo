@@ -164,7 +164,13 @@ test('the time line: weekday, date, time and zone, sent before each message, nev
   const written: string[] = [];
   const brain = new ClaudeCliBrain(null, 'mcp', () => ({ write: (m: string) => written.push(m), stop: () => {} }));
   const brains = {
-    settings: { provider: 'claude', model: 'm', pins: [], failover: { on: false, chain: [] } },
+    settings: {
+      provider: 'claude',
+      model: 'm',
+      pins: [],
+      failover: { on: false, chain: [] },
+      speed: { quick: false, profile: false, routing: { on: false, small: { provider: 'claude', model: 'm' } } },
+    },
     current: () => ({ provider: 'claude', model: 'm' }),
     ready: () => true,
     info: () => ({ tools: true, vision: true, window: 0 }),

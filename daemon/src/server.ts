@@ -14,6 +14,7 @@ import { Dictation } from './dictation.ts';
 import { Dictionary } from './dictionary.ts';
 import { loadHistory } from './history.ts';
 import { readLines, writeLine } from './json-lines.ts';
+import { refreshProfile } from './knowledge.ts';
 import { Brains } from './providers/hub.ts';
 import { isProvider } from './providers/registry.ts';
 import { Speaker } from './speech.ts';
@@ -62,6 +63,10 @@ export async function serve(): Promise<void> {
     const p = m.provider;
     if (m.type === 'failover') {
       brains.failover(m);
+      return config();
+    }
+    if (m.type === 'speed') {
+      brains.speed(m);
       return config();
     }
     if (!isProvider(p)) return;
@@ -138,6 +143,7 @@ export async function serve(): Promise<void> {
       case 'pin':
       case 'toolsOverride':
       case 'failover':
+      case 'speed':
         settings(m, from).catch((e) => console.error(`bmo: ${m.type} failed: ${e?.message}`));
         break;
       case 'act':
@@ -196,6 +202,9 @@ export async function serve(): Promise<void> {
   await mkdir(BRAIN_DIR, { recursive: true });
   // his own skills folder gets the repo's skills it does not have yet
   await seedSkills().catch((e) => console.error(`bmo: skills not seeded: ${e?.message}`));
+  // what he knows of the PC, made again in the background: the next turn's prompt reads it
+  if (process.env.BMO_PROFILE !== 'off')
+    refreshProfile().catch((e) => console.error(`bmo: PC profile not made: ${e?.message}`));
   await rm(SOCKET_PATH, { force: true });
   const server = createServer((c) => {
     clients.add(c);

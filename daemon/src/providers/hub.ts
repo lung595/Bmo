@@ -232,6 +232,16 @@ export class Brains {
     this.save();
   }
 
+  speed(o: { quick?: unknown; profile?: unknown; routing?: unknown }): void {
+    const s = this.settings.speed;
+    if (typeof o.quick === 'boolean') s.quick = o.quick;
+    if (typeof o.profile === 'boolean') s.profile = o.profile;
+    const r = (o.routing ?? {}) as { on?: unknown; small?: unknown };
+    if (typeof r.on === 'boolean') s.routing.on = r.on;
+    if (isRef(r.small)) s.routing.small = r.small;
+    this.save();
+  }
+
   failover(o: { on?: unknown; chain?: unknown }): void {
     const f: Failover = this.settings.failover;
     if (typeof o.on === 'boolean') f.on = o.on;

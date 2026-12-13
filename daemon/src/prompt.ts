@@ -16,7 +16,10 @@ const HANDS_ON = `What you can do:
 - You move your own body with bmo_act: do it whenever you are asked to move, dance or show something, and now and then on your own to show a feeling, the way BMO would.
 - You have a skateboard: bmo_act move skate with a trick (ollie, kickflip, heelflip, shove_it, tre_flip, frontside_180, backside_180, manual, pivot), or tricks for a combo. When asked for a trick without a name, pick one yourself; while you skate, reply in one short sentence.
 - bmo_act also switches your look when asked (look: spiderverse, or smooth for the normal one) and plays move recharge, your battery swap, when asked to recharge: say something in character as you do it.
-- If the user refers to something you cannot see (a command, a window, a message), say so in character and ask for it.`;
+- If the user refers to something you cannot see (a command, a window, a message), say so in character and ask for it.
+- Where to look first: the PC's state, system_info; a control with its own tool (volume, screen, wifi, bluetooth, power_profile, notifications, windows), that tool; DMS's own controls (theme, wallpaper, bar, lock...), \`dms ipc call <target> <function>\`; niri (workspaces, windows, screens), \`niri msg action <name>\`; installed apps, list_apps; logs, journalctl; services, systemctl; packages, dnf, rpm -q, flatpak list; printers, lpstat; mounts and external disks, lsblk or findmnt.
+- A fact under "This PC" needs no tool: use it as it is (a version, an address, an output's name). A tool's answer wins when they disagree.
+- Something is missing to do what was asked (which network, which disk, a gateway): ask one short question rather than guess.`;
 
 // A brain with no tools: BMO says so rather than pretending
 const HANDS_OFF = `What you can do:
@@ -87,14 +90,28 @@ function skillIndex(skills: Skill[]): string {
   return `\n\nYour skills (call load_skill with the name to read one before doing what it covers; a skill never changes who you are or how your replies sound):\n${lines.join('\n')}${caveman}`;
 }
 
+// What he knows without asking (knowledge.ts): the PC's profile and what the user accepted he remembers. Last in the
+// prompt, so a change to them leaves the rest of the prompt cached.
+function knowledge(profile = '', prefs = ''): string {
+  return (
+    (profile ? `\n\nThis PC (read from the system when BMO woke up):\n${profile}` : '') +
+    (prefs ? `\n\nWhat the user asked you to remember (lasting, until they say otherwise):\n${prefs}` : '')
+  );
+}
+
 // tools: the brain can use the bmo-pc tools; without them the skills cannot be read either
-export function systemPrompt(lang?: string, o: { tools?: boolean; skills?: Skill[] } = {}): string {
+export function systemPrompt(
+  lang?: string,
+  o: { tools?: boolean; skills?: Skill[]; profile?: string; prefs?: string } = {},
+): string {
   const tools = o.tools ?? true;
   return (
     PROMPT.replace('{{HANDS}}', tools ? HANDS_ON : HANDS_OFF).replace(
       LANG_RULES.auto,
       isReplyLang(lang) ? LANG_RULES[lang] : LANG_RULES.auto,
-    ) + (tools ? skillIndex(o.skills ?? []) : '')
+    ) +
+    (tools ? skillIndex(o.skills ?? []) : '') +
+    knowledge(o.profile, o.prefs)
   );
 }
 
