@@ -216,17 +216,37 @@ format 1 is copied aside (`history.json.v1-…`) and converted at the first load
 
 ## His voice
 
-BMO speaks English with `assets/voice/bmo.onnx` (Piper), whatever the screen's language. It is the only thing
-heard, with his recorded "Hey!": no sound effects. The model writes a
-short spoken version first in every reply, in a `<say>…</say>` block (`prompt.ts`). `say-block.ts` takes it out
-of the stream as it comes, so the screen, the history and a chat that reconnects never see it, even when a
-tag is cut between two chunks. Its sentences go to `speech.ts` as each one is whole, before the screen's text
-arrives.
+BMO speaks English with `assets/voice/bmo.onnx` (Piper), or with the expressive voice, whatever the screen's
+language. It is the only thing heard, with his recorded "Hey!": no sound effects. The model writes a
+short spoken version first in every reply, in a `<say mood="…">…</say>` block (`prompt.ts`; moods: excited, happy,
+sad, question, proud, sleepy, neutral). `say-block.ts` takes it out of the stream as it comes, so the screen, the
+history and a chat that reconnects never see it, even when a tag is cut between two chunks, and reads its mood.
+Its sentences go to `speech.ts` as each one is whole, before the screen's text arrives; a sentence under four
+words waits to go with the next one ("Ta-da!" alone is where the expressive voice glitches most).
 
-`speech.ts` keeps `speech-worker.py` running (Piper in the venv `scripts/install-voice.sh` makes, models warm),
-which returns each sentence's sound and phoneme timings. It writes the sound to one `pw-play` per utterance
-and sends the face each sentence's mouth shapes (`visemes.ts`) with the time its sound starts. The face
-(`lipsync.mjs`) draws them on BMO's screen, at the held drawing's time in Spider-Verse.
+`speech.ts` keeps a speech worker running, which returns each sentence's sound and mouth timings. It writes the
+sound to one `pw-play` per utterance and sends the face each sentence's mouth shapes (`visemes.ts`) with the
+time its sound starts. The face (`lipsync.mjs`) draws them on BMO's screen, at the held drawing's time in
+Spider-Verse. Two workers speak the same JSON-lines protocol (`say` with its text and mood, `cancel`; `ready`
+with the rate, a `chunk` per sentence, `done`), so another engine is one more worker:
+
+- **Light**: `speech-worker.py`, Piper in the venv `scripts/install-voice.sh` makes; its chunks carry espeak
+  phonemes. It ignores the mood.
+- **Expressive**: `speech-expressive.py`, Chatterbox with its exaggeration and cfg set by the mood, on the GPU.
+  Interjections are respelled ("Tah-dah"), each take is checked (a wav2vec2 CTC transcript against the text, and
+  the voice lab's acoustic checks: noise bursts, pitch jumps, length, long gaps) and generated again while it fails,
+  within a retry count and a time budget; a sentence that still fails is said by the light voice, never glitched.
+  RVC (`speech-rvc.py`, a child in its own venv, the voice lab's bmo-light model) turns it back to bmo.onnx's
+  timbre. Its chunks carry letter timings from the same CTC pass (`marks: "letters"`), which `visemes.ts` maps
+  onto the same mouth shapes. It is ready at once: until Chatterbox has loaded (about 15 s), a Piper child says
+  everything. Its files live in `~/.local/share/heybmo/expressive` (`BMO_EXPRESSIVE`): `venv/`, `hf/` (the
+  weights), `ref.wav` (the voice prompt), `rvc/` (optional), symlinks into the voice lab for now.
+- **Which one** (Settings › Voice engine): Light; Expressive when its files, a CUDA GPU and AC power are there;
+  Auto (the default) the same with at least 6 GB of free VRAM. It is picked when a worker starts; anything
+  missing, or an expressive worker that cannot start, gives the light voice silently.
+- **Load on use**: a worker starts when BMO shows with his voice on (the chat's `warm`), when Space is held, or
+  at his first words, and stops after 10 minutes without a word (the expressive one frees about 4.5 GB of VRAM).
+  It is swapped while he is quiet when the setting changes or the PC goes on battery.
 
 - **When he speaks** (Settings › Voice): Off, Dictation (the reply to a dictated message, the default) or
   Always. The lines of gags and falls (in English, in a bubble) speak unless Off; they never cut a reply. The

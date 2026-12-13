@@ -5,7 +5,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) first: it says what lives where and how 
 ## Install
 
 You need DMS 2.1 or later on niri, Node 22.18 or later (it runs the TypeScript directly), a brain (the
-`claude` CLI signed in, an API key with `secret-tool`, or a local model server), for dictation whisper.cpp (`scripts/install-whisper.sh`), and for BMO's voice Piper (`scripts/install-voice.sh`; `BMO_PIPER` points to another venv's python). For the checks, Qt 6's `qmllint` and
+`claude` CLI signed in, an API key with `secret-tool`, or a local model server), for dictation whisper.cpp (`scripts/install-whisper.sh`), and for BMO's voice Piper (`scripts/install-voice.sh`; `BMO_PIPER` points to another venv's python). The expressive voice (optional, a CUDA GPU) reads `~/.local/share/heybmo/expressive` (`BMO_EXPRESSIVE`): `venv/` (Chatterbox, transformers, librosa, parselmouth), `hf/` (`HF_HOME` with Chatterbox and wav2vec2-base-960h), `ref.wav`, and optionally `rvc/` (`venv/`, `applio/`, `bmo.pth`, `bmo.index`); there is no installer yet, symlinks into the voice lab do. For the checks, Qt 6's `qmllint` and
 `qmlformat` (on Fedora: `qt6-qtdeclarative-devel`; set `QMLLINT`, `QMLFORMAT` or `QT_ROOT_DIR` if they are
 elsewhere).
 
@@ -29,6 +29,8 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
   `stepmenu <i>` opens its step's menu (Delete exchange); `island` brings the window back to the Island.
 - `dms ipc call heybmo dico` opens the voice dictionary's panel over the open chat (the mic menu's last row does too).
 - `BMO_VOICE_VOLUME=0` (or `BMO_VOICE_TARGET=<sink>`) in the daemon's environment keeps his voice silent while you test.
+- The expressive voice's knobs: `BMO_VOICE_RVC=0` (Chatterbox's own timbre), `BMO_VOICE_RETRIES` (2),
+  `BMO_VOICE_BUDGET_S` (3 s per sentence before the light voice says it), `BMO_VOICE_IDLE_MS` (10 minutes).
 - `heybmo "texte"` talks to the daemon from a terminal; `heybmo --serve` runs it in the foreground;
   `heybmo --clear` erases the whole history.
 - The daemon logs to `~/.local/state/heybmo/daemon.log`; the shell's log is under
@@ -55,7 +57,8 @@ with the change. They depend on the machine's fonts, so CI does not run them.
 
 The MCP tests run a fake `niri`, `dms` and `claude`; nothing touches the running shell or your history. The
 daemon's tests run it in a temp folder with fake model servers (`daemon/test/fakes.ts`), a fake `claude`, a fake
-Piper and `pw-play` that only log; `test/qml/facebox.test.ts` loads the chat's FaceBox headless with Qt's `qml`
+Piper, a fake expressive worker and `pw-play` that only log (never the real expressive voice: `isolate.ts` points
+`BMO_EXPRESSIVE` at a temp folder); `test/qml/facebox.test.ts` loads the chat's FaceBox headless with Qt's `qml`
 and is skipped without it. `test/qml/blocks.test.ts` draws replies with tables, bar charts and gauges the same way
 (`BlocksProbe.qml`); `BMO_BLOCKS_OUT=<dir>` keeps their PNGs to look at. A chat view that imports DMS or Quickshell
 is tested in a `test/qml/tst_*.qml` run by Qt's `qmltestrunner` (`-import test/qml/stubs`: a few stand-ins for
