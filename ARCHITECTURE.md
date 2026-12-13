@@ -106,7 +106,10 @@ category, while create, append, summarize, sort, merge and undo show their card 
 (`withAccess(…, change)`); a sort is one card with the plan as a table; a merge moves the old note to the vault's
 `.trash`; nothing under a dot folder is read or changed; every change is logged, with what each note held before,
 in `~/.local/share/heybmo/notes-undo.json` (0600, the last 30) for undo, which refuses a note changed since);
-`dms_ipc` (DMS and its plugins, below: a target alone gives its guide; a call is
+`play_music` (Music: an album, a playlist, an artist or a song by name, `mcp/src/music/`; Feishin through its own
+remote control, a WebSocket that searches its server and plays, its port and login read from Feishin's
+localStorage at each call and never copied; else the music folder, by mpv; YouTube Music through yt-dlp and mpv,
+or a Spotify link over MPRIS `OpenUri`, when asked; searching shows no card); `dms_ipc` (DMS and its plugins, below: a target alone gives its guide; a call is
 checked against it, runs as `dms ipc call` through the same gate as `run_shell`, and its answer is judged: "No
 timer", not found, an error, a non-zero exit or nothing at all is an error for the model and a red failed row in the
 chat (`failed` on `ran` and on the `Cmd`), and after an action the target's read function shows its effect on the
@@ -127,7 +130,7 @@ Everything a tool hands back to the model goes through the secret masker (`safet
 
 Settings › Approvals lives in `~/.config/heybmo/approvals.json` (0600, `shared/trust.ts`): the trust level
 (`ask`, `readonly` by default, `all`), the access categories (`systemRead`, allowed by default; `clipboard`,
-`notifications`, `windows`, `notes`, ask by default; each `off`, `ask` or `allowed`) and the always-allowed kinds. The daemon writes it (`Approvals.setTrust`, a card's Always allow);
+`notifications`, `windows`, `notes`, `music`, ask by default; each `off`, `ask` or `allowed`) and the always-allowed kinds. The daemon writes it (`Approvals.setTrust`, a card's Always allow);
 the tools read it at every call, so a change holds at once, for any AI. `mcp/src/safety/`:
 
 - `shell-parse.ts` reads the line like bash (quotes, escapes, `~`, globs expanded against the disk) and fails on
