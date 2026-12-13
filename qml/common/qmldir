@@ -1,4 +1,5 @@
 singleton M3E 1.0 M3E.qml
 M3Button 1.0 M3Button.qml
+M3Switch 1.0 M3Switch.qml
 M3Text 1.0 M3Text.qml
 M3Tooltip 1.0 M3Tooltip.qml
