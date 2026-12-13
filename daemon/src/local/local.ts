@@ -7,10 +7,11 @@ import { join } from 'node:path';
 import type { LocalState, ModelInfo, ServerEvent } from '../../../shared/protocol.ts';
 import { LLAMA_DIR } from '../config.ts';
 import type { EngineHooks } from '../install/installer.ts';
+import { du } from '../install/prefill.ts';
 import { BrainError } from '../providers/types.ts';
 import { type Engine, install, installed, uninstall } from './engine.ts';
 import { detect, type Hardware, pickBackends } from './hardware.ts';
-import { bytesIn, type Local, list, parseRef, pull, remove } from './models.ts';
+import { type Local, list, parseRef, pull, remove } from './models.ts';
 import { ENTRIES, picks } from './picks.ts';
 import { CONTEXT, type Memory, Runner } from './runner.ts';
 
@@ -183,8 +184,8 @@ export class LocalAI {
       models: this.list,
       picks: picks(hw),
       disk: {
-        engine: (await bytesIn(join(this.dir, 'engine'))) + (await bytesIn(join(this.dir, 'downloads', 'engine'))),
-        models: (await bytesIn(join(this.dir, 'models'))) + (await bytesIn(join(this.dir, 'downloads', 'models'))),
+        engine: (await du(join(this.dir, 'engine'))) + (await du(join(this.dir, 'downloads', 'engine'))),
+        models: (await du(join(this.dir, 'models'))) + (await du(join(this.dir, 'downloads', 'models'))),
       },
       memory: this.memory(),
       job: this.job,

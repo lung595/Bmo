@@ -4,6 +4,7 @@
 // the sha256 Hugging Face publishes, resumed after a cut, and only named once whole.
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
+import { du } from '../install/prefill.ts';
 import { download, type Progress } from './download.ts';
 
 const hf = () => process.env.BMO_HF_URL || 'https://huggingface.co';
@@ -121,16 +122,6 @@ export async function pull(
   return id;
 }
 
-// Every file under a folder, in bytes
-export async function bytesIn(path: string): Promise<number> {
-  const s = await stat(path).catch(() => null);
-  if (!s) return 0;
-  if (!s.isDirectory()) return s.size;
-  let n = 0;
-  for (const e of await readdir(path)) n += await bytesIn(join(path, e));
-  return n;
-}
-
 export async function list(dir: string): Promise<Local[]> {
   const out: Local[] = [];
   for (const id of (await readdir(dir).catch(() => [])).filter((d) => ID.test(d)).sort()) {
@@ -140,7 +131,7 @@ export async function list(dir: string): Promise<Local[]> {
     out.push({
       id,
       repo: typeof meta?.repo === 'string' ? meta.repo : '',
-      bytes: await bytesIn(join(dir, id)),
+      bytes: await du(join(dir, id)),
       vision: names.some((n) => isProjector(n) && n.endsWith('.gguf')),
       // model.json is written last: without it a download is still going or was cut
       complete: !!meta && !names.some((n) => n.endsWith('.part')),
