@@ -719,6 +719,8 @@ export class Installer {
       else this.sysErr = { ...sysError(r.code, r.out, mgr), ids: sys, cmd: argv.join(' '), others: [] };
     }
     await this.probe(true);
+    // an install asked for while the removal ran
+    if (this.queue.length) void this.pump();
   }
 
   // Everything BMO downloaded: voices, dictation, the engine and its models, uv and its Pythons. His conversations,

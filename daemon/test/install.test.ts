@@ -621,6 +621,20 @@ test('removing: packages that need the ones BMO installed keep him from removing
   assert.deepEqual(dependents('dnf', 'Removing:\n playerctl x86_64 2.4\n', ['playerctl']), []);
 });
 
+test('an install asked for while a removal runs starts when it ends', async () => {
+  const f = await fake();
+  await f.inst.start(['playerctl']);
+  await settle(f);
+  f.slow = 200;
+  const removing = f.inst.handle({ action: 'remove', ids: ['playerctl'] });
+  await new Promise((done) => setTimeout(done, 50));
+  await f.inst.handle({ action: 'start', ids: ['bluetoothctl'] });
+  await removing;
+  await settle(f);
+  assert.equal(roots(f).at(-1), 'pkexec dnf install -y bluez');
+  assert.equal(f.inst.awake(), false);
+});
+
 test('the expressive voice: its venv, its weights, and the takes heyBMO ships', async () => {
   const f = await fake();
   await f.inst.start(['expressive']);

@@ -43,6 +43,8 @@ export type Fake = {
   sys: { code: number; out: string }[];
   // what dnf's dry run of a removal prints
   dry: string;
+  // how long a root command takes, ms
+  slow: number;
   dl: (
     url: string,
     file: string,
@@ -72,6 +74,7 @@ export async function fake(o: { found?: string[]; hw?: Hardware; data?: string }
     engine: { ok: false },
     sys: [] as { code: number; out: string }[],
     dry: '',
+    slow: 0,
     dl: async (_url: string, file: string) => {
       await mkdir(dirname(file), { recursive: true });
       await writeFile(file, 'x');
@@ -87,6 +90,7 @@ export async function fake(o: { found?: string[]; hw?: Hardware; data?: string }
     if (argv.includes('--assumeno')) return { code: 1, out: f.dry };
     if (argv[0] === 'pkexec') {
       const r = f.sys.shift() ?? { code: 0, out: '' };
+      if (f.slow) await new Promise((done) => setTimeout(done, f.slow));
       ro.line?.('Installing…');
       if (r.code === 0 && argv[2] === 'install')
         for (const i of ITEMS) {
