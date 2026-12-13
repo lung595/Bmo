@@ -556,6 +556,8 @@ test('the llama brain answers through llama-server, loaded while the chat shows'
     assert.equal(saved.urls?.llama, undefined);
     s.send({ type: 'local', action: 'pull', ref: 'not a repo' });
     assert.match((await s.next('local')).local.error, /owner\/name/);
+    // always: loaded again (a second load), so the last check sees that server stop, not the one before
+    await lines('loads', 2);
   } finally {
     await d.stop();
   }
