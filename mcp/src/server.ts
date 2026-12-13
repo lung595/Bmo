@@ -2,12 +2,15 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerApps } from './tools/apps.ts';
 import { registerBmo } from './tools/bmo.ts';
+import { registerClipboard } from './tools/clipboard.ts';
 import { registerMedia } from './tools/media.ts';
 import { registerNetwork } from './tools/network.ts';
+import { registerNotifications } from './tools/notifications.ts';
 import { registerScreen } from './tools/screen.ts';
 import { registerShell } from './tools/shell.ts';
 import { registerSkills } from './tools/skills.ts';
 import { registerSystem } from './tools/system.ts';
+import { registerWindows } from './tools/windows.ts';
 
 export function buildServer(): McpServer {
   const s = new McpServer({ name: 'bmo-pc', version: '0.1.0' });
@@ -19,5 +22,8 @@ export function buildServer(): McpServer {
   registerScreen(s);
   registerSkills(s);
   registerSystem(s);
+  registerClipboard(s);
+  registerNotifications(s);
+  registerWindows(s);
   return s;
 }

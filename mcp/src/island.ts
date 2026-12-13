@@ -7,7 +7,9 @@ import { createConnection } from 'node:net';
 import { createInterface } from 'node:readline';
 import type { ClientMessage } from '../../shared/protocol.ts';
 import { socketPath } from '../../shared/socket.ts';
-import { ok, type Run, run, text } from './run.ts';
+import { type Category, loadTrust } from '../../shared/trust.ts';
+import { ok, type Run, refused, run, text } from './run.ts';
+import { maskSecrets } from './safety/mask.ts';
 
 const SOCK = socketPath();
 
@@ -129,6 +131,64 @@ export async function confirm(title: string, detail: string, kind = ''): Promise
     { timeout: 65000 },
   );
   return r.out.split('\n').pop() === 'yes';
+}
+
+// A card and the user's answer (true: go on, with the Island to stream to if any), or no card: the row only
+export async function gate(
+  card: { title: string; detail: string; why?: string; admin?: boolean; kind: string; rule?: string },
+  auto: boolean,
+): Promise<{ yes: boolean; io: Island | null }> {
+  if (auto) {
+    const io = await openIsland(card);
+    io?.run();
+    return { yes: true, io };
+  }
+  if (process.env.BMO_CONFIRM) return { yes: await confirm(card.title, card.detail, card.kind), io: null };
+  const io = await openIsland(card);
+  if (!io) return { yes: await confirm(card.title, card.detail, card.kind), io: null };
+  if (await io.ask()) return { yes: true, io };
+  io.close();
+  return { yes: false, io: null };
+}
+
+// What a tool hands back to the model: text (masked by text()), or a picture with its words
+export type Answer = {
+  content: ({ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string })[];
+  isError?: boolean;
+};
+
+// The categories' names in the model's words
+const NAMES: Record<Category, string> = {
+  systemRead: 'system info',
+  clipboard: 'the clipboard',
+  notifications: 'notifications',
+  windows: 'windows and screenshots',
+};
+
+// A tool of an access category of Settings › Approvals: off answers so, ask shows the card, allowed runs at once.
+// Either way the chat shows its row, with what it gave (masked), and the action log keeps it. act gives the row's
+// output and its code; answer is what the model gets when it is not that output (a picture).
+export async function withAccess(
+  cat: Category,
+  card: { ask: string; ran: string; detail: string },
+  act: () => Promise<Run & { answer?: Answer }>,
+): Promise<Answer> {
+  const access = loadTrust()[cat];
+  if (access === 'off')
+    return text(
+      `The user turned ${NAMES[cat]} off (Settings › Approvals). Say so; do not try another way, such as run_shell.`,
+      true,
+    );
+  const auto = access === 'allowed';
+  const { yes, io } = await gate(
+    { title: auto ? card.ran : card.ask, detail: maskSecrets(card.detail), kind: cat },
+    auto,
+  );
+  if (!yes) return refused;
+  const r = await act();
+  if (r.out) io?.out(maskSecrets(r.out));
+  io?.done(r.code);
+  return r.answer ?? ok(r);
 }
 
 // The user always wins: while they hold a control in a card (or up to 2 s after letting go), the Island puts their

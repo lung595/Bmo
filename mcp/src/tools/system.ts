@@ -1,10 +1,8 @@
 // system_info: the PC's state without a shell (system/info.ts). It belongs to the "System (read)" access category
-// of Settings › Approvals: off, ask (a card) or allowed (the default: no card, it only reads).
+// of Settings › Approvals: off, ask (a card) or allowed (the default: no card, it only reads; the chat shows its row).
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { loadTrust } from '../../../shared/trust.ts';
-import { confirm } from '../island.ts';
-import { refused, text } from '../run.ts';
+import { withAccess } from '../island.ts';
 import { DEFAULT_PARTS, PARTS, systemInfo } from '../system/info.ts';
 
 export function registerSystem(s: McpServer): void {
@@ -20,16 +18,16 @@ export function registerSystem(s: McpServer): void {
       annotations: { readOnlyHint: true },
     },
     async ({ parts }) => {
-      const access = loadTrust().systemRead;
-      if (access === 'off')
-        return text(
-          'The user turned system info off (Settings › Approvals › System info). Say so; do not try run_shell for it.',
-          true,
-        );
       const want = parts?.length ? parts : DEFAULT_PARTS;
-      if (access === 'ask' && !(await confirm('Bmo wants to read the system info', want.join(', '), 'system')))
-        return refused;
-      return text(await systemInfo(want));
+      return withAccess(
+        'systemRead',
+        {
+          ask: 'Bmo wants to read the system info',
+          ran: 'Bmo read the system info',
+          detail: `system info: ${want.join(', ')}`,
+        },
+        async () => ({ code: 0, out: await systemInfo(want) }),
+      );
     },
   );
 }

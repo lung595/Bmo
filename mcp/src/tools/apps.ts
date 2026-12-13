@@ -1,4 +1,4 @@
-// Apps and windows: what is installed and can be launched, what is open in niri.
+// Apps: what is installed and can be launched (the windows are in windows.ts).
 import { readdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -59,38 +59,5 @@ export function registerApps(s: McpServer): void {
         return text('unknown app id: ' + id + ' (use list_apps)', true);
       return ok(await run('gtk-launch', [id]));
     },
-  );
-
-  s.registerTool(
-    'list_windows',
-    {
-      description: 'List open windows in niri: id, app id, title, workspace, focused.',
-      annotations: { readOnlyHint: true },
-    },
-    async () => {
-      const r = await run('niri', ['msg', '--json', 'windows']);
-      if (r.code !== 0) return ok(r);
-      const wins = JSON.parse(r.out) as {
-        id: number;
-        app_id: string;
-        title: string;
-        workspace_id: number;
-        is_focused: boolean;
-      }[];
-      return text(
-        wins
-          .map((w) => [w.id, w.app_id, w.title, 'ws ' + w.workspace_id, w.is_focused ? 'focused' : ''].join('\t'))
-          .join('\n') || 'no window',
-      );
-    },
-  );
-
-  s.registerTool(
-    'focus_window',
-    {
-      description: 'Focus a niri window by its id (from list_windows).',
-      inputSchema: { id: z.number().int() },
-    },
-    async ({ id }) => ok(await run('niri', ['msg', 'action', 'focus-window', '--id', String(id)])),
   );
 }

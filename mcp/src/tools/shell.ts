@@ -7,30 +7,12 @@ import { dirname, resolve } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { loadTrust } from '../../../shared/trust.ts';
-import { confirm, type Island, openIsland } from '../island.ts';
+import { gate } from '../island.ts';
 import { ok, refused, stream, text } from '../run.ts';
 import { decideRead, decideShell, decideWrite } from '../safety/gate.ts';
 
 const HOME = homedir();
 const expand = (p: string) => resolve(p.replace(/^~(?=\/|$)/, HOME));
-
-// A card and the user's answer (true: go on, with the Island to stream to if any), or no card: the row only
-async function gate(
-  card: { title: string; detail: string; why?: string; admin?: boolean; kind: string; rule?: string },
-  auto: boolean,
-): Promise<{ yes: boolean; io: Island | null }> {
-  if (auto) {
-    const io = await openIsland(card);
-    io?.run();
-    return { yes: true, io };
-  }
-  if (process.env.BMO_CONFIRM) return { yes: await confirm(card.title, card.detail, card.kind), io: null };
-  const io = await openIsland(card);
-  if (!io) return { yes: await confirm(card.title, card.detail, card.kind), io: null };
-  if (await io.ask()) return { yes: true, io };
-  io.close();
-  return { yes: false, io: null };
-}
 
 export function registerShell(s: McpServer): void {
   s.registerTool(

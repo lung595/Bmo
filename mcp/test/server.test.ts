@@ -7,6 +7,7 @@ import { request } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -15,39 +16,59 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 const here = import.meta.dirname;
 const textOf = (r: any) => r.content.map((c: any) => c.text).join('');
 
-// a fake niri, so the window tools answer the same with or without a compositor
+// a fake desktop: niri, dms, the clipboard and notify-send log what they are asked (bin/log) and answer the same
+// with or without a compositor; nothing touches the user's windows, clipboard or notifications
+const FAKES: Record<string, string> = {
+  niri: `case "$*" in
+  "msg --json windows") echo '[{"id":1,"app_id":"a","title":"t","workspace_id":1,"is_focused":true}]' ;;
+  "msg --json workspaces") echo '[{"id":1,"idx":1,"name":null,"output":"DP-2","is_active":true,"is_focused":true}]' ;;
+  *screenshot-window*) prev=; for a; do [ "$prev" = --path ] && printf PNGDATA > "$a"; prev=$a; done ;;
+esac`,
+  dms: `case "$*" in
+  *getDoNotDisturb*) echo true ;;
+  screenshot*) printf JPEGDATA ;;
+esac`,
+  'wl-paste': `case "$*" in
+  --list-types) echo text/plain ;;
+  *) printf 'token = ghp_abcdefghijklmnopqrstuvwxyz0123456789' ;;
+esac`,
+  'wl-copy': 'cat > "$(dirname "$0")/copied"',
+  'notify-send': ':',
+};
 async function fakeBin() {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-bin-'));
-  await writeFile(
-    join(dir, 'niri'),
-    '#!/bin/sh\necho \'[{"id":1,"app_id":"a","title":"t","workspace_id":1,"is_focused":true}]\'\n',
-  );
-  await chmod(join(dir, 'niri'), 0o755);
+  for (const [name, body] of Object.entries(FAKES)) {
+    await writeFile(join(dir, name), `#!/bin/sh\necho "${name} $*" >> "$(dirname "$0")/log"\n${body}\n`);
+    await chmod(join(dir, name), 0o755);
+  }
   return dir;
 }
+const logOf = async (bin: string) => (await readFile(join(bin, 'log'), 'utf8').catch(() => '')).trim().split('\n');
 
-// its own config (Settings › Approvals) and socket folder: a command that runs without a card never reaches the
-// user's daemon, and the user's approvals never change a test
-async function stdioClient(confirm: string, config?: object) {
+// its own config (Settings › Approvals), cache and socket folder: a command that runs without a card never reaches
+// the user's daemon, and the user's approvals never change a test
+async function stdioDesk(confirm: string, config?: object) {
   const c = new Client({ name: 'test', version: '0' });
   const dir = await mkdtemp(join(tmpdir(), 'bmo-cfg-'));
   if (config) {
     await mkdir(join(dir, 'heybmo'), { recursive: true });
     await writeFile(join(dir, 'heybmo', 'approvals.json'), JSON.stringify(config));
   }
+  const bin = await fakeBin();
   const env = {
     ...process.env,
     BMO_CONFIRM: confirm,
     XDG_CONFIG_HOME: dir,
     XDG_RUNTIME_DIR: dir,
     XDG_CACHE_HOME: dir,
-    PATH: (await fakeBin()) + ':' + process.env.PATH,
+    PATH: bin + ':' + process.env.PATH,
   };
   await c.connect(
     new StdioClientTransport({ command: process.execPath, args: [join(here, '../src/main.ts')], env: env as any }),
   );
-  return c;
+  return { c, dir, bin };
 }
+const stdioClient = async (confirm: string, config?: object) => (await stdioDesk(confirm, config)).c;
 
 test('stdio: tools, safe calls, confirmation gate', async () => {
   const c = await stdioClient('no');
@@ -57,16 +78,20 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
       'audio_output',
       'bluetooth',
       'bmo_act',
+      'clipboard',
       'focus_window',
       'list_apps',
       'list_windows',
       'load_skill',
       'media_control',
+      'move_window',
+      'notifications',
       'open_app',
       'power_profile',
       'read_file',
       'run_shell',
       'screen',
+      'screenshot',
       'show_widget',
       'system_info',
       'volume',
@@ -74,7 +99,8 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
       'write_file',
     ]);
     assert.match(textOf(await c.callTool({ name: 'list_apps', arguments: { query: 'firefox' } })) + 'x', /x/);
-    assert.equal(textOf(await c.callTool({ name: 'list_windows', arguments: {} })), '1\ta\tt\tws 1\tfocused');
+    // windows asks by default: the card says no here
+    assert.match(textOf(await c.callTool({ name: 'list_windows', arguments: {} })), /Denied/);
     const shell = await c.callTool({ name: 'run_shell', arguments: { command: 'touch nothing', why: 'test' } });
     assert.equal(shell.isError, true);
     assert.match(textOf(shell), /Denied/);
@@ -161,7 +187,7 @@ test('http: token and host checks, then a call', async () => {
     await c.connect(
       new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { authorization: 'Bearer ' + tok } } }),
     );
-    assert.equal((await c.listTools()).tools.length, 18);
+    assert.equal((await c.listTools()).tools.length, 22);
     await c.close();
   } finally {
     srv.kill();
@@ -242,5 +268,194 @@ test('load_skill: the full text of a skill by name, the list when unknown', asyn
   } finally {
     await c.close();
     delete process.env.BMO_SKILLS;
+  }
+});
+
+// Settings › Approvals with every new category set one way
+const every = (access: string) => ({
+  level: 'readonly',
+  systemRead: access,
+  clipboard: access,
+  notifications: access,
+  windows: access,
+  allow: [],
+});
+const calls: [string, Record<string, unknown>][] = [
+  ['clipboard', { action: 'read' }],
+  ['clipboard', { action: 'write', text: 'salut' }],
+  ['notifications', { action: 'read' }],
+  ['notifications', { action: 'send', title: 'Hi' }],
+  ['notifications', { action: 'dnd', on: true }],
+  ['list_windows', {}],
+  ['focus_window', { id: 1 }],
+  ['move_window', { id: 1, workspace: 2 }],
+  ['screenshot', { target: 'screen' }],
+  ['system_info', { parts: ['os'] }],
+];
+
+test('a category off: every tool of it refuses and says so, nothing runs', async () => {
+  const { c, bin } = await stdioDesk('yes', every('off'));
+  try {
+    for (const [name, args] of calls) {
+      const r: any = await c.callTool({ name, arguments: args });
+      assert.equal(r.isError, true, name);
+      assert.match(textOf(r), /The user turned .+ off \(Settings › Approvals\)/, name);
+    }
+    // only the cards' window names were looked up
+    assert.deepEqual(
+      (await logOf(bin)).filter((l) => l && !l.startsWith('niri msg --json windows')),
+      [],
+    );
+  } finally {
+    await c.close();
+  }
+});
+
+test('a category on ask: the card decides (no: nothing runs)', async () => {
+  const { c, bin } = await stdioDesk('no', every('ask'));
+  try {
+    for (const [name, args] of calls) assert.match(textOf(await c.callTool({ name, arguments: args })), /Denied/, name);
+    assert.deepEqual(
+      (await logOf(bin)).filter((l) => l && !l.startsWith('niri msg --json windows')),
+      [],
+    );
+  } finally {
+    await c.close();
+  }
+  const d = await stdioDesk('yes', every('ask'));
+  try {
+    assert.equal(
+      textOf(await d.c.callTool({ name: 'clipboard', arguments: { action: 'read' } })),
+      'token = [masked: GitHub token]',
+    );
+  } finally {
+    await d.c.close();
+  }
+});
+
+test('a category allowed: each tool runs without a card, and what it reads is masked', async () => {
+  // BMO_CONFIRM=no: any card would say no, so a result proves there was none
+  const { c, bin, dir } = await stdioDesk('no', every('allowed'));
+  await mkdir(join(dir, 'dms'), { recursive: true });
+  await writeFile(
+    join(dir, 'dms', 'notification_history.json'),
+    JSON.stringify({
+      notifications: [
+        { appName: 'Mail', summary: 'Old', body: '', timestamp: Date.parse('2026-12-13T08:00:00') },
+        {
+          appName: 'Bank',
+          summary: 'Code',
+          body: 'password: hunter2hunter2\nnew line',
+          timestamp: Date.parse('2026-12-13T09:30:00'),
+        },
+        { appName: 'Chat', summary: 'Hey', body: 'lunch?', timestamp: Date.parse('2026-12-13T09:00:00') },
+      ],
+    }),
+  );
+  try {
+    // the clipboard: read masked, write through wl-copy's stdin
+    assert.equal(
+      textOf(await c.callTool({ name: 'clipboard', arguments: { action: 'read' } })),
+      'token = [masked: GitHub token]',
+    );
+    assert.equal(
+      textOf(await c.callTool({ name: 'clipboard', arguments: { action: 'write', text: 'salut BMO' } })),
+      'ok',
+    );
+    assert.equal(await readFile(join(bin, 'copied'), 'utf8'), 'salut BMO');
+    assert.equal((await c.callTool({ name: 'clipboard', arguments: { action: 'write' } })).isError, true);
+    // notifications: newest first, one line each, masked; do-not-disturb's state first
+    const notes = textOf(await c.callTool({ name: 'notifications', arguments: { action: 'read', count: 2 } }));
+    assert.equal(
+      notes,
+      'do not disturb: on\n2026-12-13 09:30 Bank: Code — password: [masked: password] new line\n2026-12-13 09:00 Chat: Hey — lunch?',
+    );
+    await c.callTool({ name: 'notifications', arguments: { action: 'send', title: 'Hi', body: 'from BMO' } });
+    await c.callTool({ name: 'notifications', arguments: { action: 'dnd', on: true, minutes: 30 } });
+    await c.callTool({ name: 'notifications', arguments: { action: 'dnd', on: false } });
+    // windows: the list with the workspaces, focus, move
+    assert.equal(
+      textOf(await c.callTool({ name: 'list_windows', arguments: {} })),
+      '1\ta\tt\tws 1\tfocused\nworkspaces:\n1\t1\tDP-2\t\tactive focused',
+    );
+    await c.callTool({ name: 'focus_window', arguments: { id: 1 } });
+    await c.callTool({ name: 'move_window', arguments: { id: 1, output: 'HDMI-A-1', workspace: 2 } });
+    assert.equal((await c.callTool({ name: 'move_window', arguments: { id: 1 } })).isError, true);
+    // a screenshot comes as a picture: a screen from DMS (no clipboard, no file), a window from niri
+    const screen: any = await c.callTool({ name: 'screenshot', arguments: { target: 'screen', output: 'DP-2' } });
+    assert.deepEqual(screen.content[0], {
+      type: 'image',
+      data: Buffer.from('JPEGDATA').toString('base64'),
+      mimeType: 'image/jpeg',
+    });
+    assert.equal(screen.content[1].text, 'Screenshot of the screen DP-2.');
+    const win: any = await c.callTool({ name: 'screenshot', arguments: { target: 'window', id: 1 } });
+    assert.deepEqual(win.content[0], {
+      type: 'image',
+      data: Buffer.from('PNGDATA').toString('base64'),
+      mimeType: 'image/png',
+    });
+    assert.equal(win.content[1].text, 'Screenshot of the window 1 (a: t).');
+    const log = (await logOf(bin)).filter((l) => !l.startsWith('niri msg --json'));
+    const shot = log.findIndex((l) => l.includes('screenshot-window'));
+    assert.deepEqual(log.slice(0, shot - 2), [
+      'wl-paste --no-newline --type text',
+      'wl-copy ',
+      'dms ipc call notifications getDoNotDisturb',
+      'notify-send -a BMO Hi from BMO',
+      'dms ipc call notifications enableDoNotDisturbFor 30',
+      'dms ipc call notifications disableDoNotDisturb',
+      'niri msg action focus-window --id 1',
+      'niri msg action move-window-to-monitor --id 1 HDMI-A-1',
+      'niri msg action move-window-to-workspace --window-id 1 --focus false 2',
+      'dms screenshot output -o DP-2 --no-clipboard --no-notify --no-file --stdout -f jpg -q 80',
+    ]);
+    // niri copies the window's picture to the clipboard: what it held is put back
+    assert.deepEqual(log.slice(shot - 2, shot), ['wl-paste --list-types', 'wl-paste --no-newline --type text/plain']);
+    assert.match(log[shot], /^niri msg action screenshot-window --id 1 --write-to-disk true --path \/.+\/window\.png$/);
+    assert.equal(log[shot + 1], 'wl-copy --type text/plain');
+    assert.equal(await readFile(join(bin, 'copied'), 'utf8'), 'token = ghp_abcdefghijklmnopqrstuvwxyz0123456789');
+  } finally {
+    await c.close();
+  }
+});
+
+test('a category through the daemon: allowed shows a row (its output masked), ask shows the card first', async () => {
+  const { c, dir, bin } = await stdioDesk('', { ...every('ask'), clipboard: 'allowed' });
+  const got: any[] = [];
+  // a fake daemon that says yes to every card
+  const srv = createServer((s) => {
+    s.on('error', () => {});
+    createInterface({ input: s }).on('line', (l) => {
+      const m = JSON.parse(l);
+      got.push(m);
+      if (m.type === 'ask') s.write(JSON.stringify({ type: 'answer', id: m.id, yes: true }) + '\n');
+    });
+  }).listen(join(dir, 'heybmo.sock'));
+  try {
+    await c.callTool({ name: 'clipboard', arguments: { action: 'read' } });
+    await c.callTool({ name: 'notifications', arguments: { action: 'dnd', on: true } });
+    for (let i = 0; i < 50 && got.filter((m) => m.type === 'ran').length < 2; i++)
+      await new Promise((r) => setTimeout(r, 20));
+    const strip = ({ id, ...m }: any) => m;
+    assert.deepEqual(got.map(strip), [
+      { type: 'run', title: 'Bmo read your clipboard', detail: 'read the clipboard', why: '', kind: 'clipboard' },
+      { type: 'out', text: 'token = [masked: GitHub token]' },
+      { type: 'ran', code: 0 },
+      {
+        type: 'ask',
+        title: 'Bmo wants to change do-not-disturb',
+        detail: 'do not disturb on',
+        why: '',
+        admin: false,
+        kind: 'notifications',
+        rule: '',
+      },
+      { type: 'ran', code: 0 },
+    ]);
+    assert.ok((await logOf(bin)).includes('dms ipc call notifications enableDoNotDisturbIndefinitely'));
+  } finally {
+    await c.close();
+    srv.close();
   }
 });

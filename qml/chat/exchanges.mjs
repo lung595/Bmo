@@ -8,6 +8,10 @@ export const TOPICS = {
     volume: ["volume_up", "volume"],
     list_windows: ["select_window", "windows"],
     focus_window: ["select_window", "windows"],
+    move_window: ["select_window", "windows"],
+    screenshot: ["screenshot_monitor", "screenshot"],
+    clipboard: ["content_paste", "clipboard"],
+    notifications: ["notifications", "notifications"],
     list_apps: ["apps", "apps"],
     open_app: ["apps", "apps"],
     run_shell: ["terminal", "command"],
@@ -33,8 +37,19 @@ export const WIDGET_FOR = {
     power_profile: "power",
 };
 
-// The tools whose work shows on the screen itself (commands, files), never as a chip
-export const SCREEN_TOOLS = ["run_shell", "read_file", "write_file"];
+// The tools whose work shows on the screen itself as a row (commands, files, the access categories), never as a chip
+export const SCREEN_TOOLS = [
+    "run_shell",
+    "read_file",
+    "write_file",
+    "system_info",
+    "clipboard",
+    "notifications",
+    "list_windows",
+    "focus_window",
+    "move_window",
+    "screenshot",
+];
 
 // The icon and the word for an exchange: from the first tool it used, else its first words
 export function topicOf(e) {
