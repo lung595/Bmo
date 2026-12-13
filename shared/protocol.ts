@@ -341,7 +341,8 @@ export type InstallPlan = {
 
 // What a tool asked or ran during a turn; out is what it printed (kept in the history, not sent with cmd);
 // auto: it ran without a card (read-only, always allowed, or the trust level); failed: why its answer means it did
-// nothing though it may have exited 0 (a DMS call answering "No timer"), the row shows it red
+// nothing though it may have exited 0 (a DMS call answering "No timer"), the row shows it red; fixed: BMO made the
+// same call again in the same turn and it worked (Sands off, then on), the row shows it grey
 export type CmdState = 'ask' | 'running' | 'done' | 'denied';
 export type Cmd = {
   id: string;
@@ -355,6 +356,7 @@ export type Cmd = {
   out: string;
   auto?: boolean;
   failed?: string;
+  fixed?: boolean;
 };
 
 // A replacement of the voice dictionary: what whisper heard becomes what is written; learned: from the user's

@@ -1,5 +1,6 @@
 // The chat's command rows with Qt's qmltestrunner (tst_cmdrow.qml, skipped without it): a call whose answer did
-// nothing ("No timer") reads failed in red with its reason, like a non-zero exit; the picture lands in test/qml/out.
+// nothing ("No timer") reads failed in red with its reason, like a non-zero exit; one BMO fixed himself in the same
+// turn reads "fixed by BMO" in grey; the picture lands in test/qml/out.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';

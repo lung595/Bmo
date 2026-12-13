@@ -9,7 +9,7 @@ Item {
     id: root
 
     width: 560
-    height: 200
+    height: 260
 
     Rectangle {
         anchors.fill: parent
@@ -50,6 +50,23 @@ Item {
                 })
         }
         CommandRow {
+            id: fixed
+            width: parent.width
+            modelData: ({
+                    id: "d",
+                    title: "Bmo called DMS",
+                    command: "dms ipc call smartTimer start '1 min thé'",
+                    why: "",
+                    kind: "shell",
+                    state: "done",
+                    code: 1,
+                    auto: true,
+                    failed: "Target not found",
+                    fixed: true,
+                    out: "Target not found."
+                })
+        }
+        CommandRow {
             id: exited
             width: parent.width
             modelData: ({
@@ -84,6 +101,12 @@ Item {
             // failed reads in the error colour, like a non-zero exit
             verify(Qt.colorEqual(stateOf(bad).color, stateOf(exited).color));
             verify(!Qt.colorEqual(stateOf(good).color, stateOf(bad).color));
+            // fixed by BMO himself in the same turn: grey, its reason grey too, never the error colour
+            compare(stateOf(fixed).text, "auto  fixed by BMO");
+            verify(!Qt.colorEqual(stateOf(fixed).color, stateOf(bad).color));
+            verify(!Qt.colorEqual(stateOf(fixed).color, stateOf(good).color));
+            verify(fixed.children[1].visible);
+            verify(!Qt.colorEqual(fixed.children[1].color, bad.children[1].color));
             let saved = false;
             root.grabToImage(r => {
                 r.saveToFile(Qt.resolvedUrl("out/cmdrow-failed.png").toString().replace("file://", ""));

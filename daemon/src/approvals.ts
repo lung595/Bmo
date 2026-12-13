@@ -19,6 +19,8 @@ import {
 import { writeLine } from './json-lines.ts';
 
 type AskEvent = Extract<ServerEvent, { type: 'ask' }>;
+// what a call does, to know it again: a DMS call by its target and function (its words may change), else the command
+const callOf = (command: string) => command.match(/^dms ipc call \S+ \S+/)?.[0] ?? command;
 
 export class Approvals {
   // what the tools asked and ran this turn
@@ -118,6 +120,13 @@ export class Approvals {
       cmd.code = code;
       if (failed) cmd.failed = failed.slice(0, 200);
       this.update(cmd);
+      // it worked: the same call that failed before in this turn was fixed by BMO himself
+      if (!failed && code === 0)
+        for (const x of this.cmds)
+          if (x.failed && !x.fixed && x !== cmd && callOf(x.command) === callOf(cmd.command)) {
+            x.fixed = true;
+            this.update(x);
+          }
     }
   }
 

@@ -3,11 +3,12 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises';
-import { createConnection } from 'node:net';
+import { createConnection, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
+import { Approvals } from '../src/approvals.ts';
 
 test('a tool asks, the Island sees it and answers', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-a-'));
@@ -58,4 +59,33 @@ test('a tool asks, the Island sees it and answers', async () => {
   }
   // no daemon: null, so the caller falls back to a notification
   assert.equal(await (await import('../../mcp/src/island.ts')).askIsland('x', 'y', 300), null);
+});
+
+test('a failed call BMO makes again in the same turn with success reads fixed; another failed call stays failed', () => {
+  const evs: any[] = [];
+  const a = new Approvals((e) => evs.push(e));
+  const tool = {} as Socket;
+  const row = (id: string, detail: string, code: number, failed?: string) => {
+    a.run({ id, title: 'Bmo called DMS', detail, kind: 'shell' }, tool);
+    a.ran(id, code, tool, failed);
+  };
+  // Sands off: its start says Target not found; the add the small model tried says No timer
+  row('1', "dms ipc call smartTimer start '1 min thé'", 1, 'Target not found');
+  row('2', 'dms ipc call smartTimer add 30', 1, 'No timer');
+  // Sands on again: the start, with other words, works
+  row('3', "dms ipc call smartTimer start '59 s thé'", 0);
+  assert.deepEqual(
+    a.cmds.map((c) => [c.id, c.failed, c.fixed]),
+    [
+      ['1', 'Target not found', true],
+      ['2', 'No timer', undefined],
+      ['3', undefined, undefined],
+    ],
+  );
+  // the chat hears the row again, fixed
+  assert.ok(evs.some((e) => e.type === 'cmd' && e.cmd.id === '1' && e.cmd.fixed === true));
+  // a command that failed and runs again the same way, then works: fixed too
+  row('4', 'ls /nope', 2, 'exit 2');
+  row('5', 'ls /nope', 0);
+  assert.equal(a.cmds.find((c) => c.id === '4')?.fixed, true);
 });
