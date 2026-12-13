@@ -48,6 +48,9 @@ export function ipcTargets(text: string): Record<string, string[]> {
   return out;
 }
 
+// the DMS functions he reaches for most, in the profile itself (no read of pc-detail.md first); the rest there
+const INLINE = ['theme', 'brightness'];
+
 export async function buildProfile(r: Run = run, home = homedir()): Promise<{ short: string; detail: string }> {
   const [osr, kernel, cpuinfo, lspci, bat, niriV, outputs, sinks, paired, conns, printers, dirs, dnf, flat, ipc] =
     await Promise.all([
@@ -96,6 +99,7 @@ export async function buildProfile(r: Run = run, home = homedir()): Promise<{ sh
     .map((p) => `${p[0]} (${p[1].replace(/^802-11-wireless$/, 'wifi').replace(/^802-3-ethernet$/, 'ethernet')})`);
   const folders = [...dirs.matchAll(/^XDG_\w+_DIR="\$HOME\/([^"]+)"/gm)].map((m) => `~/${m[1]}`);
   const targets = ipcTargets(ipc);
+  const others = Object.keys(targets).filter((t) => !INLINE.includes(t));
   const apps = flat.split('\n').filter(Boolean).length;
   const line = (label: string, items: string[], none = 'none') =>
     `- ${label}: ${items.length ? items.join('; ') : none}`;
@@ -109,7 +113,14 @@ export async function buildProfile(r: Run = run, home = homedir()): Promise<{ sh
     line('Folders', folders),
     `- Packages: dnf${dnf ? ` (dnf5 ${dnf.trim()})` : ''}, flatpak (${apps} apps), fwupd for firmware`,
     Object.keys(targets).length
-      ? `- DMS IPC (dms ipc call <target> <function> [args]) targets: ${Object.keys(targets).join(', ')}; their functions are in ${tilde(join(knowledgeDir(), 'pc-detail.md'))}`
+      ? `- DMS IPC (dms ipc call <target> <function> [args]): ${[
+          ...INLINE.filter((t) => targets[t]).map((t) => `${t}: ${targets[t].join(', ')}`),
+          others.length
+            ? `other targets ${others.join(', ')}, their functions in ${tilde(join(knowledgeDir(), 'pc-detail.md'))}`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('; ')}`
       : '',
   ]
     .filter(Boolean)

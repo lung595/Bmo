@@ -32,7 +32,7 @@ const OUT: Record<string, string> = {
   'lpstat -e': 'HP_LaserJet',
   'flatpak list --app --columns=application': 'com.spotify.Client\norg.gimp.GIMP',
   'dms ipc show':
-    'target theme\n  function toggle(): string\n  function dark(): string\ntarget brightness\n  function set(percentage: string, device: string): string',
+    'target theme\n  function toggle(): string\n  function dark(): string\ntarget brightness\n  function set(percentage: string, device: string): string\ntarget wallpaper\n  function next(): string',
 };
 const fake: Run = async (cmd, args) => OUT[[cmd, ...args].join(' ')] ?? '';
 
@@ -47,7 +47,7 @@ test('the profile: the facts BMO needs without a tool, short, home as ~, no seri
     'Maison (wifi); Wired connection 1 (ethernet)',
     'Printers: HP_LaserJet',
     'flatpak (2 apps)',
-    'targets: theme, brightness',
+    'dms ipc call <target> <function> [args]): theme: toggle(), dark(); brightness: set(percentage,device); other targets wallpaper, their functions in',
   ])
     assert.ok(short.includes(s), s);
   assert.doesNotMatch(short + detail, /SECRET123|loopback|\/home\//);
@@ -59,6 +59,7 @@ test("dms ipc show's targets and their functions, with the arguments' names only
   assert.deepEqual(ipcTargets(OUT['dms ipc show']), {
     theme: ['toggle()', 'dark()'],
     brightness: ['set(percentage,device)'],
+    wallpaper: ['next()'],
   });
 });
 
