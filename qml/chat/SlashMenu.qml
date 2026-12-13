@@ -26,7 +26,7 @@ MenuSurface {
     function move(step) {
         index = (index + step + items.length) % items.length;
     }
-    // Enter or a click runs, or opens the choices; Tab completes
+    // Enter or a click runs, or opens the choices; Tab writes the row in the field
     function choose(tabbed) {
         const r = (tabbed ? Slash.tab : Slash.pick)(list, items[index]);
         if (r.text !== undefined)
@@ -50,7 +50,7 @@ MenuSurface {
             anchors.right: parent.right
             anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
-            text: menu.list?.command ? "↑↓  Enter  Esc" : "↑↓  Enter  Tab  Esc"
+            text: "↑↓  Enter  Tab  Esc"
             color: M3E.color.onSurfaceVariant
         }
     }

@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { COMMANDS, menuOf, pick, tab } from '../../qml/chat/slash.mjs';
+import { CHOICES, COMMANDS, menuOf, pick, tab } from '../../qml/chat/slash.mjs';
 
 const here = import.meta.dirname;
 const RUNNER = [
@@ -48,24 +48,38 @@ test('a command with choices lists them after a space, filtered by each word', (
   assert.equal(menuOf('/look ')?.command, 'look');
 });
 
-test('Enter runs a command or opens its choices, Tab completes, a choice runs with its setting', () => {
+test('Enter runs a command or opens its choices, a choice runs with its setting; Tab writes, never runs', () => {
   const at = (text: string, name: string) => {
     const m = menuOf(text);
     return [m, m!.items.find((i: any) => (i.name ?? i.value) === name)];
   };
   assert.deepEqual(pick(...at('/n', 'new')), { run: 'new', setting: '', value: '' });
-  assert.deepEqual(tab(...at('/n', 'new')), { text: '/new' });
+  assert.deepEqual(tab(...at('/n', 'new')), { text: '/new ' });
   assert.deepEqual(pick(...at('/la', 'lang')), { text: '/lang ' });
   assert.deepEqual(tab(...at('/la', 'lang')), { text: '/lang ' });
   assert.deepEqual(pick(...at('/lang ', 'en')), { run: 'lang', setting: 'chatLang', value: 'en' });
   // the first row: French for replies and dictation at once
   assert.equal(menuOf('/lang ')?.items[0].label, 'French for both');
   assert.deepEqual(pick(...at('/lang ', 'fr')), { run: 'lang', setting: 'bothLangs', value: 'fr' });
-  assert.deepEqual(tab(...at('/voice al', 'always')), { run: 'voice', setting: 'voice', value: 'always' });
+  assert.deepEqual(tab(...at('/voice al', 'always')), { text: '/voice always' });
+  assert.deepEqual(tab(...at('/lang dict', 'en')), { text: '/lang dictation en' });
   // /clear erases at the first Enter, with no second level
   assert.deepEqual(pick(...at('/cl', 'clear')), { run: 'clear', setting: '', value: '' });
-  assert.deepEqual(tab(...at('/cl', 'clear')), { text: '/clear' });
+  assert.deepEqual(tab(...at('/cl', 'clear')), { text: '/clear ' });
   assert.deepEqual(names('/clear '), ['clear']);
+});
+
+test('Tab on a choice writes a text that lists that choice alone, and Enter on it runs it', () => {
+  for (const command of Object.keys(CHOICES)) {
+    const menu = menuOf('/' + command + ' ');
+    for (const item of menu!.items) {
+      const { text } = tab(menu, item);
+      const again = menuOf(text);
+      assert.deepEqual(again?.items, [item], text);
+      assert.deepEqual(pick(again, again!.items[0]), { run: command, setting: item.setting, value: item.value }, text);
+    }
+  }
+  assert.equal(tab(menuOf('/lang ')!, menuOf('/lang ')!.items[0]).text, '/lang both fr');
 });
 
 test('/dico shows in the chat: Chat.qml has openDictionary(), which its menu looks for', () => {

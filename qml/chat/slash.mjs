@@ -1,6 +1,6 @@
 // The composer's slash commands: "/" at the start of the field lists them, filtered by the word typed; a command
-// with choices lists them as a second level ("/lang " then "fr"). A text that matches nothing has no menu and is
-// sent as it is. Pure, so node tests it (test/qml/slash.test.ts); SlashMenu.qml draws it, Chat.qml runs a pick.
+// with choices lists them as a second level ("/lang " then "fr"). Tab writes a command or a choice in the field,
+// Enter runs it (as in Claude Code). A text that matches nothing has no menu and is sent as it is. Pure, so node tests it (test/qml/slash.test.ts); SlashMenu.qml draws it, Chat.qml runs a pick.
 
 // The commands in the menu's order (the one that erases last)
 export const COMMANDS = [
@@ -14,17 +14,21 @@ export const COMMANDS = [
     { name: "clear", icon: "delete_forever", desc: "Erase the whole history, at once" },
 ];
 
-// A command's choices: the setting a pick writes and its value (Settings' own values); group: a heading
-const langs = (setting, group, auto) => [
-    { setting, group, value: "fr", label: "Français" },
-    { setting, group, value: "en", label: "English" },
-    { setting, group, value: "auto", label: "Auto", desc: auto },
-];
+// A command's choices: the setting a pick writes and its value (Settings' own values); group: a heading; arg: what
+// Tab writes after the command when the value alone is not enough ("/lang reply en"), each word one the filter finds
+const langs = (setting, group, word, auto) =>
+    [
+        { value: "fr", label: "Français" },
+        { value: "en", label: "English" },
+        { value: "auto", label: "Auto", desc: auto },
+    ].map((c) => Object.assign({ setting, group }, c, { arg: word + " " + c.value }));
 export const CHOICES = {
     // the first row sets both languages at once (bothLangs)
-    lang: [{ setting: "bothLangs", value: "fr", label: "French for both", desc: "replies and dictation" }].concat(
-        langs("chatLang", "Reply language", "your language"),
-        langs("voiceLang", "Dictation language", "whisper guesses"),
+    lang: [
+        { setting: "bothLangs", value: "fr", label: "French for both", desc: "replies and dictation", arg: "both fr" },
+    ].concat(
+        langs("chatLang", "Reply language", "reply", "your language"),
+        langs("voiceLang", "Dictation language", "dictation", "whisper guesses"),
     ),
     voice: [
         { setting: "voice", value: "off", label: "Off", desc: "BMO stays quiet" },
@@ -70,7 +74,8 @@ export function pick(menu, item) {
     return { run: menu.command || item.name, setting: item.setting ?? "", value: item.value ?? "" };
 }
 
-// Tab: a command's name is completed (its choices open), a choice is picked
+// Tab: the field's new text, never a run: the command and a space (its choices open), or the choice's text form,
+// which lists that choice alone
 export function tab(menu, item) {
-    return menu.command ? pick(menu, item) : { text: "/" + item.name + (CHOICES[item.name] ? " " : "") };
+    return { text: menu.command ? "/" + menu.command + " " + (item.arg ?? item.value) : "/" + item.name + " " };
 }

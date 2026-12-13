@@ -272,6 +272,33 @@ Item {
             compare(composer.text, "/l");
             verify("cursorPosition" in root.Window.activeFocusItem, "the field keeps the keyboard");
         }
+        // Tab writes the command (and a space) or the choice, and never runs it: Enter does
+        function test_12_tab_writes_never_runs() {
+            composer.focusInput();
+            type("/n");
+            keyClick(Qt.Key_Tab);
+            compare(composer.text, "/new ", "the name, then a space");
+            compare(menu.items.map(i => i.name), ["new"]);
+            composer.setText("");
+            type("/voice al");
+            keyClick(Qt.Key_Tab);
+            compare(composer.text, "/voice always");
+            compare(menu.items.map(i => i.value), ["always"]);
+            keyClick(Qt.Key_Tab);
+            compare(composer.text, "/voice always");
+            compare(ran.count, 0, "Tab ran nothing");
+            shot("tab-choice");
+            keyClick(Qt.Key_Return);
+            compare(runs(), [["voice", "voice", "always"]]);
+            type("/la");
+            keyClick(Qt.Key_Tab);
+            keyClick(Qt.Key_Tab);
+            compare(composer.text, "/lang both fr");
+            compare(ran.count, 1, "Tab twice ran nothing");
+            keyClick(Qt.Key_Return);
+            compare(runs()[1], ["lang", "bothLangs", "fr"]);
+            compare(said(), [], "nothing went to BMO");
+        }
         function test_7_space_still_talks_on_an_empty_field() {
             composer.focusInput();
             keyPress(Qt.Key_Space);
