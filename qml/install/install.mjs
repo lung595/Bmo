@@ -42,6 +42,14 @@ export const CAPS = [
     },
 ];
 
+// the daemon's last InstallState: a link made later (System opened again, the search's Enter) shows it at once
+let lastState = null;
+export function remember(st) {
+    lastState = st;
+    return st;
+}
+export const recalled = () => lastState;
+
 const WANTS = ["missing", "failed", "paused", "sched"];
 // the row still needs something done (the daemon's plan.ts says the same)
 export const wants = (r) => WANTS.includes(r.status);
@@ -572,7 +580,7 @@ export function planTotals(plan) {
         .join(" · ");
 }
 
-// What BMO found on this PC, each with what it changes (the chips' explanation on Settings › Dependencies)
+// What BMO found on this PC, each with what it changes (the chips' explanation on Settings › System › Dependencies)
 export function found(env) {
     const out = [
         {

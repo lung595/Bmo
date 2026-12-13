@@ -72,7 +72,7 @@ Rectangle {
         }
         M3Text {
             width: parent.width
-            text: card.done ? card.words?.done ?? "" : card.stuck ? "One step did not work. Settings › Dependencies says why, and what fixes it." : card.started ? "You can chat meanwhile: BMO says when it is ready." : card.words?.body ?? ""
+            text: card.done ? card.words?.done ?? "" : card.stuck ? "One step did not work. Settings › System says why, and what fixes it." : card.started ? "You can chat meanwhile: BMO says when it is ready." : card.words?.body ?? ""
             // the command takes its room once Install… is pressed
             visible: card.stage !== "asked"
             color: M3E.color.onSurfaceVariant
@@ -167,7 +167,7 @@ Rectangle {
             M3Button {
                 visible: card.stuck
                 variant: "text"
-                label: "Open Settings"
+                label: "Open Settings › System"
                 onClicked: {
                     card.close();
                     card.settingsAsked();

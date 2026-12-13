@@ -21,7 +21,7 @@ FocusScope {
     property bool compact: false
     // the section shown
     property string section: "general"
-    // the installer's Dependencies component (qml/install), for System
+    // another Dependencies component for System (null: SystemSection's own, qml/install)
     property Component dependencies: null
     readonly property alias query: search.text
     readonly property bool searching: query.trim() !== ""
@@ -51,7 +51,7 @@ FocusScope {
             "store": store,
             "link": daemonLink
         };
-        if (section === "system")
+        if (section === "system" && dependencies)
             props.dependencies = dependencies;
         body.setSource(Qt.resolvedUrl(section.charAt(0).toUpperCase() + section.slice(1) + "Section.qml"), props);
     }

@@ -36,6 +36,8 @@ Column {
     readonly property var sysErr: st?.sysErr && dismissed !== st.sysErr.kind + st.sysErr.cmd ? st.sysErr : null
     readonly property var sysText: Install.sysWords(sysErr, rows)
     property bool removingAll: false
+    // DMS's narrowest window: Install all goes under the summary, Set up with BMO under the chips
+    readonly property bool narrow: width < 400
 
     function ask(ids, many) {
         asked = ids;
@@ -76,13 +78,10 @@ Column {
     width: parent?.width ?? 0
     spacing: 12
 
+    // under Settings › System's Dependencies title
     Column {
         width: parent.width
         spacing: 4
-        M3Text {
-            text: "Dependencies"
-            role: M3E.type.titleLarge
-        }
         M3Text {
             width: parent.width
             text: "What BMO needs to talk, hear you, act on the PC and think on it. He installs it himself, one thing or everything at once, into his own folder; system packages go through your package manager, with the command shown first."
@@ -99,23 +98,31 @@ Column {
 
     // the summary
     Rectangle {
+        // the settings' search lights it (entries.mjs: dependencies)
+        readonly property string settingKey: "dependencies"
+        function light() {
+            sumLit.light();
+        }
         visible: !!page.sum
         width: parent.width
-        height: Math.max(sumText.implicitHeight, allCol.implicitHeight) + 40
+        height: page.narrow ? sumText.implicitHeight + (allCol.visible ? allCol.implicitHeight + 12 : 0) + 40 : Math.max(sumText.implicitHeight, allCol.implicitHeight) + 40
         radius: M3E.shape.extraLarge
-        color: M3E.color.surfaceContainer
+        color: M3E.color.surfaceContainerHigh
+        Lit {
+            id: sumLit
+        }
         Ring {
             id: ring
             x: 20
-            anchors.verticalCenter: parent.verticalCenter
+            y: page.narrow ? 20 : (parent.height - height) / 2
             value: page.sum?.ready ?? 0
             total: page.sum?.total ?? 5
         }
         Column {
             id: sumText
             x: ring.x + ring.width + 16
-            width: parent.width - x - allCol.width - 36
-            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - x - (page.narrow ? 20 : allCol.width + 36)
+            y: page.narrow ? 20 : (parent.height - implicitHeight) / 2
             spacing: 2
             M3Text {
                 text: page.sum?.title ?? ""
@@ -130,9 +137,8 @@ Column {
         }
         Column {
             id: allCol
-            anchors.right: parent.right
-            anchors.rightMargin: 20
-            anchors.verticalCenter: parent.verticalCenter
+            x: page.narrow ? sumText.x : parent.width - width - 20
+            y: page.narrow ? sumText.y + sumText.implicitHeight + 12 : (parent.height - implicitHeight) / 2
             spacing: 6
             visible: (page.sum?.things ?? 0) > 0
             M3Button {
@@ -156,10 +162,10 @@ Column {
     Item {
         visible: !!page.st
         width: parent.width
-        height: Math.max(chips.implicitHeight, setupButton.height)
+        height: page.narrow ? chips.implicitHeight + 8 + setupButton.height : Math.max(chips.implicitHeight, setupButton.height)
         Flow {
             id: chips
-            width: parent.width - setupButton.width - 12
+            width: parent.width - (page.narrow ? 0 : setupButton.width + 12)
             spacing: 8
             Chip {
                 onClicked: page.foundShown = !page.foundShown
@@ -195,7 +201,8 @@ Column {
         }
         M3Button {
             id: setupButton
-            anchors.right: parent.right
+            x: page.narrow ? 0 : parent.width - width
+            y: page.narrow ? chips.implicitHeight + 8 : 0
             variant: "tonal"
             size: "xs"
             icon: "auto_fix_high"
@@ -216,7 +223,7 @@ Column {
         width: parent.width
         height: foundCol.implicitHeight + 32
         radius: M3E.shape.large
-        color: M3E.color.surfaceContainer
+        color: M3E.color.surfaceContainerHigh
         Column {
             id: foundCol
             x: 16
@@ -312,7 +319,7 @@ Column {
         width: parent.width
         height: copyCol.implicitHeight + 32
         radius: M3E.shape.large
-        color: M3E.color.surfaceContainer
+        color: M3E.color.surfaceContainerHigh
         Rectangle {
             width: 4
             height: parent.height
@@ -382,13 +389,21 @@ Column {
     // the disk: what BMO's downloads take, the unfinished ones, and Remove everything
     Rectangle {
         id: disk
+        // the settings' search lights it (entries.mjs: depRemove)
+        readonly property string settingKey: "depRemove"
+        function light() {
+            diskLit.light();
+        }
         visible: !!page.st
         width: parent.width
         height: diskCol.implicitHeight + 32
         radius: M3E.shape.extraLarge
-        color: M3E.color.surfaceContainer
+        color: M3E.color.surfaceContainerHigh
         readonly property var d: page.st?.disk ?? ({})
         readonly property real total: (d.voice ?? 0) + (d.dictation ?? 0) + (d.engine ?? 0) + (d.models ?? 0) + (d.other ?? 0) + (d.partial ?? 0)
+        Lit {
+            id: diskLit
+        }
         Column {
             id: diskCol
             x: 16

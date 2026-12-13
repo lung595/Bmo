@@ -4,7 +4,7 @@ import "../common"
 import "install.mjs" as Install
 
 // Finish setup · 4 left: the first run skipped, its questions left, above the composer. A click opens it again where
-// it stopped; the cross hides it for good (Settings › Dependencies' Set up with BMO stays).
+// it stopped; the cross hides it for good (Settings › System's Set up with BMO stays).
 Row {
     id: chip
 

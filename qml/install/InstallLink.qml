@@ -1,16 +1,17 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "install.mjs" as Install
 
 // The installer's own line to the daemon (shared/protocol.ts, type install): its state (rows, this PC, the job
-// going on, the first run's answers), a batch's plan, and the chat's offers. Settings › Dependencies, BMO's first
+// going on, the first run's answers), a batch's plan, and the chat's offers. Settings › System › Dependencies, BMO's first
 // run and the chat's offer each hold one; it starts the daemon when nothing answers, like the chat. Only the
 // installer's events are read: the rest of what the daemon says (the history…) is skipped unparsed.
 Item {
     id: link
 
-    // InstallState, or null until the daemon answered
-    property var install: null
+    // InstallState: the last one any link got until the daemon answers this one, null before any
+    property var install: Install.recalled()
     // the last plan asked for (InstallPlan), and the offer the chat shows ({feature, name, plan}), or null
     property var plan: null
     property var offer: null
@@ -100,7 +101,7 @@ Item {
             return;
         }
         if (ev.type === "install")
-            install = ev.install;
+            install = Install.remember(ev.install);
         else if (ev.type === "installPlan") {
             plan = ev.plan;
             planned(ev.plan);

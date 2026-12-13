@@ -1,16 +1,19 @@
 import QtQuick
 import QtTest
 import Quickshell
+import "../../qml/common"
 import "../../qml/install"
 import "../../qml/chat"
+import "../../qml/settings"
+import "../../qml/install/install.mjs" as Install
 
-// Settings › Dependencies, BMO's first run and the chat's offer (qml/install/) on stubs of DMS and Quickshell, with
+// Settings › System › Dependencies, BMO's first run and the chat's offer (qml/install/) on stubs of DMS and Quickshell, with
 // the states the daemon's real Installer made (install.test.ts writes them to out/install-states.json): what each
 // click sends the daemon, and their pictures in out/install-*.png. Nothing reaches a daemon or the clipboard.
 Item {
     id: root
 
-    width: 760
+    width: 960
     height: 2400
 
     property var fakes: ({})
@@ -52,12 +55,40 @@ Item {
         });
     }
 
+    // Settings › System in BMO's window, on its own store and a stub of DMS's plugin service
+    QtObject {
+        id: service
+        property var data: ({})
+        signal pluginDataChanged(string pluginId)
+        function loadPluginData(id, key, fallback) {
+            return key in data ? data[key] : fallback;
+        }
+        function savePluginData(id, key, value) {
+            const d = Object.assign({}, data);
+            d[key] = value;
+            data = d;
+            pluginDataChanged(id);
+        }
+    }
+    Store {
+        id: prefs
+        pluginService: service
+    }
+    SettingsPage {
+        id: settings
+        visible: false
+        width: 960
+        height: 640
+        store: prefs
+    }
+
     // the settings page, about as wide as DMS's settings window gives it
     Rectangle {
         id: pageBox
         width: 720
         height: page.implicitHeight + 48
-        color: "#18120c"
+        // the settings page's own background
+        color: M3E.color.surfaceContainer
         Dependencies {
             id: page
             x: 24
@@ -318,6 +349,19 @@ Item {
             click("Remove everything");
             compare(last().action, "removeAll");
         }
+        // in DMS's own window the section gets about 440 px, 290 at its narrowest
+        function test_5b_narrow_pages() {
+            for (const w of [440, 290]) {
+                showPage(root.fakes.half);
+                pageBox.width = w + 48;
+                page.width = w;
+                shot(pageBox, "page-narrow-" + w);
+                showPage(root.fakes.pkg);
+                shot(pageBox, "page-narrow-pkg-" + w);
+            }
+            pageBox.width = 720;
+            page.width = 672;
+        }
         function test_6_the_first_run_step_by_step() {
             const fresh = root.fakes.fresh;
             showSheet(fresh);
@@ -441,6 +485,39 @@ Item {
             chatLink.handle(JSON.stringify(root.fakes.offer));
             click("Do not ask again");
             compare(last().answer, "never");
+        }
+
+        // Settings › System: Dependencies is its first group, with the daemon's last state at once; install, whisper
+        // or voice find its cards, and Enter opens System on the card, lit
+        function test_9_in_settings_system() {
+            pageBox.visible = false;
+            sheet.visible = false;
+            settings.visible = true;
+            Install.remember(root.fakes.half);
+            settings.open("system");
+            wait(300);
+            const deps = find(settings, i => i.visible && i.sysAct !== undefined);
+            verify(deps, "Dependencies in System");
+            compare(deps.rows.length, root.fakes.half.rows.length);
+            shot(settings, "settings-system");
+            settings.open("general");
+            for (const words of ["install", "whisper", "voice"]) {
+                settings.find(words);
+                verify(settings.grouped.counts.system > 0, words);
+            }
+            settings.find("install whisper");
+            shot(settings, "settings-search");
+            keyClick(Qt.Key_Return);
+            tryCompare(settings, "section", "system");
+            tryVerify(() => find(settings, i => i.settingKey === "depDictation" && i.light !== undefined));
+            wait(150);
+            grabImage(settings).save(Qt.resolvedUrl("out/install-settings-lit.png").toString().replace(/^file:\/\//, ""));
+            settings.compact = true;
+            settings.width = 720;
+            settings.height = 528;
+            settings.open("system");
+            shot(settings, "settings-system-island");
+            settings.visible = false;
         }
     }
 }

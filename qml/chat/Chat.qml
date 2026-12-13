@@ -393,7 +393,7 @@ FocusScope {
             height: composer.y - y - 12
             visible: shows
             link: installs
-            onSettingsAsked: chat.openSettings()
+            onSettingsAsked: chat.openSettings("brain")
             onClosed: guide.preview = false
         }
         // a feature asked for and missing: its install offered, once
@@ -403,7 +403,7 @@ FocusScope {
             y: composer.y - height - 12
             visible: !!installs.offer && !guide.shows
             link: installs
-            onSettingsAsked: chat.openSettings()
+            onSettingsAsked: chat.openSettings("system")
         }
         // the first run skipped: Finish setup · n left
         FinishChip {

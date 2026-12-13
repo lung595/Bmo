@@ -83,9 +83,19 @@ test('nothing holds every word: the closest settings come, marked partial', () =
 
 test('the results by section: counts for the rail, the best of each, the first for Enter', () => {
   const g: any = group(search(index, 'dictée'), BY_ID);
-  assert.deepEqual(g.counts, { general: 1, voice: 4, system: 1 });
+  // system: Dependencies and its dictation card
+  assert.deepEqual(g.counts, { general: 1, voice: 4, system: 2 });
   assert.equal(g.firsts.voice, 'voiceLang');
   assert.deepEqual(g.first, { id: 'dictTargetLink', section: 'general' });
+});
+
+test('install, whisper or voice finds the installer in Settings › System', () => {
+  for (const words of ['install', 'whisper', 'voice', 'installer la voix', 'désinstaller']) {
+    const g: any = group(search(index, words), BY_ID);
+    assert.ok(g.counts.system > 0, words);
+  }
+  assert.equal((group(search(index, 'install whisper'), BY_ID) as any).firsts.system, 'depDictation');
+  assert.equal((group(search(index, 'install voice'), BY_ID) as any).firsts.system, 'depVoice');
 });
 
 test('the highlight wraps the ranges and escapes the rest', () => {

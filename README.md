@@ -44,7 +44,7 @@ cd ~/.config/dms/plugins/heyBMO
 npm install
 
 # 2 and 3, dictation and his voice: BMO's first run offers them when he first opens, and so does
-# Settings › heyBMO › Dependencies. From a terminal instead:
+# Settings › System › Dependencies. From a terminal instead:
 scripts/install-whisper.sh   # dictation: builds whisper.cpp with Vulkan, fetches its model (about 600 MB)
 scripts/install-voice.sh     # his voice: Piper in its own venv (about 210 MB); the voice is in the repo
 
@@ -66,7 +66,7 @@ ln -s "$PWD/scripts/heybmo" ~/.local/bin/heybmo
    `~/.local/share/heybmo`; his settings for the brains in `~/.config/heybmo`.
 
 To update later: `git pull && npm install` in the plugin's folder, then `dms restart`. To remove heyBMO, delete
-its folder: BMO removes what he downloaded and his cache by himself (Settings › Dependencies can also remove it
+its folder: BMO removes what he downloaded and his cache by himself (Settings › System › Dependencies can also remove it
 all first); the conversations stay in `~/.local/share/heybmo` until you delete them. Developers: see
 [CONTRIBUTING.md](CONTRIBUTING.md).
 

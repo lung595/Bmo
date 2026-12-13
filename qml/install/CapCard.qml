@@ -27,10 +27,18 @@ Rectangle {
     property bool allShown: false
     readonly property var shownRows: long && !allShown ? info.rows.filter(r => r.status !== "ok") : info.rows
     readonly property int hidden: info.rows.length - shownRows.length
+    // DMS's narrowest window: Install all goes under the title, with and without one above the other
+    readonly property bool narrow: width < 400
+
+    // the settings' search finds a card by its entry (depVoice… in qml/settings/entries.mjs) and lights it
+    readonly property string settingKey: "dep" + cap.id.charAt(0).toUpperCase() + cap.id.slice(1)
+    function light() {
+        lit.light();
+    }
 
     implicitHeight: col.implicitHeight + 32
     radius: M3E.shape.extraLarge
-    color: M3E.color.surfaceContainer
+    color: M3E.color.surfaceContainerHigh
 
     Behavior on implicitHeight {
         NumberAnimation {
@@ -40,6 +48,9 @@ Rectangle {
         }
     }
 
+    Lit {
+        id: lit
+    }
     Column {
         id: col
         x: 16
@@ -108,7 +119,7 @@ Rectangle {
                 spacing: 4
                 M3Button {
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: card.info.missing.length > 1 && !card.info.running
+                    visible: card.info.missing.length > 1 && !card.info.running && !card.narrow
                     variant: "tonal"
                     label: "Install all " + card.info.missing.length
                     enabled: card.env.online !== false
@@ -124,17 +135,27 @@ Rectangle {
             }
         }
 
+        M3Button {
+            visible: card.info.missing.length > 1 && !card.info.running && card.narrow
+            variant: "tonal"
+            label: "Install all " + card.info.missing.length
+            enabled: card.env.online !== false
+            onClicked: card.installAsked(card.info.missing)
+        }
+
         // with it, without it
-        Row {
+        Grid {
             visible: card.open
             width: parent.width
-            spacing: 16
+            columns: card.narrow ? 1 : 2
+            columnSpacing: 16
+            rowSpacing: 6
             Repeater {
                 model: [["add_circle", "With it", card.cap.with], ["do_not_disturb_on", "Without it", card.cap.without]]
                 Row {
                     id: side
                     required property var modelData
-                    width: (col.width - 16) / 2
+                    width: card.narrow ? col.width : (col.width - 16) / 2
                     spacing: 6
                     DIcon {
                         id: sideIcon

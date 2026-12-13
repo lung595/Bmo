@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import "../common"
+import "../install"
 import "entries.mjs" as Entries
 
 // Settings › System: the dependencies (a slot: the installer's own component, qml/install, goes in it), the logs,
@@ -11,8 +12,10 @@ Column {
     required property Store store
     // every section gets the store and the daemon's line (SettingsPage.load)
     required property BrainLink link
-    // the installer's Dependencies component; until it lands, a Soon row stands in
-    property Component dependencies: null
+    // the installer's own page (qml/install); a Soon row stands in when it is set to null
+    property Component dependencies: Component {
+        Dependencies {}
+    }
     // false on the DMS page itself
     property bool dmsLink: true
 

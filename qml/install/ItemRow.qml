@@ -24,6 +24,8 @@ Rectangle {
     readonly property var fail: row.status === "failed" || row.status === "paused" ? Install.rowError(row, env, rows) : null
     property bool menu: false
     property bool confirming: false
+    // the size and the button go under the text when the text would have less than 160 px (as the settings' rows do)
+    readonly property bool below: width - 28 - 38 - side.implicitWidth - 12 < 160
 
     function act(a) {
         if (a === "install")
@@ -57,7 +59,7 @@ Rectangle {
 
     implicitHeight: col.implicitHeight + 24
     radius: M3E.shape.medium
-    color: M3E.color.surfaceContainerHigh
+    color: M3E.color.surfaceContainerHighest
 
     Column {
         id: col
@@ -68,7 +70,7 @@ Rectangle {
 
         Item {
             width: parent.width
-            height: Math.max(text.implicitHeight, side.implicitHeight)
+            height: item.below ? text.implicitHeight + 8 + side.implicitHeight : Math.max(text.implicitHeight, side.implicitHeight)
 
             DIcon {
                 id: glyph
@@ -81,7 +83,7 @@ Rectangle {
             Column {
                 id: text
                 x: glyph.width + 14
-                width: parent.width - x - side.width - 12
+                width: parent.width - x - (item.below ? 0 : side.width + 12)
                 spacing: 2
                 Row {
                     width: parent.width
@@ -111,8 +113,8 @@ Rectangle {
             }
             Row {
                 id: side
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
+                x: item.below ? Math.max(0, Math.min(text.x, parent.width - width)) : parent.width - width
+                y: item.below ? text.implicitHeight + 8 : (parent.height - height) / 2
                 spacing: 8
                 M3Text {
                     anchors.verticalCenter: parent.verticalCenter

@@ -349,8 +349,9 @@ the root step, each failure with its kind. Clients send `install` actions (`stat
 `remove`, `setup`, `offer`…) and get `install` (the whole state), `installPlan` (to the asker) and `offer`
 (broadcast: the chat offers a missing feature, once per feature, never after Do not ask again).
 
-`qml/install/` shows it in three places, each with its own `InstallLink`: Settings › Dependencies (`Dependencies`,
-placed by `Settings.qml`), the first run (`Setup`, over BMO's screen in `Chat.qml` while the daemon's
+`qml/install/` shows it in three places, each with its own `InstallLink` (a new one shows the last state any of
+them got, `install.mjs`'s `recalled`): Settings › System › Dependencies (`Dependencies`, `SystemSection`'s first
+group on both settings pages; its cards answer the search's `dep…` entries in `entries.mjs` and light), the first run (`Setup`, over BMO's screen in `Chat.qml` while the daemon's
 `setup.state` is `new` or `on`; `dms ipc call heybmo setup [step]` previews it without sending anything) and the
 offer (`ChatOffer`, with `FinishChip` and `RunMini` under BMO). `UninstallSweep` in `Plugin.qml` checks, when DMS
 lets the plugin go, whether `plugin.json` is gone; if so a detached `sh` waits a few seconds, stops the daemon and

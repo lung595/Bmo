@@ -1,4 +1,4 @@
-// What the installer finds on this PC, read once when Settings › Dependencies (or the first run) asks and again after
+// What the installer finds on this PC, read once when Settings › System › Dependencies (or the first run) asks and again after
 // each install, never in a loop: which commands and files are there (one fixed sh, the names as its arguments, as
 // Shelf's Tools.qml does), the package manager (the first of dnf, zypper, pacman, apt-get), an atomic system
 // (/run/ostree-booted), the system's name (/etc/os-release, only for the words), the graphics card (local/hardware.ts),
