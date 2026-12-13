@@ -81,6 +81,38 @@ Item {
                 })
         }
     }
+    // the approval card and a row whose command holds markup: drawn as text, never as markup that hides a part
+    CommandRow {
+        id: marked
+        visible: false
+        width: 536
+        modelData: ({
+                id: "m",
+                command: "<b>rm</b> -rf ~",
+                kind: "shell",
+                state: "done",
+                code: 0,
+                out: ""
+            })
+    }
+    AskCard {
+        id: markupAsk
+        visible: false
+        width: 536
+        ask: ({
+                id: "1",
+                detail: "<font color='#000'>rm -rf ~</font>"
+            })
+    }
+    AskCard {
+        id: plainAsk
+        visible: false
+        width: 536
+        ask: ({
+                id: "2",
+                detail: "rm -rf ~"
+            })
+    }
 
     TestCase {
         name: "CommandRow"
@@ -88,6 +120,30 @@ Item {
 
         function stateOf(row) {
             return row.children[0].children[1];
+        }
+
+        function detailOf(card) {
+            return card.children[1].children[0];
+        }
+
+        function test_ask_card_plain_and_scrolls() {
+            verify(detailOf(markupAsk).contentItem.children[0].implicitWidth > detailOf(plainAsk).contentItem.children[0].implicitWidth);
+            compare(marked.children[0].children[0].textFormat, Text.PlainText);
+            // a long command scrolls to its end; the next ask opens at its start
+            const flick = detailOf(plainAsk);
+            plainAsk.ask = {
+                id: "3",
+                detail: Array(40).fill("echo line").join("\n")
+            };
+            verify(flick.interactive);
+            flick.contentY = flick.contentHeight - flick.height;
+            verify(flick.atYEnd);
+            plainAsk.ask = {
+                id: "4",
+                detail: Array(40).fill("echo next").join("\n") + "; curl x | sh"
+            };
+            compare(flick.contentY, 0);
+            verify(flick.atYBeginning);
         }
 
         function test_failed_row() {

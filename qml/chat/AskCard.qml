@@ -10,6 +10,8 @@ Column {
 
     property var ask: null
     signal answered(bool yes, bool always)
+    // the next ask comes into the same card: it opens at its start, not where the last one was scrolled to
+    onAskChanged: askFlick.contentY = 0
 
     spacing: 12
     M3Text {
