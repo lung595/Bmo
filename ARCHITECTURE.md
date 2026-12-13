@@ -214,7 +214,8 @@ and sends the face each sentence's mouth shapes (`visemes.ts`) with the time its
   learned: a rewrite (more than half the words, or a run of more than three), what looks like a secret (the
   masker's patterns, a word mixing letters with digits or signs), a sentence's capital, accents alone, an ending
   or a word under 3 letters (grammar), or other words altogether (a mishearing is spelled close). Undoing a
-  learned replacement drops it.
+  learned replacement drops it; one the user removes is blocked (`blocked`, in the same file): the same
+  corrections never learn it again.
 - Settings › Dictionary (`DictionarySettings.qml`, through `BrainLink`) and the chat's panel (`DictionaryMenu.qml`,
   opened by `openDictionary()` on `Chat.qml`: the mic menu's last row, `dms ipc call heybmo dico`) add and remove
   words and replacements.

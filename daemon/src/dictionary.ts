@@ -6,6 +6,7 @@
 //          short phrases, any case, accents count ("pet" never touches "pète"), the written form kept as it is.
 //          learned: from the user's corrections
 //   seen:  swaps seen once in a correction (a dictated text edited before it was sent); the second time, learned
+//   blocked: learned replacements the user removed; the same corrections never learn them again
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -15,12 +16,14 @@ import type { DictRule, ServerEvent } from '../../shared/protocol.ts';
 export type Word = { word: string; uses: number; at: number };
 export type Rule = DictRule & { at: number };
 export type Seen = { heard: string; written: string; n: number; at: number };
-export type Dict = { words: Word[]; rules: Rule[]; seen: Seen[] };
+export type Blocked = { heard: string; written: string };
+export type Dict = { words: Word[]; rules: Rule[]; seen: Seen[]; blocked: Blocked[] };
 type DictEvent = Extract<ServerEvent, { type: 'dictionary' }>;
 
 const MAX_WORDS = 200;
 const MAX_RULES = 200;
 const MAX_SEEN = 100;
+const MAX_BLOCKED = 500;
 // whisper.cpp keeps at most n_text_ctx / 2 = 224 tokens of prompt; each word is counted as a token per 2 bytes
 // and one for the comma, far more than its real cost, so the words given always fit
 export const PROMPT_BUDGET = 200;
@@ -37,6 +40,7 @@ export const defaultDict = (): Dict => ({
     { heard: 'beemo', written: 'BMO', at: 0 },
   ],
   seen: [],
+  blocked: [],
 });
 
 // one line of plain text, composed (a "pète" typed and a "pète" heard are the same), '' when too long
@@ -212,6 +216,8 @@ export function learn(d: Dict, heard: string, sent: string, now: number): boolea
       changed = true;
       continue;
     }
+    // a learned rule the user removed stays removed
+    if (d.blocked.some((b) => key(b.heard) === key(h) && b.written === w)) continue;
     // a rule already says what these words become
     if (d.rules.some((r) => key(r.heard) === key(h))) continue;
     const s = d.seen.find((x) => key(x.heard) === key(h) && x.written === w);
@@ -227,7 +233,7 @@ export function learn(d: Dict, heard: string, sent: string, now: number): boolea
 }
 
 // Settings › Dictionary and the chat's panel: a word or a replacement added (first in the list; a replacement for
-// the same heard words takes the old one's place), or removed
+// the same heard words takes the old one's place), or removed (a learned one is blocked for good)
 export function edit(d: Dict, m: Record<string, unknown>, now: number): boolean {
   const before = JSON.stringify(d);
   const word = clean(m.addWord, 40);
@@ -241,7 +247,13 @@ export function edit(d: Dict, m: Record<string, unknown>, now: number): boolean 
     d.rules = [{ heard, written, at: now }, ...d.rules.filter((x) => key(x.heard) !== key(heard))].slice(0, MAX_RULES);
     d.seen = d.seen.filter((s) => key(s.heard) !== key(heard));
   }
-  if (typeof m.removeRule === 'string') d.rules = d.rules.filter((x) => key(x.heard) !== key(clean(m.removeRule)));
+  if (typeof m.removeRule === 'string') {
+    const gone = key(clean(m.removeRule));
+    for (const x of d.rules)
+      if (x.learned && key(x.heard) === gone)
+        d.blocked = [{ heard: x.heard, written: x.written }, ...d.blocked].slice(0, MAX_BLOCKED);
+    d.rules = d.rules.filter((x) => key(x.heard) !== gone);
+  }
   return JSON.stringify(d) !== before;
 }
 
@@ -279,6 +291,10 @@ export function loadDict(file = dictionaryFile()): Dict {
       .map((s) => ({ heard: clean(s.heard), written: clean(s.written), n: num(s.n), at: num(s.at) }))
       .filter((s) => s.heard && s.written)
       .slice(0, MAX_SEEN),
+    blocked: list(j.blocked)
+      .map((b) => ({ heard: clean(b.heard), written: clean(b.written) }))
+      .filter((b) => b.heard && b.written)
+      .slice(0, MAX_BLOCKED),
   };
 }
 

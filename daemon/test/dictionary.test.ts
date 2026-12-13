@@ -27,7 +27,7 @@ import {
 import { echoed } from '../src/voice.ts';
 
 const rules = (...pairs: [string, string][]) => pairs.map(([heard, written]) => ({ heard, written }));
-const empty = (): Dict => ({ words: [], rules: [], seen: [] });
+const empty = (): Dict => ({ words: [], rules: [], seen: [], blocked: [] });
 
 test('the prompt: the most used words, then the most recent, within whisper limit; the most used last', () => {
   const words = Array.from({ length: 120 }, (_, i) => ({ word: `mot${i}lexique`, uses: i % 7, at: i }));
@@ -151,6 +151,29 @@ test('edits: words and replacements added first, no doubles, removed; a manual r
   );
 });
 
+test('a learned replacement the user removed stays removed: the same corrections never bring it back', () => {
+  const d = empty();
+  learn(d, 'ouvre nyiri', 'ouvre niri', 1);
+  learn(d, 'lance nyiri', 'lance niri', 2);
+  assert.deepEqual(d.rules, [{ heard: 'nyiri', written: 'niri', learned: true, at: 2 }]);
+  edit(d, { removeRule: 'Nyiri' }, 3);
+  assert.deepEqual(d.rules, []);
+  assert.deepEqual(d.blocked, [{ heard: 'nyiri', written: 'niri' }]);
+  for (const [i, t] of ['ouvre', 'lance', 'va sur'].entries()) learn(d, `${t} nyiri`, `${t} niri`, 4 + i);
+  assert.deepEqual(d.rules, [], 'blocked, however many times it is corrected');
+  assert.deepEqual(d.seen, []);
+  // kept in the same file
+  const f = join(tmpdir(), `bmo-dict-blocked-${process.pid}-${Date.now()}.json`);
+  saveDict(d, f);
+  assert.deepEqual(loadDict(f).blocked, [{ heard: 'nyiri', written: 'niri' }]);
+  // a manual rule removed is not blocked, and the user may still add the blocked one by hand
+  edit(d, { addRule: { heard: 'bimo', written: 'BMO' } }, 7);
+  edit(d, { removeRule: 'bimo' }, 8);
+  assert.equal(d.blocked.length, 1);
+  edit(d, { addRule: { heard: 'nyiri', written: 'niri' } }, 9);
+  assert.equal(applyRules('ouvre nyiri', d.rules), 'ouvre niri');
+});
+
 test('the file: defaults without one, 0600, junk dropped, a broken one put aside', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-dict-'));
   const f = join(dir, 'dictionary.json');
@@ -172,6 +195,7 @@ test('the file: defaults without one, 0600, junk dropped, a broken one put aside
     words: [{ word: 'ok', uses: 0, at: 0 }],
     rules: [{ heard: 'a', written: 'b', at: 0 }],
     seen: [],
+    blocked: [],
   });
   await writeFile(f, '{ "words": [ oops');
   assert.deepEqual(loadDict(f), defaultDict());
