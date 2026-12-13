@@ -62,6 +62,11 @@ test("M3E: the colour roles are the theme's, the scales the spec's", { skip: !QM
     inversePrimary: '#171717',
     scrim: '#181818',
   });
+  // BMO's green over the same roles: the screen's own, the user's for the rest
+  assert.deepEqual(Object.keys(t.bmo), Object.keys(t.color));
+  assert.equal(t.bmo.primary, '#6fc596');
+  assert.equal(t.bmo.surfaceContainer, '#21322a');
+  assert.equal(t.bmo.tertiary, t.color.tertiary);
   assert.deepEqual(t.shape, {
     none: 0,
     extraSmall: 4,

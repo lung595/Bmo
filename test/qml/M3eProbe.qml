@@ -4,11 +4,14 @@ import "../../qml/common"
 // Reads the M3E tokens on the fake Theme (test/qml/fake) and prints them as JSON (m3e.test.ts)
 QtObject {
     Component.onCompleted: {
-        const colors = {};
+        const colors = {}, bmo = {};
         for (const k in M3E.color)
             colors[k] = String(M3E.color[k]);
+        for (const k in M3E.bmo)
+            bmo[k] = String(M3E.bmo[k]);
         console.info("M3E " + JSON.stringify({
             "color": colors,
+            "bmo": bmo,
             "shape": M3E.shape,
             "full": M3E.full(40),
             "font": M3E.font,

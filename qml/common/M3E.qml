@@ -45,6 +45,22 @@ QtObject {
             "scrim": Theme.scrimColor
         })
 
+    // BMO's screen: his green as custom colour roles (m3.material.io/styles/color/advanced/define-new-colors) over
+    // the user's, for what sits on the screen (the approval card's buttons, the tool chips, Stop)
+    readonly property var bmo: Object.assign({}, color, {
+        "primary": "#6fc596",
+        "onPrimary": "#10241a",
+        "secondary": "#9fe3bb",
+        "secondaryContainer": "#2c5240",
+        "onSecondaryContainer": "#b9f5cf",
+        "error": "#ff8a80",
+        "surfaceContainerLowest": "#172620",
+        "surfaceContainer": "#21322a",
+        "onSurface": "#b9f5cf",
+        "onSurfaceVariant": "#b9f5cf",
+        "outlineVariant": "#5e8f74"
+    })
+
     // The corner radius scale (m3.material.io/styles/shape/corner-radius-scale), in px; full is half the height
     readonly property var shape: ({
             "none": 0,

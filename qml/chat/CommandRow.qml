@@ -18,6 +18,7 @@ Column {
         spacing: 8
         M3Text {
             role: M3E.type.bodyMedium
+            anchors.verticalCenter: parent.verticalCenter
             width: parent.width - stateText.width - stopBtn.width - 16
             readonly property string kind: cmdItem.modelData.kind ?? ""
             text: (kind === "read" ? "read " : kind === "write" ? "write " : kind === "shell" || kind === "" ? "$ " : "") + (cmdItem.modelData.admin ? "🔒 " : "") + cmdItem.modelData.command.split("\n")[0]
@@ -33,30 +34,25 @@ Column {
         M3Text {
             id: stateText
             role: M3E.type.labelMedium
+            anchors.verticalCenter: parent.verticalCenter
             readonly property var st: cmdItem.modelData
             text: (st.auto ? "auto  " : "") + (st.state === "running" ? "running…" : st.state === "denied" ? "denied" : st.state === "ask" ? "waiting" : st.code === undefined || st.code === 0 ? "✓" : "✗ " + st.code)
-            color: st.state === "done" && st.code ? "#ff8a80" : "#9fe3bb"
+            color: st.state === "done" && st.code ? M3E.bmo.error : M3E.bmo.secondary
         }
-        Rectangle {
+        M3Button {
             id: stopBtn
+            anchors.verticalCenter: parent.verticalCenter
             visible: cmdItem.modelData.state === "running" && cmdItem.modelData.kind === "shell"
-            width: visible ? 44 : 0
-            height: 20
-            radius: 5
-            color: "transparent"
-            border.width: 1
-            border.color: "#ff8a80"
-            M3Text {
-                role: M3E.type.bodySmall
-                anchors.centerIn: parent
-                text: "Stop"
-                color: "#ff8a80"
-            }
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: cmdItem.stopRequested(cmdItem.modelData.id)
-            }
+            width: visible ? implicitWidth : 0
+            variant: "outlined"
+            size: "xs"
+            icon: "stop"
+            label: "Stop"
+            roles: Object.assign({}, M3E.bmo, {
+                "onSurfaceVariant": M3E.bmo.error,
+                "outlineVariant": M3E.bmo.error
+            })
+            onClicked: cmdItem.stopRequested(cmdItem.modelData.id)
         }
     }
     M3Text {
@@ -72,7 +68,7 @@ Column {
         width: parent.width
         visible: cmdItem.open && cmdItem.modelData.out !== ""
         height: Math.min(outText.implicitHeight + 16, 140)
-        radius: 6
+        radius: M3E.shape.small
         color: "#101b16"
         clip: true
         M3Text {

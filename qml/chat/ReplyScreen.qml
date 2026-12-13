@@ -2,10 +2,8 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
-import qs.Common
-import qs.DCommon.Common
-import qs.DCommon.Widgets
 import "exchanges.mjs" as Exchanges
+import "../common"
 
 // Bmo's green screen: the chosen exchange (what you asked, the commands he ran, the reply, what he touched),
 // what you are saying, or a question from Bmo with Allow and Deny. As tall as its text, within `room`; an open
@@ -41,19 +39,18 @@ Rectangle {
     }
 
     height: Math.min(room - (cardsShown ? Math.max(44, Math.min(cardsNeed, room - 104)) : 0), screenCol.height + 36)
-    radius: 10
+    radius: M3E.shape.large
     Behavior on height {
-        DAnim {
-            duration: Style.expressiveDurations.expressiveDefaultSpatial
-            easing.bezierCurve: Style.expressiveCurves.expressiveDefaultSpatial
+        NumberAnimation {
+            duration: M3E.motion.defaultSpatial.duration
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: M3E.motion.defaultSpatial.curve
         }
     }
     onAskChanged: if (ask)
         askShown()
-    // Bmo's own colour, a quiet green
-    color: "#21322a"
-    border.width: 1
-    border.color: Qt.alpha("#6fc596", 0.12)
+    // Bmo's own colour, a quiet green: a filled card, no outline
+    color: M3E.bmo.surfaceContainer
 
     Timer {
         id: copiedClear
@@ -87,23 +84,25 @@ Rectangle {
                     property: "opacity"
                     from: 0
                     to: 1
-                    duration: 220
-                    easing.type: Easing.OutCubic
+                    duration: M3E.motion.defaultEffects.duration
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: M3E.motion.defaultEffects.curve
                 }
                 NumberAnimation {
                     target: screenCol
                     property: "y"
                     from: 8
                     to: 0
-                    duration: 260
-                    easing.type: Easing.OutCubic
+                    duration: M3E.motion.defaultSpatial.duration
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: M3E.motion.defaultSpatial.curve
                 }
             }
             Text {
                 width: parent.width
                 text: screen.label
                 // your words in your DMS colour, Bmo's in his green
-                color: screen.client.listening ? "#6fc596" : Theme.primary
+                color: screen.client.listening ? M3E.bmo.primary : M3E.color.primary
                 font.family: screen.fontFamily
                 // VT323's "fi" ligature turns "firefox" into "ﬁrefox"
                 font.features: {
@@ -148,46 +147,18 @@ Rectangle {
                 elide: Text.ElideRight
             }
             // the error is the brain's settings' business: one click opens them
-            Rectangle {
-                id: fixButton
+            M3Button {
                 visible: !screen.live && !screen.ask && screen.client.shown?.fix === "settings"
-                width: fixRow.implicitWidth + 24
-                height: 30
-                radius: 15
-                color: fixMouse.containsMouse ? "#3a6a52" : "#2c5240"
-                Row {
-                    id: fixRow
-                    anchors.centerIn: parent
-                    spacing: 6
-                    DIcon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        name: "settings"
-                        size: 16
-                        color: "#b9f5cf"
-                    }
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "OPEN SETTINGS"
-                        color: "#b9f5cf"
-                        font.family: screen.fontFamily
-                        font.features: {
-                            "liga": 0
-                        }
-                        font.pixelSize: 17
-                    }
-                }
-                MouseArea {
-                    id: fixMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: screen.settingsRequested()
-                }
+                variant: "tonal"
+                icon: "settings"
+                label: "Open settings"
+                roles: M3E.bmo
+                onClicked: screen.settingsRequested()
             }
             Text {
                 visible: screen.client.listening
                 text: "█"
-                color: "#b9f5cf"
+                color: M3E.bmo.onSurface
                 font.family: screen.fontFamily
                 font.features: {
                     "liga": 0
@@ -209,23 +180,24 @@ Rectangle {
             // what he touched: what changed, on an older exchange; the tools no live card shows
             Flow {
                 width: parent.width
-                spacing: 6
+                spacing: 8
                 topPadding: 8
                 visible: !screen.live && !screen.ask
                 Repeater {
                     model: !screen.client.liveShown && screen.client.shown?.changes?.length ? screen.client.shown.changes : (screen.client.shown?.tools ?? []).filter(t => !Exchanges.SCREEN_TOOLS.includes(t) && !(screen.client.liveShown && Exchanges.WIDGET_FOR[t]))
+                    // a chip, in his green and his font
                     Rectangle {
                         id: chip
                         required property string modelData
-                        width: chipText.implicitWidth + 16
-                        height: 24
-                        radius: 6
-                        color: "#2c5240"
+                        width: chipText.implicitWidth + 24
+                        height: M3E.size.chip
+                        radius: M3E.shape.small
+                        color: M3E.bmo.secondaryContainer
                         Text {
                             id: chipText
                             anchors.centerIn: parent
                             text: chip.modelData
-                            color: "#9fe3bb"
+                            color: M3E.bmo.onSecondaryContainer
                             font.family: screen.fontFamily
                             font.features: {
                                 "liga": 0

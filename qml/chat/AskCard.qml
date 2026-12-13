@@ -10,17 +10,6 @@ Column {
 
     property var ask: null
     signal answered(bool yes, bool always)
-    // BMO's screen green as the buttons' colour roles
-    readonly property var green: Object.assign({}, M3E.color, {
-        "primary": "#6fc596",
-        "onPrimary": "#10241a",
-        "secondary": "#9fe3bb",
-        "secondaryContainer": "#2c5240",
-        "onSecondaryContainer": "#b9f5cf",
-        "onSurface": "#b9f5cf",
-        "onSurfaceVariant": "#b9f5cf",
-        "outlineVariant": "#5e8f74"
-    })
 
     spacing: 12
     M3Text {
@@ -28,14 +17,14 @@ Column {
         width: parent.width
         visible: !!card.ask?.why || !!card.ask?.admin
         text: (card.ask?.admin ? "🔒 as admin: the system asks your password   " : "") + (card.ask?.why ?? "")
-        color: "#9fe3bb"
+        color: M3E.bmo.secondary
         wrapMode: Text.Wrap
     }
     Rectangle {
         width: parent.width
         height: Math.min(askText.implicitHeight + 24, 150)
         radius: M3E.shape.medium
-        color: "#172620"
+        color: M3E.bmo.surfaceContainerLowest
         clip: true
         M3Text {
             id: askText
@@ -88,7 +77,7 @@ Column {
                 icon: modelData.icon
                 label: modelData.label
                 hint: modelData.hint
-                roles: card.green
+                roles: M3E.bmo
                 onClicked: card.answered(button.modelData.yes, button.modelData.always)
             }
         }
@@ -98,7 +87,7 @@ Column {
         width: parent.width
         visible: !!card.ask?.rule
         text: "Always allow runs every “" + (card.ask?.rule ?? "") + "” command without asking. Settings › Approvals lists them."
-        color: Qt.alpha("#9fe3bb", 0.7)
+        color: Qt.alpha(M3E.bmo.secondary, 0.7)
         wrapMode: Text.Wrap
     }
 }
