@@ -16,7 +16,9 @@ import {
   type ServerEvent,
   type Stats,
   type ToolUse,
+  VOICE_ENGINES,
   VOICE_MODES,
+  type VoiceEngine,
   type VoiceMode,
   type Widget,
 } from '../../shared/protocol.ts';
@@ -41,7 +43,7 @@ import { fallbackLine, SayFilter, Sentences, splitSay } from './say-block.ts';
 import { type Speaker, voiceReady } from './speech.ts';
 
 // What the conversation needs of the voice (tests give a fake)
-export type Voice = Pick<Speaker, 'warm' | 'begin' | 'add' | 'end' | 'line' | 'stop' | 'close'>;
+export type Voice = Pick<Speaker, 'warm' | 'begin' | 'add' | 'end' | 'line' | 'stop' | 'close' | 'setEngine'>;
 
 // The message as the brain gets it: the time and the reply's language first (BMO_NOW_LINE=off: the tests that check
 // the exact text)
@@ -70,6 +72,7 @@ export class Conversation {
   private fast = false;
   private chatLang: Lang = 'fr';
   private voice: VoiceMode = 'dictation';
+  private voiceEngine: VoiceEngine = 'auto';
   busy = false;
   private reply = '';
   // the question being answered (its at), and the provider answering it
@@ -80,7 +83,7 @@ export class Conversation {
   // this turn's reply is said aloud; its <say> block as it streams, cut into sentences; the utterance saying it
   private speakTurn = false;
   private block = new SayFilter();
-  private sentences = new Sentences();
+  private sentences = new Sentences(4);
   private utterance = '';
   // the tools used this turn: a turn that acted is not given to another brain
   private acted = false;
@@ -262,10 +265,15 @@ export class Conversation {
   // a chat that connects and says its settings) it waits for the reply's end; what changes nothing is ignored.
   // The voice changes at once, even during a reply, and the conversation goes on as it was.
   set(m: Record<string, unknown>): void {
-    const { voice, ...rest } = m;
+    const { voice, voiceEngine, ...rest } = m;
     if (VOICE_MODES.includes(voice as VoiceMode) && voice !== this.voice) {
       this.voice = voice as VoiceMode;
       if (this.voice === 'off') this.hush();
+      this.broadcast(this.config());
+    }
+    if (VOICE_ENGINES.includes(voiceEngine as VoiceEngine) && voiceEngine !== this.voiceEngine) {
+      this.voiceEngine = voiceEngine as VoiceEngine;
+      this.speaker.setEngine(this.voiceEngine);
       this.broadcast(this.config());
     }
     if (!['provider', 'model', 'fast', 'chatLang'].some((k) => k in rest)) return;
@@ -300,6 +308,11 @@ export class Conversation {
     this.speakTurn = false;
     this.utterance = '';
     this.speaker.stop();
+  }
+
+  // the Island shows BMO, or the user holds Space: his voice loads now unless Voice is off
+  warmVoice(): void {
+    if (this.voice !== 'off') this.speaker.warm();
   }
 
   // a line of a gag or a fall, said aloud unless Voice is off
@@ -356,6 +369,7 @@ export class Conversation {
       failover: this.brains.settings.failover,
       speed: this.brains.settings.speed,
       voice: this.voice,
+      voiceEngine: this.voiceEngine,
       voiceReady: voiceReady(),
     };
   }
@@ -439,7 +453,7 @@ export class Conversation {
     this.speakTurn = this.voice === 'always' || (this.voice === 'dictation' && dictated);
     if (this.speakTurn) this.speaker.warm();
     this.block = new SayFilter();
-    this.sentences = new Sentences();
+    this.sentences = new Sentences(4);
     this.utterance = '';
     this.sentAt = Date.now();
     this.firstDelta = 0;
@@ -717,7 +731,7 @@ export class Conversation {
     if (closed) list.push(...this.sentences.flush());
     if (!list.length) return;
     this.utterance ||= this.speaker.begin('reply');
-    for (const s of list) this.speaker.add(this.utterance, s);
+    for (const s of list) this.speaker.add(this.utterance, s, this.block.mood);
   }
 
   // a tool call: the exchange's topic (after a reload too), and the call kept to note its outcome

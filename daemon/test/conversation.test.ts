@@ -17,7 +17,7 @@ import type { SessionHandlers } from '../src/session.ts';
 const MIN = 60 * 1000;
 
 // a voice that says nothing
-const silent = { warm() {}, begin: () => 'u', add() {}, end() {}, line() {}, stop() {}, close() {} };
+const silent = { warm() {}, begin: () => 'u', add() {}, end() {}, line() {}, stop() {}, close() {}, setEngine() {} };
 
 // the brains, as the conversation sees them: the claude CLI only, on the subscription's first model
 function fakeBrains(saved: Record<string, unknown>, cli: CliFactory): Brains {

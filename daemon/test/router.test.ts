@@ -41,7 +41,7 @@ test('the small model takes plain requests; why, fixing, installing, pictures, l
   assert.deepEqual(route('ok', 0, true), { small: true, why: 'a follow-up' });
 });
 
-const silent = { warm() {}, begin: () => 'u', add() {}, end() {}, line() {}, stop() {}, close() {} };
+const silent = { warm() {}, begin: () => 'u', add() {}, end() {}, line() {}, stop() {}, close() {}, setEngine() {} };
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
 async function open(routing: boolean, local?: { model: string; small: ModelRef | null }) {

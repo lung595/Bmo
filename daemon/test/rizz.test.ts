@@ -156,7 +156,7 @@ test("rizz: the model's own line, once whole", () => {
 });
 
 // a voice that says nothing
-const silent = { warm() {}, begin: () => 'u', add() {}, end() {}, line() {}, stop() {}, close() {} };
+const silent = { warm() {}, begin: () => 'u', add() {}, end() {}, line() {}, stop() {}, close() {}, setEngine() {} };
 
 // a conversation whose brain streams `reply` in small pieces and keeps what it was asked
 async function open(rand: () => number, reply: string) {
@@ -172,6 +172,7 @@ async function open(rand: () => number, reply: string) {
     forget: () => true,
     snapshot: () => ({}),
     close() {},
+    setEngine() {},
   };
   const settings = {
     provider: 'claude',
@@ -200,6 +201,7 @@ async function open(rand: () => number, reply: string) {
     snapshot: () => ({}),
     reset() {},
     close() {},
+    setEngine() {},
   } as unknown as Brains;
   const file = join(await mkdtemp(join(tmpdir(), 'bmo-r-')), 'history.json');
   const conv = new Conversation(null, {

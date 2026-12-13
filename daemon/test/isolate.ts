@@ -12,6 +12,8 @@ process.env.XDG_DATA_HOME = join(root, 'data');
 // no Claude Code plugin of the user's (BMO borrows two skills from there)
 process.env.CLAUDE_CONFIG_DIR = join(root, 'claude');
 process.env.BMO_HISTORY ??= join(root, 'history.json');
+// never the real expressive voice (it would load on the GPU): its tests point it at a fake
+process.env.BMO_EXPRESSIVE ??= join(root, 'expressive');
 // the brains get the exact text (conversation.test.ts checks the time line on its own)
 process.env.BMO_NOW_LINE ??= 'off';
 // the replies stay exactly the model's: the rizz gag's dice never roll (rizz.test.ts gives its own)

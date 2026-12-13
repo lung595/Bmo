@@ -126,6 +126,7 @@ export async function serve(): Promise<void> {
         if (m.on === true) {
           touch();
           chats.add(from);
+          conversation.warmVoice();
         } else chats.delete(from);
         brains.local.open(chats.size > 0);
         void conversation.warm(m.on === true);
@@ -165,8 +166,11 @@ export async function serve(): Promise<void> {
         break;
       case 'listen':
         touch();
-        // the user starts talking: BMO stops
-        if (m.on === true) conversation.hush();
+        // the user starts talking: BMO stops, and his voice loads for the reply
+        if (m.on === true) {
+          conversation.hush();
+          conversation.warmVoice();
+        }
         dictation.handle(m);
         break;
       case 'dictionary':

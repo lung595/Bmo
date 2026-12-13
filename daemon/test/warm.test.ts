@@ -11,7 +11,7 @@ import { ClaudeCliBrain, type CliFactory } from '../src/providers/claude-cli.ts'
 import type { Brains } from '../src/providers/hub.ts';
 import type { SessionHandlers } from '../src/session.ts';
 
-const silent = { warm() {}, begin: () => 'u', add() {}, end() {}, line() {}, stop() {}, close() {} };
+const silent = { warm() {}, begin: () => 'u', add() {}, end() {}, line() {}, stop() {}, close() {}, setEngine() {} };
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
 async function open() {

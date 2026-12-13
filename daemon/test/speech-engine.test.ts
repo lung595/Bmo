@@ -1,0 +1,198 @@
+// The engine behind his voice, in-process with fake workers: Settings › Voice engine and the PC pick the light
+// (Piper) or the expressive worker, a worker is unloaded after its idle time, a missing or broken expressive voice
+// gives the light one silently, and the expressive worker's sentences come with their mood and letter timings.
+import assert from 'node:assert/strict';
+import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import type { ServerEvent } from '../../shared/protocol.ts';
+import type { Machine } from '../src/speech.ts';
+
+// a worker: its pid on start, each say it gets (with its mood), one chunk per say; a file "crash": the expressive
+// one dies before it is ready
+const LETTERS = "[['b', 0, 0.06], ['o', 0.06, 0.1], [' ', 0.16, 0.2], ['m', 0.36, 0.06], ['e', 0.42, 0.08]]";
+const PHONEMES = "[['^', 0, 0.04], ['m', 0.04, 0.06], ['a', 0.1, 0.1], ['.', 0.2, 0.1]]";
+const worker = (name: string, sr: number, marks: string) => `#!/usr/bin/env node
+const fs = require('fs'), log = (s) => fs.appendFileSync(process.env.LOG_DIR + '/worker.log', s + '\\n');
+log('start ${name} ' + process.pid);
+if ('${name}' === 'expressive' && fs.existsSync(process.env.LOG_DIR + '/crash')) process.exit(1);
+const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
+out({ type: 'ready', sr: ${sr} });
+require('readline').createInterface({ input: process.stdin }).on('line', (l) => {
+  const m = JSON.parse(l);
+  if (m.type !== 'say') return;
+  log('${name} ' + m.text + (m.mood ? ' [' + m.mood + ']' : ''));
+  const ph = ${marks ? LETTERS : PHONEMES};
+  out({ type: 'chunk', id: m.id, pcm: Buffer.alloc(${sr} * 2 * 0.2).toString('base64'), phonemes: ph, marks: '${marks}' });
+  out({ type: 'done', id: m.id });
+});
+`;
+const PWPLAY = `#!/usr/bin/env node
+const fs = require('fs'), log = (s) => fs.appendFileSync(process.env.LOG_DIR + '/pw-play.log', s + '\\n');
+log('start ' + process.argv.slice(2).join(' '));
+process.stdin.on('data', () => {});
+process.stdin.on('end', () => setTimeout(() => process.exit(0), 20));
+`;
+
+const dir = await mkdtemp(join(tmpdir(), 'bmo-engine-'));
+const exp = join(dir, 'expressive');
+await mkdir(join(exp, 'venv/bin'), { recursive: true });
+await mkdir(join(exp, 'hf'));
+await writeFile(join(exp, 'ref.wav'), '');
+for (const [file, body] of [
+  [join(dir, 'piper'), worker('light', 22050, '')],
+  [join(exp, 'venv/bin/python'), worker('expressive', 24000, 'letters')],
+  [join(dir, 'pw-play'), PWPLAY],
+]) {
+  await writeFile(file, body);
+  await chmod(file, 0o755);
+}
+process.env.PATH = `${dir}:${process.env.PATH}`;
+process.env.LOG_DIR = dir;
+process.env.BMO_PIPER = join(dir, 'piper');
+process.env.BMO_EXPRESSIVE = exp;
+const { AUTO_FREE_MB, Speaker, pickEngine, onBattery } = await import('../src/speech.ts');
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const lines = async (f: string) => (await readFile(join(dir, f), 'utf8').catch(() => '')).split('\n').filter((s) => s);
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const until = async (ok: () => Promise<boolean> | boolean, ms = 3000) => {
+  const t0 = Date.now();
+  while (!(await ok())) {
+    if (Date.now() - t0 > ms) throw new Error('timed out');
+    await wait(5);
+  }
+};
+const desk = (o: Partial<Machine> = {}): Machine => ({
+  installed: true,
+  cuda: true,
+  battery: false,
+  freeMb: () => 12000,
+  ...o,
+});
+const lastPid = async (name: string) =>
+  Number((await lines('worker.log')).findLast((l) => l.startsWith(`start ${name}`))?.split(' ')[2]);
+
+test('the engine: light when asked, or when files, a CUDA GPU or AC power are missing; Auto wants free VRAM', () => {
+  let asked = 0;
+  const vram = (mb: number) => () => {
+    asked++;
+    return mb;
+  };
+  assert.equal(pickEngine('light', desk()), 'light');
+  assert.equal(pickEngine('expressive', desk({ freeMb: vram(100) })), 'expressive', 'asked for: VRAM is not checked');
+  assert.equal(asked, 0);
+  for (const o of [{ installed: false }, { cuda: false }, { battery: true }]) {
+    assert.equal(pickEngine('expressive', desk(o)), 'light', JSON.stringify(o));
+    assert.equal(pickEngine('auto', desk({ ...o, freeMb: vram(99999) })), 'light', JSON.stringify(o));
+  }
+  assert.equal(asked, 0, 'the GPU is not asked when the answer is light anyway');
+  assert.equal(pickEngine('auto', desk({ freeMb: vram(AUTO_FREE_MB) })), 'expressive');
+  assert.equal(pickEngine('auto', desk({ freeMb: vram(AUTO_FREE_MB - 1) })), 'light', 'a game holds the GPU');
+});
+
+test('on battery: only a discharging battery of the PC itself, not a mouse, and a desktop has none', async () => {
+  const sys = async (name: string, files: Record<string, string>) => {
+    await mkdir(join(dir, 'ps', name), { recursive: true });
+    for (const [f, v] of Object.entries(files)) await writeFile(join(dir, 'ps', name, f), `${v}\n`);
+  };
+  await sys('hidpp_battery_0', { type: 'Battery', scope: 'Device', status: 'Discharging' });
+  await sys('ACAD', { type: 'Mains', online: '0' });
+  assert.equal(onBattery(join(dir, 'ps')), false, 'a mouse on battery is not the PC');
+  await sys('BAT1', { type: 'Battery', status: 'Charging' });
+  assert.equal(onBattery(join(dir, 'ps')), false);
+  await sys('BAT1', { type: 'Battery', status: 'Discharging' });
+  assert.equal(onBattery(join(dir, 'ps')), true);
+  assert.equal(onBattery(join(dir, 'nowhere')), false);
+});
+
+test('the expressive worker: its sentences with their mood, mouth shapes from letters, unloaded when idle', async () => {
+  const evs: ServerEvent[] = [];
+  const s = new Speaker((e) => evs.push(e), { machine: () => desk(), idleMs: 400 });
+  try {
+    const id = s.begin('reply');
+    assert.equal(s.loaded, 'expressive');
+    s.add(id, 'Ta-da! BMO fixed it.', 'proud');
+    s.add(id, 'Now we play.');
+    s.end(id);
+    await until(() => evs.some((e) => e.type === 'speaking' && !e.on));
+    const said = (await lines('worker.log')).filter((l) => !l.startsWith('start'));
+    assert.deepEqual(said, ['expressive Ta-da! Beemo fixed it. [proud]', 'expressive Now we play.']);
+    const mouths = evs.filter((e): e is Extract<ServerEvent, { type: 'mouth' }> => e.type === 'mouth');
+    assert.equal(mouths.length, 2);
+    assert.deepEqual(mouths[0].shapes, [
+      [0, 'closed'],
+      [60, 'round'],
+      [160, 'rest'],
+      [360, 'closed'],
+      [420, 'wide'],
+      [500, 'rest'],
+    ]);
+    // the player was started again at the worker's own rate before it played
+    assert.match((await lines('pw-play.log')).at(-1) ?? '', /--rate 24000/);
+
+    // nothing more for the idle time: the worker is gone (its VRAM with it), and the next words load it again
+    const pid = await lastPid('expressive');
+    assert.ok(alive(pid));
+    await until(() => !alive(pid), 2000);
+    assert.equal(s.loaded, null);
+    s.line('Again!');
+    assert.equal(s.loaded, 'expressive');
+    await until(async () => (await lines('worker.log')).includes('expressive Again!'));
+    assert.notEqual(await lastPid('expressive'), pid);
+  } finally {
+    s.close();
+  }
+});
+
+test('Settings › Voice engine and the battery swap the worker while he is quiet', async () => {
+  let m = desk();
+  const s = new Speaker(() => {}, { machine: () => m });
+  try {
+    s.warm();
+    assert.equal(s.loaded, 'expressive');
+    const pid = await lastPid('expressive');
+    s.setEngine('light');
+    assert.equal(s.loaded, 'light');
+    await until(() => !alive(pid));
+    s.setEngine('auto');
+    assert.equal(s.loaded, 'expressive');
+    // unplugged: the expressive voice makes way at his next words
+    m = desk({ battery: true });
+    const id = s.begin('line');
+    assert.equal(s.loaded, 'light');
+    s.add(id, 'On battery now.');
+    s.end(id);
+    await until(async () => (await lines('worker.log')).includes('light On battery now.'));
+  } finally {
+    s.close();
+  }
+});
+
+test('an expressive voice that cannot start: the light one says the same words, silently', async () => {
+  await writeFile(join(dir, 'crash'), '');
+  const evs: ServerEvent[] = [];
+  const s = new Speaker((e) => evs.push(e), { machine: () => desk() });
+  try {
+    const id = s.begin('reply');
+    s.add(id, 'Hello there, my friend.', 'happy');
+    s.end(id);
+    await until(() => evs.some((e) => e.type === 'speaking' && !e.on));
+    assert.equal(s.loaded, 'light');
+    assert.equal((await lines('worker.log')).at(-1), 'light Hello there, my friend. [happy]');
+    assert.equal(evs.filter((e) => e.type === 'mouth').length, 1);
+    // and it is not tried again until the setting changes
+    s.warm();
+    assert.equal(s.loaded, 'light');
+  } finally {
+    s.close();
+  }
+});

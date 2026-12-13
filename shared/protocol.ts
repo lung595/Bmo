@@ -56,6 +56,10 @@ export type Mood = (typeof MOODS)[number];
 // Settings › Voice: never, only to answer a dictated message, or always (gags and falls speak unless off)
 export const VOICE_MODES = ['off', 'dictation', 'always'] as const;
 export type VoiceMode = (typeof VOICE_MODES)[number];
+// Settings › Voice engine: Piper always (light), the expressive voice (Chatterbox) whenever the PC can run it (its
+// files, a CUDA GPU, on AC power), or auto (the same, and only with enough free VRAM). Light when it cannot.
+export const VOICE_ENGINES = ['light', 'expressive', 'auto'] as const;
+export type VoiceEngine = (typeof VOICE_ENGINES)[number];
 // His mouth shapes while he speaks: lips shut (m, b, p), open (a), round (o, u, w), wide (e, i and most
 // consonants), lower lip on the teeth (f, v), and at rest between phrases
 export const VISEMES = ['rest', 'closed', 'open', 'round', 'wide', 'fv'] as const;
@@ -257,15 +261,24 @@ export type ClientMessage =
   // the chat's /new: the next message starts a new conversation; the timeline stays
   | { type: 'new' }
   // another brain, speed or reply language: the next message resumes the conversation with it (during a reply,
-  // at its end). voice applies at once, even during a reply
-  | { type: 'set'; provider?: ProviderId; model?: string; fast?: boolean; chatLang?: Lang; voice?: VoiceMode }
+  // at its end). voice and voiceEngine apply at once, even during a reply
+  | {
+      type: 'set';
+      provider?: ProviderId;
+      model?: string;
+      fast?: boolean;
+      chatLang?: Lang;
+      voice?: VoiceMode;
+      voiceEngine?: VoiceEngine;
+    }
   // stop the reply that streams (and his voice): what came so far stays
   | { type: 'abort' }
   // BMO says a line of a gag or a fall aloud (English), unless Voice is off; hush: he goes quiet at once
   | { type: 'speak'; text: string }
   | { type: 'hush' }
   // the chat is open (the Island or the window): the daemon starts bmo-pc and the claude process, and loads the local
-  // model (Settings › Local AI › Memory); closed: stops them
+  // model (Settings › Local AI › Memory); closed: stops them;
+  // open also loads his voice if it is on, so his first words are not late
   | { type: 'warm'; on: boolean }
   // Settings › Provider: a key goes to the keyring (never back out), a local server's URL, a check of both
   | { type: 'setKey'; provider: ProviderId; key: string }
@@ -355,7 +368,7 @@ export type ServerEvent =
   | { type: 'history'; messages: Message[]; busy?: boolean; reply?: string; cmds?: Cmd[] }
   // the brain and its settings; models: the chat's menu (the pinned models and the current one, grouped by
   // provider in PROVIDERS order); pins: the pinned ones; tools: the current model can use the PC tools;
-  // voiceReady: Piper is installed (scripts/install-voice.sh)
+  // voiceReady: Piper is installed (scripts/install-voice.sh); voiceEngine: Settings › Voice engine
   | {
       type: 'config';
       provider: ProviderId;
@@ -370,6 +383,7 @@ export type ServerEvent =
       failover: Failover;
       speed: Speed;
       voice: VoiceMode;
+      voiceEngine: VoiceEngine;
       voiceReady: boolean;
     }
   // to the client that asked: a provider's models (error: why the list could not be fetched, the cache is shown),

@@ -1,21 +1,31 @@
-// BMO's voice: Piper (speech-worker.py, spawned once and kept warm) turns each sentence into sound and phoneme
-// timings, pw-play plays an utterance's sentences one after the other at the system's volume, and each
-// sentence's mouth shapes go out to the face, timed to when its sound starts. stop() silences him at once: the
-// player is killed, the worker drops what waits, the face goes back to rest.
-import { type ChildProcessByStdio, spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+// BMO's voice: a speech worker turns each sentence into sound and mouth timings, pw-play plays an utterance's
+// sentences one after the other at the system's volume, and each sentence's mouth shapes go out to the face, timed
+// to when its sound starts. stop() silences him at once: the player is killed, the worker drops what waits, the
+// face goes back to rest. Two workers speak the same protocol: Piper (speech-worker.py, light) and the expressive
+// voice (speech-expressive.py, Chatterbox), picked by Settings › Voice engine and the PC each time one starts. A
+// worker loads on use and is unloaded after 10 minutes without a word, which frees the expressive one's VRAM.
+import { type ChildProcessByStdio, execFileSync, spawn } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
-import type { ServerEvent } from '../../shared/protocol.ts';
-import { speakable } from './say-block.ts';
+import type { ServerEvent, VoiceEngine } from '../../shared/protocol.ts';
+import { type SpokenMood, speakable } from './say-block.ts';
 import { type Phoneme, visemes } from './visemes.ts';
 
 // The venv's python (scripts/install-voice.sh), the worker it runs and the voice it loads
 export const PIPER = process.env.BMO_PIPER || join(homedir(), '.local/share/heybmo/piper/bin/python');
 const WORKER = join(import.meta.dirname, 'speech-worker.py');
 const MODEL = process.env.BMO_VOICE_MODEL || join(import.meta.dirname, '../../assets/voice/bmo.onnx');
+// The expressive voice's venv, weights and voice prompt (venv/, hf/, ref.wav, rvc/), big: symlinks into the voice
+// lab for now, an installer later
+export const EXPRESSIVE = process.env.BMO_EXPRESSIVE || join(homedir(), '.local/share/heybmo/expressive');
+const EXPRESSIVE_WORKER = join(import.meta.dirname, 'speech-expressive.py');
+// A voice not used this long is unloaded (the expressive one holds about 4.5 GB of VRAM)
+const IDLE_MS = Number(process.env.BMO_VOICE_IDLE_MS) || 10 * 60_000;
+// Auto leaves the GPU alone below this much free VRAM: a game or a model already uses it
+export const AUTO_FREE_MB = 6000;
 // From a write to pw-play to the sound leaving the speakers, about: its 20 ms buffer and the graph's quantum
 const LATENCY_MS = Number(process.env.BMO_VOICE_LATENCY_MS) || 60;
 // Tests and silent checks: a stream volume (0 is silent) and a target node (a null sink)
@@ -43,8 +53,64 @@ export function voiceReady(): boolean {
   return existsSync(PIPER);
 }
 
+export type Engine = 'light' | 'expressive';
+// What the engine choice knows of the PC; freeMb asks the GPU (slow: only when it matters)
+export type Machine = { installed: boolean; cuda: boolean; battery: boolean; freeMb: () => number };
+
+// Settings › Voice engine to the engine a worker starts with: the expressive voice needs its files, a CUDA GPU and
+// AC power, and Auto also enough free VRAM; anything missing gives the light voice, silently
+export function pickEngine(setting: VoiceEngine, m: Machine): Engine {
+  if (setting === 'light' || !m.installed || !m.cuda || m.battery) return 'light';
+  return setting === 'expressive' || m.freeMb() >= AUTO_FREE_MB ? 'expressive' : 'light';
+}
+
+// On battery: a battery of the PC's own is discharging (a mouse's battery has scope Device; a desktop has none)
+export function onBattery(dir = '/sys/class/power_supply'): boolean {
+  const read = (n: string, f: string) => {
+    try {
+      return readFileSync(join(dir, n, f), 'utf8').trim();
+    } catch {
+      return '';
+    }
+  };
+  try {
+    return readdirSync(dir).some(
+      (n) => read(n, 'type') === 'Battery' && read(n, 'scope') !== 'Device' && read(n, 'status') === 'Discharging',
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function machine(): Machine {
+  return {
+    installed: ['venv/bin/python', 'hf', 'ref.wav'].every((f) => existsSync(join(EXPRESSIVE, f))),
+    cuda: existsSync('/proc/driver/nvidia/gpus'),
+    battery: onBattery(),
+    freeMb: () => {
+      try {
+        const out = execFileSync('nvidia-smi', ['--query-gpu=memory.free', '--format=csv,noheader,nounits'], {
+          encoding: 'utf8',
+          timeout: 3000,
+        });
+        return Number(out.split('\n')[0]) || 0;
+      } catch {
+        return 0;
+      }
+    },
+  };
+}
+
 export class Speaker {
   private worker: Worker | null = null;
+  // the engine the worker runs; Settings › Voice engine; the expressive voice died on its own (light until the
+  // setting changes); the idle clock
+  private engine: Engine = 'light';
+  private setting: VoiceEngine = 'auto';
+  private broken = false;
+  private idle: ReturnType<typeof setTimeout> | null = null;
+  private readonly machine: () => Machine;
+  private readonly idleMs: number;
   private sr = 22050;
   private ready = false;
   // texts written before the worker was ready
@@ -54,8 +120,26 @@ export class Speaker {
   private failed = false;
   private readonly broadcast: (ev: ServerEvent) => void;
 
-  constructor(broadcast: (ev: ServerEvent) => void) {
+  constructor(broadcast: (ev: ServerEvent) => void, o: { machine?: () => Machine; idleMs?: number } = {}) {
     this.broadcast = broadcast;
+    this.machine = o.machine ?? machine;
+    this.idleMs = o.idleMs ?? IDLE_MS;
+  }
+
+  // the worker running now: its engine, or null
+  get loaded(): Engine | null {
+    return this.worker ? this.engine : null;
+  }
+
+  // Settings › Voice engine: a worker that runs is replaced now if he is quiet, else at his next words
+  setEngine(v: VoiceEngine): void {
+    if (v === this.setting) return;
+    this.setting = v;
+    this.broken = false;
+    if (this.worker && !this.now) {
+      this.kill();
+      this.warm();
+    }
   }
 
   get speaking(): boolean {
@@ -65,27 +149,13 @@ export class Speaker {
     return this.now?.kind === 'reply';
   }
 
-  // loads the voice ahead, so the first sentence is not late
+  // loads the voice ahead, so the first sentence is not late: a use, which starts the idle clock again. The engine
+  // is picked when a worker starts; on battery the expressive one makes way at once (never mid-sentence)
   warm(): void {
-    if (this.worker || !voiceReady()) return;
-    const w = spawn(PIPER, [WORKER], {
-      env: { ...process.env, BMO_VOICE_MODEL: MODEL },
-      stdio: ['pipe', 'pipe', 'inherit'],
-    });
-    this.worker = w;
-    this.ready = false;
-    w.stdin.on('error', () => {});
-    w.on('error', (e) => {
-      if (!this.failed) console.error(`bmo voice: ${e.message}`);
-      this.failed = true;
-    });
-    w.on('exit', () => {
-      if (this.worker !== w) return;
-      this.worker = null;
-      this.ready = false;
-      this.stop();
-    });
-    createInterface({ input: w.stdout }).on('line', (line) => this.read(line));
+    if (!voiceReady()) return;
+    if (this.worker && this.engine === 'expressive' && !this.now && this.machine().battery) this.kill();
+    if (!this.worker) this.start(this.broken ? 'light' : pickEngine(this.setting, this.machine()));
+    this.touch();
   }
 
   // a new utterance, after the one speaking is stopped; its id for add() and end()
@@ -97,12 +167,13 @@ export class Speaker {
     return id;
   }
 
-  add(id: string, sentence: string): void {
+  // mood: the block's (the expressive voice follows it, Piper does not)
+  add(id: string, sentence: string, mood?: SpokenMood): void {
     const u = this.now;
     const text = speakable(sentence);
     if (!u || u.id !== id || !text || !this.worker) return;
     u.waiting++;
-    this.send({ type: 'say', id, text });
+    this.send({ type: 'say', id, text, ...(mood ? { mood } : {}) });
   }
 
   // no more sentences: the player ends once it played what it has
@@ -137,8 +208,63 @@ export class Speaker {
 
   close(): void {
     this.stop();
-    this.worker?.kill();
+    if (this.idle) clearTimeout(this.idle);
+    this.kill();
+  }
+
+  private start(engine: Engine): void {
+    const w =
+      engine === 'expressive'
+        ? spawn(join(EXPRESSIVE, 'venv/bin/python'), [EXPRESSIVE_WORKER], {
+            env: { ...process.env, BMO_EXPRESSIVE: EXPRESSIVE, BMO_PIPER: PIPER, BMO_VOICE_MODEL: MODEL },
+            stdio: ['pipe', 'pipe', 'inherit'],
+          })
+        : spawn(PIPER, [WORKER], {
+            env: { ...process.env, BMO_VOICE_MODEL: MODEL },
+            stdio: ['pipe', 'pipe', 'inherit'],
+          });
+    this.worker = w;
+    this.engine = engine;
+    this.ready = false;
+    w.stdin.on('error', () => {});
+    const gone = () => {
+      if (this.worker !== w) return; // unloaded on purpose
+      this.worker = null;
+      if (engine === 'expressive' && !this.ready) {
+        // the expressive voice could not start: the light one says what waited, silently
+        this.broken = true;
+        this.start('light');
+        return;
+      }
+      this.ready = false;
+      if (engine === 'expressive') this.broken = true;
+      this.stop();
+    };
+    w.on('error', (e) => {
+      if (!this.failed) console.error(`bmo voice: ${e.message}`);
+      this.failed = true;
+      gone();
+    });
+    w.on('exit', gone);
+    createInterface({ input: w.stdout }).on('line', (line) => this.read(line));
+  }
+
+  private kill(): void {
+    const w = this.worker;
     this.worker = null;
+    this.ready = false;
+    w?.kill();
+  }
+
+  // a voice not used for idleMs is unloaded (not while he speaks); the next use loads it again
+  private touch(): void {
+    if (this.idle) clearTimeout(this.idle);
+    this.idle = setTimeout(() => {
+      this.idle = null;
+      if (this.now) this.touch();
+      else this.kill();
+    }, this.idleMs);
+    this.idle.unref();
   }
 
   private send(m: object): void {
@@ -207,14 +333,15 @@ export class Speaker {
     }
     const u = this.now;
     if (!u || m.id !== u.id) return;
-    if (m.type === 'chunk') this.chunk(u, Buffer.from(String(m.pcm), 'base64'), m.phonemes ?? []);
+    if (m.type === 'chunk')
+      this.chunk(u, Buffer.from(String(m.pcm), 'base64'), m.phonemes ?? [], m.marks === 'letters');
     else if (m.type === 'done') {
       u.waiting--;
       this.finishIfDone(u);
     }
   }
 
-  private chunk(u: Utterance, pcm: Buffer, phonemes: Phoneme[]): void {
+  private chunk(u: Utterance, pcm: Buffer, phonemes: Phoneme[], letters: boolean): void {
     if (!u.player || !pcm.length) return;
     const first = !u.playEnd;
     const at = Math.max(Date.now() + LATENCY_MS, u.playEnd);
@@ -222,7 +349,7 @@ export class Speaker {
     u.player.stdin.write(pcm);
     u.playEnd = at + len;
     if (first) this.broadcast({ type: 'speaking', on: true });
-    this.broadcast({ type: 'mouth', at, shapes: visemes(phonemes), len });
+    this.broadcast({ type: 'mouth', at, shapes: visemes(phonemes, letters), len });
   }
 
   private finishIfDone(u: Utterance): void {

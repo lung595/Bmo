@@ -13,7 +13,7 @@ import { test } from 'node:test';
 const CLAUDE = `#!/usr/bin/env node
 const REPLIES = {
   wifi: ['<s', 'ay>Hi! BMO is he', 're. The Wi-Fi is on.</s', 'ay>', 400, '\\n\\nSalut ! ', 'Le Wi-Fi est activé.'],
-  long: ['<say>One. ', 'Two. ', 300, 'Three. ', 300, 'Four. ', 300, 'Five.</say> Un deux trois.'],
+  long: ['<say>Step one is done. ', 'Step two is done. ', 300, 'Step three is done. ', 300, 'Step four is done. ', 300, 'Step five is done.</say> Un deux trois.'],
   en: ['Your Wi-Fi is on. Run \`nmcli\` to see it.'],
   fr: ['Ton Wi-Fi est activé, tout va bien.'],
   open: ['<say>BMO forgot to close it.'],
@@ -165,7 +165,8 @@ test('the block is said, sentence by sentence, before the screen text; never sho
     const firstDelta = said.evs.findIndex((e) => e.type === 'delta');
     assert.ok(firstMouth >= 0 && firstMouth < firstDelta, 'speaks before the text shows');
     assert.ok(said.evs[firstDelta].t - said.evs[firstMouth].t > 250);
-    assert.deepEqual(await b.lines('piper.log'), ['Hi!', 'Beemo is here.', 'The Wi-Fi is on.']);
+    // "Hi!" is too short to go alone: it goes with the next sentence
+    assert.deepEqual(await b.lines('piper.log'), ['Hi! Beemo is here.', 'The Wi-Fi is on.']);
     for (const e of said.evs.filter((x) => x.type === 'delta')) assert.doesNotMatch(e.text, /<|say>/);
 
     // the mouth: one track per sentence, each starting when the one before ends
@@ -210,7 +211,7 @@ test('Off, Dictation, Always; gag and fall lines; the fallback without a block',
     b.send({ type: 'set', voice: 'always' });
     assert.equal((await b.next('config')).voice, 'always');
     await b.turn({ text: 'wifi' });
-    assert.equal((await b.lines('piper.log')).length, 3, 'always: a typed message is said');
+    assert.equal((await b.lines('piper.log')).length, 2, 'always: a typed message is said');
     await b.next('speaking', (e) => !e.on);
 
     // a fall's line, while nothing else is said
@@ -280,7 +281,7 @@ for (const [how, msg] of [
       await wait(100);
       const said = await b.lines('piper.log');
       assert.ok(said.includes('cancel'));
-      assert.ok(!said.includes('Four.') && !said.includes('Five.'), said.join('|'));
+      assert.ok(!said.includes('Step four is done.') && !said.includes('Step five is done.'), said.join('|'));
       assert.equal((await b.lines('pw-play.log')).filter((l) => l.startsWith('start')).length, 1);
       if (how === 'talking') b.send({ type: 'listen', cancel: true });
     } finally {

@@ -190,7 +190,7 @@ test('the time line: weekday, date, time and zone, sent before each message, nev
     const conv = new Conversation(null, {
       broadcast: () => {},
       approvals: new Approvals(() => {}),
-      speaker: { warm() {}, begin: () => 'u', add() {}, end() {}, line() {}, stop() {}, close() {} },
+      speaker: { warm() {}, begin: () => 'u', add() {}, end() {}, line() {}, stop() {}, close() {}, setEngine() {} },
       touch: () => {},
       brains,
       historyFile: join(await mkdtemp(join(tmpdir(), 'bmo-n-')), 'h.json'),
