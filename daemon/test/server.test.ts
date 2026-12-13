@@ -21,6 +21,12 @@ require('readline').createInterface({ input: process.stdin }).on('line', (l) => 
 });
 `;
 
+const exists = (p: string) =>
+  access(p).then(
+    () => true,
+    () => false,
+  );
+
 test('the client starts the daemon, which quits when idle', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-d-'));
   await writeFile(join(dir, 'claude'), FAKE);
@@ -50,14 +56,9 @@ test('the client starts the daemon, which quits when idle', async () => {
     ),
     true,
   );
-  await new Promise((r) => setTimeout(r, 2500));
-  assert.equal(
-    await access(join(dir, 'heybmo.sock')).then(
-      () => true,
-      () => false,
-    ),
-    false,
-  );
+  // idle 1.5 s, then it closes its conversation and its socket
+  for (let i = 0; i < 200 && (await exists(join(dir, 'heybmo.sock'))); i++) await new Promise((r) => setTimeout(r, 50));
+  assert.equal(await exists(join(dir, 'heybmo.sock')), false);
 });
 
 test('say, stream, history, reset, client command', async () => {
@@ -271,11 +272,6 @@ function client(sock: string) {
     });
   return { c, next, closed: () => closed, say: (o: object) => c.write(JSON.stringify(o) + '\n') };
 }
-const exists = (p: string) =>
-  access(p).then(
-    () => true,
-    () => false,
-  );
 
 test('daemons started together: one keeps the socket, a spare one that quits never deletes it', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-d-'));
