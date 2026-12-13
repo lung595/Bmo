@@ -307,12 +307,22 @@ function hatchAt(t) {
 }
 // An arm with no power: it hangs from its socket, trails behind what the socket does
 // and lies on the ground where the ground stops it
+var HIT = {};
 function limp(sx, t, xf) {
     var S = [sx * (W / 2 + 0.05), LEG + ARM_Y, 0],
         Sw = xf.pt(S),
-        Sp = bodyXf(bodyAt(t - 0.08)).pt(S),
+        at = function (x) {
+            return bodyXf(bodyAt(x)).pt(S);
+        },
         out = xf.dir([sx, 0, 0]);
-    var dir = n3([out[0] * 0.3 + (Sp[0] - Sw[0]) * 6, -1 + (Sp[1] - Sw[1]) * 6, out[2] * 0.3 + (Sp[2] - Sw[2]) * 6]);
+    // how far the socket went in the last moment. He stops dead as he hits the ground: what the fall left dies
+    // away from there (cut off a moment later, both arms whipped round on the ground within a frame)
+    var lag = s3(at(Math.max(t - 0.08, t < IMPACT ? 0 : IMPACT)), Sw);
+    if (t >= IMPACT) {
+        if (!HIT[sx]) HIT[sx] = s3(at(IMPACT - 0.08), at(IMPACT));
+        lag = a3(lag, m3(HIT[sx], Math.exp(-(t - IMPACT) / 0.1)));
+    }
+    var dir = n3([out[0] * 0.3 + lag[0] * 6, -1 + lag[1] * 6, out[2] * 0.3 + lag[2] * 6]);
     var len = 0.27,
         p = a3(Sw, m3(dir, len)),
         g = 0.035;
