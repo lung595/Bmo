@@ -891,7 +891,34 @@ function draw(ctx, o) {
                 t = Math.PI * (1 + k / 12);
                 sm.push([0.06 * Math.cos(t), 0.215 + 0.06 * Math.sin(t)]);
             }
-            poly(ctx, F(sm), C.mouth, true, ink);
+            poly(ctx, F(sm), C.mouth, false);
+            // the show's mouth: a band of teeth under the lip and a tongue at the bottom, both cut to the D
+            var th = 0.013,
+                tw = Math.sqrt(0.0036 - th * th),
+                xr = 0.038,
+                yr = 0.215 - Math.sqrt(0.0036 - xr * xr),
+                tg = [];
+            poly(
+                ctx,
+                F([
+                    [-0.06, 0.215],
+                    [0.06, 0.215],
+                    [tw, 0.215 - th],
+                    [-tw, 0.215 - th],
+                ]),
+                C.noise,
+                false,
+            );
+            for (k = 0; k <= 8; k++) {
+                t = -xr + (xr * k) / 4;
+                tg.push([t, yr + 0.012 * (1 - (t * t) / (xr * xr))]);
+            }
+            for (k = 8; k >= 0; k--) {
+                t = -xr + (xr * k) / 4;
+                tg.push([t, 0.215 - Math.sqrt(0.0036 - t * t)]);
+            }
+            poly(ctx, F(tg), HEY_INK.m, false);
+            poly(ctx, F(sm), null, true, ink);
         } else if (mouth === "wide" || mouth === "fv") {
             // speaking: a wide shallow D (e, i), or a small one with the upper teeth on the lip (f, v)
             var fv = mouth === "fv",
