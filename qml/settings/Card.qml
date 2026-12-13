@@ -1,5 +1,6 @@
 import QtQuick
 import "../common"
+import "../install" as Install
 import "entries.mjs" as Entries
 
 // A card of the settings page (m3.material.io/components/cards, filled) for what a row cannot hold: its title and
@@ -14,7 +15,7 @@ Rectangle {
     default property alias content: body.data
 
     function light() {
-        flash.restart();
+        lit.light();
     }
 
     width: parent?.width ?? 0
@@ -24,32 +25,9 @@ Rectangle {
     Accessible.role: Accessible.Grouping
     Accessible.name: entry?.label ?? ""
 
-    Rectangle {
+    Install.Lit {
         id: lit
-        anchors.fill: parent
         radius: card.radius
-        color: M3E.color.tertiaryContainer
-        opacity: 0
-    }
-    SequentialAnimation {
-        id: flash
-        NumberAnimation {
-            target: lit
-            property: "opacity"
-            to: 1
-            duration: M3E.motion.defaultEffects.duration
-        }
-        PauseAnimation {
-            duration: 900
-        }
-        NumberAnimation {
-            target: lit
-            property: "opacity"
-            to: 0
-            duration: 1500
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: M3E.easing.standard
-        }
     }
     Column {
         id: column

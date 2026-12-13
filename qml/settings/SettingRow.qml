@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.DCommon.Widgets
 import "../common"
+import "../install" as Install
 import "entries.mjs" as Entries
 
 // One row of a group, a segmented list item as M3E draws them (m3.material.io/components/lists): its icon, label and
@@ -27,7 +28,7 @@ Item {
     readonly property bool tight: trailingBox.width > 0 && width - 72 - trailingBox.width - 16 < 160
 
     function light() {
-        flash.restart();
+        lit.light();
     }
     // the controls of a box that can wrap (Choice) get their room
     function fit(box, room) {
@@ -51,35 +52,12 @@ Item {
         bottomRightRadius: row.last ? M3E.shape.large : M3E.shape.extraSmall
         color: M3E.color.surfaceContainerHigh
         // the search brought you here: the row lights in the tertiary container, then fades
-        Rectangle {
+        Install.Lit {
             id: lit
-            anchors.fill: parent
             topLeftRadius: shape.topLeftRadius
             topRightRadius: shape.topRightRadius
             bottomLeftRadius: shape.bottomLeftRadius
             bottomRightRadius: shape.bottomRightRadius
-            color: M3E.color.tertiaryContainer
-            opacity: 0
-        }
-    }
-    SequentialAnimation {
-        id: flash
-        NumberAnimation {
-            target: lit
-            property: "opacity"
-            to: 1
-            duration: M3E.motion.defaultEffects.duration
-        }
-        PauseAnimation {
-            duration: 900
-        }
-        NumberAnimation {
-            target: lit
-            property: "opacity"
-            to: 0
-            duration: 1500
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: M3E.easing.standard
         }
     }
     DIcon {
