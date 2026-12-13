@@ -13,8 +13,8 @@ import "../common"
 Column {
     id: brain
 
-    // saves a plugin setting (PluginSettings.saveValue)
-    required property var save
+    // the plugin's settings: the provider and model in use, so the chat follows
+    required property Store store
     // the page's line to the daemon
     required property BrainLink daemon
 
@@ -24,8 +24,7 @@ Column {
     readonly property var shownInfo: brain.daemon.providers.find(p => p.id === shownId) ?? null
 
     function use(provider, model) {
-        save("provider", provider);
-        save("model", model);
+        brain.store.setModel(provider, model);
         brain.daemon.select(provider, model);
     }
 

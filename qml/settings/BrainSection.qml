@@ -12,6 +12,6 @@ Column {
 
     BrainSettings {
         daemon: section.link
-        save: (key, value) => section.store.save(key, value)
+        store: section.store
     }
 }
