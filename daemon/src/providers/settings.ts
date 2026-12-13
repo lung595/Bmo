@@ -25,7 +25,8 @@ export const SETTINGS_FILE = join(CONFIG_DIR, 'providers.json');
 
 export const defaults = (): BrainSettings => ({
   provider: 'claude',
-  model: process.env.BMO_MODEL || CLAUDE_MODELS[0].id,
+  // Sonnet for what the router leaves to the big model; plain requests go to Haiku (speed.routing)
+  model: process.env.BMO_MODEL || 'claude-sonnet-5-5',
   urls: {},
   pins: CLAUDE_MODELS.map((m) => ({ provider: 'claude', model: m.id })),
   overrides: {},

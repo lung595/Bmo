@@ -18,7 +18,8 @@ export const DEFAULTS = {
     chatLang: "fr",
     // the brain: a provider (claude: the subscription's CLI) and one of its models
     provider: "claude",
-    model: "claude-opus-5-5",
+    // Sonnet; plain requests go to Haiku when Automatic model is on (Settings › Brain › Speed)
+    model: "claude-sonnet-5-5",
 };
 
 export const MOTIONS = ["smooth", "spiderverse"];

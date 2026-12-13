@@ -97,7 +97,7 @@ test('switching brains mid-conversation: the next one gets the earlier messages 
       ],
     );
     // then the subscription: a new claude session, told the conversation so far
-    c.send({ type: 'set', provider: 'claude', model: 'claude-sonnet-5-5' });
+    c.send({ type: 'set', provider: 'claude', model: 'claude-opus-5-5' });
     await c.next('config');
     c.send({ type: 'say', text: 'third' });
     const done = await c.next('done');
@@ -429,7 +429,7 @@ test("claude's limit is an error, not a reply: alone it says so, with failover t
   try {
     const c = await d.client();
     await c.next('config');
-    c.send({ type: 'set', provider: 'claude', model: 'claude-sonnet-5-5' });
+    c.send({ type: 'set', provider: 'claude', model: 'claude-opus-5-5' });
     await c.next('config');
     c.send({ type: 'say', text: 'hey' });
     const err = await c.next('error', 20000);
@@ -486,7 +486,7 @@ test('failover keeps the record of what BMO did: carried as an action log, kept 
     await setup(c, 'openai', `${oa.url}/v1`, 'sk-openai-abcdefgh');
     c.send({ type: 'failover', on: true, chain: [{ provider: 'anthropic', model: 'claude-sonnet-5-5' }] });
     await c.next('config');
-    c.send({ type: 'set', provider: 'claude', model: 'claude-sonnet-5-5' });
+    c.send({ type: 'set', provider: 'claude', model: 'claude-opus-5-5' });
     await c.next('config');
 
     // 1. the subscription answers, after a frontflip
