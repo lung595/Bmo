@@ -185,11 +185,12 @@ test('the block is said, sentence by sentence, before the screen text; never sho
     await b.next('speaking', (e) => e.on === false);
     const mouths = b.evs.filter((e) => e.type === 'mouth');
     assert.equal(mouths.length, 3);
+    // (the lips shut 66 ms before the a, a little ahead of the m's own time)
     assert.deepEqual(mouths[0].shapes, [
-      [0, 'rest'],
-      [40, 'closed'],
-      [100, 'open'],
-      [200, 'rest'],
+      [0, 'rest', 1],
+      [34, 'closed', 1],
+      [100, 'open', 1],
+      [200, 'rest', 1],
     ]);
     assert.equal(mouths[0].len, 300);
     assert.equal(mouths[1].at, mouths[0].at + 300);
@@ -198,7 +199,8 @@ test('the block is said, sentence by sentence, before the screen text; never sho
     // pw-play got both sentences and ended on its own
     const play = await b.lines('pw-play.log');
     assert.match(play[0], /^start \d+ --raw --rate 22050 --channels 1 --format s16/);
-    assert.match(play.at(-1)!, /^end \d+ 39690$/);
+    // (50 ms of silence first: his mouth is ahead of his voice)
+    assert.match(play.at(-1)!, /^end \d+ 41896$/);
 
     // the history keeps the screen's text only, and so does a chat that connects later
     await wait(800);

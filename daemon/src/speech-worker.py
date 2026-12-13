@@ -1,10 +1,12 @@
 """BMO's voice: Piper with assets/voice/bmo.onnx, kept warm by the daemon (speech.ts) as long as it runs.
 
-stdin, JSON lines:  {"type": "say", "id": "r3", "text": "..."}  |  {"type": "cancel"}
+stdin, JSON lines:  {"type": "say", "id": "r3", "text": "...", "mood": "happy"}  |  {"type": "cancel"}
+                    {"type": "phonemes", "id": "p1", "text": "..."}  (the expressive voice asks: no sound)
 stdout, JSON lines: {"type": "ready", "sr": 22050}
                     {"type": "chunk", "id": "r3", "pcm": "<base64 s16le mono>", "phonemes": [["h", 0.0, 0.09], ...]}
                     {"type": "done", "id": "r3"}
-One chunk per sentence (Piper splits them); phonemes are espeak IPA with their start and length in seconds,
+                    {"type": "phonemes", "id": "p1", "phonemes": "hˈeɪ ðˈɛɹ"}
+A chunk comes with the mood its text was sent with: the mouth plays it. One chunk per sentence (Piper splits them); phonemes are espeak IPA with their start and length in seconds,
 from the alignments Piper exposes when the model is patched in memory (include_alignments). The model comes
 from BMO_VOICE_MODEL. A cancel drops what waits and stops the current text at its next sentence.
 """
@@ -71,7 +73,7 @@ def reader():
             generation += 1
             while not jobs.empty():
                 jobs.get_nowait()
-        elif msg.get("type") == "say":
+        elif msg.get("type") in ("say", "phonemes"):
             jobs.put({**msg, "gen": generation})
     jobs.put(None)  # stdin closed: finish what waits, then quit
 
@@ -86,6 +88,9 @@ while True:
         break
     if job["gen"] != generation:
         continue
+    if job["type"] == "phonemes":  # the text's phonemes alone, its sentences one after the other
+        emit({"type": "phonemes", "id": job["id"], "phonemes": " ".join("".join(s) for s in voice.phonemize(job["text"]))})
+        continue
     for ch in voice.synthesize(job["text"], CONFIG, include_alignments=True):
         if job["gen"] != generation:
             break
@@ -94,5 +99,6 @@ while True:
         for p, n in al:
             ph.append([p, round(t / SR, 4), round(n / SR, 4)])
             t += n
-        emit({"type": "chunk", "id": job["id"], "pcm": base64.b64encode(pcm).decode(), "phonemes": ph})
+        mood = {"mood": job["mood"]} if job.get("mood") else {}
+        emit({"type": "chunk", "id": job["id"], "pcm": base64.b64encode(pcm).decode(), "phonemes": ph, **mood})
     emit({"type": "done", "id": job["id"]})

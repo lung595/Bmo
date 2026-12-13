@@ -15,13 +15,14 @@ A hybrid holds M3 alone while it speaks: fish-speech (and RVC) run only while it
 stdin, JSON lines:  {"type": "say", "id": "u3", "text": "...", "mood": "excited"}  |  {"type": "cancel"}
 stdout, JSON lines: {"type": "ready", "sr": 24000}
                     {"type": "chunk", "id": "u3", "pcm": "<base64 s16le mono>", "phonemes": [["t", 0.1, 0.04], ...],
-                     "marks": "letters", "engine": "expressive", "tries": 1}
+                     "mood": "excited", "engine": "expressive", "tries": 1}
                     {"type": "done", "id": "u3"}
 It is ready at once: until the voice has loaded (15 to 30 s), and for a sentence that still fails its check after
 the retries, the light voice says it (speech-worker.py, Piper, a child process; its chunks keep Piper's phonemes).
 Each sentence: interjections respelled (normtext), one under eight words joined to the next, generated, checked
 (a wav2vec2 CTC transcript against the text, and the voice lab's acoustic checks), generated again while it fails
-(RETRIES, within BUDGET_S), its letters timed by the same CTC pass for the mouth (marks: letters), then turned
+(RETRIES, within BUDGET_S), its letters timed by the same CTC pass and turned into phonemes for the mouth (the light
+voice's phonemizer, speech_marks.py; a kept take's phonemes ship with it, timed ahead: <take>.json), then turned
 back to bmo.onnx's timbre by RVC (speech-rvc.py, a child process in RVC's own venv) with BMO_VOICE_RVC=1 (off by
 default: on M3 it did not bring the timbre closer and lost interjections). A bare interjection ("Ta-da!" alone) is
 replayed from takes made once (at the first load, or by `--takes` when installing), at the head of a carrier sentence
@@ -58,6 +59,9 @@ sys.stdout = sys.stderr
 
 import numpy as np  # noqa: E402
 from scipy.signal import resample_poly  # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from speech_marks import phoneme_marks  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.environ.get("BMO_EXPRESSIVE") or os.path.expanduser("~/.local/share/heybmo/expressive")
@@ -336,6 +340,18 @@ class Light:
         self.sr = json.loads(self.p.stdout.readline())["sr"]
         self.n = 0
 
+    # the text's phonemes (espeak IPA, one character each), without a sound
+    def phonemes(self, text):
+        self.n += 1
+        jid = f"p{self.n}"
+        self.p.stdin.write(json.dumps({"type": "phonemes", "id": jid, "text": text}) + "\n")
+        self.p.stdin.flush()
+        for line in self.p.stdout:
+            m = json.loads(line)
+            if m.get("id") == jid:
+                return list(m["phonemes"])
+        return []
+
     # -> [(float32 sound at SR, Piper's phonemes)], one per sentence
     def say(self, text):
         self.n += 1
@@ -594,6 +610,12 @@ class Expressive:
         for f in sorted(os.listdir(shipped)) if os.path.isdir(shipped) else []:
             if f.endswith(".wav") and not any(m.startswith(f.rsplit("_", 1)[0] + "_") for m in made):
                 shutil.copy(os.path.join(shipped, f), self.cache)
+        # a shipped take's mouth marks go with it: the same take is the same size
+        for f in sorted(os.listdir(shipped)) if os.path.isdir(shipped) else []:
+            wav = os.path.join(self.cache, f[:-5] + ".wav")
+            if f.endswith(".json") and not os.path.exists(os.path.join(self.cache, f)) and os.path.exists(wav):
+                if os.path.getsize(wav) == os.path.getsize(os.path.join(shipped, f[:-5] + ".wav")):
+                    shutil.copy(os.path.join(shipped, f), self.cache)
         made = os.listdir(self.cache)
         if all(any(f.startswith(tok + "_") for f in made) for tok in BARE):
             return  # each one made before (tok_none: no take was good, not tried again)
@@ -674,7 +696,25 @@ class Expressive:
         self.last[tok] = f
         y = sf.read(os.path.join(self.cache, f), dtype="float32")[0]
         on = np.flatnonzero(np.abs(y) > 0.03 * np.abs(y).max())  # from its first sound: an Ouch lands on the hit
-        return y[max(0, on[0] - int(0.02 * SR)) :]
+        self.cut = max(0, on[0] - int(0.02 * SR))
+        return y[self.cut :]
+
+    # the mouth marks shipped with the take cached() gave last, from where it was cut; None without them
+    def take_marks(self, tok):
+        try:
+            marks = json.load(open(os.path.join(self.cache, self.last[tok][:-4] + ".json")))["marks"]
+        except (OSError, ValueError, KeyError):
+            return None
+        cut = self.cut / self.sr
+        return [[c, round(max(0.0, s - cut), 3), round(d - max(0.0, cut - s), 3)] for c, s, d in marks if s + d > cut]
+
+    # letter timings as the mouth's phonemes (speech_marks.py); the letters themselves if the phonemizer is gone
+    def phonemes(self, text, marks):
+        try:
+            return phoneme_marks(marks, light.phonemes(text))
+        except Exception as e:
+            print(f"bmo voice: no phonemes for the mouth ({e})", file=sys.stderr)
+            return marks
 
     def emissions(self, y):
         import librosa
@@ -756,6 +796,7 @@ class Expressive:
             ], tries
         tok = bare(text)
         y = self.cached(tok, after) if tok else None
+        marks = self.take_marks(tok) if y is not None else None
         lp, tries = None, 0
         t0 = time.perf_counter()
         while y is None:
@@ -771,7 +812,8 @@ class Expressive:
             took = time.perf_counter() - t1
             if y is None and (tries > RETRIES or time.perf_counter() - t0 + took > BUDGET_S):
                 return None, None, tries
-        marks = self.align(normtext(text), self.emissions(y) if tok else lp)
+        if marks is None:
+            marks = self.phonemes(BARE[tok][0] if tok else text, self.align(normtext(text), self.emissions(y) if tok else lp))
         if self.rvc:
             try:
                 y = self.rvc.convert(y, self.sr)
@@ -785,6 +827,7 @@ class Expressive:
 
 
 lock = threading.Lock()
+light = None  # the light voice (main starts it): what the expressive one cannot say, and the phonemizer
 jobs = queue.Queue()
 generation = 0  # a cancel bumps it: a job from an older generation stops
 engine = None
@@ -830,11 +873,17 @@ def opening(job, text):
         return text
     y = np.concatenate([y, np.zeros(int(0.12 * SR), np.float32)])  # with the take's tail, about M3's own pause there
     emit({"type": "chunk", "id": job["id"], "pcm": base64.b64encode(s16(y)).decode(),
-          "phonemes": marks, "marks": "letters", "engine": "expressive", "tries": tries})
+          "phonemes": marks, **mood_of(job), "engine": "expressive", "tries": tries})
     return head[1]
 
 
+# the mood a chunk goes back with: the mouth plays it
+def mood_of(job):
+    return {"mood": job["mood"]} if job.get("mood") else {}
+
+
 def main():
+    global light
     light = Light()
     threading.Thread(target=reader, daemon=True).start()
     threading.Thread(target=load, daemon=True).start()
@@ -862,10 +911,10 @@ def main():
             if y is None:
                 for pcm, ph in light.say(text):
                     emit({"type": "chunk", "id": job["id"], "pcm": base64.b64encode(s16(pcm)).decode(),
-                          "phonemes": ph, "engine": "light", "tries": tries})
+                          "phonemes": ph, **mood_of(job), "engine": "light", "tries": tries})
             else:
                 emit({"type": "chunk", "id": job["id"], "pcm": base64.b64encode(s16(y)).decode(),
-                      "phonemes": marks, "marks": "letters", "engine": "expressive", "tries": tries})
+                      "phonemes": marks, **mood_of(job), "engine": "expressive", "tries": tries})
         emit({"type": "done", "id": job["id"]})
 
 

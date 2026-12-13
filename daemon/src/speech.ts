@@ -14,7 +14,7 @@ import type { ExpressiveVoice, ServerEvent, VoiceEngine } from '../../shared/pro
 import { cudaEnv } from './install/prefill.ts';
 import { type SpokenMood, speakable } from './say-block.ts';
 import { type Song, singEvent, sungShapes } from './sing.ts';
-import { type Phoneme, visemes } from './visemes.ts';
+import { envelope, type Phoneme, visemes } from './visemes.ts';
 
 // The venv's python (scripts/install-voice.sh), the worker it runs and the voice it loads
 export const PIPER = process.env.BMO_PIPER || join(homedir(), '.local/share/heybmo/piper/bin/python');
@@ -37,7 +37,13 @@ export const AUTO_FREE_MB: Record<ExpressiveVoice, number> = {
   fast: 3500,
 };
 // From a write to pw-play to the sound leaving the speakers, about: its 20 ms buffer and the graph's quantum
-const LATENCY_MS = Number(process.env.BMO_VOICE_LATENCY_MS) || 60;
+// (a second of silence written to it is played within 10 ms of a second: the buffer is nearly all of it)
+const LATENCY_MS = Number(process.env.BMO_VOICE_LATENCY_MS) || 30;
+// His mouth is ahead of his voice (lipsync.mjs): when nothing plays, a sentence's sound waits this long, behind
+// silence, so its first shapes reach the face in time
+const HEAD_MS = 50;
+// A recorded line's sound comes about this long after pw-play is started (it plays a 630 ms clip in 650 ms)
+const CLIP_START_MS = 30;
 // Tests and silent checks: a stream volume (0 is silent) and a target node (a null sink)
 const VOLUME = process.env.BMO_VOICE_VOLUME;
 const TARGET = process.env.BMO_VOICE_TARGET;
@@ -381,6 +387,18 @@ export class Speaker {
     const u: Utterance = { id: `u${++this.count}`, kind: 'line', player: p, waiting: 0, ended: true, playEnd: 1 };
     this.now = u;
     this.broadcast({ type: 'speaking', on: true });
+    // the clip's mouth: its phonemes, timed on the recording itself, shipped beside it (<clip>.json,
+    // scripts/mouth-marks.py), and its loudness (s16 mono)
+    try {
+      const { marks } = JSON.parse(readFileSync(file.replace(/\.wav$/, '.json'), 'utf8'));
+      const wav = readFileSync(file);
+      const pcm = wav.subarray(wav.indexOf('data') + 8);
+      const sr = wav.readUInt32LE(24);
+      const len = Math.round((pcm.length / 2 / sr) * 1000);
+      this.broadcast({ type: 'mouth', at: Date.now() + CLIP_START_MS, shapes: visemes(marks, envelope(pcm, sr)), len });
+    } catch {
+      // a clip without marks: his mouth stays as it is
+    }
     p.on('exit', () => {
       if (this.now !== u) return;
       this.now = null;
@@ -429,23 +447,26 @@ export class Speaker {
     }
     const u = this.now;
     if (!u || m.id !== u.id) return;
-    if (m.type === 'chunk')
-      this.chunk(u, Buffer.from(String(m.pcm), 'base64'), m.phonemes ?? [], m.marks === 'letters');
+    if (m.type === 'chunk') this.chunk(u, Buffer.from(String(m.pcm), 'base64'), m.phonemes ?? [], m.mood);
     else if (m.type === 'done') {
       u.waiting--;
       this.finishIfDone(u);
     }
   }
 
-  private chunk(u: Utterance, pcm: Buffer, phonemes: Phoneme[], letters: boolean): void {
+  private chunk(u: Utterance, pcm: Buffer, phonemes: Phoneme[], mood?: string): void {
     if (!u.player || !pcm.length) return;
     const first = !u.playEnd;
-    const at = Math.max(Date.now() + LATENCY_MS, u.playEnd);
+    // nothing plays (his first words, or the voice was slower than he speaks): the sound waits for the mouth
+    const dry = Date.now() + LATENCY_MS > u.playEnd;
+    if (dry) u.player.stdin.write(Buffer.alloc(Math.round((this.sr * HEAD_MS) / 1000) * 2));
+    const at = dry ? Date.now() + LATENCY_MS + HEAD_MS : u.playEnd;
     const len = Math.round((pcm.length / 2 / this.sr) * 1000);
     u.player.stdin.write(pcm);
     u.playEnd = at + len;
     if (first) this.broadcast({ type: 'speaking', on: true });
-    this.broadcast({ type: 'mouth', at, shapes: visemes(phonemes, letters), len });
+    const shapes = visemes(phonemes, envelope(pcm, this.sr));
+    this.broadcast({ type: 'mouth', at, shapes, len, ...(mood ? { mood } : {}) });
   }
 
   private finishIfDone(u: Utterance): void {

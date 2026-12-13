@@ -1,6 +1,6 @@
 // The engine behind his voice, in-process with fake workers: Settings › Voice engine and the PC pick the light
 // (Piper) or the expressive worker, a worker is unloaded after its idle time, a missing or broken expressive voice
-// gives the light one silently, and the expressive worker's sentences come with their mood and letter timings.
+// gives the light one silently, and the expressive worker's sentences come with their mood and their phonemes.
 import assert from 'node:assert/strict';
 import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,9 +12,8 @@ import type { Machine } from '../src/speech.ts';
 // a worker: its pid (and the expressive voice it was given) on start, each say it gets (with its mood, and [now] for
 // a line that must not wait for the voice to load), one chunk
 // per say; a file "crash": the expressive one dies before it is ready
-const LETTERS = "[['b', 0, 0.06], ['o', 0.06, 0.1], [' ', 0.16, 0.2], ['m', 0.36, 0.06], ['e', 0.42, 0.08]]";
 const PHONEMES = "[['^', 0, 0.04], ['m', 0.04, 0.06], ['a', 0.1, 0.1], ['.', 0.2, 0.1]]";
-const worker = (name: string, sr: number, marks: string) => `#!/usr/bin/env node
+const worker = (name: string, sr: number) => `#!/usr/bin/env node
 const fs = require('fs'), log = (s) => fs.appendFileSync(process.env.LOG_DIR + '/worker.log', s + '\\n');
 log('start ${name} ' + process.pid + ' ' + (process.env.BMO_VOICE_EXPRESSIVE || ''));
 if ('${name}' === 'expressive') fs.writeFileSync(process.env.LOG_DIR + '/cuda-cache', process.env.CUDA_CACHE_PATH + ' ' + process.env.CUDA_CACHE_MAXSIZE);
@@ -25,8 +24,7 @@ require('readline').createInterface({ input: process.stdin }).on('line', (l) => 
   const m = JSON.parse(l);
   if (m.type !== 'say') return;
   log('${name} ' + m.text + (m.mood ? ' [' + m.mood + ']' : '') + (m.now ? ' [now]' : ''));
-  const ph = ${marks ? LETTERS : PHONEMES};
-  out({ type: 'chunk', id: m.id, pcm: Buffer.alloc(${sr} * 2 * 0.2).toString('base64'), phonemes: ph, marks: '${marks}' });
+  out({ type: 'chunk', id: m.id, pcm: Buffer.alloc(${sr} * 2 * 0.2).toString('base64'), phonemes: ${PHONEMES}, mood: m.mood });
   out({ type: 'done', id: m.id });
 });
 `;
@@ -43,8 +41,8 @@ await mkdir(join(exp, 'venv/bin'), { recursive: true });
 await mkdir(join(exp, 'hf'));
 await writeFile(join(exp, 'ref.wav'), '');
 for (const [file, body] of [
-  [join(dir, 'piper'), worker('light', 22050, '')],
-  [join(exp, 'venv/bin/python'), worker('expressive', 24000, 'letters')],
+  [join(dir, 'piper'), worker('light', 22050)],
+  [join(exp, 'venv/bin/python'), worker('expressive', 24000)],
   [join(dir, 'pw-play'), PWPLAY],
 ]) {
   await writeFile(file, body);
@@ -123,7 +121,7 @@ test('on battery: only a discharging battery of the PC itself, not a mouse, and 
   assert.equal(onBattery(join(dir, 'nowhere')), false);
 });
 
-test('the expressive worker: its sentences with their mood, mouth shapes from letters, unloaded when idle', async () => {
+test('the expressive worker: its sentences with their mood, the mouth plays it, unloaded when idle', async () => {
   const evs: ServerEvent[] = [];
   const s = new Speaker((e) => evs.push(e), { machine: () => desk(), idleMs: 400 });
   try {
@@ -138,13 +136,12 @@ test('the expressive worker: its sentences with their mood, mouth shapes from le
     const mouths = evs.filter((e): e is Extract<ServerEvent, { type: 'mouth' }> => e.type === 'mouth');
     assert.equal(mouths.length, 2);
     assert.deepEqual(mouths[0].shapes, [
-      [0, 'closed'],
-      [60, 'round'],
-      [160, 'rest'],
-      [360, 'closed'],
-      [420, 'wide'],
-      [500, 'rest'],
+      [0, 'rest', 1],
+      [34, 'closed', 1],
+      [100, 'open', 1],
+      [200, 'rest', 1],
     ]);
+    assert.deepEqual([mouths[0].mood, mouths[1].mood], ['proud', undefined]);
     // the player was started again at the worker's own rate before it played
     assert.match((await lines('pw-play.log')).at(-1) ?? '', /--rate 24000/);
     // CUDA keeps the GPU code it prepares for M3 in the voice's own cache, 4 GiB at most
