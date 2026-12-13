@@ -140,13 +140,15 @@ so); his replies and his `<say>` block keep BMO's voice.
 
 ### What he knows, and how fast he answers
 
-Settings › Brain › Speed (`speed` in `providers.json`, `BrainSettings`) holds three switches, all on by default:
+Settings › Brain › Speed (`speed` in `providers.json`, `BrainSettings`) holds four switches, all on by default. The
+model picked by default is Claude Sonnet 5.5, with plain requests going to Haiku 5.5:
 
 - **Knows this PC** (`profile`): `knowledge.ts` writes `~/.local/share/heybmo/knowledge/pc.md` at the daemon's
   start from read-only commands (os-release, lscpu, pactl, bluetoothctl, nmcli, lpstat, xdg-user-dirs, dnf,
   flatpak, `niri msg`, `dms ipc show`): about 1.7k characters, ~400 tokens, no serial, no secret, home as `~`. It
   goes at the end of the system prompt, which stays the same between turns and is cached. `pc-detail.md` holds
-  what is too long for it (every DMS IPC function, the screens), read with `read_file` when needed. `prefs.md`
+  what is too long for it (every other DMS IPC function, the screens; theme's and brightness's are in the profile
+  itself), read with `read_file` when needed. `prefs.md`
   (the `memory` tool's lines) follows under "What the user asked you to remember". The prompt's "Where to look
   first" line says which tool or command answers what.
 - **Quick commands** (`quick`): `quick.ts` matches a plain order in French or English against fixed phrasings
@@ -154,12 +156,18 @@ Settings › Brain › Speed (`speed` in `providers.json`, `BrainSettings`) hold
   devices, the outputs, the networks) and calls the same bmo-pc tools through `Brains.call` (`PcTools.call`), so
   the gate, the cards and the access categories are the same as a model's. Something missing gets one question;
   a question mark, two orders, a name that fits nothing go to the model. The exchange is kept like a reply (`by`
-  "quick command", no tokens) and the next model turn reads it before its message (`quickNote`).
+  "quick command", no tokens) and the next model turn reads it before its message (`quickNote`). Each reply
+  has two or three lines in his voice, picked with the conversation's `rand` (tests: the first).
 - **Automatic model** (`routing`): `router.ts` sends a plain request to the small model (`routing.small`, Claude
   Haiku 5.5 by default, a local model as well) and the rest (pictures, long or multi-step, why and how, fixing,
   installing, updating, cleaning, backups, writing) to the model picked, which also stands behind the small one if
   it fails. A short follow-up stays with the model of the turn before. The reply says `<model> · auto`, and ASK THE
   BIG MODEL sends the question again with `big` (no quick command, no routing).
+- **Ready when open** (`warm`): the chat sends `warm` when it opens (the Island or the window) and when it closes.
+  Open, `Conversation.warm` starts the bmo-pc server of the quick commands (`PcTools`) and the claude process the
+  next turn will use (`ClaudeCliBrain.warm`: the small model's when Automatic model is on, the same prompt, so the
+  turn keeps the process); closed, they stop between turns and the session resumes at the next message. About
+  370 MB while open (claude 137 MB, its bmo-pc 110 MB, the daemon's 125 MB).
 
 ## The life of one reply
 

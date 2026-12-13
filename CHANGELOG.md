@@ -74,7 +74,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - The automatic model: a plain request goes to a small model (Claude Haiku 5.5 by default, a local model works too), the rest (why, fixing, installing, updating, backups, writing, pictures, long messages) to the model you picked. The reply says when the small one answered (`claude-haiku-5-5 · auto`), with ASK THE BIG MODEL to ask the same question again to the one you picked.
 - BMO knows this PC: a short profile (Fedora and kernel, CPU, RAM, GPU, screens, sound outputs, paired Bluetooth devices, saved connections, printers, folders, packages, DMS's IPC targets; no serial, no secret) made at the daemon's start in `~/.local/share/heybmo/knowledge/pc.md` goes in his prompt, with a line on where to look first for each kind of question. He thinks in English and answers in your language.
 - BMO offers to remember what lasts (a preference, a habit, the name you give a device): one line, kept only if you say yes on the card, in his prompt from the next conversation; he forgets a line the same way.
-- Settings › Brain › Speed: Quick commands, Knows this PC, Automatic model and the small model.
+- Settings › Brain › Speed: Quick commands, Knows this PC, Ready when open, Automatic model and the small model.
+- Quick commands answer with a few lines in his voice, picked at random, still naming what changed.
+- Ready when open: when the chat opens, bmo-pc and the claude process of the next message start at once (its first word ~0.3 s sooner, the end of the reply ~0.9 s sooner); they stop when it closes. About 370 MB while open.
 - Three more skills of his own: network (joining Wi-Fi, a fixed IP address, DNS, VPN, why the internet does not work), printer (a printer that does not print, the queue, adding one) and backup (rsync to an external disk, checking, restoring; never a delete).
 
 ### Fixed
@@ -103,6 +105,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Changed
 
 - Faster first action: BMO no longer loads the caveman skill before acting (its gist is in his prompt), which cost a round trip and ~13k tokens per turn; on the brain bench the action came 51 % sooner and a turn read 40 % fewer tokens. `bmo_act`'s keyframe guide moved to a `moves` skill (~750 fewer tokens in every request).
+- The default model is Claude Sonnet 5.5, plain requests going to Haiku 5.5 (Automatic model). A model already picked in Settings stays.
+- BMO offers to remember something rarely: only a clearly lasting preference or fact about the user.
 
 - `list_windows` and `focus_window` belong to Windows and screenshots, which asks by default. `niri msg windows` and `focused-window` in a shell command now ask too (the window titles), and DMS's clipboard and notification histories (and cliphist's) are private places, so a category turned off cannot be read around.
 - `system_info` shows a row in the chat when it runs without a card, like a command.
