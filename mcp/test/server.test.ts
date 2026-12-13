@@ -26,7 +26,7 @@ const FAKES: Record<string, string> = {
 esac`,
   dms: `case "$*" in
   *getDoNotDisturb*) echo true ;;
-  *getSettings*) echo '[{"key":"voice","label":"Speak replies","section":"Voice","value":"dictation","choices":{"off":"Off","dictation":"When I dictate","always":"Always"}}]' ;;
+  *getSettings*) echo '[{"key":"voice","label":"Speak replies","section":"Voice","value":"dictation","choices":{"off":"Off","dictation":"When I dictate","always":"Always"}},{"key":"miniKinds","label":"Notifications","section":"Bar & Island","value":"messages,email","choices":{"messages":"Messages","email":"E-mails","screenshots":"Screenshots"},"many":true}]' ;;
   *setSetting*) echo ok ;;
   *setModel*) echo ok ;;
   screenshot*) printf JPEGDATA ;;
@@ -484,7 +484,8 @@ test('bmo_settings: lists his settings, changes one only after the card, never t
     try {
       assert.equal(
         textOf(await c.callTool({ name: 'bmo_settings', arguments: {} })),
-        'voice: Speak replies (Voice) = dictation; choices: off (Off), dictation (When I dictate), always (Always)',
+        'voice: Speak replies (Voice) = dictation; choices: off (Off), dictation (When I dictate), always (Always)\n' +
+          'miniKinds: Notifications (Bar & Island) = messages,email; several of, comma-separated: messages (Messages), email (E-mails), screenshots (Screenshots)',
       );
       const bad = await c.callTool({ name: 'bmo_settings', arguments: { key: 'voice', value: 'loud' } });
       assert.equal(bad.isError, true);
@@ -500,6 +501,30 @@ test('bmo_settings: lists his settings, changes one only after the card, never t
       assert.equal(textOf(r), yes ? 'ok: Speak replies is now Always' : 'Denied by the user.');
       const sets = (await logOf(bin)).filter((l) => l.includes('setSetting'));
       assert.deepEqual(sets, yes ? ['dms ipc call heybmo setSetting voice always'] : []);
+    } finally {
+      await c.close();
+    }
+  }
+});
+
+test('bmo_settings: a list (the notifications he reacts to) takes its choices comma-separated, after the card', async () => {
+  for (const yes of [false, true]) {
+    const { c, bin } = await stdioDesk(yes ? 'yes' : 'no');
+    try {
+      const bad = await c.callTool({ name: 'bmo_settings', arguments: { key: 'miniKinds', value: 'messages,spam' } });
+      assert.equal(bad.isError, true);
+      assert.match(textOf(bad), /Notifications takes several of, comma-separated: messages \(Messages\)/);
+      assert.equal(
+        textOf(await c.callTool({ name: 'bmo_settings', arguments: { key: 'miniKinds', value: 'messages,email' } })),
+        'Notifications is already Messages, E-mails.',
+      );
+      const r = await c.callTool({
+        name: 'bmo_settings',
+        arguments: { key: 'miniKinds', value: 'messages,email,screenshots' },
+      });
+      assert.equal(textOf(r), yes ? 'ok: Notifications is now Messages, E-mails, Screenshots' : 'Denied by the user.');
+      const sets = (await logOf(bin)).filter((l) => l.includes('setSetting'));
+      assert.deepEqual(sets, yes ? ['dms ipc call heybmo setSetting miniKinds messages,email,screenshots'] : []);
     } finally {
       await c.close();
     }

@@ -391,7 +391,8 @@ removes his downloads and `~/.cache/heybmo`, never the history, the skills or th
 BMO's settings page (`qml/settings/SettingsPage.qml`, opened in the chat's place by its settings button, `/settings`
 or the model menu's last row) and DMS's page (`Settings.qml`: the same rail, search and section files) write DMS's plugin data through a
 `Store`. `Store.qml` reads it, and reads it again on `pluginDataChanged`, so both pages and the chat follow a change at
-once; BMO's own `bmo_settings` tool reads and changes the settings `CHOICES` lists through the plugin's IPC
+once; BMO's own `bmo_settings` tool reads and changes the settings `CHOICES` lists (a list setting, `LISTS`, takes
+its values comma-separated) through the plugin's IPC
 (`getSettings`, `setSetting`, which checks the value), after a card; and the model, one of the menu the daemon
 sends a chat that connects (`config`), saved in both stores: DMS's (`setModel`) first, then the daemon's
 `providers.json` (`set`). `Plugin.qml` binds the store's values into the

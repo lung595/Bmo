@@ -3,6 +3,8 @@
 // say. The rows show their label and help from here (SettingRow.qml), so a search never finds a line the page does
 // not show. Pattern of Shelf's settings/SettingsIndex.js (same author). Tested by test/qml/settings-search.test.ts.
 
+import { KIND_NAMES } from "../mini/mini.mjs";
+
 // id, the rail's name and icon, the header's M3E shape (DMS's MaterialShapes names) and its one-line help
 export const SECTIONS = [
     { id: "general", name: "General", icon: "tune", shape: "cookie4", help: "Language, shortcuts, history" },
@@ -146,17 +148,33 @@ export const CHOICES = {
     voiceEngine: { light: "Light", expressive: "Expressive", auto: "Auto" },
     expressiveVoice: { "hybrid-bmo": "Hybrid · bmo.onnx", "hybrid-fish": "Hybrid · Fish", m3: "M3", fish: "Fish" },
     voiceLang: { fr: "Français", en: "English", auto: "Auto" },
+    miniStyle: { smooth: "Smooth", pixel: "Pixel LCD" },
+    miniIsland: { true: "On", false: "Off" },
+    miniSide: { left: "Left of the clock", right: "Right of the clock" },
+    miniScreens: { all: "Every screen", active: "Active screen" },
+    miniStandby: { 5000: "5 s", 10000: "10 s", 30000: "30 s", 60000: "1 min" },
+    miniWakeDelay: { 300: "0.3 s", 600: "0.6 s", 1000: "1 s", 1500: "1.5 s", "-1": "Click only" },
+    miniSleep: { night: "Night light hours", fixed: "22:00 – 7:00", dnd: "Do not disturb" },
+    miniKinds: KIND_NAMES,
+    miniMusic: { start: "First 5 s", track: "Whole song", never: "Never" },
+    miniReply: { click: "Until clicked", "30s": "For 30 s" },
 };
+// The ones that hold a list (the notifications he reacts to): their values comma-separated, none an empty one
+export const LISTS = ["miniKinds"];
 
 // Those settings with their values now (values: the store), for BMO to read
 export function choicesOf(values) {
-    return Object.keys(CHOICES).map((key) => ({
-        key,
-        label: BY_ID[key].label,
-        section: section(BY_ID[key].section).name,
-        value: String(values[key]),
-        choices: CHOICES[key],
-    }));
+    return Object.keys(CHOICES).map((key) => {
+        const s = {
+            key,
+            label: BY_ID[key].label,
+            section: section(BY_ID[key].section).name,
+            value: String(values[key]),
+            choices: CHOICES[key],
+        };
+        if (LISTS.includes(key)) s.many = true;
+        return s;
+    });
 }
 
 // A value BMO asked for, as the store keeps it, or undefined when the setting or the value is not one of these
@@ -164,6 +182,13 @@ export function choiceValue(key, text) {
     // biome-ignore lint/suspicious/noPrototypeBuiltins: QML's engine has no Object.hasOwn
     const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
     const values = own(CHOICES, key) ? CHOICES[key] : null;
-    if (!values || !own(values, text)) return undefined;
-    return key === "danceMusic" ? text === "true" : text;
+    if (!values) return undefined;
+    if (LISTS.includes(key)) {
+        const list = text === "" ? [] : text.split(",");
+        return list.every((v) => own(values, v)) ? list.filter((v, i) => list.indexOf(v) === i) : undefined;
+    }
+    if (!own(values, text)) return undefined;
+    // the store keeps on and off as booleans, the delays as numbers
+    if (own(values, "true")) return text === "true";
+    return /^-?\d+$/.test(text) ? Number(text) : text;
 }

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DEFAULTS } from '../../qml/settings/defaults.mjs';
-import { BY_ID, CHOICES, choicesOf, choiceValue, ENTRIES, SECTIONS } from '../../qml/settings/entries.mjs';
+import { BY_ID, CHOICES, choicesOf, choiceValue, ENTRIES, LISTS, SECTIONS } from '../../qml/settings/entries.mjs';
 import { farCorner, reaction } from '../../qml/settings/reactions.mjs';
 import { GLOSSARY, group, marked, prepare, search, words } from '../../qml/settings/search.mjs';
 
@@ -181,7 +181,8 @@ test('his card goes to the corner farthest from the pointer, never over the rail
 test('what BMO may change himself: real rows with their defaults among the choices, every other value refused', () => {
   for (const [key, values] of Object.entries(CHOICES)) {
     assert.ok(BY_ID[key] && !BY_ID[key].soon, key);
-    assert.ok(String((DEFAULTS as Record<string, unknown>)[key]) in values, key);
+    const d = (DEFAULTS as Record<string, unknown>)[key];
+    for (const v of LISTS.includes(key) ? (d as string[]) : [d]) assert.ok(String(v) in values, key);
   }
   // never the brain, the permissions or the history
   for (const key of ['provider', 'model', 'trust', 'clipboard', 'history'])
@@ -192,6 +193,19 @@ test('what BMO may change himself: real rows with their defaults among the choic
   assert.equal(choiceValue('toString', 'x'), undefined);
   assert.equal(choiceValue('danceMusic', 'false'), false);
   assert.equal(choiceValue('danceMusic', 'true'), true);
+  // Bar & Island: as the store keeps them, on and off as booleans, the delays as numbers, the kinds as a list
+  assert.equal(choiceValue('miniIsland', 'true'), true);
+  assert.equal(choiceValue('miniStandby', '30000'), 30000);
+  assert.equal(choiceValue('miniWakeDelay', '-1'), -1);
+  assert.equal(choiceValue('miniWakeDelay', '700'), undefined);
+  assert.equal(choiceValue('miniStyle', 'pixel'), 'pixel');
+  assert.deepEqual(choiceValue('miniKinds', 'messages,screenshots,messages'), ['messages', 'screenshots']);
+  assert.deepEqual(choiceValue('miniKinds', ''), []);
+  assert.equal(choiceValue('miniKinds', 'messages,spam'), undefined);
+  const kinds: any = choicesOf(DEFAULTS).find((x: { key: string }) => x.key === 'miniKinds');
+  assert.equal(kinds.value, 'messages,email,calendar,system,downloads,other');
+  assert.equal(kinds.many, true);
+  assert.equal(kinds.section, 'Bar & Island');
   const list = choicesOf({ ...DEFAULTS, danceMusic: false });
   assert.deepEqual(
     list.find((x: { key: string }) => x.key === 'danceMusic'),

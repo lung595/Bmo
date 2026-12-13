@@ -1,8 +1,8 @@
-// BMO's own settings (bmo_settings): the ones the settings page's General, Appearance and Voice show, read and
-// changed through the plugin's IPC (getSettings, setSetting), which says what they are and checks every value; and
-// the model, one of the chat's menu as the daemon lists it, changed in both stores: DMS's plugin settings
-// (setModel) and the daemon's providers.json (a set message). A card asks the user before each change. The keys,
-// the permissions and the history are not among them.
+// BMO's own settings (bmo_settings): the ones the settings page's General, Appearance, Bar & Island and Voice show,
+// read and changed through the plugin's IPC (getSettings, setSetting), which says what they are and checks every
+// value; and the model, one of the chat's menu as the daemon lists it, changed in both stores: DMS's plugin settings
+// (setModel) and the daemon's providers.json (a set message). A card asks the user before each change. The keys, the
+// permissions and the history are not among them.
 import { createConnection } from 'node:net';
 import { createInterface } from 'node:readline';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -12,7 +12,15 @@ import { socketPath } from '../../../shared/socket.ts';
 import { confirm, tell } from '../island.ts';
 import { run, text } from '../run.ts';
 
-type Setting = { key: string; label: string; section: string; value: string; choices: Record<string, string> };
+// many: a list (the notifications he reacts to), its values comma-separated
+type Setting = {
+  key: string;
+  label: string;
+  section: string;
+  value: string;
+  choices: Record<string, string>;
+  many?: boolean;
+};
 
 async function read(): Promise<Setting[] | null> {
   const r = await run('dms', ['ipc', 'call', 'heybmo', 'getSettings']);
@@ -58,16 +66,25 @@ const choicesOf = (s: Setting) =>
   Object.entries(s.choices)
     .map(([v, label]) => `${v} (${label})`)
     .join(', ');
+const partsOf = (s: Setting, v: string) => (s.many ? (v ? v.split(',') : []) : [v]);
+// a value as the page names it
+const named = (s: Setting, v: string) =>
+  partsOf(s, v)
+    .map((p) => s.choices[p] ?? p)
+    .join(', ') || 'none';
 
 export function registerSettings(s: McpServer): void {
   s.registerTool(
     'bmo_settings',
     {
       description:
-        'Your own settings, as the user\'s settings page shows them: the reply language, the dictation language, when you speak aloud, your voice engine and expressive voice, your look, your dances, what the shortcut opens, and the model you think with (key model, one of the user\'s pinned models, as provider/model). Without key: lists them with their values and choices. With key and value: changes one, after the user says yes on a card. Use it when the user asks to change one of these ("switch to Opus"), or asks where a setting is. Never for the keys, the permissions or the history: point to the settings page for those.',
+        'Your own settings, as the user\'s settings page shows them: the reply language, the dictation language, when you speak aloud, your voice engine and expressive voice, your look, your dances, what the shortcut opens, you in the bar and the closed Island (Bar & Island: your style there, your standby, your sleep, the notifications you react to), and the model you think with (key model, one of the user\'s pinned models, as provider/model). Without key: lists them with their values and choices. With key and value: changes one, after the user says yes on a card. Use it when the user asks to change one of these ("switch to Opus"), or asks where a setting is. Never for the keys, the permissions or the history: point to the settings page for those.',
       inputSchema: {
         key: z.string().optional().describe('The setting, as the list names it (chatLang, voice…)'),
-        value: z.string().optional().describe('One of its choices, as the list names it'),
+        value: z
+          .string()
+          .optional()
+          .describe('One of its choices, as the list names it; for a list, its choices comma-separated'),
       },
     },
     async ({ key, value }) => {
@@ -76,15 +93,27 @@ export function registerSettings(s: McpServer): void {
       if (b) list.push(modelSetting(b));
       if (!key)
         return text(
-          list.map((x) => `${x.key}: ${x.label} (${x.section}) = ${x.value}; choices: ${choicesOf(x)}`).join('\n'),
+          list
+            .map(
+              (x) =>
+                `${x.key}: ${x.label} (${x.section}) = ${x.value}; ${x.many ? 'several of, comma-separated' : 'choices'}: ${choicesOf(x)}`,
+            )
+            .join('\n'),
         );
       const one = list.find((x) => x.key === key);
       if (!one) return text(`No setting "${key}". These are: ${list.map((x) => x.key).join(', ')}.`, true);
-      if (value === undefined || !Object.hasOwn(one.choices, value))
-        return text(`${one.label} takes one of: ${choicesOf(one)}.`, true);
-      if (one.value === value) return text(`${one.label} is already ${one.choices[value]}.`);
-      const was = one.choices[one.value] ?? one.value;
-      if (!(await confirm('Bmo wants to change a setting', `${one.label}: ${was} → ${one.choices[value]}`)))
+      if (value === undefined || !partsOf(one, value).every((p) => Object.hasOwn(one.choices, p)))
+        return text(
+          `${one.label} takes ${one.many ? 'several of, comma-separated' : 'one of'}: ${choicesOf(one)}.`,
+          true,
+        );
+      if (one.value === value) return text(`${one.label} is already ${named(one, value)}.`);
+      if (
+        !(await confirm(
+          'Bmo wants to change a setting',
+          `${one.label}: ${named(one, one.value)} → ${named(one, value)}`,
+        ))
+      )
         return text('Denied by the user.', true);
       if (key === 'model') {
         const i = value.indexOf('/');
@@ -99,7 +128,7 @@ export function registerSettings(s: McpServer): void {
       }
       const r = await run('dms', ['ipc', 'call', 'heybmo', 'setSetting', key, value]);
       return r.out.trim() === 'ok'
-        ? text(`ok: ${one.label} is now ${one.choices[value]}`)
+        ? text(`ok: ${one.label} is now ${named(one, value)}`)
         : text(r.out.trim() || 'the setting did not change', true);
     },
   );
