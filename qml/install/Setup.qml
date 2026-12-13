@@ -40,7 +40,6 @@ Item {
     readonly property var row: id => (st?.rows ?? []).find(r => r.id === id) ?? null
     // what dictation still needs: whisper.cpp and its model, the build tools only while whisper.cpp is not built
     readonly property var dictRows: ["whisper", "wmodel"].map(id => row(id)).filter(r => r && Install.wants(r)).concat(row("whisper") && Install.wants(row("whisper")) && row("build") && Install.wants(row("build")) ? [row("build")] : [])
-    readonly property bool expressiveHere: !!row("expressive") && row("expressive").status !== "na"
 
     function answer(o) {
         if (preview)
