@@ -53,7 +53,7 @@ BMO's Christmas songs, sung in his voice: `we-wish-you.flac` ("We Wish You a Mer
   disclaimer below.
 - **The backing:** a soft chiptune, as a little game console plays it: the melody an octave up on a 25 % pulse
   and a bass on a square (each bar's root, then its fifth), from the same score and the tunes' plain chords
-  written for heyBMO, synthesized in the voice lab, 18 dB under his voice.
+  written for heyBMO, synthesized in the voice lab, 12 dB under his voice.
 - Loudness matched to rizz.wav; 24 kHz, 16-bit FLAC.
 
 ## Fan project disclaimer
