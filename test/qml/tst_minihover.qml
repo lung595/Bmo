@@ -43,8 +43,21 @@ Item {
                 "comic": false
             })
         property int opened: 0
+        // the pick-up as the plugin hears it: picked up, then dropped at a point (or brought back)
+        property int picked: 0
+        property var dropAt: null
         function openFromMini() {
             opened++;
+        }
+        function pickUp(face) {
+            picked++;
+        }
+        function pickMove(face, x, y) {
+        }
+        function pickDrop(face, x, y) {
+            dropAt = Qt.point(x, y);
+        }
+        function pickBack() {
         }
     }
 
@@ -68,6 +81,8 @@ Item {
             fakePresence.woken = 0;
             fakePresence.lits = 0;
             fakePlugin.opened = 0;
+            fakePlugin.picked = 0;
+            fakePlugin.dropAt = null;
             fakePlugin.store = {
                 "miniWakeDelay": 600,
                 "miniStyle": "smooth",
@@ -134,6 +149,22 @@ Item {
             compare(fakePresence.woken, 1);
             compare(fakePlugin.opened, 1);
             verify(fakePresence.lit);
+        }
+
+        // held 150 ms he is picked up; pulled away and let go, the plugin opens his window where the pointer is
+        function test_hold_then_drop() {
+            mouseMove(root, 97, 53);
+            mousePress(root, 97, 53);
+            wait(60);
+            compare(fakePlugin.picked, 0, "not before 150 ms");
+            tryCompare(fakePlugin, "picked", 1, 300);
+            verify(bmo.held);
+            mouseMove(root, 170, 100, -1, Qt.LeftButton);
+            verify(bmo.out, "pulled out of his place");
+            mouseRelease(root, 170, 100);
+            compare(fakePlugin.dropAt, Qt.point(170, 100));
+            compare(fakePlugin.opened, 0, "a drop is no click");
+            verify(!bmo.held);
         }
 
         // Click only: resting never wakes him

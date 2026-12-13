@@ -266,6 +266,9 @@ Item {
             picked = arg === "off" ? null : miniPresence.faces[0] ?? null;
             pickAt = Qt.point(xy[0] || 0, xy[1] || 0);
             pickOut = xy[2] === 1;
+        } else if (what === "drop") {
+            const xy = arg.split(",").map(Number);
+            pickDrop(null, xy[0] || 0, xy[1] || 0);
         }
         return JSON.stringify({
             "faces": p.faces.length,
@@ -515,7 +518,8 @@ Item {
         }
         // dms ipc call heybmo mini state | react:notify|music|reminder|reply | think:on|off | sleep:on|off|auto |
         // standby | hover:on|off | seen | snap:<dir> | style:smooth|pixel | island:on|off | side:left|right |
-        // screens:all|active | pick:x,y[,1]|off: BMO in the bar and the Island, for tests (his state as JSON)
+        // screens:all|active | pick:x,y[,1]|off | drop:x,y (his window opens there): BMO in the bar and the Island,
+        // for tests (his state as JSON)
         function mini(cmd: string): string {
             return root.miniCommand(cmd);
         }
