@@ -393,6 +393,7 @@ export const LINES = {
     local: ["BMO can think on this PC too!", "Free, private, and it works offline."],
     list: ["BMO made a list!", "Say yes, and I do the rest."],
     done: ["All done! BMO is ready.", "Talk to me!"],
+    working: ["BMO is getting ready!", "You can talk to me while I work."],
 };
 
 // What an answer starts at once (nothing that needs the password: that waits for the list)
@@ -560,6 +561,49 @@ export function planTotals(plan) {
         .concat(plan.freeMB ? [size(plan.freeMB) + " free"] : [])
         .concat([about(plan.secs)])
         .join(" · ");
+}
+
+// What BMO found on this PC, each with what it changes (the chips' explanation on Settings › Dependencies)
+export function found(env) {
+    const out = [
+        {
+            icon: "deployed_code",
+            title: (env.os || "Linux") + (env.manager ? " · " + env.manager : ""),
+            text: env.atomic
+                ? "An atomic system: BMO runs nothing as root here. For system packages he gives you the line to copy."
+                : env.manager
+                  ? "Read from /etc/os-release. BMO looks for dnf, zypper, pacman and apt-get, in that order, and uses the first one found."
+                  : "No package manager BMO knows. He installs what lives in your home folder, and gives you the line to copy for the rest.",
+        },
+        {
+            icon: "memory",
+            title: env.gpu || "No graphics card BMO can use",
+            text: env.nvidia
+                ? "NVIDIA: dictation and the local AI run on it, and the expressive voice when its memory has room."
+                : env.vulkan
+                  ? "Vulkan: dictation and the local AI run on it. No NVIDIA card: the expressive voice is not offered."
+                  : "Dictation and the local AI run on the processor, slower, with smaller models.",
+        },
+        {
+            icon: env.onBattery ? "battery_alert" : "power",
+            title: env.onBattery ? "On battery · " + (env.battery ?? "?") + " %" : "Plugged in",
+            text: "On battery, big downloads and builds ask first, and can wait for the charger. Nothing starts under 20 %.",
+        },
+        {
+            icon: env.online === false ? "wifi_off" : "wifi",
+            title: env.online === false ? "Offline" : env.metered ? "Online · metered" : "Online",
+            text:
+                env.online === false
+                    ? "What is installed keeps working; installing waits until you are back online."
+                    : "On a metered connection (a phone's hotspot), big downloads ask first, as on battery.",
+        },
+        {
+            icon: "hard_drive",
+            title: size(env.freeMB ?? 0) + " free",
+            text: "In BMO's folder. He keeps 2 GB free after a download: a batch that would not fit does not start.",
+        },
+    ];
+    return out;
 }
 
 // The folder a user item lives in, under BMO's own (for Open its folder)

@@ -219,7 +219,7 @@ Rectangle {
                 visible: item.row.remove !== "no"
                 variant: "text"
                 icon: "delete"
-                label: "Remove"
+                label: item.row.disk > 0 && item.row.remove === "user" ? "Remove · frees " + Install.size(item.row.disk) : "Remove"
                 onClicked: item.confirming = true
             }
             M3Text {

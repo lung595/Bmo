@@ -229,6 +229,21 @@ test('the offer and the plan: their words, the expressive voice listed unticked'
     ],
   );
   assert.match(I.planTotals(s.planHalf), /to download · .* on the disk · 500 GB free · /);
+  // a thing of one item says what it is made of, not its name twice
+  const voice = I.planLines(s.planLaptop, s.laptop.rows, ['piper']).find((l: any) => l.name === 'Light voice');
+  assert.equal(voice.parts, 'piper + bmo.onnx');
+});
+
+test('what BMO found: each chip says what it changes', async () => {
+  const s = (await states()) as Record<string, any>;
+  const desk = I.found(s.half.env);
+  assert.equal(desk[0].title, 'Fedora Linux 45 · dnf');
+  assert.match(desk[1].text, /^NVIDIA/);
+  const laptop = I.found(s.laptop.env);
+  assert.equal(laptop[2].title, 'On battery · 64 %');
+  assert.match(laptop[1].text, /expressive voice is not offered/);
+  assert.match(I.found(s.nix.env)[0].text, /line to copy/);
+  assert.equal(I.found(s.offline.env)[3].title, 'Offline');
 });
 
 test('deleting the folder: after the grace, BMO’s downloads go; his conversations, settings and keys stay', async () => {

@@ -27,7 +27,7 @@ Item {
     readonly property string step: finished ? "done" : setup.state === "new" ? "hello" : setup.step || "hello"
     readonly property var order: st ? Install.steps(st) : []
     readonly property int at: order.indexOf(step)
-    readonly property var lines: Install.LINES[step] ?? Install.LINES.hello
+    readonly property var lines: step === "done" && link.running ? Install.LINES.working : Install.LINES[step] ?? Install.LINES.hello
     readonly property string font: vt323.name
     // Settings › Brain (an API key goes there), or Settings › Dependencies
     signal settingsAsked
@@ -35,6 +35,8 @@ Item {
 
     property string voicePick: "light"
     property string brainPick: ""
+    // the brain picked, Claude by default when its command is here
+    readonly property string brain: brainPick || setup.brain || (row("claude")?.status === "ok" ? "claude" : "")
     readonly property var row: id => (st?.rows ?? []).find(r => r.id === id) ?? null
     readonly property bool expressiveHere: !!row("expressive") && row("expressive").status !== "na"
 
@@ -215,7 +217,7 @@ Item {
                             "brain": "His brain",
                             "local": "Local AI",
                             "list": "BMO's list",
-                            "done": "All set!"
+                            "done": guide.link.running ? "Getting ready" : "All set!"
                         })[guide.step] ?? ""
                     role: M3E.type.titleLarge
                 }
@@ -365,95 +367,139 @@ Item {
                     text: "You type. BMO cannot hear you."
                 }
 
-                // brain
-                Repeater {
-                    model: guide.step === "brain" ? [
-                        {
-                            "id": "claude",
-                            "name": "Claude, your subscription",
-                            "about": guide.row("claude")?.status === "ok" ? "Found: the claude command is here. BMO thinks with your Claude subscription." : "The claude command is not on this PC. Install Claude Code, sign in once, then Check again."
-                        },
-                        {
-                            "id": "key",
-                            "name": "An API key",
-                            "about": "Anthropic, OpenAI, OpenRouter… Paid per use. You paste it in Settings › Brain; it goes to the keyring."
-                        },
-                        {
-                            "id": "local",
-                            "name": "This PC",
-                            "about": "Local AI: free, private, and it works offline. Smaller models, slower on a processor."
-                        }
-                    ] : []
-                    Rectangle {
-                        id: brainTile
-                        required property var modelData
-                        readonly property bool picked: (guide.brainPick || guide.setup.brain || "") === modelData.id
-                        width: body.width
-                        height: brainCol.implicitHeight + 20
-                        radius: M3E.shape.large
-                        color: picked ? M3E.color.secondaryContainer : M3E.color.surfaceContainerHigh
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: guide.brainPick = brainTile.modelData.id
-                        }
-                        Column {
-                            id: brainCol
-                            x: 12
-                            y: 10
-                            width: parent.width - 24
-                            spacing: 4
-                            M3Text {
-                                text: brainTile.modelData.name
-                                role: M3E.type.titleSmall
-                                color: brainTile.picked ? M3E.color.onSecondaryContainer : M3E.color.onSurface
+                // brain: three cards side by side, Claude picked when its command is here
+                Row {
+                    visible: guide.step === "brain"
+                    width: body.width
+                    spacing: 8
+                    Repeater {
+                        model: guide.step === "brain" ? [
+                            {
+                                "id": "claude",
+                                "name": "Claude",
+                                "about": guide.row("claude")?.status === "ok" ? "Your subscription. The claude command is here." : "Your subscription. The claude command is not on this PC yet."
+                            },
+                            {
+                                "id": "key",
+                                "name": "An API key",
+                                "about": "Anthropic, OpenAI or OpenRouter. Kept in the system keyring."
+                            },
+                            {
+                                "id": "local",
+                                "name": "This PC",
+                                "about": "A model that runs here: private, offline. Next step."
                             }
-                            M3Text {
-                                width: parent.width
-                                text: brainTile.modelData.about
-                                role: M3E.type.bodySmall
-                                color: brainTile.picked ? M3E.color.onSecondaryContainer : M3E.color.onSurfaceVariant
-                                wrapMode: Text.Wrap
-                                // one line each, so the three fit; the picked one says it all
-                                maximumLineCount: brainTile.picked ? 4 : 1
-                                elide: Text.ElideRight
+                        ] : []
+                        Rectangle {
+                            id: brainTile
+                            required property var modelData
+                            readonly property bool picked: guide.brain === modelData.id
+                            width: (body.width - 16) / 3
+                            height: brainCol.implicitHeight + 20
+                            radius: M3E.shape.large
+                            color: picked ? M3E.color.secondaryContainer : M3E.color.surfaceContainerHigh
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: guide.brainPick = brainTile.modelData.id
                             }
-                            Row {
-                                visible: brainTile.modelData.id === "claude" && guide.row("claude")?.status !== "ok" || brainTile.modelData.id === "key" && brainTile.picked
+                            Column {
+                                id: brainCol
+                                x: 10
+                                y: 10
+                                width: parent.width - 20
                                 spacing: 4
-                                M3Button {
-                                    visible: brainTile.modelData.id === "claude"
-                                    variant: "tonal"
-                                    size: "xs"
-                                    label: "Get Claude Code"
-                                    onClicked: Qt.openUrlExternally(guide.st?.claudeUrl ?? "https://code.claude.com/docs/en/setup")
+                                Item {
+                                    width: parent.width
+                                    height: brainName.implicitHeight
+                                    M3Text {
+                                        id: brainName
+                                        width: parent.width - 20
+                                        text: brainTile.modelData.name
+                                        role: M3E.type.titleSmall
+                                        color: brainTile.picked ? M3E.color.onSecondaryContainer : M3E.color.onSurface
+                                        elide: Text.ElideRight
+                                    }
+                                    DIcon {
+                                        visible: brainTile.picked
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        name: "check_circle"
+                                        size: 18
+                                        color: M3E.color.onSecondaryContainer
+                                    }
                                 }
-                                M3Button {
-                                    visible: brainTile.modelData.id === "claude"
-                                    variant: "text"
-                                    size: "xs"
-                                    label: "Check again"
-                                    onClicked: guide.link.check()
-                                }
-                                M3Button {
-                                    visible: brainTile.modelData.id === "key"
-                                    variant: "tonal"
-                                    size: "xs"
-                                    label: "Open Settings › Brain"
-                                    onClicked: guide.settingsAsked()
+                                M3Text {
+                                    width: parent.width
+                                    text: brainTile.modelData.about
+                                    role: M3E.type.bodySmall
+                                    color: brainTile.picked ? M3E.color.onSecondaryContainer : M3E.color.onSurfaceVariant
+                                    wrapMode: Text.Wrap
                                 }
                             }
                         }
                     }
+                }
+                // what the pick still needs: Claude Code, or the key in Settings › Brain
+                Row {
+                    visible: guide.step === "brain" && (guide.brain === "claude" && guide.row("claude")?.status !== "ok" || guide.brain === "key")
+                    spacing: 4
+                    M3Button {
+                        visible: guide.brain === "claude"
+                        variant: "tonal"
+                        size: "xs"
+                        label: "Get Claude Code"
+                        onClicked: Qt.openUrlExternally(guide.st?.claudeUrl ?? "https://code.claude.com/docs/en/setup")
+                    }
+                    M3Button {
+                        visible: guide.brain === "claude"
+                        variant: "text"
+                        size: "xs"
+                        label: "Check again"
+                        onClicked: guide.link.check()
+                    }
+                    M3Button {
+                        visible: guide.brain === "key"
+                        variant: "tonal"
+                        size: "xs"
+                        label: "Open Settings › Brain"
+                        onClicked: guide.settingsAsked()
+                    }
+                }
+                Without {
+                    visible: guide.step === "brain"
+                    width: parent.width
+                    text: "quick orders only (volume, Wi-Fi, open an app). No conversation."
                 }
 
                 // local AI
                 M3Text {
                     visible: guide.step === "local"
                     width: parent.width
-                    text: "Free, private, and it works offline. " + (guide.row("engine")?.use ?? "") + " " + Install.size(guide.row("engine")?.dl ?? 0) + ", " + Install.about(guide.row("engine")?.secs ?? 0) + ". You pick a model after, in Settings › Local AI."
+                    text: "BMO fetches llama.cpp. " + (guide.row("engine")?.use ?? "") + " It stays in your home folder; you pick a model after, in Settings › Local AI."
                     color: M3E.color.onSurfaceVariant
                     wrapMode: Text.Wrap
+                }
+                Flow {
+                    visible: guide.step === "local" && !!guide.row("engine") && Install.wants(guide.row("engine"))
+                    width: parent.width
+                    spacing: 6
+                    Chip {
+                        icon: "download"
+                        text: Install.size(guide.row("engine")?.dl ?? 0)
+                    }
+                    Chip {
+                        icon: "schedule"
+                        text: Install.about(guide.row("engine")?.secs ?? 0)
+                    }
+                    Chip {
+                        icon: "lock_open"
+                        text: "No password"
+                    }
+                    Chip {
+                        icon: "verified_user"
+                        text: "Checked (sha256)"
+                    }
                 }
                 Without {
                     visible: guide.step === "local"
@@ -463,7 +509,7 @@ Item {
 
                 // the list
                 Repeater {
-                    model: guide.step === "list" && guide.view ? Install.listLines(guide.view) : []
+                    model: (guide.step === "list" || guide.step === "done") && guide.view ? Install.listLines(guide.view) : []
                     Rectangle {
                         id: listLine
                         required property var modelData
@@ -571,7 +617,7 @@ Item {
                 M3Text {
                     visible: guide.step === "done"
                     width: parent.width
-                    text: guide.link.running ? "BMO installs the rest in the background: chat with him meanwhile. Settings › Dependencies shows where it is." : "Everything you picked is on its way or ready. Settings › Dependencies has the rest whenever you want it."
+                    text: guide.link.running ? "You can chat meanwhile. Settings › Dependencies shows where it is." : "Settings › Dependencies has the rest whenever you want it."
                     color: M3E.color.onSurfaceVariant
                     wrapMode: Text.Wrap
                 }
@@ -637,13 +683,19 @@ Item {
                     }
                     if (guide.step === "dictation")
                         return guide.row("wmodel") && Install.wants(guide.row("wmodel")) || guide.row("whisper") && Install.wants(guide.row("whisper")) ? "Install" : "Next";
+                    if (guide.step === "brain")
+                        return ({
+                                "claude": "Use Claude",
+                                "key": "Use a key",
+                                "local": "Use this PC"
+                            })[guide.brain] ?? "Next";
                     if (guide.step === "local")
-                        return guide.row("engine") && Install.wants(guide.row("engine")) ? "Install · " + Install.size(guide.row("engine").dl) : "Next";
+                        return guide.row("engine") && Install.wants(guide.row("engine")) ? "Install the engine" : "Next";
                     if (guide.step === "list")
                         return guide.link.plan?.cmd && guide.view && Install.finishIds(guide.view).length ? "Finish · asks your password" : "Finish";
                     return "Next";
                 }
-                enabled: guide.step !== "brain" || !!(guide.brainPick || guide.setup.brain)
+                enabled: guide.step !== "brain" || !!guide.brain
                 onClicked: {
                     if (guide.step === "hello")
                         guide.go(guide.order[0]);
@@ -658,7 +710,7 @@ Item {
                             "dictation": "yes"
                         });
                     } else if (guide.step === "brain") {
-                        const b = guide.brainPick || guide.setup.brain;
+                        const b = guide.brain;
                         if (b === "local")
                             guide.startNow("local");
                         guide.next(b === "local" ? {

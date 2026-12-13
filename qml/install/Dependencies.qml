@@ -28,6 +28,8 @@ Column {
     // the plan: the ids asked for, shown or not, and a single small item that may start without it
     property var asked: []
     property bool planShown: false
+    // the chips explained (What BMO found on this PC)
+    property bool foundShown: false
     property bool direct: false
     // the root step's failure the user put away
     property string dismissed: ""
@@ -160,26 +162,31 @@ Column {
             width: parent.width - setupButton.width - 12
             spacing: 8
             Chip {
+                onClicked: page.foundShown = !page.foundShown
                 icon: "deployed_code"
                 text: (page.env.os || "Linux") + (page.env.manager ? " · " + page.env.manager : "")
                 warn: !Install.runsRoot(page.env)
             }
             Chip {
+                onClicked: page.foundShown = !page.foundShown
                 visible: !!page.env.gpu
                 icon: "memory"
                 text: page.env.gpu ?? ""
             }
             Chip {
+                onClicked: page.foundShown = !page.foundShown
                 icon: "hard_drive"
                 text: Install.size(page.env.freeMB ?? 0) + " free"
             }
             Chip {
+                onClicked: page.foundShown = !page.foundShown
                 visible: !!page.env.onBattery
                 icon: "battery_alert"
                 text: "On battery · " + (page.env.battery ?? "?") + " %"
                 warn: true
             }
             Chip {
+                onClicked: page.foundShown = !page.foundShown
                 visible: page.env.online === false || !!page.env.metered
                 icon: page.env.online === false ? "wifi_off" : "network_check"
                 text: page.env.online === false ? "Offline" : "Metered connection"
@@ -199,6 +206,69 @@ Column {
                     "step": "hello"
                 });
                 Quickshell.execDetached(["dms", "ipc", "call", "heybmo", "show"]);
+            }
+        }
+    }
+
+    // what the chips mean, when one is clicked
+    Rectangle {
+        visible: page.foundShown && !!page.st
+        width: parent.width
+        height: foundCol.implicitHeight + 32
+        radius: M3E.shape.large
+        color: M3E.color.surfaceContainer
+        Column {
+            id: foundCol
+            x: 16
+            y: 16
+            width: parent.width - 32
+            spacing: 10
+            M3Text {
+                text: "What BMO found on this PC"
+                role: M3E.type.titleMedium
+            }
+            Repeater {
+                model: page.foundShown && page.st ? Install.found(page.env) : []
+                Row {
+                    id: foundLine
+                    required property var modelData
+                    width: foundCol.width
+                    spacing: 12
+                    DIcon {
+                        name: foundLine.modelData.icon
+                        size: 20
+                        color: M3E.color.onSurfaceVariant
+                    }
+                    Column {
+                        width: foundLine.width - 32
+                        spacing: 2
+                        M3Text {
+                            text: foundLine.modelData.title
+                            role: M3E.type.titleSmall
+                        }
+                        M3Text {
+                            width: parent.width
+                            text: foundLine.modelData.text
+                            role: M3E.type.bodySmall
+                            color: M3E.color.onSurfaceVariant
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                }
+            }
+            Row {
+                anchors.right: parent.right
+                spacing: 8
+                M3Button {
+                    variant: "text"
+                    label: "Check again"
+                    onClicked: page.link.check()
+                }
+                M3Button {
+                    variant: "tonal"
+                    label: "OK"
+                    onClicked: page.foundShown = false
+                }
             }
         }
     }

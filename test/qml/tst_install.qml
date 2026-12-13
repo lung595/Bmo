@@ -248,6 +248,11 @@ Item {
         function test_3_the_states_in_pictures() {
             showPage(root.fakes.fresh);
             shot(pageBox, "page-fresh");
+            mouseClick(find(page, i => i.visible && "warn" in i && "clicked" in i && i.text.indexOf(" free") > 0));
+            verify(page.foundShown, "a chip says what it changes");
+            shot(pageBox, "page-found");
+            click("OK");
+            verify(!page.foundShown);
             showPage(root.running(root.fakes.half, "engine", "llama.cpp", 42, 2, 2));
             shot(pageBox, "page-running");
             click("Details");
@@ -295,10 +300,12 @@ Item {
             }));
             verify(!rowOf("expressive"), "a ready card folds");
             click("expand_more", find(page, i => "cap" in i && i.cap.id === "voice"));
+            // the card grows on a spring: a click while it moves would miss
+            wait(700);
             const r = rowOf("expressive");
             click("more_vert", r);
             tryVerify(() => r.menu, 1000, "the menu opens");
-            click("Remove", r);
+            click("Remove · frees 11 GB", r);
             shot(pageBox, "page-remove");
             compare(sent().filter(m => m.action === "remove").length, 0, "nothing before the second click");
             wait(50);
@@ -336,9 +343,11 @@ Item {
             st = root.withSetup(st, last().setup);
             chatLink.install = st;
             shot(sheet, "setup-brain");
-            verify(!button("Next").enabled, "a brain is picked first");
+            verify(button("Use Claude").enabled, "the claude command is here: Claude is picked");
+            mouseClick(find(guide, i => i.visible && "picked" in i && i.modelData?.id === "key"));
+            verify(button("Open Settings › Brain").visible, "a key is pasted in Settings › Brain");
             mouseClick(find(guide, i => i.visible && "picked" in i && i.modelData?.id === "claude"));
-            click("Next");
+            click("Use Claude");
             compare(last().setup.brain, "claude");
             compare(last().setup.step, "local");
             st = root.withSetup(st, last().setup);

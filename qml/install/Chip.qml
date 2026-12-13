@@ -10,6 +10,13 @@ Rectangle {
     property string icon
     property string text
     property bool warn: false
+    signal clicked
+
+    MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        onClicked: chip.clicked()
+    }
 
     implicitWidth: row.implicitWidth + 20
     implicitHeight: 32
