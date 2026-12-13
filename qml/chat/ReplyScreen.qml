@@ -105,6 +105,7 @@ Rectangle {
             Text {
                 width: parent.width
                 text: screen.label
+                textFormat: Text.PlainText
                 // your words in your DMS colour, Bmo's in his green
                 color: screen.client.listening ? M3E.bmo.primary : M3E.color.primary
                 font.family: screen.fontFamily

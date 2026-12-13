@@ -35,6 +35,7 @@ Column {
         width: parent.width
         visible: !!chart.block.title
         text: (chart.block.title ?? "").toUpperCase()
+        textFormat: Text.PlainText
         color: chart.amber
         font.family: chart.fontFamily
         // VT323's "fi" ligature turns "firefox" into "ﬁrefox"
@@ -59,6 +60,7 @@ Column {
                 height: parent.height
                 verticalAlignment: Text.AlignVCenter
                 text: bar.modelData.label
+                textFormat: Text.PlainText
                 color: chart.ink
                 font.family: chart.fontFamily
                 font.features: {
@@ -95,6 +97,7 @@ Column {
                 horizontalAlignment: Text.AlignRight
                 verticalAlignment: Text.AlignVCenter
                 text: bar.modelData.text
+                textFormat: Text.PlainText
                 color: bar.best ? chart.amber : chart.dim
                 font.family: chart.fontFamily
                 font.features: {
@@ -122,6 +125,7 @@ Column {
                 Text {
                     width: parent.width - gaugeValue.implicitWidth - 10
                     text: gauge.modelData.label
+                    textFormat: Text.PlainText
                     color: chart.ink
                     font.family: chart.fontFamily
                     font.features: {
@@ -134,6 +138,7 @@ Column {
                     id: gaugeValue
                     anchors.right: parent.right
                     text: gauge.modelData.text + (gauge.modelData.text.includes("%") ? "" : "  " + Math.round(gauge.modelData.share * 100) + "%")
+                    textFormat: Text.PlainText
                     color: gauge.full ? chart.amber : chart.dim
                     font.family: chart.fontFamily
                     font.features: {
@@ -206,6 +211,7 @@ Column {
                             leftPadding: 6
                             rightPadding: 6
                             text: tableRow.index === 0 ? String(tableRow.modelData[index] ?? "").toUpperCase() : String(tableRow.modelData[index] ?? "")
+                            textFormat: Text.PlainText
                             horizontalAlignment: table.align[index] === "right" ? Text.AlignRight : table.align[index] === "center" ? Text.AlignHCenter : Text.AlignLeft
                             color: tableRow.index === 0 ? chart.amber : chart.ink
                             font.family: chart.fontFamily

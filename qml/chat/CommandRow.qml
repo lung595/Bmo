@@ -25,6 +25,7 @@ Column {
             width: parent.width - stateText.width - stopBtn.width - 16
             readonly property string kind: cmdItem.modelData.kind ?? ""
             text: (kind === "read" ? "read " : kind === "write" ? "write " : kind === "shell" || kind === "" ? "$ " : "") + (cmdItem.modelData.admin ? "🔒 " : "") + cmdItem.modelData.command.split("\n")[0]
+            textFormat: Text.PlainText
             color: "#ffcf7a"
             font.family: M3E.mono
             elide: Text.ElideRight
@@ -66,6 +67,7 @@ Column {
         width: parent.width
         visible: !!cmdItem.modelData.failed
         text: cmdItem.modelData.failed ?? ""
+        textFormat: Text.PlainText
         color: cmdItem.modelData.fixed ? cmdItem.fixedGrey : M3E.bmo.error
         wrapMode: Text.Wrap
     }
@@ -74,6 +76,7 @@ Column {
         width: parent.width
         visible: !!cmdItem.modelData.why
         text: cmdItem.modelData.why
+        textFormat: Text.PlainText
         color: "#7fbf9a"
         wrapMode: Text.Wrap
     }
@@ -92,6 +95,7 @@ Column {
             width: parent.width - 16
             y: Math.min(8, parent.height - implicitHeight - 8)
             text: cmdItem.modelData.out.slice(-6000)
+            textFormat: Text.PlainText
             color: "#cfe9da"
             font.family: M3E.mono
             wrapMode: Text.WrapAnywhere

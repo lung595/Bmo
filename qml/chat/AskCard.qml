@@ -17,6 +17,7 @@ Column {
         width: parent.width
         visible: !!card.ask?.why || !!card.ask?.admin
         text: (card.ask?.admin ? "🔒 as admin: the system asks your password   " : "") + (card.ask?.why ?? "")
+        textFormat: Text.PlainText
         color: M3E.bmo.secondary
         wrapMode: Text.Wrap
     }
@@ -33,6 +34,7 @@ Column {
             y: 12
             width: parent.width - 32
             text: card.ask?.detail ?? ""
+            textFormat: Text.PlainText
             color: "#e8fff0"
             font.family: M3E.mono
             wrapMode: Text.WrapAnywhere
