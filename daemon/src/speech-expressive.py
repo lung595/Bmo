@@ -340,35 +340,40 @@ class Light:
         )
         self.sr = json.loads(self.p.stdout.readline())["sr"]
         self.n = 0
+        # the load thread asks phonemes while the main thread says a line: each reads the child's stdout to its own
+        # answer and drops the rest, so one at a time
+        self.lock = threading.Lock()
 
     # the text's phonemes (espeak IPA, one character each), without a sound
     def phonemes(self, text):
-        self.n += 1
-        jid = f"p{self.n}"
-        self.p.stdin.write(json.dumps({"type": "phonemes", "id": jid, "text": text}) + "\n")
-        self.p.stdin.flush()
-        for line in self.p.stdout:
-            m = json.loads(line)
-            if m.get("id") == jid:
-                return list(m["phonemes"])
-        return []
+        with self.lock:
+            self.n += 1
+            jid = f"p{self.n}"
+            self.p.stdin.write(json.dumps({"type": "phonemes", "id": jid, "text": text}) + "\n")
+            self.p.stdin.flush()
+            for line in self.p.stdout:
+                m = json.loads(line)
+                if m.get("id") == jid:
+                    return list(m["phonemes"])
+            return []
 
     # -> [(float32 sound at SR, Piper's phonemes)], one per sentence
     def say(self, text):
-        self.n += 1
-        jid = f"l{self.n}"
-        self.p.stdin.write(json.dumps({"type": "say", "id": jid, "text": text}) + "\n")
-        self.p.stdin.flush()
-        out = []
-        for line in self.p.stdout:
-            m = json.loads(line)
-            if m.get("id") != jid:
-                continue
-            if m["type"] == "done":
-                break
-            y = np.frombuffer(base64.b64decode(m["pcm"]), "<i2").astype(np.float32) / 32768
-            out.append((resample(y, self.sr, SR), m["phonemes"]))
-        return out
+        with self.lock:
+            self.n += 1
+            jid = f"l{self.n}"
+            self.p.stdin.write(json.dumps({"type": "say", "id": jid, "text": text}) + "\n")
+            self.p.stdin.flush()
+            out = []
+            for line in self.p.stdout:
+                m = json.loads(line)
+                if m.get("id") != jid:
+                    continue
+                if m["type"] == "done":
+                    break
+                y = np.frombuffer(base64.b64decode(m["pcm"]), "<i2").astype(np.float32) / 32768
+                out.append((resample(y, self.sr, SR), m["phonemes"]))
+            return out
 
 
 # ── RVC, back to bmo.onnx's timbre ──
