@@ -3,16 +3,14 @@
 // `llama` brain (runner.ts). One job at a time (an install or a download), which can be stopped; its state goes to the
 // chats as a `local` event after each change, a few times a second while a download runs.
 import { join } from 'node:path';
-import type { LocalState, ModelInfo, ServerEvent } from '../../../shared/protocol.ts';
+import type { LocalState, ModelInfo, ModelRef, ServerEvent } from '../../../shared/protocol.ts';
 import { LLAMA_DIR } from '../config.ts';
 import { BrainError } from '../providers/types.ts';
 import { type Engine, install, installed, uninstall } from './engine.ts';
 import { detect, type Hardware, pickBackends } from './hardware.ts';
 import { bytesIn, type Local, list, parseRef, pull, remove } from './models.ts';
-import { ENTRIES, picks } from './picks.ts';
-import { type Memory, Runner } from './runner.ts';
-
-export const LOCAL_WINDOW = 32768;
+import { ENTRIES, picks, ROUTER } from './picks.ts';
+import { CONTEXT, type Memory, Runner } from './runner.ts';
 
 export class LocalAI {
   // set by the server: where the state goes
@@ -20,7 +18,14 @@ export class LocalAI {
   private readonly dir: string;
   private readonly memory: () => Memory;
   private readonly setMemory: (m: Memory) => void;
+  // the local models the brain uses (the main one, the routing one): none when it is not the local AI
+  private readonly inUse: () => string[];
   private readonly runner: Runner;
+  // set by the server: a reply runs (the model is not taken from under it)
+  busy: () => boolean = () => false;
+  // a chat shows (the Island, the window): in the island mode, the models stay loaded while it does
+  private shown = false;
+  private release: ReturnType<typeof setTimeout> | undefined;
   // read when Settings › Local AI first asks (nvidia-smi takes a moment): not at each daemon start
   private hw: Promise<Hardware> | null = null;
   private engine: Engine | null = null;
@@ -30,10 +35,16 @@ export class LocalAI {
   private error = '';
   private lastEmit = 0;
 
-  constructor(o: { memory: () => Memory; setMemory: (m: Memory) => void; dir?: string }) {
+  constructor(o: {
+    memory: () => Memory;
+    setMemory: (m: Memory) => void;
+    inUse: () => string[];
+    dir?: string;
+  }) {
     this.dir = o.dir ?? LLAMA_DIR;
     this.memory = o.memory;
     this.setMemory = o.setMemory;
+    this.inUse = o.inUse;
     this.runner = new Runner({
       engine: () => this.engine,
       models: join(this.dir, 'models'),
@@ -53,9 +64,33 @@ export class LocalAI {
     return !!this.engine && this.list.some((m) => m.complete);
   }
 
-  // the daemon stays up: a download runs, or a model is kept loaded
+  // the daemon stays up: a download runs, or a model is kept loaded (always, or island while a chat is open)
   awake(): boolean {
-    return !!this.job || (this.memory().keep === 'always' && this.runner.running());
+    const keep = this.memory().keep;
+    return !!this.job || (this.runner.running() && (keep === 'always' || (keep === 'island' && this.shown)));
+  }
+
+  // the small model of the automatic routing when the brain is local: Qwen 3.5 4B, once it is on disk
+  router(): ModelRef | null {
+    return this.list.some((m) => m.id === ROUTER && m.complete) ? { provider: 'llama', model: ROUTER } : null;
+  }
+
+  // A chat shows, or none does any more. island: the models in use load as it opens and leave the memory once it
+  // closed and no reply runs (the server stops: the VRAM and the RAM come back)
+  open(on: boolean): void {
+    this.shown = on;
+    clearTimeout(this.release);
+    if (this.memory().keep !== 'island') return;
+    if (on) {
+      this.warm();
+      return;
+    }
+    const release = () => {
+      if (this.shown) return;
+      if (this.busy()) this.release = setTimeout(release, 5000).unref();
+      else this.runner.stop();
+    };
+    release();
   }
 
   async url(): Promise<string> {
@@ -65,9 +100,12 @@ export class LocalAI {
     return this.runner.url();
   }
 
-  // "always": the model in use is loaded as the daemon starts, so the first message does not wait for it
-  warm(model: string): void {
-    if (this.ready() && this.memory().keep === 'always') this.runner.load(model).catch(() => {});
+  // The models in use, loaded now so the first message does not wait for them: always (as the daemon starts) and
+  // island (as a chat opens)
+  warm(): void {
+    const keep = this.memory().keep;
+    if (!this.ready() || !(keep === 'always' || (keep === 'island' && this.shown))) return;
+    for (const model of this.inUse()) this.runner.load(model).catch(() => {});
   }
 
   info(id: string): ModelInfo {
@@ -79,7 +117,7 @@ export class LocalAI {
       about: e?.about ?? '',
       tools: true,
       vision: this.list.find((m) => m.id === id)?.vision ?? e?.vision ?? null,
-      window: LOCAL_WINDOW,
+      window: CONTEXT,
       price: { in: 0, out: 0 },
     };
   }
@@ -107,7 +145,9 @@ export class LocalAI {
     const card = [...hw.gpus].filter((g) => !g.shared).sort((a, b) => b.vramMiB - a.vramMiB)[0] ?? hw.gpus[0];
     const e = this.engine;
     return {
-      engine: e ? { build: e.build, version: e.version, backend: e.backend, devices: e.devices } : null,
+      engine: e
+        ? { build: e.build, version: e.version, backend: e.backend, devices: e.devices, notice: e.notice }
+        : null,
       hardware: {
         gpu: card?.name ?? '',
         vramMiB: card?.vramMiB ?? 0,
@@ -160,12 +200,13 @@ export class LocalAI {
         this.stopJob?.abort();
         return;
       case 'memory': {
-        const keep = m.keep === 'always' || m.keep === 'onUse' ? m.keep : this.memory().keep;
+        const keep = m.keep === 'island' || m.keep === 'onUse' || m.keep === 'always' ? m.keep : this.memory().keep;
         const idle = Number(m.idleMin);
         const idleMin = Number.isFinite(idle) ? Math.min(120, Math.max(1, Math.round(idle))) : this.memory().idleMin;
         this.setMemory({ keep, idleMin });
         // the server gets the new idle time at its next start
         this.runner.stop();
+        this.warm();
         break;
       }
     }
@@ -174,6 +215,7 @@ export class LocalAI {
   }
 
   close(): void {
+    clearTimeout(this.release);
     this.stopJob?.abort();
     this.runner.stop();
   }

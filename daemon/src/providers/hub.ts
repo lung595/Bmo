@@ -55,6 +55,7 @@ export class Brains {
         this.settings.local = m;
         this.save();
       },
+      inUse: () => (this.settings.provider === 'llama' ? [this.settings.model] : []),
     });
   }
 
@@ -72,7 +73,7 @@ export class Brains {
     await dev.load();
     await catalog.warm([...PROVIDERS]);
     await b.local.load();
-    if (b.settings.provider === 'llama') b.local.warm(b.settings.model);
+    b.local.warm();
     return b;
   }
 
@@ -217,6 +218,8 @@ export class Brains {
     this.settings.provider = p;
     this.settings.model = model;
     this.save();
+    // a local model picked while the chat is open loads at once
+    this.local.warm();
     return true;
   }
 

@@ -41,7 +41,7 @@ export const defaults = (): BrainSettings => ({
     routing: { on: true, small: { provider: 'claude', model: 'claude-haiku-5-5' } },
   },
   masks: {},
-  local: { keep: 'onUse', idleMin: 5 },
+  local: { keep: 'island', idleMin: 5 },
 });
 
 // A model id as a provider may name it: no control characters, a sane length
@@ -89,7 +89,7 @@ export async function loadSettings(file = SETTINGS_FILE): Promise<BrainSettings>
     },
     masks,
     local: {
-      keep: l.keep === 'always' ? 'always' : 'onUse',
+      keep: l.keep === 'always' || l.keep === 'onUse' ? l.keep : 'island',
       idleMin: Number.isInteger(idle) && idle >= 1 && idle <= 120 ? idle : d.local.idleMin,
     },
   };

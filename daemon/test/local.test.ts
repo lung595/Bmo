@@ -11,10 +11,10 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { download } from '../src/local/download.ts';
-import { install, installed, listDevices, unpack } from '../src/local/engine.ts';
+import { cudaNotice, install, installed, listDevices, unpack } from '../src/local/engine.ts';
 import { detect, type Hardware, parseNvidia, pickBackends } from '../src/local/hardware.ts';
 import { choose, type HfFile, list, parseRef, pull, remove } from '../src/local/models.ts';
-import { picks } from '../src/local/picks.ts';
+import { picks, ROUTER } from '../src/local/picks.ts';
 import { Runner, serverArgs } from '../src/local/runner.ts';
 import { startDaemon } from './fakes.ts';
 
@@ -231,6 +231,11 @@ test('llama.cpp installs from the latest stable release, falling back when a bui
   });
   const e = await install(dir, NVIDIA);
   assert.equal(e.backend, 'vulkan');
+  // the NVIDIA card on Vulkan: why, and the driver to update
+  assert.match(
+    e.notice,
+    /^CUDA did not start \(cuda-13: it sees no CUDA device.*BMO uses Vulkan.*Update the NVIDIA driver/,
+  );
   assert.equal(e.build, 'b100');
   assert.equal(e.version, 'v1.1.1');
   assert.deepEqual(e.devices, ['Vulkan0: Fake GPU (16000 MiB, 15000 MiB free)']);
@@ -263,6 +268,16 @@ test('an archive with no published checksum, a wrong one or an unsafe path is ne
     await assert.rejects(unpack(f, join(dir, 'out')), /unsafe path/);
   }
   assert.deepEqual(await readdir(join(dir, 'downloads', 'engine')), []);
+});
+
+test('an NVIDIA card without CUDA says why and what to do', () => {
+  assert.equal(cudaNotice(NVIDIA, 'cuda-13', []), '');
+  assert.equal(
+    cudaNotice({ ...NVIDIA, gpus: [{ vendor: 'amd', name: 'AMD GPU', vramMiB: 8000, shared: false }] }, 'vulkan', []),
+    '',
+  );
+  assert.match(cudaNotice({ ...NVIDIA, glibc: '2.35' }, 'vulkan', []), /glibc older than 2\.38/);
+  assert.match(cudaNotice({ ...NVIDIA, nvidia: { driver: 470, cap: 8.6 } }, 'vulkan', []), /driver \(580 or newer\)/);
 });
 
 test('a llama-server that cannot start says why', async () => {
@@ -372,8 +387,16 @@ test('llama-server starts on use with the idle time, serves the models and stops
   await mkdir(engineDir, { recursive: true });
   await writeFile(join(engineDir, 'llama-server'), fakeServer(''));
   await chmod(join(engineDir, 'llama-server'), 0o755);
-  const engine = { build: 'b100', version: 'v1', backend: 'cpu' as const, dir: engineDir, devices: [], at: 0 };
-  let memory = { keep: 'onUse' as 'onUse' | 'always', idleMin: 5 };
+  const engine = {
+    build: 'b100',
+    version: 'v1',
+    backend: 'cpu' as const,
+    dir: engineDir,
+    devices: [],
+    at: 0,
+    notice: '',
+  };
+  const memory = { keep: 'onUse' as const, idleMin: 5 };
   const r = new Runner({
     engine: () => engine,
     models: join(dir, 'models'),
@@ -390,8 +413,10 @@ test('llama-server starts on use with the idle time, serves the models and stops
   r.stop();
   await new Promise((done) => setTimeout(done, 300));
   assert.throws(() => process.kill(pid, 0));
-  memory = { keep: 'always', idleMin: 5 };
-  assert.ok(serverArgs('m', 1, memory).join(' ').includes('--sleep-idle-seconds -1'));
+  assert.ok(argv.join(' ').includes('-c 16384 -np 1'));
+  // kept loaded (always, or while the chat shows): no idle sleep
+  for (const keep of ['always', 'island'] as const)
+    assert.ok(serverArgs('m', 1, { keep, idleMin: 5 }).join(' ').includes('--sleep-idle-seconds -1'));
   // no engine: a clear error
   const none = new Runner({ engine: () => null, models: dir, memory: () => memory, log: join(dir, 'l') });
   await assert.rejects(none.url(), /not installed/);
@@ -415,13 +440,19 @@ test('the picks fit the PC: Gemma 4 12B on 12-16 GB cards, Qwen 3.5 4B on a lapt
   };
   assert.equal(best(laptop), 'Qwen 3.5 4B');
   assert.equal(best({ ...laptop, gpus: [], ramMiB: 8000 }), 'Qwen 3.5 2B');
-  // the routing model is never the main pick
-  assert.ok(picks(NVIDIA).every((p) => !(p.role && p.best)));
+  // the routing model when the brain is local: the user's choice
+  assert.deepEqual(
+    picks(NVIDIA)
+      .filter((p) => p.router)
+      .map((p) => p.id),
+    [ROUTER],
+  );
+  assert.equal(ROUTER, 'Qwen3.5-4B-Q4_K_M');
 });
 
 // ── The brain, end to end ──
 
-test('the llama brain answers through llama-server, and the daemon stops it', async () => {
+test('the llama brain answers through llama-server, loaded while the chat shows', async () => {
   const llama = await tmp();
   const engineDir = join(llama, 'engine', 'b100-cpu');
   await mkdir(engineDir, { recursive: true });
@@ -435,6 +466,11 @@ test('the llama brain answers through llama-server, and the daemon stops it', as
   await writeFile(join(llama, 'models', 'tiny-q4', 'tiny-q4.gguf'), 'GGUF');
   await writeFile(join(llama, 'models', 'tiny-q4', 'model.json'), '{"repo":"a/tiny-GGUF"}');
   const d = await startDaemon({ extra: { BMO_LLAMA_DIR: llama } });
+  const gone = async () => {
+    const pid = Number(await readFile(join(llama, 'server.pid'), 'utf8'));
+    await new Promise((done) => setTimeout(done, 300));
+    assert.throws(() => process.kill(pid, 0));
+  };
   try {
     const c = await d.client();
     const cf = await c.next('config');
@@ -445,31 +481,41 @@ test('the llama brain answers through llama-server, and the daemon stops it', as
     c.send({ type: 'setUrl', provider: 'llama', url: 'http://x' });
     c.send({ type: 'set', provider: 'llama', model: 'tiny-q4' });
     await c.next('config');
+    // the chat opens: the model in use loads before the first message
+    c.send({ type: 'warm', on: true });
+    for (let i = 0; i < 50 && !(await stat(join(engineDir, 'loads')).catch(() => null)); i++)
+      await new Promise((done) => setTimeout(done, 100));
+    assert.deepEqual(JSON.parse(await readFile(join(engineDir, 'loads'), 'utf8')), { model: 'tiny-q4' });
     c.send({ type: 'say', text: 'salut' });
     const done = await c.next('done');
     assert.match(JSON.stringify(c.evs.filter((e) => e.type === 'delta')), /Salut !/);
     assert.equal(done.stats.cost, 0);
+    assert.equal(done.stats.window, 16384);
     assert.equal((await readFile(join(engineDir, 'chats'), 'utf8')).trim(), 'tiny-q4');
     c.send({ type: 'local', action: 'status' });
     const st = (await c.next('local')).local;
     assert.equal(st.engine.build, 'b100');
+    assert.equal(st.engine.notice, '');
     assert.deepEqual(
       st.models.map((m: { id: string }) => m.id),
       ['tiny-q4'],
     );
     assert.equal(st.running, true);
-    assert.deepEqual(st.memory, { keep: 'onUse', idleMin: 5 });
-    c.send({ type: 'local', action: 'memory', keep: 'always', idleMin: 999 });
-    assert.deepEqual((await c.next('local')).local.memory, { keep: 'always', idleMin: 120 });
+    assert.deepEqual(st.memory, { keep: 'island', idleMin: 5 });
+    // the chat closes: the server stops, the memory comes back
+    c.send({ type: 'warm', on: false });
+    await gone();
+    const s = c;
+    s.send({ type: 'local', action: 'memory', keep: 'always', idleMin: 999 });
+    assert.deepEqual((await s.next('local')).local.memory, { keep: 'always', idleMin: 120 });
     const saved = JSON.parse(await readFile(join(d.dir, 'config/heybmo/providers.json'), 'utf8'));
     assert.deepEqual(saved.local, { keep: 'always', idleMin: 120 });
     assert.equal(saved.urls?.llama, undefined);
-    c.send({ type: 'local', action: 'pull', ref: 'not a repo' });
-    assert.match((await c.next('local')).local.error, /owner\/name/);
+    s.send({ type: 'local', action: 'pull', ref: 'not a repo' });
+    assert.match((await s.next('local')).local.error, /owner\/name/);
   } finally {
     await d.stop();
   }
-  const pid = Number(await readFile(join(llama, 'server.pid'), 'utf8'));
-  await new Promise((done) => setTimeout(done, 300));
-  assert.throws(() => process.kill(pid, 0));
+  // always: loaded as the memory setting changed, stopped with the daemon
+  await gone();
 });

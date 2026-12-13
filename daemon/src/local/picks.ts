@@ -1,6 +1,7 @@
 // The models Settings › Local AI suggests, measured with BMO's own prompt and tools on an RTX 5080 (llama.cpp b12977,
-// 2026-12-13): tool calls right out of 16, French from 1 to 5, the VRAM taken with a 32k context, the first word
-// with a cold 6-7k-token prompt and the words a second. picks() marks the ones that fit this PC and the best one.
+// 2026-12-13): tool calls right out of 16, French from 1 to 5, the VRAM taken with a 16k context and one slot, the
+// first word with a cold 6-7k-token prompt and the words a second. picks() marks the ones that fit this PC and the best
+// one; ROUTER is the small model of the automatic routing when the brain is local (the user's choice).
 import type { Hardware } from './hardware.ts';
 
 export type Entry = {
@@ -18,10 +19,10 @@ export type Entry = {
   coldMs: number;
   tps: number;
   license: string;
-  // router: the small fast model for the automatic routing and the direct commands, never the main pick
-  role?: 'router';
+  router?: boolean;
 };
 export type Pick = Entry & { fits: boolean; best: boolean };
+export const ROUTER = 'Qwen3.5-4B-Q4_K_M';
 
 const GB = 1e9;
 export const ENTRIES: Entry[] = [
@@ -31,7 +32,7 @@ export const ENTRIES: Entry[] = [
     name: 'Gemma 4 12B',
     about: 'Every tool call right, natural French, sees and reads pictures.',
     bytes: 7.16 * GB,
-    needMiB: 8450,
+    needMiB: 8150,
     vision: true,
     tools: 16,
     french: 5,
@@ -71,7 +72,7 @@ export const ENTRIES: Entry[] = [
     id: 'Qwen3.5-4B-Q4_K_M',
     ref: 'ggml-org/Qwen3.5-4B-GGUF:Q4_K_M',
     name: 'Qwen 3.5 4B',
-    about: 'Small and quick: the pick for a laptop or a small graphics card.',
+    about: 'Small and quick: the pick for a laptop or a small graphics card, and the routing model.',
     bytes: 3.4 * GB,
     needMiB: 4400,
     vision: true,
@@ -80,6 +81,7 @@ export const ENTRIES: Entry[] = [
     coldMs: 550,
     tps: 194,
     license: 'Apache 2.0',
+    router: true,
   },
   {
     id: 'gemma-4-E4B_q4_0-it',
@@ -109,21 +111,6 @@ export const ENTRIES: Entry[] = [
     tps: 407,
     license: 'Apache 2.0',
   },
-  {
-    id: 'LFM3-1.7B-Q4_K_M',
-    ref: 'LiquidAI/LFM3-1.7B-GGUF:Q4_K_M',
-    name: 'LFM3 1.7B',
-    about: 'Tiny and very fast: for sorting requests and one-step commands, not for chatting.',
-    bytes: 1.1 * GB,
-    needMiB: 1650,
-    vision: false,
-    tools: 10,
-    french: 2,
-    coldMs: 220,
-    tps: 432,
-    license: 'LFM Open License 1.0',
-    role: 'router',
-  },
 ];
 
 // The memory a model may take: a graphics card's own less what the desktop and BMO's voice keep; on a shared GPU or
@@ -133,6 +120,6 @@ export function picks(hw: Hardware, entries = ENTRIES): Pick[] {
   const budget = card ? card.vramMiB - 2500 : hw.ramMiB * 0.4;
   const fits = (e: Entry) => e.needMiB <= budget && (!!card || e.needMiB <= 5000);
   const score = (e: Entry) => e.tools * 2 + e.french;
-  const best = entries.filter((e) => fits(e) && !e.role).sort((a, b) => score(b) - score(a))[0];
+  const best = entries.filter(fits).sort((a, b) => score(b) - score(a))[0];
   return entries.map((e) => ({ ...e, fits: fits(e), best: e === best }));
 }

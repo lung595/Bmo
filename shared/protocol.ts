@@ -144,13 +144,15 @@ export type Failover = { on: boolean; chain: ModelRef[] };
 // chosen one), warm (the open chat starts bmo-pc and the claude process before the first message)
 export type Speed = { quick: boolean; profile: boolean; warm: boolean; routing: { on: boolean; small: ModelRef } };
 
-// Settings › Local AI (llama.cpp run by the daemon). keep: the model leaves the memory idleMin minutes after its last
-// use, or stays loaded (and the daemon with it)
-export type LocalKeep = 'onUse' | 'always';
+// Settings › Local AI (llama.cpp run by the daemon). keep: the model is loaded while the chat shows (the Island or
+// the window) and released when it closes (island, the default); or it leaves the memory idleMin minutes after its
+// last use (onUse); or it stays loaded, and the daemon with it (always)
+export type LocalKeep = 'island' | 'onUse' | 'always';
 // a model on disk (bytes: its folder)
 export type LocalModel = { id: string; repo: string; bytes: number; vision: boolean; complete: boolean };
 // a suggested model, measured with BMO's prompt and tools (tools: right out of 16; french: 1 to 5; coldMs: first word
-// with nothing cached; tps: words a second; all on an RTX 5080); fits: this PC can hold it; best: the one to take
+// with nothing cached; tps: words a second; all on an RTX 5080); router: the model the automatic routing uses when the
+// brain is local; fits: this PC can hold it; best: the one to take
 export type LocalPick = {
   id: string;
   ref: string;
@@ -164,13 +166,14 @@ export type LocalPick = {
   coldMs: number;
   tps: number;
   license: string;
-  role?: 'router';
+  router?: boolean;
   fits: boolean;
   best: boolean;
 };
 export type LocalState = {
-  // llama.cpp as installed: its build, its version, the backend (cuda-13, cuda-12, vulkan, cpu), the devices it sees
-  engine: { build: string; version: string; backend: string; devices: string[] } | null;
+  // llama.cpp as installed: its build, its version, the backend (cuda-13, cuda-12, vulkan, cpu), the devices it sees;
+  // notice: why an NVIDIA card runs without CUDA and what to do ('' when none)
+  engine: { build: string; version: string; backend: string; devices: string[]; notice: string } | null;
   hardware: { gpu: string; vramMiB: number; shared: boolean; ramMiB: number; cores: number; backends: string[] };
   models: LocalModel[];
   picks: LocalPick[];
@@ -254,7 +257,8 @@ export type ClientMessage =
   // BMO says a line of a gag or a fall aloud (English), unless Voice is off; hush: he goes quiet at once
   | { type: 'speak'; text: string }
   | { type: 'hush' }
-  // the chat is open (the Island or the window): the daemon starts bmo-pc and the claude process; closed: stops them
+  // the chat is open (the Island or the window): the daemon starts bmo-pc and the claude process, and loads the local
+  // model (Settings › Local AI › Memory); closed: stops them
   | { type: 'warm'; on: boolean }
   // Settings › Provider: a key goes to the keyring (never back out), a local server's URL, a check of both
   | { type: 'setKey'; provider: ProviderId; key: string }
@@ -268,7 +272,8 @@ export type ClientMessage =
   | { type: 'failover'; on?: boolean; chain?: ModelRef[] }
   | { type: 'speed'; quick?: boolean; profile?: boolean; routing?: { on?: boolean; small?: ModelRef } }
   // Settings › Local AI: its state (answered with `local`, which also comes to every chat after each change), install or
-  // update llama.cpp, remove it, fetch a model by repo or URL (ref), delete one, stop the job, the memory setting
+  // update llama.cpp (only from its Install button, never on its own), remove it, fetch a model by repo or URL (ref),
+  // delete one, stop the job, the memory setting
   | {
       type: 'local';
       action: 'status' | 'install' | 'remove' | 'pull' | 'delete' | 'cancel' | 'memory';

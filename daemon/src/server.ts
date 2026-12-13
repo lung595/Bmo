@@ -40,6 +40,8 @@ export async function serve(): Promise<void> {
     process.exit(0);
   }
   const clients = new Set<Socket>();
+  // the sockets of open chats (the Island, the window): the local AI keeps its model loaded while there is one
+  const chats = new Set<Socket>();
   const broadcast = (ev: ServerEvent, except?: Socket) => {
     for (const c of clients) if (c !== except) writeLine(c, ev);
   };
@@ -58,6 +60,7 @@ export async function serve(): Promise<void> {
   const beat = new Beat(broadcast, new TempoCache(TEMPO_FILE));
   const conversation = new Conversation(saved, { broadcast, approvals, speaker, touch, brains });
   brains.local.emit = (ev) => broadcast(ev);
+  brains.local.busy = () => conversation.busy;
   const config = () => broadcast(conversation.config());
 
   // Settings › Provider and Model: the answer goes to the client that asked; what changes goes to every chat
@@ -120,7 +123,11 @@ export async function serve(): Promise<void> {
         break;
       // the Island opened (on) or closed: what the first message needs starts now, or stops
       case 'warm':
-        if (m.on === true) touch();
+        if (m.on === true) {
+          touch();
+          chats.add(from);
+        } else chats.delete(from);
+        brains.local.open(chats.size > 0);
         void conversation.warm(m.on === true);
         break;
       case 'hush':
@@ -226,6 +233,7 @@ export async function serve(): Promise<void> {
     const gone = () => {
       clients.delete(c);
       approvals.drop(c);
+      if (chats.delete(c)) brains.local.open(chats.size > 0);
     };
     c.on('close', gone).on('error', gone);
     readLines(c, (m) => dispatch(m, c));

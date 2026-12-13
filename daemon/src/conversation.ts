@@ -69,7 +69,7 @@ export class Conversation {
   private fast = false;
   private chatLang: Lang = 'fr';
   private voice: VoiceMode = 'dictation';
-  private busy = false;
+  busy = false;
   private reply = '';
   // the question being answered (its at), and the provider answering it
   private asked = 0;

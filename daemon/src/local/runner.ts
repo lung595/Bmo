@@ -1,7 +1,8 @@
 // llama-server in router mode, run by the daemon when a local model is first asked: one process on 127.0.0.1 and a
 // free port that serves every folder of llama/models under its name, loads a model at its first request (two at
-// most: the main one and the routing one) and lets it sleep after the idle time of Settings › Local AI › Memory
-// (the weights and the cache leave the VRAM and the RAM), or keeps it. Stopped with the daemon, by its own PID only.
+// most: the main one and the routing one) and, in Settings › Local AI › Memory's onUse, lets it sleep after the idle
+// time (the weights and the cache leave the VRAM and the RAM); else it keeps it until the daemon stops it (the chat
+// closed, or the daemon quits). Stopped by its own PID only.
 import { type ChildProcess, spawn } from 'node:child_process';
 import { closeSync, mkdirSync, openSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -11,8 +12,9 @@ import { BrainError } from '../providers/types.ts';
 import type { Engine } from './engine.ts';
 
 export type Memory = { keep: LocalKeep; idleMin: number };
-// BMO's prompt and tools take 6-7k tokens: 32k leaves the conversation room
-const CONTEXT = 32768;
+// BMO's prompt and tools take 6-7k tokens: 16k and one slot leave the conversation room and BMO's voice the VRAM
+// (Gemma 4 12B: 8.1 GB, against 9.3 GB with 32k and four slots)
+export const CONTEXT = 16384;
 
 // A server left by a daemon that died without stopping it (its PID in server.pid): stopped if that PID still runs
 // this engine's llama-server, and only then
@@ -36,8 +38,8 @@ function freePort(): Promise<number> {
 export function serverArgs(models: string, port: number, m: Memory): string[] {
   return [
     ...['--models-dir', models, '--host', '127.0.0.1', '--port', String(port), '--no-webui'],
-    ...['--models-max', '2', '-c', String(CONTEXT), '--reasoning', 'off'],
-    ...['--sleep-idle-seconds', m.keep === 'always' ? '-1' : String(Math.max(60, Math.round(m.idleMin * 60)))],
+    ...['--models-max', '2', '-c', String(CONTEXT), '-np', '1', '--reasoning', 'off'],
+    ...['--sleep-idle-seconds', m.keep === 'onUse' ? String(Math.max(60, Math.round(m.idleMin * 60))) : '-1'],
   ];
 }
 
@@ -85,7 +87,15 @@ export class Runner {
     });
     closeSync(fd);
     if (child.pid) writeFileSync(pidFile, String(child.pid));
+    // known at once, so a stop() while it starts still reaches it
+    this.child = child;
     const exited = new Promise<void>((done) => child.once('exit', () => done()));
+    child.once('exit', () => {
+      if (this.child === child) {
+        this.child = null;
+        this.base = '';
+      }
+    });
     child.once('error', () => {});
     const base = `http://127.0.0.1:${port}`;
     for (const t0 = Date.now(); ; ) {
@@ -93,25 +103,19 @@ export class Runner {
         (r) => r.ok,
         () => false,
       );
+      if (this.child !== child) throw new BrainError('down', 'The local AI was stopped.');
       if (up) break;
       if (child.exitCode !== null || child.signalCode !== null || Date.now() - t0 > 20000) {
-        child.kill('SIGKILL');
+        this.stop();
         throw new BrainError('down', `The local AI did not start (its log: ${this.log}).`);
       }
       await Promise.race([exited, new Promise((r) => setTimeout(r, 100))]);
     }
-    this.child = child;
     this.base = `${base}/v1`;
-    child.once('exit', () => {
-      if (this.child === child) {
-        this.child = null;
-        this.base = '';
-      }
-    });
     return this.base;
   }
 
-  // "always": the model is loaded now rather than at the first message
+  // the model is loaded now rather than at the first message
   async load(model: string): Promise<void> {
     const base = (await this.url()).replace(/\/v1$/, '');
     await fetch(`${base}/models/load`, {

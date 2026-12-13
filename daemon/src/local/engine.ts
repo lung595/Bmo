@@ -12,8 +12,17 @@ import { type Backend, type Hardware, pickBackends } from './hardware.ts';
 
 const releases = () => process.env.BMO_LLAMA_RELEASES || 'https://api.github.com/repos/ggml-org/llama.cpp/releases';
 
-type Asset = { name: string; browser_download_url: string; digest?: string | null };
-export type Engine = { build: string; version: string; backend: Backend; dir: string; devices: string[]; at: number };
+type Asset = { name: string; browser_download_url: string; digest?: string | null; size?: number };
+// notice: why an NVIDIA card runs without CUDA and what to do ('' when it runs with CUDA, or has no NVIDIA card)
+export type Engine = {
+  build: string;
+  version: string;
+  backend: Backend;
+  dir: string;
+  devices: string[];
+  at: number;
+  notice: string;
+};
 
 const cpu = arch() === 'arm64' ? 'arm64' : 'x64';
 // the archives of each backend (CUDA's runtime comes apart, unpacked next to it: llama-server's RUNPATH is $ORIGIN)
@@ -93,10 +102,22 @@ export async function listDevices(dir: string): Promise<string[]> {
 export async function installed(dir: string): Promise<Engine | null> {
   try {
     const e: Engine = JSON.parse(await readFile(join(dir, 'engine.json'), 'utf8'));
-    return e.dir === join(dir, 'engine', `${e.build}-${e.backend}`) ? e : null;
+    return e.dir === join(dir, 'engine', `${e.build}-${e.backend}`) ? { ...e, notice: e.notice ?? '' } : null;
   } catch {
     return null;
   }
+}
+
+// An NVIDIA card on Vulkan or the CPU: why (CUDA failed, or could not be tried) and what would bring CUDA back
+export function cudaNotice(hw: Hardware, backend: Backend, failed: string[]): string {
+  if (backend.startsWith('cuda') || !hw.gpus.some((g) => g.vendor === 'nvidia')) return '';
+  const on = backend === 'vulkan' ? 'Vulkan' : 'the CPU';
+  const cuda = failed.filter((f) => f.startsWith('cuda'));
+  const glibc = Number(hw.glibc.split('.')[1]) || 0;
+  if (!cuda.length && hw.nvidia && glibc < 38)
+    return `This system is too old for llama.cpp's CUDA builds (glibc older than 2.38): BMO uses ${on}, slower to read his prompt.`;
+  const why = cuda.length ? `CUDA did not start (${cuda.join('; ')})` : `CUDA cannot run with this NVIDIA driver`;
+  return `${why}: BMO uses ${on}, slower to read his prompt. Update the NVIDIA driver (580 or newer) for the fastest replies.`;
 }
 
 // Installs the latest stable build (or updates to it); the build that ran before stays until the new one works
@@ -116,19 +137,33 @@ export async function install(
     const target = join(dir, 'engine', `${rel.tag}-${backend}`);
     try {
       await rm(target, { recursive: true, force: true });
+      // one progress for the backend's archives together (CUDA's build, then its runtime)
+      const total = (assets as Asset[]).reduce((n, a) => n + (a.size ?? 0), 0);
+      let before = 0;
       for (const a of assets as Asset[]) {
         const sum = /^sha256:([0-9a-f]{64})$/.exec(a.digest ?? '')?.[1];
         if (!sum) throw new Error(`${a.name} comes with no published checksum`);
         // each download in a folder of its own, gone once unpacked
         const file = join(dir, 'downloads', 'engine', a.name, a.name);
-        await download(a.browser_download_url, file, { sha256: sum, progress: o.progress, signal: o.signal });
+        const progress = (done: number, size: number) => o.progress?.(before + done, total || size);
+        await download(a.browser_download_url, file, { sha256: sum, progress, signal: o.signal });
+        before += a.size ?? 0;
         await unpack(file, target);
         await rm(join(dir, 'downloads', 'engine', a.name), { recursive: true, force: true });
       }
       const devices = await listDevices(target);
       if (DEVICE[backend] && !devices.some((d) => d.startsWith(DEVICE[backend])))
         throw new Error(`it sees no ${DEVICE[backend]} device`);
-      const engine: Engine = { build: rel.tag, version: rel.version, backend, dir: target, devices, at: Date.now() };
+      const notice = cudaNotice(hw, backend, failed);
+      const engine: Engine = {
+        build: rel.tag,
+        version: rel.version,
+        backend,
+        dir: target,
+        devices,
+        at: Date.now(),
+        notice,
+      };
       await writeFile(join(dir, 'engine.json.tmp'), JSON.stringify(engine, null, 2));
       await rename(join(dir, 'engine.json.tmp'), join(dir, 'engine.json'));
       for (const old of await readdir(join(dir, 'engine')))
