@@ -84,13 +84,16 @@ Item {
         w[id] = on;
         waiting = w;
     }
+    // false with the link down: nothing sent, the key stays in its field
     function setKey(provider, key) {
-        mark(provider, true);
-        send({
+        if (!send({
             "type": "setKey",
             "provider": provider,
             "key": key
-        });
+        }))
+            return false;
+        mark(provider, true);
+        return true;
     }
     function clearKey(provider) {
         send({
@@ -276,8 +279,11 @@ Item {
                 link.shortcutDo({
                     "action": "get"
                 });
-            } else
+            } else {
+                // no answer comes on a dropped link: nothing waits for one
+                link.waiting = ({});
                 retry.start();
+            }
         }
         onError: retry.start()
     }

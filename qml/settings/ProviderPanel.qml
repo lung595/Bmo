@@ -98,7 +98,8 @@ Column {
             function save() {
                 if (!enabled)
                     return;
-                panel.link.setKey(panel.pid, keyField.text);
+                if (!panel.link.setKey(panel.pid, keyField.text))
+                    return;
                 // gone from the page at once: the daemon has it
                 keyField.text = "";
                 panel.replacing = false;
