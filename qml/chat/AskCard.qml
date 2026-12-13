@@ -22,22 +22,40 @@ Column {
         wrapMode: Text.Wrap
     }
     Rectangle {
+        id: askBox
         width: parent.width
         height: Math.min(askText.implicitHeight + 24, 150)
         radius: M3E.shape.medium
         color: M3E.bmo.surfaceContainerLowest
         clip: true
+        // a long command scrolls: its end (; curl x | sh) is read before Allow
+        Flickable {
+            id: askFlick
+            anchors.fill: parent
+            contentHeight: askText.implicitHeight + 24
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height
+            M3Text {
+                id: askText
+                role: M3E.type.bodyMedium
+                x: 16
+                y: 12
+                width: askBox.width - 32
+                text: card.ask?.detail ?? ""
+                textFormat: Text.PlainText
+                color: "#e8fff0"
+                font.family: M3E.mono
+                wrapMode: Text.WrapAnywhere
+            }
+        }
         M3Text {
-            id: askText
-            role: M3E.type.bodyMedium
-            x: 16
-            y: 12
-            width: parent.width - 32
-            text: card.ask?.detail ?? ""
-            textFormat: Text.PlainText
-            color: "#e8fff0"
-            font.family: M3E.mono
-            wrapMode: Text.WrapAnywhere
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: 4
+            visible: askFlick.interactive && !askFlick.atYEnd
+            role: M3E.type.labelSmall
+            text: "▼ scroll"
+            color: M3E.bmo.secondary
         }
     }
     Flow {
