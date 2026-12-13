@@ -209,7 +209,7 @@ export type LocalState = {
 
 // ── The installer (daemon/src/install/) ──
 
-export type InstallCap = 'voice' | 'dictation' | 'tools' | 'local' | 'core';
+export type InstallCap = 'voice' | 'dictation' | 'tools' | 'music' | 'local' | 'core';
 // an item as it is: there, missing, waiting in the queue (wait: for what it needs), running, stopped with its
 // download kept (paused), failed, waiting for the charger (sched), or not for this PC (na, with why)
 export type InstallStatus = 'ok' | 'missing' | 'queued' | 'wait' | 'running' | 'paused' | 'failed' | 'sched' | 'na';

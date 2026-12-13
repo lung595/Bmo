@@ -78,12 +78,13 @@ export function plan(ids: string[], v: View, force = false): InstallPlan {
   };
 }
 
-// The plan's lines, by what the user knows: the light voice, dictation, the PC tools, the local AI's engine, the
+// The plan's lines, by what the user knows: the light voice, dictation, the PC tools, music, the local AI's engine, the
 // basics, the expressive voice; anything asked for alone that none of them covers (the build tools, uv) on its own line
 const THINGS: { id: string; name: string; ids?: string[]; cap?: string; big?: boolean }[] = [
   { id: 'piper', name: 'Light voice', ids: ['piper'] },
   { id: 'dictation', name: 'Dictation', ids: ['whisper', 'wmodel'] },
   { id: 'tools', name: 'PC tools', cap: 'tools' },
+  { id: 'music', name: 'Music', cap: 'music' },
   { id: 'engine', name: 'Local AI engine', ids: ['engine'] },
   { id: 'core', name: 'Basics', cap: 'core' },
   { id: 'expressive', name: 'Expressive voice', ids: ['expressive'], big: true },

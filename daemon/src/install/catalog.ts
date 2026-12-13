@@ -5,7 +5,7 @@
 // command lines it shows before it runs them. Pure: tests/install.test.ts checks every command line.
 import type { Hardware } from '../local/hardware.ts';
 
-export type Cap = 'voice' | 'dictation' | 'tools' | 'local' | 'core';
+export type Cap = 'voice' | 'dictation' | 'tools' | 'music' | 'local' | 'core';
 export type Kind = 'sys' | 'user' | 'ext';
 // The package managers BMO runs, in the order the probe looks for them: the first one found is the system's
 export const MANAGERS = ['dnf', 'zypper', 'pacman', 'apt-get'] as const;
@@ -130,6 +130,22 @@ export const ITEMS: Item[] = [
   tool('rsync', 'Backups', 'rsync', 'rsync', 'Copy folders to an external disk, never a delete', 'make a backup'),
   tool('upower', 'Battery', 'upower', 'upower', 'Battery health, what drains it', 'read the battery'),
   tool('sensors', 'Temperatures', 'sensors', 'lm_sensors', 'How hot the PC runs', 'read the temperatures'),
+  // Music (optional, never in Install all): what plays the music folder and YouTube Music (play_music)
+  {
+    ...tool('mpv', 'Player', 'mpv', 'mpv', 'Plays your music folder and YouTube Music', 'play your music folder'),
+    cap: 'music',
+  },
+  {
+    ...tool(
+      'ytdlp',
+      'YouTube Music',
+      'yt-dlp',
+      'yt-dlp',
+      'Finds an album or a song on YouTube Music',
+      'play from YouTube Music',
+    ),
+    cap: 'music',
+  },
   {
     id: 'engine',
     cap: 'local',

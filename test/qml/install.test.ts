@@ -130,6 +130,9 @@ test('the summary counts the cards ready, Install all leaves the expressive voic
   assert.equal(half.things, 2);
   assert.ok(half.password);
   assert.ok(!half.ids.includes('expressive'), 'never in Install all');
+  // Music is optional: missing, it is neither in the count nor in Install all, and its card says what it lacks
+  assert.ok(!half.ids.includes('mpv') && !half.ids.includes('ytdlp'));
+  assert.equal(I.capOf(s.half.rows, 'music').sentence, '0 of 2 music tools are here.');
   assert.equal(I.summary(s.ready).title, 'BMO has everything');
   // a system BMO runs nothing on asks no password
   assert.ok(!I.summary(s.nix).password);

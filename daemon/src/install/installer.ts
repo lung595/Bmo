@@ -809,7 +809,7 @@ export class Installer {
 
   // a command bmo-pc did not find: the PC tool it belongs to, if any
   toolFor(program: string): string {
-    return ITEMS.find((i) => i.cap === 'tools' && i.bins?.includes(program))?.id ?? '';
+    return ITEMS.find((i) => (i.cap === 'tools' || i.cap === 'music') && i.bins?.includes(program))?.id ?? '';
   }
 
   // ── Messages ──

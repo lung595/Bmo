@@ -3,7 +3,8 @@
 // status and its way out, a failure in plain words, the first run's steps and what they start. Pure: node tests it
 // (test/qml/install.test.ts).
 
-// The five cards, in the order the page shows them (layout A, by what BMO can do)
+// The six cards, in the order the page shows them (layout A, by what BMO can do); optional: never in the summary
+// nor in Install all, each row installed on its own
 export const CAPS = [
     {
         id: "voice",
@@ -25,6 +26,14 @@ export const CAPS = [
         icon: "build",
         with: "BMO joins your Wi-Fi, changes the sound, drives your player, helps with printers…",
         without: "BMO says what he cannot do, and offers the tool.",
+    },
+    {
+        id: "music",
+        name: "Music",
+        icon: "library_music",
+        optional: true,
+        with: "BMO plays your music folder and YouTube Music when you ask. Feishin and Spotify need nothing here.",
+        without: "BMO plays music in Feishin or Spotify only.",
     },
     {
         id: "local",
@@ -129,6 +138,10 @@ function sentence(cap, mine, counted) {
         return here === counted.length
             ? "All " + here + " PC tools are here."
             : here + " of " + counted.length + " PC tools are here.";
+    if (cap === "music")
+        return here === counted.length
+            ? "BMO can play your music folder and YouTube Music."
+            : here + " of " + counted.length + " music tools are here.";
     if (cap === "local")
         return ok("engine")
             ? "llama.cpp is here. Its models are in Local AI."
@@ -160,14 +173,16 @@ export const runsRoot = (env) => !!env.manager && !env.atomic && env.manager !==
 // The summary: n of the cards ready, what is missing, and Install all (every missing row but the expressive
 // voice): its ids, how many things, the download, the time, the password
 export function summary(st) {
-    const caps = CAPS.map((c) =>
-        Object.assign(
-            {
-                id: c.id,
-            },
-            capOf(st.rows, c.id),
-        ),
-    ).filter((c) => c.rows.some((r) => counts(r, st.rows)));
+    const caps = CAPS.filter((c) => !c.optional)
+        .map((c) =>
+            Object.assign(
+                {
+                    id: c.id,
+                },
+                capOf(st.rows, c.id),
+            ),
+        )
+        .filter((c) => c.rows.some((r) => counts(r, st.rows)));
     const ready = caps.filter((c) => c.ready).length;
     const left = caps.filter((c) => !c.ready && c.missing.length);
     const ids = flat(left.map((c) => c.missing));
