@@ -191,7 +191,8 @@ model picked by default is Claude Sonnet 5.5, with plain requests going to Haiku
   has two or three lines in his voice, picked with the conversation's `rand` (tests: the first), and a mood for the
   expressive voice (`<say mood>`: a timer set proud, a snooze sleepy, a failure sad...); about one line in three
   that went well opens on one of the voice's cached openers (`OPENERS`, takes of `speech-expressive.py`'s
-  `BARE`: "Done!", "Beep boop!"...), never with `BMO_RIZZ=off`. "What time is it?" is read from the clock. Timers read the
+  `BARE`: "Done!", "Beep boop!"...), and one failure in three on "Uh-oh!" or "Oops!" (in place of its own "Oh no,"),
+  never with `BMO_RIZZ=off`. "What time is it?" is read from the clock. Timers read the
   guides: the one timer plugin there is (Sands' `smartTimer`: a target whose `start` takes a text) gets `start "30
   min lasagnes"`, `add`, `stop`, `pause`, `resume`, `undo`, `snooze`, `clear` or `status`, the reply reading the
   state `dms_ipc` read back; "how long is left?" is the one question it answers itself. With no timer plugin, or it

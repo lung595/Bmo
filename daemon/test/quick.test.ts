@@ -185,10 +185,19 @@ test('now and then a cached opener ahead of a line that went well, as fits its m
   assert.equal(opened('Boop! Bluetooth is on.', ['Okay!'], 0.1), 'Boop! Bluetooth is on.');
   assert.equal(opened('Timer set!', ['Done!', 'All done!'], 0.2), 'All done! Timer set!');
   assert.equal((await matchQuick('coupe le bluetooth', 'en', () => 0.1)?.run(pc().call))?.say, 'Bluetooth is off!');
+  // a failure (sad): Uh-oh! or Oops!, in place of its own "Oh no,"; a refusal (neutral) none
+  const failing = async (r: number) =>
+    (await matchQuick('coupe le bluetooth', 'en', () => r)?.run(pc('Nope').call))?.say;
+  assert.equal(await failing(0.1), 'Uh-oh! BMO could not do it. It is on my screen.');
+  assert.equal(await failing(0.3), 'Oops! BMO could not do it. It is on my screen.');
+  assert.equal(await failing(0.5), 'Oh no, BMO could not do it. It is on my screen.');
+  assert.equal(await failing(1), 'Oh no, BMO could not do it. It is on my screen.');
   assert.equal(
-    (await matchQuick('coupe le bluetooth', 'en', () => 0.1)?.run(pc('Nope').call))?.say,
-    'Oh no, BMO could not do it. It is on my screen.',
+    (await matchQuick('coupe le bluetooth', 'en', () => 0.1)?.run(pc('Denied by the user.').call))?.say,
+    'Okay, BMO left it alone.',
   );
+  assert.equal(opened('Hmm, BMO cannot see the timer.', ['Uh-oh!'], 0.1), 'Hmm, BMO cannot see the timer.');
+  assert.equal(opened('Too late, the sand is gone.', ['Uh-oh!', 'Oops!'], 0.2), 'Oops! Too late, the sand is gone.');
 });
 
 test("the openers are the voice's cached takes, shipped (speech-expressive.py's BARE)", () => {

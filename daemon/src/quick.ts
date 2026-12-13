@@ -39,6 +39,7 @@ export const OPENERS: Partial<Record<SpokenMood, string[]>> = {
   proud: ['Done!', 'All done!'],
   happy: ['Okay!', 'Yes!', 'Done!'],
   excited: ['Ooh!', 'Beep boop!', 'Yes!'],
+  sad: ['Uh-oh!', 'Oops!'],
 };
 // a line that opens on an interjection keeps its own
 const INTERJECTION =
@@ -46,8 +47,11 @@ const INTERJECTION =
 // r in (0, OPENER): one of them, about 1 line in 3; 0 and 1 (a test's, or BMO_RIZZ=off) never
 const OPENER = 1 / 3;
 export function opened(say: string, open: string[], r: number): string {
-  if (!open.length || !(r > 0 && r < OPENER) || INTERJECTION.test(say)) return say;
-  return `${open[Math.floor((r / OPENER) * open.length)]} ${say}`;
+  if (!open.length || !(r > 0 && r < OPENER)) return say;
+  // a failure's "Oh no," gives way to the opener ("Uh-oh! BMO could not do it."): one interjection, never two
+  const line = say.replace(/^Oh no, (\w)/, (_, c: string) => c.toUpperCase());
+  if (INTERJECTION.test(line)) return say;
+  return `${open[Math.floor((r / OPENER) * open.length)]} ${line}`;
 }
 // rand() is in [0, 1]: 1 (a test's, or BMO_RIZZ=off) is the first line
 const choose = (l: Line, rand: () => number) =>
