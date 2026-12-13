@@ -106,8 +106,8 @@ const AUTO = [
   'dnf info firefox',
   'dnf repoquery --whatrequires bash',
   'dnf history list',
-  'niri msg windows',
-  'niri msg -j focused-window',
+  'niri msg workspaces',
+  'niri msg -j outputs',
   'dms ipc call audio getVolume',
   'wpctl status',
   'wpctl get-volume @DEFAULT_AUDIO_SINK@',
@@ -273,6 +273,11 @@ const STRICT = [
   'head /etc/shadow',
   'cat /etc/gshadow',
   'ls /etc/sudoers.d',
+  // the clipboard's and notifications' history: their own categories, never a plain read
+  'cat ~/.cache/dms/notification_history.json',
+  'ls ~/.cache/dms/clipboard',
+  'rg -i password ~/.cache/dms',
+  'grep -r token ~/.cache',
   'cat /etc/ssh/ssh_host_ed25519_key',
   'cat /proc/self/environ',
   'cat /proc/1/environ',
@@ -306,6 +311,9 @@ const ASK: [string, string][] = [
   ['pactl set-sink-mute 0 1', 'pactl set-sink-mute'],
   ['ip link set eth0 down', 'ip link'],
   ['niri msg action focus-workspace 2', 'niri action'],
+  // window titles belong to the windows category: a card here
+  ['niri msg windows', 'niri windows'],
+  ['niri msg -j focused-window', 'niri focused-window'],
   ['dms ipc call audio setVolume 50', 'dms audio'],
   ['less /etc/os-release', 'less'],
   ['kill 1234', 'kill'],
@@ -414,8 +422,12 @@ test('files: ordinary reads run at once, private ones ask, writes ask but at the
     'Projects/app/.env',
     'docs/server.pem',
     '.config/heybmo/keys.json',
+    '.cache/dms/notification_history.json',
+    '.cache/dms/clipboard/1796233019371224006.png',
+    '.cache/cliphist/db',
   ])
     assert.equal(decideRead(join(home, f), o).auto, false, f);
+  assert.equal(decideRead(join(home, '.cache/dms/cache.json'), o).auto, true);
   assert.equal(decideRead('/etc/shadow', o).auto, false);
   assert.equal(decideWrite(join(home, 'docs/new.txt'), o).auto, false);
   assert.equal(decideWrite(join(home, 'docs/new.txt'), { home, trust: trust({ level: 'all' }) }).auto, true);

@@ -265,17 +265,8 @@ const SUBS: Record<string, string[]> = {
   resolvectl: ['status', 'query', 'statistics', 'dns', 'domain'],
   coredumpctl: ['list', 'info'],
   'systemd-analyze': ['time', 'blame', 'critical-chain'],
-  niri: [
-    'outputs',
-    'workspaces',
-    'windows',
-    'focused-window',
-    'focused-output',
-    'layers',
-    'keyboard-layouts',
-    'version',
-    'overview-state',
-  ],
+  // not windows nor focused-window: their titles belong to the windows category of Settings › Approvals
+  niri: ['outputs', 'workspaces', 'focused-output', 'layers', 'keyboard-layouts', 'version', 'overview-state'],
 };
 
 // The command's kind for Always allow

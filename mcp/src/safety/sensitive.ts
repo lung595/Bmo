@@ -44,6 +44,9 @@ const CONFIG_DIRS = [
   /^Element$/,
   /^heybmo$/,
 ];
+// Under ~/.cache: what the user copied and the notifications they got, kept by DMS (cliphist's too); they belong to
+// the clipboard and notifications categories of Settings › Approvals, never to a plain read
+const CACHE_PLACES = [/^dms\/clipboard(\/|$)/, /^dms\/notification_history\.json$/, /^cliphist(\/|$)/];
 // Flatpak apps whose data is a browser profile (~/.var/app/<id>)
 const FLATPAK_BROWSERS =
   /^(org\.mozilla\.|io\.gitlab\.librewolf|com\.google\.Chrome|org\.chromium\.|com\.brave\.|com\.microsoft\.Edge|com\.vivaldi\.|com\.opera\.|org\.torproject\.|one\.ablaze\.floorp|app\.zen_browser|com\.bitwarden\.|com\.discordapp\.)/;
@@ -90,6 +93,8 @@ function lexical(p: string, home: string): string {
     const rel = p.slice(home.length + 1).split(sep);
     if (rel[0] === '.config' && rel[1] && CONFIG_DIRS.some((r) => r.test(rel[1]))) return `.config/${rel[1]}`;
     if (rel[0] === '.var' && rel[1] === 'app' && rel[2] && FLATPAK_BROWSERS.test(rel[2])) return `.var/app/${rel[2]}`;
+    const cached = rel[0] === '.cache' ? rel.slice(1).join('/') : '';
+    if (CACHE_PLACES.some((r) => r.test(cached))) return `.cache/${cached.split('/').slice(0, 2).join('/')}`;
   }
   const name = basename(p);
   for (const r of NAMES) if (r.test(name)) return name;
@@ -127,6 +132,9 @@ function roots(home: string): string[] {
   return [
     ...[...DIRS].filter((d) => d.startsWith('.')).map((d) => join(home, d)),
     join(home, '.local/share/keyrings'),
+    join(home, '.cache/dms/clipboard'),
+    join(home, '.cache/dms/notification_history.json'),
+    join(home, '.cache/cliphist'),
     join(home, '.config'),
     join(home, '.var/app'),
     '/etc/shadow',
