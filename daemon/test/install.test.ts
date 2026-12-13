@@ -595,6 +595,9 @@ test('the expressive voice: its venv, its weights, and the takes heyBMO ships', 
   assert.equal(takes.filter((t) => t.endsWith('.wav')).length, 82);
   assert.ok(takes.includes('done'));
   assert.ok(existsSync(join(f.data, 'expressive', 'fish', 'fish.wav')));
+  // the voice's CUDA cache filled at the end: the worker loads alone (here the cache does not grow: one load)
+  assert.ok(f.ran.some((a) => a.at(-2)?.endsWith('speech-expressive.py') && a.at(-1) === '--load'));
+  assert.ok(existsSync(join(f.data, 'cache', 'cuda', 'heybmo-prefilled')));
 });
 
 test('the shipped takes: six of each interjection (the openers four or more), under their own license', async () => {

@@ -872,5 +872,7 @@ def main():
 if __name__ == "__main__":
     if "--takes" in sys.argv:  # the installer: make the interjection takes now, then quit
         Expressive(speak=not HYBRID)
+    elif "--load" in sys.argv:  # a load alone, then quit: it fills CUDA's cache (install/prefill.ts)
+        Expressive()
     else:
         main()

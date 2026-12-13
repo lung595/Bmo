@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { unpack } from '../local/engine.ts';
 import type { Hardware } from '../local/hardware.ts';
 import { FILES, type Pinned } from './catalog.ts';
+import { cudaEnv, prefill } from './prefill.ts';
 
 export type Ctx = {
   data: string;
@@ -188,8 +189,23 @@ async function expressive(c: Ctx): Promise<void> {
   await c.run([hf, 'download', 'ResembleAI/chatterbox-nano', ...NANO_FILES], { env });
   c.progress(92, 'Downloading the speech checker');
   await c.run([hf, 'download', 'facebook/wav2vec2-base-960h'], { env });
-  c.progress(98, 'Unpacking his interjections');
+  c.progress(93, 'Unpacking his interjections');
   await shipTakes(c.root, home);
+  // the GPU code CUDA prepares for the voice, made now (~2 min): his first replies do not wait ~25 s for it
+  if (!c.hw.nvidia) return;
+  const cuda = join(c.cache, 'cuda');
+  const worker = join(c.root, 'daemon', 'src', 'speech-expressive.py');
+  await prefill(async (n) => {
+    c.progress(93 + n, 'Preparing his voice for your graphics card');
+    try {
+      await c.run([py, worker, '--load'], { env: { ...cudaEnv(cuda), BMO_EXPRESSIVE: home } });
+      return true;
+    } catch (e) {
+      // not now (the GPU taken, say): the daemon fills it once BMO is idle
+      if (c.signal.aborted) throw e;
+      return false;
+    }
+  }, cuda);
 }
 
 // heyBMO's own takes (assets/voice/expressive) into the expressive voice's folder: the voice sample M3 clones, and the

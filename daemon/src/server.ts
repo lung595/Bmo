@@ -1,6 +1,7 @@
 // The daemon: a Unix socket the chats, the `heybmo` command and the MCP server's tools connect to, speaking
 // JSON lines (shared/protocol.ts). It routes each message to the conversation (and its voice), the approvals or
 // the dictation, sends their events to every client, and quits after a while with nothing to do.
+import { spawn } from 'node:child_process';
 import { mkdir, rm } from 'node:fs/promises';
 import { createConnection, createServer, type Socket } from 'node:net';
 import { join } from 'node:path';
@@ -19,6 +20,7 @@ import { loadHistory } from './history.ts';
 import { ITEMS } from './install/catalog.ts';
 import { power, probe } from './install/detect.ts';
 import { Installer } from './install/installer.ts';
+import { gpuNow, Prefill, prefilled } from './install/prefill.ts';
 import { readLines, writeLine } from './json-lines.ts';
 import { refreshProfile } from './knowledge.ts';
 import { logged } from './log.ts';
@@ -26,7 +28,7 @@ import { showNames } from './names.ts';
 import { Brains } from './providers/hub.ts';
 import { isProvider } from './providers/registry.ts';
 import { direct, movePending, SANDS } from './quick.ts';
-import { Speaker, voiceReady } from './speech.ts';
+import { AUTO_FREE_MB, EXPRESSIVE, EXPRESSIVE_WORKER, expressiveEnv, machine, Speaker, voiceReady } from './speech.ts';
 import { TempoCache } from './tempo-cache.ts';
 import { dictationReady } from './voice.ts';
 
@@ -64,7 +66,7 @@ export async function serve(): Promise<void> {
   // a download going on, an install (or one waiting for the charger) or a local model kept loaded keeps it up
   const touch = () => {
     clearTimeout(idle);
-    idle = setTimeout(() => (brains.local.awake() || installer.awake() ? touch() : quit()), IDLE_MS);
+    idle = setTimeout(() => (brains.local.awake() || installer.awake() || prefill.awake() ? touch() : quit()), IDLE_MS);
   };
   const approvals = new Approvals(broadcast);
   const dictionary = new Dictionary(broadcast);
@@ -74,6 +76,31 @@ export async function serve(): Promise<void> {
   const speaker = new Speaker(broadcast);
   const beat = new Beat(broadcast, new TempoCache(TEMPO_FILE));
   const conversation = new Conversation(saved, { broadcast, approvals, speaker, touch, brains });
+  // The voice's CUDA cache, filled once while BMO is idle (install/prefill.ts): the daemon stays up for it. seen: the
+  // user's last word, message or opening of the Island
+  let seen = Date.now();
+  const voiceNow = () => conversation.config().expressiveVoice;
+  const prefill = new Prefill({
+    idle: () => {
+      const m = machine(voiceNow());
+      return {
+        wanted: m.installed && m.cuda && !m.battery && !prefilled(),
+        voice: speaker.loaded === 'expressive',
+        localAI: brains.local.awake(),
+        busy: conversation.busy,
+        quietMs: Date.now() - seen,
+        needMb: AUTO_FREE_MB[voiceNow()],
+        gpu: gpuNow,
+      };
+    },
+    // the worker alone, loading the voice then quitting, at the lowest priority
+    spawn: () =>
+      spawn('nice', ['-n', '19', join(EXPRESSIVE, 'venv/bin/python'), EXPRESSIVE_WORKER, '--load'], {
+        env: expressiveEnv(voiceNow()),
+        stdio: ['ignore', 'ignore', 'inherit'],
+      }),
+  });
+  setInterval(() => prefill.tick(), 60_000).unref();
   brains.local.emit = (ev) => broadcast(ev);
   brains.local.busy = () => conversation.busy;
   // Settings › System › Dependencies: what it finds is read when first asked, never at start
@@ -162,6 +189,11 @@ export async function serve(): Promise<void> {
 
   function dispatch(m: Record<string, unknown>, from: Socket): void {
     const id = typeof m.id === 'string' ? m.id : null;
+    // the user is here: the cache's prefill gives the GPU back at once
+    if (m.type === 'say' || m.type === 'listen' || m.type === 'speak' || (m.type === 'warm' && m.on === true)) {
+      seen = Date.now();
+      prefill.stop();
+    }
     switch (m.type) {
       case 'say':
         if (typeof m.text === 'string') {
@@ -336,6 +368,7 @@ export async function serve(): Promise<void> {
   server.listen(SOCKET_PATH, () => console.error(`bmo listening on ${SOCKET_PATH}`));
 
   function quit() {
+    prefill.stop();
     dictation.cancel();
     installer.close();
     server.close();

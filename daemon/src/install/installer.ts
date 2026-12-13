@@ -7,7 +7,7 @@
 // after "Do not ask again"). What lasts goes to install.json in his folder.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type {
@@ -35,6 +35,7 @@ import {
 } from './catalog.ts';
 import type { Power, Probe } from './detect.ts';
 import { packagesOf, plan, things, type View, wants } from './plan.ts';
+import { du } from './prefill.ts';
 import { type Ctx, paths, STEPS } from './steps.ts';
 
 // Runs a command, its stdout and stderr together, line by line; code 127: not found
@@ -859,16 +860,6 @@ export class Installer {
       () => {},
     );
   }
-}
-
-// The size of a folder, its links not followed (the files are BMO's own, not what they point to)
-async function du(path: string): Promise<number> {
-  const s = await lstat(path).catch(() => null);
-  if (!s) return 0;
-  if (!s.isDirectory()) return s.isSymbolicLink() ? 0 : s.size;
-  let n = 0;
-  for (const e of await readdir(path).catch(() => [])) n += await du(join(path, e));
-  return n;
 }
 
 async function partials(data: string): Promise<string[]> {

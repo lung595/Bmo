@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import type { ExpressiveVoice, ServerEvent, VoiceEngine } from '../../shared/protocol.ts';
-import { CACHE_DIR } from './config.ts';
+import { cudaEnv } from './install/prefill.ts';
 import { type SpokenMood, speakable } from './say-block.ts';
 import { type Song, singEvent, sungShapes } from './sing.ts';
 import { type Phoneme, visemes } from './visemes.ts';
@@ -23,7 +23,7 @@ const MODEL = process.env.BMO_VOICE_MODEL || join(import.meta.dirname, '../../as
 // The expressive voice's venv, weights and voice prompt (venv/, hf/, ref.wav, rvc/), big: symlinks into the voice
 // lab for now, an installer later
 export const EXPRESSIVE = process.env.BMO_EXPRESSIVE || join(homedir(), '.local/share/heybmo/expressive');
-const EXPRESSIVE_WORKER = join(import.meta.dirname, 'speech-expressive.py');
+export const EXPRESSIVE_WORKER = join(import.meta.dirname, 'speech-expressive.py');
 // A voice not used this long is unloaded (the expressive one holds 3 to 4.3 GB of VRAM)
 const IDLE_MS = Number(process.env.BMO_VOICE_IDLE_MS) || 10 * 60_000;
 // Auto leaves the GPU alone below this much free VRAM (what the voice holds, and a margin): a game or a model
@@ -129,6 +129,21 @@ export function machine(voice: ExpressiveVoice = 'hybrid-fish'): Machine {
         return 0;
       }
     },
+  };
+}
+
+// The expressive worker's environment (the cache's prefill loads it too, install/prefill.ts). The GPU code CUDA's driver
+// prepares for M3 (~0.5 GB, ~15 s of a load) goes to the voice's own cache: in the shared ~/.nv one (1 GiB) every CUDA
+// program pushes some of it out. A load writes only a third to half of what it prepares (whatever the size, the lock,
+// lazy or eager loading), hence the prefill
+export function expressiveEnv(voice: ExpressiveVoice): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    BMO_EXPRESSIVE: EXPRESSIVE,
+    BMO_VOICE_EXPRESSIVE: voice,
+    BMO_PIPER: PIPER,
+    BMO_VOICE_MODEL: MODEL,
+    ...cudaEnv(),
   };
 }
 
@@ -292,18 +307,7 @@ export class Speaker {
     const w =
       engine === 'expressive'
         ? spawn(join(EXPRESSIVE, 'venv/bin/python'), [EXPRESSIVE_WORKER], {
-            env: {
-              ...process.env,
-              BMO_EXPRESSIVE: EXPRESSIVE,
-              BMO_VOICE_EXPRESSIVE: voice,
-              BMO_PIPER: PIPER,
-              BMO_VOICE_MODEL: MODEL,
-              // the GPU code CUDA's driver prepares for M3 (~0.5 GB, ~15 s of a load), in the voice's own cache: in the
-              // shared ~/.nv one (1 GiB) every CUDA program pushes some of it out. A load writes only a third to half of
-              // what it prepares (whatever the size, the lock, lazy or eager loading), so the third load is the first fast one
-              CUDA_CACHE_PATH: join(CACHE_DIR, 'cuda'),
-              CUDA_CACHE_MAXSIZE: String(2 ** 32),
-            },
+            env: expressiveEnv(voice),
             stdio: ['pipe', 'pipe', 'inherit'],
           })
         : spawn(PIPER, [WORKER], {
