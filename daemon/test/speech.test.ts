@@ -215,9 +215,9 @@ test('Off, Dictation, Always; gag and fall lines; the fallback without a block',
     await b.next('speaking', (e) => !e.on);
 
     // a fall's line, while nothing else is said
-    b.send({ type: 'speak', text: 'Ow! No pushing BMO!' });
+    b.send({ type: 'speak', text: 'Hey! No pushing BMO!' });
     await b.next('speaking', (e) => !e.on);
-    assert.equal((await b.lines('piper.log')).at(-1), 'Ow! No pushing Beemo!');
+    assert.equal((await b.lines('piper.log')).at(-1), 'Hey! No pushing Beemo!');
 
     // no block: a short English first sentence is said alone, French says nothing
     await b.turn({ text: 'en' });

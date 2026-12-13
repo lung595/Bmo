@@ -32,7 +32,7 @@ Item {
             "laugh": ["Hehe! A pro fall!", "That was a new trick. Really."]
         })
     readonly property var fallLines: ({
-            "vexed": ["Hey! BMO was dancing!", "Not nice! BMO was busy.", "Ow! No pushing BMO!"],
+            "vexed": ["Hey! BMO was dancing!", "Not nice! BMO was busy.", "Hey! No pushing BMO!"],
             "dazed": ["Ooh... BMO sees stars.", "Where am I? Oh, home."],
             "laugh": ["Hehe! Again!", "BMO did that on purpose. Really."]
         })
