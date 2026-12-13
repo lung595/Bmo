@@ -63,6 +63,16 @@ export const PIPER_SAYS: Record<string, string> = { 'Feeling needy, huh?': 'Feel
 
 type Worker = ChildProcessByStdio<Writable, Readable, null>;
 type Player = ChildProcessByStdio<Writable, null, null>;
+// pw-play as BMO's voice: its options, then the test knobs, then what it plays (a file, or - for raw sound)
+const pwPlay = (opts: string[], what: string): Player => {
+  const args = [...opts, '--media-role', 'Assistant', '-P', '{ media.name = "BMO speaks" }'];
+  if (VOLUME) args.push('--volume', VOLUME);
+  if (TARGET) args.push('--target', TARGET);
+  const p = spawn('pw-play', [...args, what], { stdio: ['pipe', 'ignore', 'ignore'] });
+  p.stdin.on('error', () => {}); // EPIPE after a kill
+  p.on('error', (e) => console.error(`bmo voice: pw-play ${e.message}`));
+  return p;
+};
 type Utterance = {
   id: string;
   // a reply, or a line of a gag or a fall (which never cuts a reply)
@@ -392,12 +402,7 @@ export class Speaker {
   // a recorded line, played like a said one: stop() cuts it, a reply cuts it, its end clears speaking
   private clip(file: string): void {
     this.stop();
-    const args = ['--media-role', 'Assistant', '-P', '{ media.name = "BMO speaks" }'];
-    if (VOLUME) args.push('--volume', VOLUME);
-    if (TARGET) args.push('--target', TARGET);
-    const p = spawn('pw-play', [...args, file], { stdio: ['pipe', 'ignore', 'ignore'] });
-    p.stdin.on('error', () => {});
-    p.on('error', (e) => console.error(`bmo voice: pw-play ${e.message}`));
+    const p = pwPlay([], file);
     const u: Utterance = { id: `u${++this.count}`, kind: 'line', player: p, waiting: 0, ended: true, playEnd: 1 };
     this.now = u;
     this.tune();
@@ -431,13 +436,10 @@ export class Speaker {
   private play(): Player | null {
     if (!voiceReady()) return null;
     this.tune();
-    const args = ['--raw', '--rate', String(this.sr), '--channels', '1', '--format', 's16', '--latency', '20ms'];
-    args.push('--media-role', 'Assistant', '-P', '{ media.name = "BMO speaks" }');
-    if (VOLUME) args.push('--volume', VOLUME);
-    if (TARGET) args.push('--target', TARGET);
-    const p = spawn('pw-play', [...args, '-'], { stdio: ['pipe', 'ignore', 'ignore'] });
-    p.stdin.on('error', () => {}); // EPIPE after a kill
-    p.on('error', (e) => console.error(`bmo voice: pw-play ${e.message}`));
+    const p = pwPlay(
+      ['--raw', '--rate', String(this.sr), '--channels', '1', '--format', 's16', '--latency', '20ms'],
+      '-',
+    );
     p.on('exit', () => {
       const u = this.now;
       if (u?.player !== p) return;
