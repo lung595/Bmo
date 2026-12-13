@@ -247,7 +247,7 @@ FocusScope {
             id: content
             y: 84
             width: parent.width
-            height: parent.height - y
+            height: parent.height - y - foot.height
             activeFocusOnTab: false
             Flickable {
                 id: flick
@@ -297,20 +297,34 @@ FocusScope {
                             confirm.open = true;
                         }
                     }
-                    // the source, at the foot of every page
-                    Item {
-                        width: parent.width
-                        height: 40
-                        M3Button {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            variant: "text"
-                            size: "xs"
-                            icon: "code"
-                            label: Entries.REPO.replace(/^https:\/\//, "")
-                            onClicked: Qt.openUrlExternally(Entries.REPO)
-                        }
+                }
+            }
+        }
+        // the source, always at the pane's foot; a hairline while the page goes on under it
+        Item {
+            id: foot
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 40
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: M3E.color.outlineVariant
+                opacity: flick.contentY < flick.contentHeight - flick.height - 2 ? 1 : 0
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: M3E.motion.fastEffects.duration
                     }
                 }
+            }
+            M3Button {
+                anchors.centerIn: parent
+                variant: "text"
+                size: "xs"
+                icon: "code"
+                label: Entries.REPO.replace(/^https:\/\//, "")
+                Accessible.name: "heyBMO's source code on GitHub"
+                onClicked: Qt.openUrlExternally(Entries.REPO)
             }
         }
     }
