@@ -4,11 +4,12 @@
 //   node daemon/src/main.ts --clear    erases the whole timeline (Settings › Clear history)
 //   node daemon/src/main.ts "texte"    asks it something and prints the reply
 import { ask, clear, connect } from './client.ts';
-import { serve } from './server.ts';
 
 const args = process.argv.slice(2);
 if (args[0] === '--serve') {
   process.title = 'bmo'; // the process list shows BMO (names.ts)
+  // the server only here: the client runs (--start, --clear, a question) skip loading the whole daemon
+  const { serve } = await import('./server.ts');
   await serve();
 } else if (args[0] === '--start') (await connect()).end();
 else if (args[0] === '--clear') await clear();
