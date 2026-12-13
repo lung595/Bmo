@@ -8,18 +8,15 @@ import "search.mjs" as Search
 
 // The search's results in place of the page (search.mjs): how many, then each setting as a segmented row with where
 // it lives, the words it was understood by (a chip), its label and help with what matched marked. Enter or a click
-// opens it. Nothing found: a ghost, the words, and Ask BMO; asked, the question as he will get it in the chat and
-// the card he will show before he changes a setting himself (that tool comes later).
+// opens it. Nothing found: a ghost, the words, and Ask BMO, which sends them to him in the chat (bmo_settings: a card
+// comes before each change he makes).
 Column {
     id: view
 
     property string query
     property var results: []
-    // Ask BMO was clicked: the question and the example card show
-    property bool asking: false
     signal picked(string id)
     signal ask
-    signal send
 
     readonly property string marks: '<span style="background-color:' + M3E.color.primary + '; color:' + M3E.color.onPrimary + '">'
     readonly property string strong: '<b><font color="' + M3E.color.primary + '">'
@@ -160,7 +157,7 @@ Column {
 
     // nothing found
     Column {
-        visible: view.results.length === 0 && !view.asking
+        visible: view.results.length === 0
         width: parent.width
         topPadding: 40
         spacing: 12
@@ -191,7 +188,7 @@ Column {
         M3Text {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
-            text: "Try other words, in French or English, or ask BMO: he knows his settings."
+            text: "Try another word, in French or English. Or ask BMO: he finds the setting and can change it for you, with an approval card before each change."
             role: M3E.type.bodyMedium
             wrapMode: Text.Wrap
             color: M3E.color.onSurfaceVariant
@@ -208,97 +205,6 @@ Column {
                 label: "Ask BMO"
                 onClicked: view.ask()
             }
-        }
-    }
-
-    // asked: the question as a chat bubble, the card BMO will show, what happens
-    Column {
-        visible: view.results.length === 0 && view.asking
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: Math.min(parent.width, 460)
-        topPadding: 12
-        spacing: 12
-        Rectangle {
-            anchors.right: parent.right
-            width: Math.min(parent.width * 0.8, question.implicitWidth + 28)
-            height: question.height + 16
-            topLeftRadius: 18
-            topRightRadius: 18
-            bottomLeftRadius: 18
-            bottomRightRadius: 4
-            color: M3E.color.primaryContainer
-            M3Text {
-                id: question
-                x: 14
-                y: 8
-                width: parent.width - 28
-                text: view.query.trim()
-                role: M3E.type.bodyMedium
-                wrapMode: Text.Wrap
-                color: M3E.color.onPrimaryContainer
-            }
-        }
-        Rectangle {
-            width: parent.width
-            height: card.height + 32
-            radius: M3E.shape.large
-            color: M3E.color.surfaceContainerHigh
-            Column {
-                id: card
-                x: 16
-                y: 16
-                width: parent.width - 32
-                spacing: 8
-                Row {
-                    spacing: 8
-                    DIcon {
-                        name: "shield"
-                        filled: true
-                        size: 20
-                        color: M3E.color.primary
-                    }
-                    M3Text {
-                        text: "BMO wants to change a setting"
-                        role: M3E.type.titleSmall
-                        emphasized: true
-                    }
-                }
-                M3Text {
-                    width: parent.width
-                    textFormat: Text.StyledText
-                    text: "<b>Speak replies</b>: When I dictate → <b>Always</b>"
-                    role: M3E.type.bodyMedium
-                    color: M3E.color.onSurfaceVariant
-                }
-                Row {
-                    anchors.right: parent.right
-                    spacing: 8
-                    M3Button {
-                        variant: "outlined"
-                        label: "Deny"
-                        enabled: false
-                    }
-                    M3Button {
-                        variant: "tonal"
-                        label: "Allow"
-                        enabled: false
-                    }
-                }
-            }
-        }
-        M3Text {
-            width: parent.width
-            text: "An example: changing his own settings is a tool BMO gets later, and a card like this one will come before each change. For now your question goes to the chat."
-            role: M3E.type.bodySmall
-            wrapMode: Text.Wrap
-            color: M3E.color.onSurfaceVariant
-        }
-        M3Button {
-            anchors.right: parent.right
-            variant: "filled"
-            icon: "send"
-            label: "Open the chat with it"
-            onClicked: view.send()
         }
     }
 }

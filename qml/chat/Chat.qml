@@ -1,8 +1,10 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
-import Quickshell
 import qs.Services
 import "exchanges.mjs" as Exchanges
 import "../music"
+import "../settings"
 
 // The chat in the open Island (or in BMO's own window): Bmo on the left in a box of his own, on the right the
 // timeline of the exchanges, the reply on his green screen and the live cards, and the composer at the foot.
@@ -51,6 +53,10 @@ FocusScope {
     property alias thinkDance: box.thinkDance
     // on AC (or no battery): he may listen to a new song to learn its tempo, and dances at the full frame rate
     property bool onAC: true
+    // the plugin's settings, for the settings page that opens in the chat's place (⚙, /settings, Open settings)
+    property Store store: null
+    property bool settingsOpen: false
+    property string settingsSection: "general"
 
     readonly property int sheetWidth: 720
     readonly property int sheetHeight: 528
@@ -59,7 +65,7 @@ FocusScope {
     // an open card makes the Island taller by what it needs beyond the strip it had, so the reply keeps its height;
     // the Island caps it to the screen (then the strip scrolls). The window keeps its size and scrolls.
     readonly property int islandHeight: {
-        if (windowed || !cards.visible)
+        if (windowed || !cards.visible || settingsOpen)
             return sheetHeight;
         // the screen's room at the usual height (as in the screen's room, with sheetHeight for height)
         const room = sheetHeight - 52 - composer.height - screen.y - rightColumn.spacing, free = room - Math.min(room - 44, screen.textHeight + 36);
@@ -184,16 +190,31 @@ FocusScope {
         else if (setting === "motion")
             lookRequested(value);
     }
-    // heyBMO's page in DMS's settings; the Island folds first
-    function openSettings() {
-        if (!windowed)
-            controller?.requestCollapse();
-        Quickshell.execDetached(["dms", "ipc", "call", "settings", "openWith", "plugin:heybmo"]);
+    // the settings in the chat's place, at a section (Brain from the model menu); × or Esc come back
+    function openSettings(section) {
+        modelMenu.open = micMenu.open = exchangeMenu.open = dictMenu.open = false;
+        settingsSection = section || "general";
+        if (settingsOpen)
+            (settingsView.item as SettingsPage)?.open(settingsSection);
+        settingsOpen = true;
+    }
+    function closeSettings() {
+        settingsOpen = false;
+        composer.focusInput();
+    }
+    // Ask BMO, when the settings' search found nothing: the words go to him, marked as the search's (his prompt)
+    function askAboutSettings(words) {
+        closeSettings();
+        composer.setText("Settings: " + words);
+        composer.sendField();
     }
     // The Island calls this (through the plugin's loader) when it gives the sheet the keyboard;
     // the sheet also takes it itself once open, since the Island may focus only its own wrapper
     function focusFace() {
-        composer.focusInput();
+        if (settingsOpen)
+            (settingsView.item as SettingsPage)?.forceActiveFocus();
+        else
+            composer.focusInput();
     }
     // Space is the key to talk, heard by the text field: a click that hands the keyboard to a button, a slider or
     // a card gives it back at once, else Space would press that control (a card opening and closing while held).
@@ -201,7 +222,7 @@ FocusScope {
     // A card clicked last stays Space's tap: a tap opens or closes it, a hold still talks (Composer)
     function keepKeys() {
         const f = chat.Window.activeFocusItem;
-        if (!f || "cursorPosition" in f || composer.menuOpen)
+        if (!f || "cursorPosition" in f || composer.menuOpen || settingsOpen)
             return;
         let card = null;
         for (let p = f; p; p = p.parent) {
@@ -276,6 +297,8 @@ FocusScope {
     Item {
         id: stage
         anchors.fill: parent
+        // under the settings nothing is drawn
+        visible: !chat.settingsOpen
 
         FaceBox {
             id: box
@@ -311,6 +334,7 @@ FocusScope {
                 controller: chat.controller
                 onDetachRequested: chat.detachRequested()
                 onAttachRequested: chat.attachRequested()
+                onSettingsRequested: chat.openSettings()
                 onExchangeMenuAsked: (at, anchor) => chat.openExchangeMenu(at, anchor)
             }
             ReplyScreen {
@@ -322,7 +346,12 @@ FocusScope {
                 cardsNeed: cards.need
                 recharging: !!box.face.scene
                 fontFamily: vt323.name
-                onAskShown: cards.close()
+                // a card asks while the settings show: they close, so it is seen
+                onAskShown: {
+                    cards.close();
+                    if (chat.settingsOpen)
+                        chat.closeSettings();
+                }
                 onSettingsRequested: chat.openSettings()
             }
             WidgetStrip {
@@ -388,10 +417,7 @@ FocusScope {
             modelMenu.open = false;
             composer.focusInput();
         }
-        onSettingsRequested: {
-            modelMenu.open = false;
-            chat.openSettings();
-        }
+        onSettingsRequested: chat.openSettings("brain")
     }
     // the composer's commands, above the field, on its left edge
     SlashMenu {
@@ -434,5 +460,21 @@ FocusScope {
             dictMenu.open = false;
             composer.focusInput();
         }
+    }
+    // the settings page in the chat's place: compact in the Island's sheet, wide in the window
+    Loader {
+        id: settingsView
+        active: chat.settingsOpen
+        z: 100
+        width: parent.width
+        height: chat.windowed ? parent.height : chat.sheetHeight
+        sourceComponent: SettingsPage {
+            store: chat.store
+            compact: !chat.windowed
+            section: chat.settingsSection
+            onClosed: chat.closeSettings()
+            onAskBmo: words => chat.askAboutSettings(words)
+        }
+        onLoaded: (item as SettingsPage).forceActiveFocus()
     }
 }

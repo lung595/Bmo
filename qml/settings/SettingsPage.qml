@@ -28,8 +28,6 @@ FocusScope {
     readonly property var index: Search.prepare(Entries.ENTRIES)
     readonly property var results: searching ? Search.search(index, query) : []
     readonly property var grouped: Search.group(results, Entries.BY_ID)
-    // nothing found and Ask BMO clicked
-    property bool asking: false
     readonly property var current: searching ? {
         "name": "Search",
         "help": "By meaning, in French or English",
@@ -39,7 +37,7 @@ FocusScope {
     // the setting the search brought you to, lit once its section has loaded
     property string pending: ""
     signal closed
-    // Ask BMO: the chat opens with the question in its field
+    // Ask BMO: the words go to him in the chat
     signal askBmo(string question)
 
     // a section (and a row of it) from the rail, a link or the search
@@ -101,7 +99,6 @@ FocusScope {
     }
 
     onQueryChanged: {
-        asking = false;
         glide.stop();
         flick.contentY = 0;
     }
@@ -275,10 +272,8 @@ FocusScope {
                         visible: page.searching
                         query: page.query
                         results: page.results
-                        asking: page.asking
                         onPicked: id => page.open(Entries.BY_ID[id].section, id)
-                        onAsk: page.asking = true
-                        onSend: page.askBmo(page.query.trim())
+                        onAsk: page.askBmo(page.query.trim())
                     }
                     // the section, by its file: only the one shown is made (Brain's and Permissions' need the shell)
                     Loader {

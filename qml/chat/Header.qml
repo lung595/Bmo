@@ -1,9 +1,8 @@
 import QtQuick
-import Quickshell
 import "../common"
 
 // The top of the chat: the timeline, and on its right, so it never covers the rail, back to now, the button
-// that moves Bmo to his own window (or back to the Island), and the settings.
+// that moves Bmo to his own window (or back to the Island), and the settings (they open in the chat's place).
 Item {
     id: header
 
@@ -12,6 +11,7 @@ Item {
     property var controller: null
     signal detachRequested
     signal attachRequested
+    signal settingsRequested
     // a right click on a step of the timeline
     signal exchangeMenuAsked(real at, Item anchor)
 
@@ -49,11 +49,7 @@ Item {
             variant: "outlined"
             icon: "settings"
             Accessible.name: "Settings"
-            onClicked: {
-                if (!header.windowed)
-                    header.controller?.requestCollapse();
-                Quickshell.execDetached(["dms", "ipc", "call", "settings", "openWith", "plugin:heybmo"]);
-            }
+            onClicked: header.settingsRequested()
         }
     }
 }

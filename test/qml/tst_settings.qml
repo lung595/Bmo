@@ -93,7 +93,7 @@ Item {
             island.find("");
             wide.open("general");
             island.open("general");
-            wide.asking = false;
+            wide.asked = "";
             wait(50);
         }
 
@@ -153,15 +153,13 @@ Item {
         }
 
         function test_4_nothing_found_asks_bmo() {
+            wide.asked = "";
             wide.find("zzzqqq");
             compare(wide.results.length, 0);
             verify(root.text(wide, "No setting for “zzzqqq”"));
             test.shot(wide, "w-empty");
+            // Ask BMO: the words go to him in the chat (the page's askBmo)
             mouseClick(root.find(wide, i => i.label === "Ask BMO" && i.visible));
-            verify(wide.asking);
-            verify(root.text(wide, "BMO wants to change a setting"));
-            test.shot(wide, "w-ask");
-            mouseClick(root.find(wide, i => i.label === "Open the chat with it" && i.visible));
             compare(wide.asked, "zzzqqq");
         }
 

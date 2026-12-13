@@ -58,6 +58,7 @@ Item {
         root.chat = item;
         item.showAt(selectedAt);
         item.selectedAtChanged.connect(() => root.selectedAt = item.selectedAt);
+        item.store = settings;
         item.lookRequested.connect(settings.setMotion);
         item.langRequested.connect(settings.setVoiceLang);
         item.chatLangRequested.connect(settings.setChatLang);
@@ -236,8 +237,9 @@ Item {
         // DMS's own window: your transparency and blur settings apply to it
         DFloatingWindow {
             title: "heyBMO"
-            implicitWidth: 720
-            implicitHeight: 528
+            // the settings' wide page needs it; the chat stretches
+            implicitWidth: 960
+            implicitHeight: 640
             visible: true
             onVisibleChanged: if (!visible)
                 root.windowOpen = false
@@ -326,6 +328,13 @@ Item {
         // player's), as JSON
         function music(): string {
             return root.chat ? JSON.stringify(root.chat.musicState()) : "not open";
+        }
+        // dms ipc call heybmo openSettings voice: the settings page at a section, in the open chat's place
+        function openSettings(section: string): string {
+            if (!root.chat)
+                return "not open";
+            root.chat.openSettings(section);
+            return "settings " + root.chat.settingsSection;
         }
         // dms ipc call heybmo getSettings: the settings BMO may change, their values and choices, as JSON (his
         // bmo_settings tool reads it); setSetting <key> <value> changes one (the tool asks the user first)

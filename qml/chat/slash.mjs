@@ -12,7 +12,7 @@ export const COMMANDS = [
     { name: "voice", icon: "record_voice_over", desc: "When BMO speaks aloud" },
     { name: "look", icon: "animation", desc: "Smooth or Spider-Verse" },
     { name: "dico", icon: "menu_book", desc: "Open the dictionary" },
-    { name: "settings", icon: "settings", desc: "heyBMO's page in DMS settings" },
+    { name: "settings", icon: "settings", desc: "BMO's settings, in the chat's place" },
     { name: "clear", icon: "delete_forever", desc: "Erase the whole history, at once" },
 ];
 
