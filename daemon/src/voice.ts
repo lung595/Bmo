@@ -175,11 +175,14 @@ const bare = (s: string) =>
 export const echoed = (t: string, prompt: string): boolean =>
   prompt.split(', ').length >= 3 && bare(t) === bare(prompt);
 
+let takes = 0;
+
 // prompt: the voice dictionary's words (dictionary.ts), so whisper spells them right. The recording is deleted once
 // whisper has read it: the user's voice is not kept.
 export async function transcribe(pcm: Buffer, lang: string, prompt = ''): Promise<string> {
   if (pcm.length < RATE * 2 * 0.3) return ''; // under 0.3 s: a slip of the key
-  const file = join(process.env.XDG_RUNTIME_DIR || '/tmp', 'bmo-voice.wav');
+  // a file per call: a second dictation's whisper can run while the first one's does
+  const file = join(process.env.XDG_RUNTIME_DIR || '/tmp', `bmo-voice-${process.pid}-${++takes}.wav`);
   await writeFile(file, wav(pcm));
   return new Promise<string>((done, fail) => {
     const args = [

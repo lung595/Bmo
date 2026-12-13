@@ -56,7 +56,7 @@ test('every copy goes; what BMO keeps of the user, other projects and memory/ st
     `claude/projects/${project}/${ID(1)}/tool-results/r.txt`,
     `cache/claude-cli-nodejs/${project}/mcp-logs-bmo-pc/2026-12-12.jsonl`,
     'run/heybmo-paste-1797000000000000000.png',
-    'run/bmo-voice.wav',
+    'run/bmo-voice-123-1.wav',
     'tmp/bmo-shot-a1b2c3/window.png',
   ];
   const kept = [

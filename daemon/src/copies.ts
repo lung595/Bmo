@@ -61,7 +61,7 @@ export async function eraseCopies(at: Places = places()): Promise<void> {
     // claude's logs of which tool BMO called when
     removeIn(join(at.cliCache, project), (n) => n.startsWith('mcp-logs-')),
     // the pictures pasted in the chat (Composer.qml) and a dictation's recording (voice.ts)
-    removeIn(at.runtime, (n) => n.startsWith('heybmo-paste-') || n === 'bmo-voice.wav'),
+    removeIn(at.runtime, (n) => n.startsWith('heybmo-paste-') || /^bmo-voice.*\.wav$/.test(n)),
     // a window's screenshot whose server died before it cleaned up (mcp/src/tools/windows.ts)
     removeIn(at.tmp, (n) => n.startsWith('bmo-shot-')),
   ]);
