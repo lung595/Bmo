@@ -75,6 +75,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - BMO knows this PC: a short profile (Fedora and kernel, CPU, RAM, GPU, screens, sound outputs, paired Bluetooth devices, saved connections, printers, folders, packages, DMS's IPC targets; no serial, no secret) made at the daemon's start in `~/.local/share/heybmo/knowledge/pc.md` goes in his prompt, with a line on where to look first for each kind of question. He thinks in English and answers in your language.
 - BMO offers to remember what lasts (a preference, a habit, the name you give a device): one line, kept only if you say yes on the card, in his prompt from the next conversation; he forgets a line the same way.
 - Settings › Brain › Speed: Quick commands, Knows this PC, Automatic model and the small model.
+- Three more skills of his own: network (joining Wi-Fi, a fixed IP address, DNS, VPN, why the internet does not work), printer (a printer that does not print, the queue, adding one) and backup (rsync to an external disk, checking, restoring; never a delete).
 
 ### Fixed
 
