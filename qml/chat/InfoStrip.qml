@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Shapes
 import qs.Services
@@ -25,10 +27,14 @@ Item {
         height: 34
         spacing: 16
         Repeater {
-            model: Exchanges.statSegments(strip.client.shown, strip.client.exchanges)
+            id: segs
+            readonly property var list: Exchanges.statSegments(strip.client.shown, strip.client.exchanges)
+            // by count: a streamed token leaves the segments (and the ring's Shape) in place
+            model: list.length
             Item {
                 id: seg
-                required property var modelData
+                required property int index
+                readonly property var modelData: segs.list[index]
                 anchors.verticalCenter: parent.verticalCenter
                 width: segRow.implicitWidth
                 height: 20

@@ -18,11 +18,12 @@ Column {
     spacing: 4
 
     Repeater {
-        model: body.parts
+        // by count: a delta changes the parts in place, the delegates stay (an array model rebuilds them all)
+        model: body.parts.length
         Column {
             id: part
-            required property var modelData
             required property int index
+            readonly property var modelData: body.parts[index] ?? ({})
             width: body.width
             Text {
                 id: replyText
