@@ -130,6 +130,8 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
     const f = join(await mkdtemp(join(tmpdir(), 'bmo-')), 'notes.txt');
     await writeFile(f, 'salut');
     assert.equal(textOf(await c.callTool({ name: 'read_file', arguments: { path: f } })), 'salut');
+    // a file that never ends is read only as far as the model gets
+    assert.match(textOf(await c.callTool({ name: 'read_file', arguments: { path: '/dev/zero' } })), /\[… cut\]$/);
     await writeFile(join(f, '..', '.env'), 'A=1');
     assert.match(textOf(await c.callTool({ name: 'read_file', arguments: { path: join(f, '..', '.env') } })), /Denied/);
     assert.match(

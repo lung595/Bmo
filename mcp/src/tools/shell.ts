@@ -1,7 +1,7 @@
 // The terminal and files. What runs at once and what waits for the user's yes is the gate's call (safety/gate.ts:
 // the trust level of Settings › Approvals, read-only programs, the always-allowed kinds, private places); either
 // way the command shows in the chat as a row with its output, and what goes back to the model is masked.
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, open, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -14,6 +14,17 @@ import { decideRead, decideShell, decideWrite } from '../safety/gate.ts';
 
 const HOME = homedir();
 const expand = (p: string) => resolve(p.replace(/^~(?=\/|$)/, HOME));
+
+// A file's first 64 KB, more than the model is given: a huge log or /dev/zero is never read whole
+async function head(p: string): Promise<string> {
+  const f = await open(p);
+  try {
+    const { buffer, bytesRead } = await f.read({ buffer: Buffer.alloc(64 << 10) });
+    return buffer.toString('utf8', 0, bytesRead);
+  } finally {
+    await f.close();
+  }
+}
 
 export function registerShell(s: McpServer): void {
   s.registerTool(
@@ -84,7 +95,7 @@ export function registerShell(s: McpServer): void {
         d.auto,
       );
       if (!yes) return refused;
-      return readFile(p, 'utf8').then(
+      return head(p).then(
         (t) => {
           io?.done(0);
           return text(t);
