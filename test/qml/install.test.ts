@@ -164,6 +164,23 @@ test('each row says where it is and offers the way out that fits', async () => {
   assert.equal(I.rowView(c, s.half.rows).action, 'claude');
 });
 
+test('a helper nothing needs any more does not count: the build tools once whisper.cpp is built', async () => {
+  const s = (await states()) as Record<string, any>;
+  const rows = s.ready.rows.map((r: any) => (r.id === 'build' || r.id === 'uv' ? { ...r, status: 'missing' } : r));
+  assert.ok(I.capOf(rows, 'dictation').ready, 'whisper.cpp is built: dictation is ready');
+  assert.equal(
+    I.rowView(
+      rows.find((r: any) => r.id === 'build'),
+      rows,
+    ).note,
+    'Not needed now',
+  );
+  assert.equal(I.summary({ ...s.ready, rows }).title, 'BMO has everything');
+  // whisper.cpp still to build: the tools count again
+  const fresh = s.fresh.rows;
+  assert.ok(I.capOf(fresh, 'dictation').missing.includes('build'));
+});
+
 test('a package the manager does not know: all or nothing, the others offered, the line as it came', async () => {
   const s = (await states()) as Record<string, InstallState>;
   const w = I.sysWords(s.pkg.sysErr, s.pkg.rows);

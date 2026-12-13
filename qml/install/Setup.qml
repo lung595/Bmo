@@ -38,6 +38,8 @@ Item {
     // the brain picked, Claude by default when its command is here
     readonly property string brain: brainPick || setup.brain || (row("claude")?.status === "ok" ? "claude" : "")
     readonly property var row: id => (st?.rows ?? []).find(r => r.id === id) ?? null
+    // what dictation still needs: whisper.cpp and its model, the build tools only while whisper.cpp is not built
+    readonly property var dictRows: ["whisper", "wmodel"].map(id => row(id)).filter(r => r && Install.wants(r)).concat(row("whisper") && Install.wants(row("whisper")) && row("build") && Install.wants(row("build")) ? [row("build")] : [])
     readonly property bool expressiveHere: !!row("expressive") && row("expressive").status !== "na"
 
     function answer(o) {
@@ -340,12 +342,12 @@ Item {
                 M3Text {
                     visible: guide.step === "dictation"
                     width: parent.width
-                    text: "Hold Space and talk: BMO writes what you say, on this PC. " + Install.size(["build", "whisper", "wmodel"].map(id => guide.row(id)).filter(r => r && Install.wants(r)).reduce((n, r) => n + r.dl, 0)) + ", " + Install.about(["build", "whisper", "wmodel"].map(id => guide.row(id)).filter(r => r && Install.wants(r)).reduce((n, r) => n + r.secs, 0)) + "."
+                    text: guide.dictRows.length ? "Hold Space and talk: BMO writes what you say, on this PC. " + Install.size(guide.dictRows.reduce((n, r) => n + r.dl, 0)) + ", " + Install.about(guide.dictRows.reduce((n, r) => n + r.secs, 0)) + "." : "Ready. Hold Space and talk: BMO writes what you say, on this PC."
                     color: M3E.color.onSurfaceVariant
                     wrapMode: Text.Wrap
                 }
                 M3Text {
-                    visible: guide.step === "dictation" && !!guide.row("build") && Install.wants(guide.row("build"))
+                    visible: guide.step === "dictation" && guide.dictRows.some(r => r.id === "build")
                     width: parent.width
                     text: guide.st && Install.runsRoot(guide.st.env) ? "Built for your graphics card: its build tools ask your password once, at the end." : "Built here, with build tools you install your way: their list comes at the end."
                     role: M3E.type.bodySmall
@@ -353,7 +355,7 @@ Item {
                     wrapMode: Text.Wrap
                 }
                 M3Text {
-                    visible: guide.step === "dictation" && !guide.st?.env.vulkan
+                    visible: guide.step === "dictation" && guide.dictRows.length > 0 && !guide.st?.env.vulkan
                     width: parent.width
                     text: "No graphics card BMO can use: it runs on the processor, about 2 s a sentence."
                     role: M3E.type.bodySmall
@@ -475,7 +477,7 @@ Item {
                 M3Text {
                     visible: guide.step === "local"
                     width: parent.width
-                    text: "BMO fetches llama.cpp into your home folder; you pick a model after, in Settings › Local AI."
+                    text: guide.row("engine")?.status === "ok" ? "Ready: llama.cpp is here. Its models are in Settings › Local AI." : "BMO fetches llama.cpp into your home folder; you pick a model after, in Settings › Local AI."
                     color: M3E.color.onSurfaceVariant
                     wrapMode: Text.Wrap
                 }

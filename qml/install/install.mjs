@@ -46,8 +46,16 @@ const WANTS = ["missing", "failed", "paused", "sched"];
 // the row still needs something done (the daemon's plan.ts says the same)
 export const wants = (r) => WANTS.includes(r.status);
 // the rows a card's readiness counts: not the expressive voice (asked for on its own), nothing not for this PC,
-// nothing BMO only looks for (claude)
-export const counts = (r) => !r.big && r.status !== "na" && r.kind !== "ext";
+// nothing BMO only looks for (claude), and no helper nothing still needs
+export function counts(r, rows) {
+    return !r.big && r.status !== "na" && r.kind !== "ext" && !spare(r, rows);
+}
+// rows that are only there for others: the build tools (whisper.cpp) and uv (the voices)
+const HELPERS = ["build", "uv"];
+// a helper whose items are all there (whisper.cpp built, the voice in its venv): missing, it misses nothing
+function spare(r, rows) {
+    return HELPERS.includes(r.id) && !rows.some((o) => o.needs?.includes(r.id) && o.status !== "ok" && counts(o, rows));
+}
 
 // Sizes as the page writes them: 96 MB, 9.6 GB, 2.8 TB
 export function size(mb) {
@@ -72,7 +80,7 @@ const nameOf = (rows, id) => byId(rows, id)?.name ?? id;
 // A card: its rows, ready (every counted row there), what it misses (ids), a row that needs the user, one that runs
 export function capOf(rows, cap) {
     const mine = rows.filter((r) => r.cap === cap);
-    const counted = mine.filter(counts);
+    const counted = mine.filter((r) => counts(r, rows));
     const missing = counted.filter(wants).map((r) => r.id);
     const failed = mine.some((r) => r.status === "failed");
     const running = mine.some((r) => ["running", "queued", "wait"].includes(r.status));
@@ -151,7 +159,7 @@ export function summary(st) {
             },
             capOf(st.rows, c.id),
         ),
-    ).filter((c) => c.rows.some(counts));
+    ).filter((c) => c.rows.some((r) => counts(r, st.rows)));
     const ready = caps.filter((c) => c.ready).length;
     const left = caps.filter((c) => !c.ready && c.missing.length);
     const ids = flat(left.map((c) => c.missing));
@@ -192,6 +200,7 @@ const view = (icon, tone, note, action) => ({
 // A row as the page shows it: its icon, tone (ok, todo, run, err, na), the words on its right, and its button
 // (install, resume, retry, again, cpu, unschedule, claude, cancel), or none
 export function rowView(r, rows) {
+    if (wants(r) && spare(r, rows)) return view("check", "na", "Not needed now", "");
     switch (r.status) {
         case "ok":
             return view("check_circle", "ok", "Installed", "");
@@ -435,7 +444,7 @@ export function listLines(st) {
     const s = st.setup,
         rows = st.rows;
     const line = (name, ids, asked) => {
-        const mine = ids.map((id) => byId(rows, id)).filter((r) => r);
+        const mine = ids.map((id) => byId(rows, id)).filter((r) => r && !(wants(r) && spare(r, rows)));
         const run = mine.find((r) => r.status === "running");
         const sysLeft = mine.some((r) => r.kind === "sys" && wants(r));
         const begun = mine.some((r) => r.status === "ok" || r.status === "paused");
