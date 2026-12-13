@@ -18,7 +18,7 @@ export function registerMemory(s: McpServer): void {
     'memory',
     {
       description:
-        'Offer to remember something lasting the user told you (a preference, a habit, a name they use for a device), as one short English line; or forget one of the lines under "What the user asked you to remember". The user says yes or no on a card. Never for a one-off request, never a secret.',
+        'Rarely, offer to remember something clearly lasting the user told you about themselves (a preference, a habit, a name they use for a device), as one short English line; or forget one of the lines under "What the user asked you to remember". The user says yes or no on a card. Never for a one-off request, never a secret.',
       inputSchema: {
         action: z.enum(['remember', 'forget']),
         fact: z.string().min(3).max(200).describe('remember: the line; forget: the line as it is listed'),
