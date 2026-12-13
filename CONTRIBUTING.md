@@ -36,7 +36,8 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
   (`daemon/test/install-fake.ts`): never let a test run pkexec or a package manager.
 - `dms ipc call heybmo mini state` prints BMO in the bar's state as JSON; `mini react:notify|music|reminder|reply`,
   `think:on`, `sleep:on|off|auto`, `standby`, `seen`, `style:pixel`, `island:on` (in memory only), `snap:<dir>`
-  (his faces as PNGs) and `drop:x,y` (his window opens there) test him without a notification or a model;
+  (his faces as PNGs) and `drop:x,y[,screen]` (his window opens there; x,y on that screen, or past its edge onto
+  another, as the bar gives them) test him without a notification or a model;
   `openSettings bar` then `snap <path>` shows his settings' section.
 - `BMO_VOICE_VOLUME=0` (or `BMO_VOICE_TARGET=<sink>`) in the daemon's environment keeps his voice silent while you test.
 - The expressive voice's knobs: `BMO_VOICE_EXPRESSIVE` (`hybrid-bmo`, `hybrid-fish`, `m3`, `fish`; the daemon passes Settings' one), `BMO_VOICE_RVC=1` (RVC on M3's sentences), `BMO_VOICE_RETRIES` (2),

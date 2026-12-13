@@ -163,3 +163,38 @@ export function moveAt(name, ms, pixel, cell) {
         snap = (v) => Math.ceil(v / c - 0.5) * c || 0;
     return { x: snap(pose.x), y: snap(pose.y), s: 1, r: 0 };
 }
+
+// The screen under a point given on screen `from` (the bar's: the pointer stays the bar's while he is held, so a
+// point on another screen comes outside it), in the compositor's space (screens: [{name, x, y, width, height}],
+// logical), else the nearest one, and the point on it; null without screens
+export function screenAt(screens, from, x, y) {
+    const o = screens.find((s) => s.name === from) ?? { x: 0, y: 0 };
+    const gx = o.x + x,
+        gy = o.y + y;
+    let best = null,
+        far = Infinity;
+    for (const s of screens) {
+        const dx = Math.max(s.x - gx, 0, gx - (s.x + s.width - 1)),
+            dy = Math.max(s.y - gy, 0, gy - (s.y + s.height - 1)),
+            d = dx * dx + dy * dy;
+        if (d < far) {
+            far = d;
+            best = s;
+        }
+    }
+    return best && { screen: best.name, x: gx - best.x, y: gy - best.y };
+}
+
+// His window dropped there: on the screen under the pointer, its top centre under it, all of it on that screen
+// (size: the window's {width, height})
+export function dropPlace(screens, from, x, y, size) {
+    const on = screenAt(screens, from, x, y);
+    if (!on) return null;
+    const s = screens.find((s) => s.name === on.screen),
+        keep = (v, most) => Math.round(Math.max(0, Math.min(v, most)));
+    return {
+        screen: on.screen,
+        x: keep(on.x - size.width / 2, s.width - size.width),
+        y: keep(on.y - 24, s.height - size.height),
+    };
+}

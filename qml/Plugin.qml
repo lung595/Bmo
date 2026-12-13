@@ -8,6 +8,7 @@ import qs.Services
 import qs.Widgets
 import "common/recharge.mjs" as Recharge
 import "mini"
+import "mini/mini.mjs" as Mini
 import "settings"
 import "settings/entries.mjs" as Entries
 import "install"
@@ -267,8 +268,13 @@ Item {
             pickAt = Qt.point(xy[0] || 0, xy[1] || 0);
             pickOut = xy[2] === 1;
         } else if (what === "drop") {
-            const xy = arg.split(",").map(Number);
-            pickDrop(null, xy[0] || 0, xy[1] || 0);
+            // x,y on a screen (his first face's by default), as the bar gives them while he is held
+            const a = arg.split(",");
+            pickDrop({
+                "screen": {
+                    "name": a[2] || (p.faces[0]?.screen?.name ?? "")
+                }
+            }, Number(a[0]) || 0, Number(a[1]) || 0);
         }
         return JSON.stringify({
             "faces": p.faces.length,
@@ -316,14 +322,29 @@ Item {
     }
     // The pick-up: BMO held 150 ms and dragged; dropped away from his place, his window opens where he lands
     property var picked: null
+    // the screen under the pointer and the pointer on it: he follows it onto another screen
+    property var pickScreen: null
     property point pickAt
     property bool pickOut: false
+    // the screens in the compositor's space, as mini.mjs takes them
+    function screenList() {
+        return Quickshell.screens.map(s => ({
+                    "name": s.name,
+                    "x": s.x,
+                    "y": s.y,
+                    "width": s.width,
+                    "height": s.height
+                }));
+    }
     function pickUp(face) {
         picked = face;
+        pickScreen = face.screen;
         pickOut = false;
     }
     function pickMove(face, x, y) {
-        pickAt = Qt.point(x, y);
+        const on = Mini.screenAt(screenList(), face.screen?.name ?? "", x, y);
+        pickScreen = Quickshell.screens.find(s => s.name === on?.screen) ?? face.screen;
+        pickAt = on ? Qt.point(on.x, on.y) : Qt.point(x, y);
         pickOut = face.out;
     }
     function pickBack() {
@@ -332,15 +353,16 @@ Item {
     function pickDrop(face, x, y) {
         picked = null;
         detach();
-        // the window's top centre under the pointer (niri places a floating window in its output's coordinates)
-        placeWindow.target = Qt.point(Math.max(0, Math.round(x - 360)), Math.max(0, Math.round(y - 24)));
+        // where he was dropped, on his screen (a drop on another one comes outside it): placed once niri lists it
+        placeWindow.from = face?.screen?.name ?? "";
+        placeWindow.at = Qt.point(x, y);
         placeWindow.tries = 0;
         placeWindow.restart();
     }
     LazyLoader {
         active: !!root.picked
         PickUp {
-            screen: root.picked?.screen ?? null
+            screen: root.pickScreen ?? root.picked?.screen ?? null
             at: root.pickAt
             out: root.pickOut
             style: settings.miniStyle
@@ -351,30 +373,47 @@ Item {
     // once the window is mapped, niri moves it there
     Timer {
         id: placeWindow
-        property point target
+        property string from
+        property point at
         property int tries: 0
         interval: 150
         onTriggered: findWindow.running = true
     }
     Process {
         id: findWindow
-        command: ["niri", "msg", "-j", "windows"]
+        // the windows, then the workspaces (which screen each is on), one JSON line each
+        command: ["sh", "-c", "niri msg -j windows && niri msg -j workspaces"]
         stdout: StdioCollector {
             onStreamFinished: {
-                let w = null;
+                let w = null, output = "";
                 try {
-                    w = JSON.parse(text).find(w => w.title === "heyBMO" && w.pid === Quickshell.processId);
+                    const [windows, spaces] = text.trim().split("\n").map(l => JSON.parse(l));
+                    w = windows.find(w => w.title === "heyBMO" && w.pid === Quickshell.processId);
+                    output = spaces.find(s => s.id === w?.workspace_id)?.output ?? "";
                 } catch (e) {}
                 if (!w) {
                     if (++placeWindow.tries < 12)
                         placeWindow.restart();
                     return;
                 }
+                const size = w.layout?.window_size ?? [960, 640];
+                const to = Mini.dropPlace(root.screenList(), placeWindow.from, placeWindow.at.x, placeWindow.at.y, {
+                    "width": size[0],
+                    "height": size[1]
+                });
+                if (!to)
+                    return;
+                // niri opens it on the screen in focus: first to the screen he was dropped on, then in its place there
+                if (output && output !== to.screen && ++placeWindow.tries < 12) {
+                    Quickshell.execDetached(["niri", "msg", "action", "move-window-to-monitor", "--id", String(w.id), to.screen]);
+                    placeWindow.restart();
+                    return;
+                }
                 // niri's absolute place counts from the working area (under the bar): move by the difference from
                 // where the window is on its screen instead
                 const p = w.layout?.tile_pos_in_workspace_view, by = v => (v < 0 ? "" : "+") + v;
-                const to = p ? [by(Math.round(placeWindow.target.x - p[0])), by(Math.round(placeWindow.target.y - p[1]))] : [placeWindow.target.x, placeWindow.target.y];
-                Quickshell.execDetached(["niri", "msg", "action", "move-floating-window", "--id", String(w.id), "--x=" + to[0], "--y=" + to[1]]);
+                const xy = p ? [by(Math.round(to.x - p[0])), by(Math.round(to.y - p[1]))] : [to.x, to.y];
+                Quickshell.execDetached(["niri", "msg", "action", "move-floating-window", "--id", String(w.id), "--x=" + xy[0], "--y=" + xy[1]]);
             }
         }
     }
@@ -522,8 +561,8 @@ Item {
         }
         // dms ipc call heybmo mini state | react:notify|music|reminder|reply | think:on|off | sleep:on|off|auto |
         // standby | hover:on|off | seen | snap:<dir> | style:smooth|pixel | island:on|off | side:left|right |
-        // screens:all|active | pick:x,y[,1]|off | drop:x,y (his window opens there): BMO in the bar and the Island,
-        // for tests (his state as JSON)
+        // screens:all|active | pick:x,y[,1]|off | drop:x,y[,screen] (his window opens there): BMO in the bar and the
+        // Island, for tests (his state as JSON)
         function mini(cmd: string): string {
             return root.miniCommand(cmd);
         }

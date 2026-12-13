@@ -3,7 +3,18 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { asleep, DEFAULT_KINDS, KINDS, kindOf, moveAt, nextChange, reacts, signOf } from '../../qml/mini/mini.mjs';
+import {
+  asleep,
+  DEFAULT_KINDS,
+  dropPlace,
+  KINDS,
+  kindOf,
+  moveAt,
+  nextChange,
+  reacts,
+  screenAt,
+  signOf,
+} from '../../qml/mini/mini.mjs';
 import { COLS, FACES, ROWS, SIGNS } from '../../qml/mini/pixel.mjs';
 import { DEFAULTS } from '../../qml/settings/defaults.mjs';
 
@@ -28,6 +39,33 @@ test('mini: he reacts to the kinds checked, to reminders and to anything urgent'
   assert.equal(reacts({ app: 'Spotify', urgent: true }, DEFAULT_KINDS), true);
   assert.equal(reacts({ app: 'Sands' }, []), true);
   assert.equal(reacts({ app: 'Vesktop' }, []), false);
+});
+
+test('mini: dropped on another screen, his window opens on that one, whole and under the pointer', () => {
+  // as here: HDMI-A-1 at 1x above DP-2 at 1.5x, both 2560 x 1440 logical
+  const screens = [
+    { name: 'HDMI-A-1', x: 0, y: 0, width: 2560, height: 1440 },
+    { name: 'DP-2', x: 0, y: 1440, width: 2560, height: 1440 },
+  ];
+  const size = { width: 960, height: 640 };
+  // on his own screen
+  assert.deepEqual(screenAt(screens, 'DP-2', 1280, 500), { screen: 'DP-2', x: 1280, y: 500 });
+  assert.deepEqual(dropPlace(screens, 'DP-2', 1280, 500, size), { screen: 'DP-2', x: 800, y: 476 });
+  // dragged up from DP-2's bar onto HDMI-A-1: the point comes above DP-2
+  assert.deepEqual(screenAt(screens, 'DP-2', 1280, -300), { screen: 'HDMI-A-1', x: 1280, y: 1140 });
+  assert.deepEqual(dropPlace(screens, 'DP-2', 1280, -300, size), { screen: 'HDMI-A-1', x: 800, y: 800 });
+  // and back down from HDMI-A-1's bar, near a corner: kept whole on DP-2
+  assert.deepEqual(dropPlace(screens, 'HDMI-A-1', 2550, 1450, size), { screen: 'DP-2', x: 1600, y: 0 });
+  // side by side, of different heights: a drop in the gap under the small one goes to the nearest
+  const side = [
+    { name: 'A', x: 0, y: 0, width: 1920, height: 1080 },
+    { name: 'B', x: 1920, y: 0, width: 1280, height: 720 },
+  ];
+  assert.equal(screenAt(side, 'A', 2600, 900).screen, 'B');
+  assert.equal(screenAt(side, 'A', 1900, 900).screen, 'A');
+  assert.deepEqual(dropPlace(side, 'B', -100, 50, size), { screen: 'A', x: 960, y: 26 });
+  // no screens (DMS starting): nothing
+  assert.equal(dropPlace([], 'DP-2', 10, 10, size), null);
 });
 
 const at = (h: number, m = 0) => new Date(2026, 11, 13, h, m, 0, 0);
