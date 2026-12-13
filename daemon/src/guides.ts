@@ -25,13 +25,14 @@ import {
   type TargetGuide,
   TIMER_FALLBACK,
 } from '../../shared/guides.ts';
-import type { Run } from './knowledge.ts';
 import { claudeEnv } from './session.ts';
 
 // A model that summarises a doc (one call); null when none could
 export type Summarise = (prompt: string) => Promise<string | null>;
 
-const run: Run = (cmd, args) =>
+// A command's output, '' when it fails or is missing (tests give a fake)
+export type Run = (cmd: string, args: string[]) => Promise<string>;
+export const run: Run = (cmd, args) =>
   new Promise((done) => execFile(cmd, args, { timeout: 5000, maxBuffer: 4 << 20 }, (e, out) => done(e ? '' : out)));
 
 export const pluginsDir = (): string => join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'dms/plugins');
@@ -76,7 +77,7 @@ export const clean = (s: string, home = homedir()): string =>
     .join('~')
     .replace(/\/home\/[^/\s]+/g, '~');
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
-const read = (p: string) => readFile(p, 'utf8').catch(() => '');
+export const read = (p: string): Promise<string> => readFile(p, 'utf8').catch(() => '');
 
 // ── The QML sources ──
 

@@ -5,26 +5,19 @@
 // screens), read with read_file when needed. guides.json holds the PC guides (guides.ts): his prompt lists their
 // targets, the dms_ipc tool reads one. prefs.md holds the memories the user accepted on a card (bmo-pc's memory tool).
 // Never a secret: no password, key or serial number, and home is ~.
-import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rename, writeFile } from 'node:fs/promises';
 import { cpus, homedir, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { readGuides } from '../../shared/guides.ts';
 import { knowledgeDir } from '../../shared/skills.ts';
-import { promptLines } from './guides.ts';
+import { promptLines, type Run, read, run } from './guides.ts';
 
-export { knowledgeDir };
+export type { Run };
 
 // What each part of the prompt may weigh at most, in characters (about four per token)
 const PROFILE_MAX = 2400;
 const PREFS_MAX = 1600;
-
-// A command's output, '' when it fails or is missing (tests give a fake)
-export type Run = (cmd: string, args: string[]) => Promise<string>;
-const run: Run = (cmd, args) =>
-  new Promise((done) => execFile(cmd, args, { timeout: 5000, maxBuffer: 4 << 20 }, (e, out) => done(e ? '' : out)));
-const read = (p: string) => readFile(p, 'utf8').catch(() => '');
 
 const tilde = (s: string) => s.split(homedir()).join('~');
 
@@ -87,7 +80,6 @@ export async function buildProfile(r: Run = run, home = homedir()): Promise<{ sh
     line('Folders', folders),
     `- Packages: dnf${dnf ? ` (dnf5 ${dnf.trim()})` : ''}, flatpak (${apps} apps), fwupd for firmware`,
   ]
-    .filter(Boolean)
     .map(tilde)
     .join('\n')
     .slice(0, PROFILE_MAX);
