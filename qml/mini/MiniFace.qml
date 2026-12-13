@@ -32,6 +32,11 @@ Item {
     property real lookY: 0
     // the pointer: hovered, held (pressed 150 ms), out (pulled away from his place)
     readonly property bool hovered: area.containsMouse
+    // the pointer moved on him since it came (one that arrives without moving, from another screen or as the bar
+    // appears under it, has not)
+    property bool stirred: false
+    // the backlight starting to glow, 0 to 1, as a hover is about to wake him (MiniBmo)
+    property real hint: 0
     property bool held: false
     property bool out: false
 
@@ -284,7 +289,8 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: 3.6 * mini.unit
-            color: Qt.rgba(mini.dark.r + (mini.screenLit.r - mini.dark.r) * mini.glow, mini.dark.g + (mini.screenLit.g - mini.dark.g) * mini.glow, mini.dark.b + (mini.screenLit.b - mini.dark.b) * mini.glow, 1)
+            readonly property real light: Math.max(mini.glow, mini.hint)
+            color: Qt.rgba(mini.dark.r + (mini.screenLit.r - mini.dark.r) * light, mini.dark.g + (mini.screenLit.g - mini.dark.g) * light, mini.dark.b + (mini.screenLit.b - mini.dark.b) * light, 1)
             border.width: 1.6 * mini.unit
             border.color: mini.outline
         }
@@ -426,6 +432,7 @@ Item {
         id: area
 
         property point down
+        property point entry
         property bool cancelled: false
 
         anchors.fill: parent
@@ -434,6 +441,8 @@ Item {
         cursorShape: mini.held ? Qt.ClosedHandCursor : Qt.PointingHandCursor
         onPositionChanged: mouse => {
             const dx = mouse.x - down.x, dy = mouse.y - down.y, far = Math.hypot(dx, dy);
+            if (!mini.stirred && Math.hypot(mouse.x - entry.x, mouse.y - entry.y) >= 2)
+                mini.stirred = true;
             if (!pressed) {
                 const cx = mouse.x - width / 2, cy = mouse.y - height / 2, d = Math.hypot(cx, cy) || 1, k = Math.min(1, d / 14);
                 mini.lookX = cx / d * k;
@@ -451,11 +460,18 @@ Item {
                 mini.out = true;
             mini.dragged(mapToItem(null, mouse.x, mouse.y));
         }
-        onContainsMouseChanged: if (!containsMouse && !pressed) {
-            mini.lookX = 0;
-            mini.lookY = 0;
+        onContainsMouseChanged: {
+            entry = Qt.point(mouseX, mouseY);
+            if (containsMouse)
+                return;
+            mini.stirred = false;
+            if (!pressed) {
+                mini.lookX = 0;
+                mini.lookY = 0;
+            }
         }
         onPressed: mouse => {
+            mini.stirred = true;
             down = Qt.point(mouse.x, mouse.y);
             cancelled = false;
             hold.restart();

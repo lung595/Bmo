@@ -33,10 +33,51 @@ MiniFace {
         counted = on;
         presence.hovers += on ? 1 : -1;
     }
-    onHoveredChanged: {
-        if (hovered && presence && !presence.lit)
-            play("wake");
-        count(hovered);
+    // Waking him by hover takes a deliberate rest of the pointer (Settings › Bar & Island › Wake on hover, 0.6 s by
+    // default; -1: a click only). It starts when the pointer moves on him, his backlight starts to glow as it fills,
+    // and leaving cancels it: a pointer passing by, or arriving without moving, does not wake him. Lit, the pointer
+    // counts at once and keeps him awake. A click wakes him at once.
+    readonly property int wakeDelay: plugin?.store.miniWakeDelay ?? 600
+    readonly property bool resting: hovered && stirred
+    property real dwell: 0
+    hint: dwell * 0.45
+    function settleHover() {
+        if (!resting) {
+            dwelling.stop();
+            if (dwell > 0)
+                undwell.start();
+            count(false);
+            return;
+        }
+        if (presence?.lit ?? true) {
+            dwelling.stop();
+            count(true);
+            return;
+        }
+        if (wakeDelay < 0 || dwelling.running)
+            return;
+        undwell.stop();
+        dwelling.duration = Math.max(1, wakeDelay * (1 - dwell));
+        dwelling.start();
+    }
+    onRestingChanged: settleHover()
+    NumberAnimation {
+        id: dwelling
+        target: bmo
+        property: "dwell"
+        to: 1
+        easing.type: Easing.InQuad
+        onFinished: if (bmo.resting) {
+            bmo.play("wake");
+            bmo.count(true);
+        }
+    }
+    NumberAnimation {
+        id: undwell
+        target: bmo
+        property: "dwell"
+        to: 0
+        duration: 150
     }
     function register() {
         if (registered === presence)
@@ -59,9 +100,16 @@ MiniFace {
         function onMoveSeqChanged() {
             bmo.play(bmo.presence.move);
         }
+        // an event woke him while the pointer rests on him: it counts now
+        function onLitChanged() {
+            bmo.settleHover();
+        }
     }
 
-    onClicked: plugin?.openFromMini()
+    onClicked: {
+        presence?.wake();
+        plugin?.openFromMini();
+    }
     onPickedUp: plugin?.pickUp(bmo)
     onDragged: at => plugin?.pickMove(bmo, origin.x + at.x, origin.y + at.y)
     onDropped: at => plugin?.pickDrop(bmo, origin.x + at.x, origin.y + at.y)

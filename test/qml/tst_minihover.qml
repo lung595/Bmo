@@ -1,0 +1,152 @@
+import QtQuick
+import QtTest
+import "../../qml/mini"
+
+// BMO in the bar woken by hover (MiniBmo): the pointer must rest on him (0.6 s here), his backlight starting to
+// glow meanwhile; a pass, a pointer arriving without moving, or one leaving early does not wake him. Run by
+// qmltestrunner (mini.test.ts).
+Item {
+    id: root
+
+    width: 200
+    height: 120
+
+    // the plugin's presence as BMO's faces see it
+    QtObject {
+        id: fakePresence
+        property bool awake: false
+        property int hovers: 0
+        readonly property bool lit: awake || hovers > 0
+        property var faces: []
+        property string shownFace: "idle"
+        property string sign: ""
+        property int dots: 3
+        property bool asleep: false
+        property string move: ""
+        property int moveSeq: 0
+        property int woken: 0
+        // times he lit up
+        property int lits: 0
+        onLitChanged: if (lit)
+            lits++
+        function wake() {
+            woken++;
+            awake = true;
+        }
+    }
+    QtObject {
+        id: fakePlugin
+        readonly property var presence: fakePresence
+        property var store: ({
+                "miniWakeDelay": 600,
+                "miniStyle": "smooth",
+                "comic": false
+            })
+        property int opened: 0
+        function openFromMini() {
+            opened++;
+        }
+    }
+
+    MiniBmo {
+        id: bmo
+        x: 80
+        y: 40
+        width: 34
+        height: 28
+        plugin: fakePlugin
+    }
+
+    TestCase {
+        name: "MiniHover"
+        when: windowShown
+
+        function init() {
+            mouseMove(root, 5, 5);
+            fakePresence.awake = false;
+            fakePresence.hovers = 0;
+            fakePresence.woken = 0;
+            fakePresence.lits = 0;
+            fakePlugin.opened = 0;
+            fakePlugin.store = {
+                "miniWakeDelay": 600,
+                "miniStyle": "smooth",
+                "comic": false
+            };
+            wait(200);
+            compare(bmo.dwell, 0);
+        }
+
+        // across him in a few moves, as on the way to another screen
+        function test_a_pass_does_not_wake() {
+            for (let x = 70; x <= 125; x += 6)
+                mouseMove(root, x, 54, 8);
+            mouseMove(root, 150, 54);
+            wait(800);
+            compare(fakePresence.lits, 0, "never lit, not even for a moment");
+            compare(bmo.dwell, 0);
+        }
+
+        // the pointer comes to rest on him: the backlight starts to glow, then he wakes
+        function test_a_rest_wakes_him_with_a_hint() {
+            mouseMove(root, 95, 52);
+            mouseMove(root, 98, 54);
+            wait(300);
+            verify(bmo.dwell > 0 && bmo.dwell < 1, "half way: " + bmo.dwell);
+            verify(bmo.hint > 0, "the backlight starts to glow");
+            compare(fakePresence.hovers, 0);
+            tryCompare(fakePresence, "hovers", 1, 600);
+            verify(fakePresence.lit);
+        }
+
+        // leaving before the time cancels it
+        function test_leaving_early_cancels() {
+            mouseMove(root, 95, 52);
+            mouseMove(root, 98, 54);
+            wait(350);
+            mouseMove(root, 150, 54);
+            wait(700);
+            compare(fakePresence.lits, 0);
+            compare(bmo.dwell, 0);
+        }
+
+        // arriving on him without moving (another screen, the bar appearing under it) does not count
+        function test_arriving_still_does_not_count() {
+            mouseMove(root, 97, 53);
+            wait(900);
+            compare(fakePresence.lits, 0);
+        }
+
+        // awake, the pointer counts at once and keeps him awake
+        function test_lit_counts_at_once() {
+            fakePresence.awake = true;
+            mouseMove(root, 95, 52);
+            mouseMove(root, 98, 54);
+            compare(fakePresence.hovers, 1);
+            mouseMove(root, 150, 54);
+            compare(fakePresence.hovers, 0);
+        }
+
+        // a click wakes him at once and opens the chat
+        function test_a_click_wakes_at_once() {
+            mouseMove(root, 97, 53);
+            mouseClick(root, 97, 53);
+            compare(fakePresence.woken, 1);
+            compare(fakePlugin.opened, 1);
+            verify(fakePresence.lit);
+        }
+
+        // Click only: resting never wakes him
+        function test_click_only() {
+            fakePlugin.store = {
+                "miniWakeDelay": -1,
+                "miniStyle": "smooth",
+                "comic": false
+            };
+            mouseMove(root, 95, 52);
+            mouseMove(root, 98, 54);
+            wait(1000);
+            compare(fakePresence.lits, 0);
+        }
+    }
+}

@@ -88,6 +88,35 @@ Column {
     Group {
         title: "Standby and sleep"
         SettingRow {
+            settingKey: "miniWakeDelay"
+            below: Choice {
+                options: [
+                    {
+                        "value": 300,
+                        "label": "0.3 s"
+                    },
+                    {
+                        "value": 600,
+                        "label": "0.6 s"
+                    },
+                    {
+                        "value": 1000,
+                        "label": "1 s"
+                    },
+                    {
+                        "value": 1500,
+                        "label": "1.5 s"
+                    },
+                    {
+                        "value": -1,
+                        "label": "Click only"
+                    }
+                ]
+                value: section.store.miniWakeDelay
+                onPicked: v => section.store.save("miniWakeDelay", v)
+            }
+        }
+        SettingRow {
             settingKey: "miniSleep"
             below: Choice {
                 options: [

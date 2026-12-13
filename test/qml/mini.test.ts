@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { asleep, DEFAULT_KINDS, KINDS, kindOf, moveAt, nextChange, reacts, signOf } from '../../qml/mini/mini.mjs';
@@ -86,10 +87,31 @@ test('mini: every LCD grid is 24 x 20 cells of known paints', () => {
 test('mini: his settings have defaults the store reads, and he is in the Island only when asked', () => {
   const store = readFileSync(join(import.meta.dirname, '../../qml/settings/Store.qml'), 'utf8');
   const keys = Object.keys(DEFAULTS).filter((k) => k.startsWith('mini'));
-  assert.equal(keys.length, 8);
+  assert.equal(keys.length, 9);
   for (const k of keys) assert.match(store, new RegExp(`property \\w+ ${k}: load\\("${k}"\\)`));
   assert.ok(DEFAULTS.miniKinds.every((k) => KINDS.includes(k)));
   assert.equal(DEFAULTS.miniIsland, false);
   assert.equal(DEFAULTS.miniStyle, 'smooth');
   assert.equal(DEFAULTS.miniSleep, 'night');
+  assert.equal(DEFAULTS.miniWakeDelay, 600);
+});
+
+const RUNNER = [
+  process.env.QMLTESTRUNNER,
+  '/usr/lib64/qt6/bin/qmltestrunner',
+  '/usr/lib/qt6/bin/qmltestrunner',
+  '/usr/bin/qmltestrunner-qt6',
+].find((p) => p && existsSync(p));
+
+test('mini: only a deliberate hover wakes him; a pass, a pointer arriving still or leaving early does not', {
+  skip: !RUNNER,
+}, () => {
+  const run = spawnSync(RUNNER!, ['-input', join(import.meta.dirname, 'tst_minihover.qml')], {
+    env: { ...process.env, QT_QPA_PLATFORM: 'offscreen' },
+    encoding: 'utf8',
+    timeout: 60000,
+  });
+  const out = run.stdout + run.stderr;
+  assert.equal(run.status, 0, out);
+  assert.match(out, /Totals: \d+ passed, 0 failed/, out);
 });

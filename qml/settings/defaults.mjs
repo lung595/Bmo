@@ -33,6 +33,8 @@ export const DEFAULTS = {
     miniIsland: false,
     miniSide: "left",
     miniScreens: "all",
+    // in standby, the pointer resting this long on him wakes him (ms); -1: only a click
+    miniWakeDelay: 600,
     // asleep: "night" (DMS's night light hours), "fixed" (22:00 to 7:00) or "dnd" (DMS's do not disturb)
     miniSleep: "night",
     // the notification kinds he reacts to (mini.mjs KINDS)
