@@ -92,6 +92,8 @@ MiniFace {
     Component.onCompleted: register()
     Component.onDestruction: {
         count(false);
+        if (held)
+            plugin?.pickBack();
         if (registered)
             registered.faces = registered.faces.filter(f => f !== bmo);
     }

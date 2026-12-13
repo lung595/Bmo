@@ -541,6 +541,9 @@ Item {
         }
         onCanceled: {
             hold.stop();
+            // the full-screen pick-up layer goes with it
+            if (mini.held)
+                mini.broughtBack();
             mini.held = false;
             mini.out = false;
         }

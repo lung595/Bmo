@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtTest
 import "../../qml/mini"
@@ -48,6 +50,7 @@ Item {
         // the pick-up as the plugin hears it: picked up, then dropped at a point (or brought back)
         property int picked: 0
         property var dropAt: null
+        property int backs: 0
         function openFromMini() {
             opened++;
         }
@@ -60,6 +63,7 @@ Item {
             dropAt = Qt.point(x, y);
         }
         function pickBack() {
+            backs++;
         }
     }
 
@@ -70,6 +74,17 @@ Item {
         width: 34
         height: 28
         plugin: fakePlugin
+    }
+
+    Component {
+        id: otherFace
+        MiniBmo {
+            x: 150
+            y: 40
+            width: 34
+            height: 28
+            plugin: fakePlugin
+        }
     }
 
     TestCase {
@@ -85,6 +100,7 @@ Item {
             fakePlugin.opened = 0;
             fakePlugin.picked = 0;
             fakePlugin.dropAt = null;
+            fakePlugin.backs = 0;
             fakePlugin.store = {
                 "miniWakeDelay": 600,
                 "miniStyle": "smooth",
@@ -167,6 +183,28 @@ Item {
             compare(fakePlugin.dropAt, Qt.point(170, 100));
             compare(fakePlugin.opened, 0, "a drop is no click");
             verify(!bmo.held);
+        }
+
+        // a hold the compositor takes away (an overview, a lock) puts him back: the full-screen pick-up goes
+        function test_a_cancelled_hold_brings_him_back() {
+            mousePress(root, 97, 53);
+            tryCompare(fakePlugin, "picked", 1, 300);
+            bmo.enabled = false;
+            verify(!bmo.held);
+            compare(fakePlugin.backs, 1);
+            bmo.enabled = true;
+            mouseRelease(root, 97, 53);
+        }
+
+        // a face gone while held (the Island's list rebuilt) puts him back too
+        function test_a_face_gone_while_held_brings_him_back() {
+            const other = otherFace.createObject(root);
+            mousePress(root, 167, 53);
+            tryCompare(fakePlugin, "picked", 1, 300);
+            tryCompare(other, "held", true);
+            other.destroy();
+            tryCompare(fakePlugin, "backs", 1, 300);
+            mouseRelease(root, 167, 53);
         }
 
         // His voice: a sentence's mouth from the presence moves his own, its end puts it back to rest
