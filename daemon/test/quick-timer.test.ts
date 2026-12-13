@@ -280,6 +280,19 @@ test('no timer plugin, Sands off, DMS down: a reminder from systemd (the card sh
   assert.equal(r?.out?.screen, "D'accord, je n'y touche pas.");
 });
 
+test("no guides yet (the daemon's first ones are being made): the model reads DMS itself, never a reminder", async () => {
+  setGuides(() => null);
+  try {
+    for (const order of ['mets un minuteur de 30 minutes pour les lasagnes', 'rajoute 5 minutes', 'stop the timer']) {
+      const r = await run(order);
+      assert.equal(r?.out, null, order);
+      assert.deepEqual(r?.calls, [], order);
+    }
+  } finally {
+    setGuides(() => guides(SANDS));
+  }
+});
+
 test('several timer plugins: the model asks which; an off one gives way to the one that runs', async () => {
   const other: TargetGuide = { ...SANDS, target: 'kitchenTimer', title: 'Kitchen timer', plugin: 'kitchenTimer' };
   setGuides(() => guides(SANDS, other));

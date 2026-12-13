@@ -509,10 +509,12 @@ let guidesNow: () => Guides | null = () => readGuides();
 export const setGuides = (f: () => Guides | null): void => {
   guidesNow = f;
 };
-// The one timer target of the guides (a running one first); null: none, a reminder instead; undefined: several, the
-// model asks which
+// The one timer target of the guides (a running one first); null: none, a reminder instead; undefined: several (the
+// model asks which), or no guides yet (the daemon's first ones are being made: the model reads DMS itself)
 function timerTarget(): TargetGuide | null | undefined {
-  const all = Object.values(guidesNow()?.targets ?? {}).filter(isTimer);
+  const g = guidesNow();
+  if (!g) return undefined;
+  const all = Object.values(g.targets).filter(isTimer);
   const on = all.filter((t) => t.live !== false);
   const list = on.length ? on : all;
   return list.length === 1 ? list[0] : list.length ? undefined : null;
