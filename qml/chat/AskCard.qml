@@ -10,6 +10,17 @@ Column {
 
     property var ask: null
     signal answered(bool yes, bool always)
+    // BMO's screen green as the buttons' colour roles
+    readonly property var green: Object.assign({}, M3E.color, {
+        "primary": "#6fc596",
+        "onPrimary": "#10241a",
+        "secondary": "#9fe3bb",
+        "secondaryContainer": "#2c5240",
+        "onSecondaryContainer": "#b9f5cf",
+        "onSurface": "#b9f5cf",
+        "onSurfaceVariant": "#b9f5cf",
+        "outlineVariant": "#5e8f74"
+    })
 
     spacing: 12
     M3Text {
@@ -22,16 +33,16 @@ Column {
     }
     Rectangle {
         width: parent.width
-        height: Math.min(askText.implicitHeight + 20, 150)
-        radius: 6
+        height: Math.min(askText.implicitHeight + 24, 150)
+        radius: M3E.shape.medium
         color: "#172620"
         clip: true
         M3Text {
             id: askText
             role: M3E.type.bodyMedium
-            x: 10
-            y: 10
-            width: parent.width - 20
+            x: 16
+            y: 12
+            width: parent.width - 32
             text: card.ask?.detail ?? ""
             color: "#e8fff0"
             font.family: M3E.mono
@@ -42,46 +53,43 @@ Column {
         width: parent.width
         spacing: 8
         Repeater {
+            // Deny outlined, Allow filled, Always tonal
             model: [
                 {
                     "yes": false,
                     "always": false,
-                    "label": "Deny  ·  Esc"
+                    "variant": "outlined",
+                    "icon": "",
+                    "label": "Deny",
+                    "hint": "Esc"
                 },
                 {
                     "yes": true,
                     "always": false,
-                    "label": "Allow  ·  Enter"
+                    "variant": "filled",
+                    "icon": "check",
+                    "label": "Allow",
+                    "hint": "Enter"
                 }
             ].concat(card.ask?.rule ? [
                 {
                     "yes": true,
                     "always": true,
-                    "label": "Always allow " + card.ask.rule
+                    "variant": "tonal",
+                    "icon": "done_all",
+                    "label": "Always allow " + card.ask.rule,
+                    "hint": ""
                 }
             ] : [])
-            Rectangle {
+            M3Button {
                 id: button
                 required property var modelData
-                readonly property bool filled: modelData.yes && !modelData.always
-                width: askBtn.implicitWidth + 28
-                height: 34
-                radius: 8
-                color: filled ? "#6fc596" : modelData.always ? Qt.alpha("#6fc596", 0.16) : "transparent"
-                border.width: modelData.yes ? 0 : 1
-                border.color: Qt.alpha("#6fc596", 0.5)
-                M3Text {
-                    id: askBtn
-                    role: M3E.type.labelLarge
-                    anchors.centerIn: parent
-                    text: button.modelData.label
-                    color: button.filled ? "#10241a" : "#b9f5cf"
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: card.answered(button.modelData.yes, button.modelData.always)
-                }
+                variant: modelData.variant
+                icon: modelData.icon
+                label: modelData.label
+                hint: modelData.hint
+                roles: card.green
+                onClicked: card.answered(button.modelData.yes, button.modelData.always)
             }
         }
     }

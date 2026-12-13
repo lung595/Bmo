@@ -13,6 +13,8 @@ Item {
     property string icon
     property string label
     property string trailingIcon
+    // a keyboard shortcut after the label, dimmed
+    property string hint
     property bool toggle: false
     property bool selected: false
     property var roles: M3E.color
@@ -106,6 +108,14 @@ Item {
             text: button.label
             role: M3E.type.labelLarge
             color: button.content
+        }
+        M3Text {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: button.hint !== ""
+            text: button.hint
+            role: M3E.type.labelLarge
+            color: button.content
+            opacity: 0.72
         }
         DIcon {
             anchors.verticalCenter: parent.verticalCenter
