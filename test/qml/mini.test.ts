@@ -95,6 +95,15 @@ test('mini: the sleep timer waits for the next boundary, and none for an event',
   assert.equal(nextChange('night', at(20), night), 30 * 60000);
   assert.equal(nextChange('night', at(20), { ...night, nightMode: 'location' }), -1);
   assert.equal(nextChange('dnd', at(20), night), -1);
+  // the night the clocks go forward has 23 hours: he still wakes at 7:00
+  const tz = process.env.TZ;
+  process.env.TZ = 'Europe/Paris';
+  try {
+    assert.equal(nextChange('fixed', new Date(2027, 2, 27, 22), night), 8 * 3600000);
+  } finally {
+    if (tz === undefined) delete process.env.TZ;
+    else process.env.TZ = tz;
+  }
 });
 
 test('mini: the sign shows what waits first', () => {

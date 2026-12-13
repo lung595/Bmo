@@ -93,10 +93,14 @@ export function asleep(rule, now, s) {
 export function nextChange(rule, now, s) {
     const h = hoursOf(rule, s);
     if (rule === "dnd" || !h) return -1;
-    const m = minutes(now),
-        wait = (to) => (to - m + 1440) % 1440 || 1440;
-    const ms = Math.min(wait(h[0]), wait(h[1])) * 60000 - now.getSeconds() * 1000 - now.getMilliseconds();
-    return Math.max(1000, ms);
+    // a Date, not minutes: the night the clocks change is not 1440 minutes long
+    const at = (b) => {
+        const t = new Date(now);
+        t.setHours(Math.floor(b / 60), b % 60, 0, 0);
+        if (t <= now) t.setDate(t.getDate() + 1);
+        return t - now;
+    };
+    return Math.max(1000, Math.min(at(h[0]), at(h[1])));
 }
 
 // The sign in the corner of his screen: what waits for you comes first
