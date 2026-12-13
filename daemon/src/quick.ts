@@ -494,7 +494,7 @@ const startText = (secs: number) => {
   const h = Math.floor(secs / 3600);
   const m = Math.floor((secs % 3600) / 60);
   const s = secs % 60;
-  if (h) return `${h}h${m ? String(m).padStart(2, '0') : ''}`;
+  if (h) return `${h}h${m ? String(m).padStart(2, '0') : ''}${s ? ` ${s} s` : ''}`;
   return m ? `${m} min${s ? ` ${s} s` : ''}` : `${s} s`;
 };
 // m:ss (or h:mm:ss) of a remaining time
@@ -548,8 +548,8 @@ const dmsDown = (text: string) => /DMS is not running/i.test(text);
 const answer = (text: string) => text.replace(/^FAILED: /, '').split('\n')[0];
 
 // Sands on its card, after the reminder: installed from DMS's registry when no timer plugin is here, turned back on
-// when it is off. What the reply adds, in French and in English ('' when the user said no)
-async function sands(call: Call, why: 'none' | 'off', plugin: string): Promise<[string, string]> {
+// when it is off. true once it is here; else what the reply adds, in French and in English ('' when the user said no)
+async function sands(call: Call, why: 'none' | 'off', plugin: string): Promise<true | [string, string]> {
   const r = await call(
     'dms_ipc',
     why === 'none'
@@ -567,11 +567,7 @@ async function sands(call: Call, why: 'none' | 'off', plugin: string): Promise<[
         },
   );
   if (/^Denied by the user/.test(r.text)) return ['', ''];
-  if (r.ok)
-    return [
-      ' Sands est là : les prochains minuteurs coulent dans ta barre.',
-      ' Sands is here: your next timers show in the bar.',
-    ];
+  if (r.ok) return true;
   // its first sentence, without what the tool tells the model
   const said = r.text.replace(/^FAILED: /, '').split(/\.\s|\n/)[0];
   return why === 'none'
@@ -579,20 +575,90 @@ async function sands(call: Call, why: 'none' | 'off', plugin: string): Promise<[
     : [` Sands ne s'est pas rallumé : ${said}.`, ` Sands did not turn on: ${said}.`];
 }
 
+const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+// a label's letters: Sands capitalises it and drops an emoji or a small word at its ends
+const letters = (s: string) =>
+  s
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+type Moved = { moved: true; left: number } | { moved: false; end: [string, string] };
+// Sands just came (installed, or turned back on): the reminder moves into it. Its time left with the same label, read
+// back by status; only then the systemd timer stops. Anything wrong: the reminder stays, and the reply says why
+async function moveIn(call: Call, target: string, unit: string, ends: number, name: string): Promise<Moved> {
+  const kept = (fr: string, en: string): Moved => ({
+    moved: false,
+    end: [` Sands est là, mais ${fr} : le rappel reste.`, ` Sands is here, but ${en}: the reminder stays.`],
+  });
+  let left = 0;
+  let r = { ok: false, text: '' };
+  // a plugin just turned on takes a moment to answer
+  for (let i = 0; i < 12; i++) {
+    left = Math.floor((ends - Date.now()) / 1000);
+    // it rings in a moment anyway
+    if (left < 15)
+      return {
+        moved: false,
+        end: [
+          ' Sands est là ; ton rappel sonne dans un instant, je le laisse.',
+          ' Sands is here; your reminder rings in a moment, so it stays.',
+        ],
+      };
+    r = await call('dms_ipc', {
+      target,
+      function: 'start',
+      args: [`${startText(left)}${name ? ` ${name}` : ''}`],
+      why: `Move the reminder into Sands: ${clock(left)} left${name ? ` for ${name}` : ''}.`,
+    });
+    if (r.ok || !/No DMS target|Target not found|not running now|is off or was removed/i.test(r.text)) break;
+    await wait(500);
+  }
+  if (!r.ok) {
+    const why = answer(r.text).split(/\.\s/)[0];
+    return kept(`le minuteur n'a pas pu y passer (${why})`, `the timer could not move into it (${why})`);
+  }
+  // the state dms_ipc read back after the start, else read now
+  const timers =
+    timersIn(r.text) ??
+    timersIn((await call('dms_ipc', { target, function: 'status', args: [], why: 'Read the timers back.' })).text);
+  const mine = timers?.some(
+    (x) =>
+      x.phase === 'running' && Math.abs(x.total - left) <= 2 && (!name || letters(name).includes(letters(x.label))),
+  );
+  if (!mine) return kept('il ne montre pas le minuteur', 'it does not show the timer');
+  const s = await call('run_shell', {
+    command: `systemctl --user stop ${unit}.timer`,
+    why: 'The timer now runs in Sands: the backup reminder stops.',
+  });
+  if (!s.ok)
+    return {
+      moved: false,
+      end: [
+        ` Sands est là et ton minuteur y tourne, mais le rappel de secours ne s'est pas arrêté : tu auras les deux.`,
+        ' Sands is here and your timer runs in it, but the backup reminder did not stop: you get both.',
+      ],
+    };
+  return { moved: true, left };
+}
+
 // No timer plugin (or it is off, or DMS is down): a systemd timer of the user's sends a notification at the end.
 // run_shell shows the card (systemd-run is not a known safe command): the user sees what will run. Then Sands, on its
 // own card (DMS down: neither can work).
+const SANDS = 'smartTimer';
 const reminder =
-  (secs: number, name: string, shown: string, why: 'none' | 'off' | 'down', plugin = 'smartTimer'): Act =>
+  (secs: number, name: string, shown: string, why: 'none' | 'off' | 'down', t: TargetGuide | null = null): Act =>
   async (lang, call) => {
     const title = name || (lang === 'fr' ? 'Minuteur' : 'Timer');
     const body = lang === 'fr' ? `${clock(secs)} écoulées` : `${clock(secs)} are up`;
     const q = (s: string) => `'${s.replace(/'/g, "'\\''")}'`;
+    const unit = `bmo-timer-${Date.now().toString(36)}`;
     const r = await call('run_shell', {
-      command: `systemd-run --user --unit=bmo-timer-${Date.now().toString(36)} --on-active=${secs}s --timer-property=AccuracySec=1s notify-send -u critical -a BMO ${q(title)} ${q(body)}`,
+      command: `systemd-run --user --unit=${unit} --on-active=${secs}s --timer-property=AccuracySec=1s notify-send -u critical -a BMO ${q(title)} ${q(body)}`,
       why: `A reminder in ${clock(secs)}: no timer plugin runs.`,
     });
     if (!r.ok) return failed(lang, r.text);
+    // it counts from now, once its card was answered
+    const ends = Date.now() + secs * 1000;
     const fr = shown ? ` pour ${shown}` : '';
     const en = shown ? ` for ${shown}` : '';
     const head = {
@@ -600,10 +666,24 @@ const reminder =
       off: ['Sands est éteint', 'Sands is off'],
       down: ['DMS ne tourne pas', 'DMS is not running'],
     }[why];
-    const end =
-      why === 'down'
-        ? [" Elle s'affichera si DMS est revenu d'ici là.", ' It shows if DMS is back by then.']
-        : await sands(call, why, plugin);
+    let end: [string, string] = [" Elle s'affichera si DMS est revenu d'ici là.", ' It shows if DMS is back by then.'];
+    const s = why === 'down' ? end : await sands(call, why, t?.plugin ?? t?.target ?? SANDS);
+    if (s !== true) end = s;
+    else {
+      const m = await moveIn(call, t?.target ?? SANDS, unit, ends, name);
+      if (m.moved) {
+        // to the minute, as one says it (the bar shows the seconds)
+        const left = m.left >= 120 ? Math.round(m.left / 60) * 60 : m.left;
+        const came =
+          why === 'none' ? ['Sands est installé', 'Sands is installed'] : ['Sands est rallumé', 'Sands is back on'];
+        return pick(lang, [
+          `${came[0]} et ton minuteur y est passé : il reste ${clock(left)}${fr}. Le rappel de secours est annulé.`,
+          `${came[1]} and your timer moved into it: ${clock(left)} left${en}. The backup reminder is off.`,
+          `Sands is here! ${said(left)} left in the hourglass.`,
+        ]);
+      }
+      end = m.end;
+    }
     return pick(lang, [
       `${head[0]} : je t'envoie une notification dans ${clock(secs)}${fr}.${end[0]}`,
       `${head[1]}: I will send you a notification in ${clock(secs)}${en}.${end[1]}`,
@@ -634,7 +714,7 @@ const timerStart = (what: string, ordered: boolean): Act | null => {
     if (t === undefined) return null;
     if (!r) return reminder(d.secs, name, shown, 'none')(lang, call);
     if (!r.ok && dmsDown(r.text)) return reminder(d.secs, name, shown, 'down')(lang, call);
-    if (!r.ok && plugOff(r.text)) return reminder(d.secs, name, shown, 'off', t?.plugin ?? t?.target)(lang, call);
+    if (!r.ok && plugOff(r.text)) return reminder(d.secs, name, shown, 'off', t)(lang, call);
     if (!r.ok) return failed(lang, answer(r.text));
     // started, and the state read back shows it running (Sands capitalises the label)
     const timers = timersIn(r.text);

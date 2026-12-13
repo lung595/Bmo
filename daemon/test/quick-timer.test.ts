@@ -218,7 +218,8 @@ test('the alarm: stopped when it rings, nothing stopped when nothing rings; snoo
 test('no timer plugin, Sands off, DMS down: a reminder from systemd (the card shows it), then Sands on its card', async () => {
   setGuides(() => guides());
   try {
-    let r = await run("mets un minuteur d'une demi-heure pour les lasagnes");
+    const no = { ok: false, text: 'Denied by the user.' };
+    let r = await run("mets un minuteur d'une demi-heure pour les lasagnes", { install: no });
     assert.equal(r?.calls.length, 2);
     const [tool, args] = r?.calls[0] ?? [];
     assert.equal(tool, 'run_shell');
@@ -226,17 +227,15 @@ test('no timer plugin, Sands off, DMS down: a reminder from systemd (the card sh
       String(args?.command),
       /^systemd-run --user --unit=bmo-timer-[a-z0-9]+ --on-active=1800s --timer-property=AccuracySec=1s notify-send -u critical -a BMO 'lasagnes' '30 min écoulées'$/,
     );
-    assert.equal(
-      r?.out?.screen,
-      "Pas de plugin minuteur : je t'envoie une notification dans 30 min pour les lasagnes. Sands est là : les prochains minuteurs coulent dans ta barre.",
-    );
-    // then Sands, from DMS's registry, on its own card
+    // then Sands, from DMS's registry, on its own card; the user said no: the reminder alone
     assert.deepEqual(strip(r?.calls.slice(1)), [
       ['dms_ipc', { target: 'plugins', function: 'install', args: ['smartTimer'] }],
     ]);
-    // the user said no on its card: the reminder alone; the registry failed: said so, in a sentence
-    r = await run('mets un minuteur de 30 minutes', { install: { ok: false, text: 'Denied by the user.' } });
-    assert.equal(r?.out?.screen, "Pas de plugin minuteur : je t'envoie une notification dans 30 min.");
+    assert.equal(
+      r?.out?.screen,
+      "Pas de plugin minuteur : je t'envoie une notification dans 30 min pour les lasagnes.",
+    );
+    // the registry failed: said so, in a sentence
     r = await run('timer 30 min', {
       install: {
         ok: false,
@@ -248,7 +247,7 @@ test('no timer plugin, Sands off, DMS down: a reminder from systemd (the card sh
       "Pas de plugin minuteur : je t'envoie une notification dans 30 min. Sands ne s'est pas installé : FATAL  go: Error installing plugin: network is unreachable.",
     );
     // a quote in the label stays inside one argument
-    const q = await run("timer 5 min thé d'Anna");
+    const q = await run("timer 5 min thé d'Anna", { install: no });
     assert.match(String(q?.calls[0][1].command), /'thé d'\\''Anna' '5 min écoulées'$/);
     // the other orders: plainly no plugin, nothing run
     assert.equal((await run('rajoute 5 minutes'))?.out?.screen, 'Pas de plugin minuteur ici.');
@@ -258,16 +257,14 @@ test('no timer plugin, Sands off, DMS down: a reminder from systemd (the card sh
   }
   let r = await run('minuteur 10 min', {
     start: { ok: false, text: 'FAILED: smartTimer is off or was removed (Target not found).' },
+    enable: { ok: false, text: 'Denied by the user.' },
   });
   assert.deepEqual(
     strip(r?.calls).map(([t, a]) => `${t} ${a.function ?? ''}`.trim()),
     ['dms_ipc start', 'run_shell', 'dms_ipc enable'],
   );
   assert.deepEqual(r?.calls[2][1].args, ['smartTimer']);
-  assert.equal(
-    r?.out?.screen,
-    "Sands est éteint : je t'envoie une notification dans 10 min. Sands est là : les prochains minuteurs coulent dans ta barre.",
-  );
+  assert.equal(r?.out?.screen, "Sands est éteint : je t'envoie une notification dans 10 min.");
   r = await run('timer for 10 min', { start: { ok: false, text: 'FAILED: DMS is not running' } });
   assert.match(r?.out?.screen ?? '', /^DMS is not running: I will send you a notification in 10 min\./);
   // DMS down: no card for Sands, it could not work
@@ -278,6 +275,133 @@ test('no timer plugin, Sands off, DMS down: a reminder from systemd (the card sh
     run_shell: { ok: false, text: 'Denied by the user.' },
   });
   assert.equal(r?.out?.screen, "D'accord, je n'y touche pas.");
+});
+
+// A PC with no Sands running: the user's systemd timers and Sands as they answer. Sands comes once installed or turned
+// on (`late`: its first answers say no target, a plugin just loaded); the card takes `card` ms of the clock
+function pc(o: { card?: number; late?: number; refuse?: string; hidden?: boolean; stuck?: boolean } = {}) {
+  const units = new Map<string, number>();
+  const timers: T[] = [];
+  const calls: string[] = [];
+  let here = false;
+  let late = o.late ?? 0;
+  const call: Call = async (tool, a) => {
+    if (tool === 'run_shell') {
+      const c = String(a.command);
+      calls.push(
+        c
+          .split(' ')
+          .slice(0, c.startsWith('systemd-run') ? 1 : 3)
+          .join(' '),
+      );
+      const run = c.match(/^systemd-run --user --unit=(\S+) --on-active=(\d+)s /);
+      if (run) {
+        units.set(run[1], Number(run[2]));
+        return { ok: true, text: `Running timer as unit: ${run[1]}.timer` };
+      }
+      const stop = c.match(/^systemctl --user stop (bmo-timer-\w+)\.timer$/);
+      return stop && !o.stuck && units.delete(stop[1]) ? { ok: true, text: 'ok' } : { ok: false, text: 'failed' };
+    }
+    const fn = String(a.function);
+    calls.push(`${a.target} ${fn}${fn === 'start' ? ` ${(a.args as string[])[0]}` : ''}`);
+    if (a.target === 'plugins') {
+      now += o.card ?? 0;
+      here = true;
+      return { ok: true, text: 'Installed and on.' };
+    }
+    if (!here) return { ok: false, text: 'FAILED: smartTimer is off or was removed (Target not found).' };
+    if (late-- > 0) return { ok: false, text: 'No DMS target "smartTimer". The targets: plugins.' };
+    if (fn === 'status') return { ok: true, text: status(timers) };
+    if (o.refuse) return { ok: false, text: `FAILED: ${o.refuse}. Nothing was done.` };
+    // as Sands reads its launcher's syntax: "28 min lasagnes", "1h29 47 s rôti"
+    const t = String((a.args as string[])[0]).match(/^(?:(\d+)h(\d\d)?)?\s*(?:(\d+) min)?\s*(?:(\d+) s)?\s*(.*)$/);
+    const secs = t ? Number(t[1] ?? 0) * 3600 + Number(t[2] ?? 0) * 60 + Number(t[3] ?? 0) * 60 + Number(t[4] ?? 0) : 0;
+    const label = t?.[5] ? t[5][0].toUpperCase() + t[5].slice(1) : 'Timer';
+    if (secs && !o.hidden) timers.push({ label, phase: 'running', remaining: secs, total: secs });
+    return { ok: true, text: `Started: ${label}\n\nRead back with status: ${status(timers)}` };
+  };
+  return { units, timers, calls, call };
+}
+let now = 0;
+async function onPc(text: string, p: ReturnType<typeof pc>) {
+  const real = Date.now;
+  now = real();
+  Date.now = () => now;
+  try {
+    return await matchQuick(text, 'auto', () => 0)?.run(p.call);
+  } finally {
+    Date.now = real;
+  }
+}
+
+test('Sands installed or turned on while the reminder waits: the timer moves into it, then the reminder stops', async () => {
+  setGuides(() => guides());
+  try {
+    // two minutes on the install card: 28 left, the same label, read back, then the systemd timer stopped
+    let p = pc({ card: 120_000 });
+    let out = await onPc('mets un minuteur de 30 minutes pour les lasagnes', p);
+    assert.deepEqual(p.calls, [
+      'systemd-run',
+      'plugins install',
+      'smartTimer start 28 min lasagnes',
+      'systemctl --user stop',
+    ]);
+    assert.equal(p.units.size, 0);
+    assert.deepEqual(
+      p.timers.map((t) => [t.label, t.total]),
+      [['Lasagnes', 1680]],
+    );
+    assert.equal(
+      out?.screen,
+      'Sands est installé et ton minuteur y est passé : il reste 28 min pour les lasagnes. Le rappel de secours est annulé.',
+    );
+    assert.equal(out?.say, 'Sands is here! twenty-eight minutes left in the hourglass.');
+    // Sands refuses the start, or does not show it read back, or the reminder will not stop: it stays, said why
+    p = pc({ refuse: 'Too many timers' });
+    out = await onPc('set a timer for 10 minutes for the tea', p);
+    assert.equal(p.units.size, 1);
+    assert.ok(!p.calls.some((c) => c.startsWith('systemctl')));
+    assert.equal(
+      out?.screen,
+      'No timer plugin: I will send you a notification in 10 min for the tea. Sands is here, but the timer could not move into it (Too many timers): the reminder stays.',
+    );
+    p = pc({ hidden: true });
+    out = await onPc('minuteur 10 min', p);
+    assert.equal(p.units.size, 1);
+    assert.match(out?.screen ?? '', /Sands est là, mais il ne montre pas le minuteur : le rappel reste\.$/);
+    p = pc({ stuck: true });
+    out = await onPc('minuteur 10 min', p);
+    assert.equal(p.units.size, 1);
+    assert.equal(p.timers.length, 1);
+    assert.match(out?.screen ?? '', /le rappel de secours ne s'est pas arrêté : tu auras les deux\.$/);
+    // the card took the whole timer: the reminder rings in a moment, nothing moves
+    p = pc({ card: 590_000 });
+    out = await onPc('minuteur 10 min', p);
+    assert.deepEqual(p.calls.slice(1), ['plugins install']);
+    assert.match(out?.screen ?? '', /Sands est là ; ton rappel sonne dans un instant, je le laisse\.$/);
+  } finally {
+    setGuides(() => guides(SANDS));
+  }
+  // Sands off, turned back on: its first answer says no target yet; past an hour the seconds go too
+  const p = pc({ card: 13_000, late: 1 });
+  const out = await onPc('minuteur 1h30 pour le rôti', p);
+  assert.deepEqual(p.calls, [
+    'smartTimer start 1h30 rôti',
+    'systemd-run',
+    'plugins enable',
+    'smartTimer start 1h29 47 s rôti',
+    'smartTimer start 1h29 47 s rôti',
+    'systemctl --user stop',
+  ]);
+  assert.deepEqual(
+    p.timers.map((t) => [t.label, t.total]),
+    [['Rôti', 5387]],
+  );
+  assert.equal(p.units.size, 0);
+  assert.equal(
+    out?.screen,
+    'Sands est rallumé et ton minuteur y est passé : il reste 1 h 30 pour le rôti. Le rappel de secours est annulé.',
+  );
 });
 
 test("no guides yet (the daemon's first ones are being made): the model reads DMS itself, never a reminder", async () => {

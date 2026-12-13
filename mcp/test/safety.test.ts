@@ -81,6 +81,7 @@ const AUTO = [
   'systemctl --user is-active pipewire',
   'systemctl list-units --failed',
   'systemctl --failed',
+  'systemctl --user stop bmo-timer-mxm3kxnb.timer',
   'ip addr',
   'ip -br a',
   'ip route show',
@@ -293,6 +294,11 @@ const STRICT = [
 // These show a card that may offer Always allow for their kind
 const ASK: [string, string][] = [
   ['systemctl stop x', 'systemctl stop'],
+  // only BMO's own reminders, by name, of the user
+  ['systemctl stop bmo-timer-mxm3kxnb.timer', 'systemctl stop'],
+  ['systemctl --user stop bmo-timer-mxm3kxnb.timer dms.service', 'systemctl stop'],
+  ["systemctl --user stop 'bmo-timer-*'", 'systemctl stop'],
+  ['systemctl --user restart bmo-timer-mxm3kxnb.timer', 'systemctl restart'],
   ['systemctl restart bluetooth', 'systemctl restart'],
   ['systemctl --user enable foo', 'systemctl enable'],
   ['nmcli radio wifi off', 'nmcli radio'],

@@ -1,0 +1,123 @@
+// The reminder moved into Sands, end to end: a daemon in a sandbox with no timer plugin, a fake dms that installs
+// Sands from its registry on the card, fake systemd-run and systemctl, and the real bmo-pc. "Timer 30 min lasagnes":
+// the reminder from systemd (a card), Sands installed (a card), the timer started in Sands for the time left, read
+// back, and only then the systemd timer stopped (no card: it is BMO's own). No model answers.
+import assert from 'node:assert/strict';
+import { chmod, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { type FakeServer, fakeOpenAI, startDaemon } from './fakes.ts';
+
+// Sands is there once installed; its status shows the time the start asked ("29 min 59 s lasagnes")
+const DMS = String.raw`here=$(dirname "$0")
+case "$*" in
+  "ipc show")
+    printf 'target plugins\n  function enable(pluginId: string): string\n  function status(pluginId: string): string\n'
+    [ -e "$here/installed" ] && printf 'target smartTimer\n  function start(text: string): string\n  function stop(): string\n  function status(): string\n' ;;
+  "ipc call plugins status smartTimer") echo "PLUGIN_NOT_FOUND: smartTimer" ;;
+  "plugins install smartTimer") touch "$here/installed"; echo "Installed smartTimer" ;;
+  "ipc call plugins enable smartTimer") echo "PLUGIN_ENABLE_SUCCESS: smartTimer" ;;
+  "ipc call smartTimer start "*) printf '%s' "$5" > "$here/started"; echo "Started: Lasagnes" ;;
+  "ipc call smartTimer status")
+    t=$(awk '{t=0; for(i=1;i<NF;i++){ if($(i+1)=="min") t+=$i*60; if($(i+1)=="s") t+=$i }; print t}' "$here/started")
+    echo "{\"count\":1,\"ringing\":false,\"timers\":[{\"id\":1,\"label\":\"Lasagnes\",\"phase\":\"running\",\"remaining\":$t,\"total\":$t}]}" ;;
+esac
+`;
+// a unit is a file while it waits
+const SYSTEMD_RUN = `#!/bin/sh
+here=$(dirname "$0")
+echo "systemd-run $*" >> "$here/systemd.log"
+for a; do case "$a" in --unit=*) touch "$here/unit-$(echo "$a" | cut -d= -f2)" ;; esac; done
+echo "Running timer as unit: x.timer"
+`;
+const SYSTEMCTL = `#!/bin/sh
+here=$(dirname "$0")
+echo "systemctl $*" >> "$here/systemd.log"
+[ "$1 $2" = "--user stop" ] && rm "$here/unit-$(basename "$3" .timer)"
+`;
+
+let ai: FakeServer;
+before(async () => {
+  ai = await fakeOpenAI();
+});
+after(() => ai.close());
+
+test('timer 30 min lasagnes with no Sands: the reminder, Sands installed on its card, the timer moved, the reminder stopped', async () => {
+  ai.script([{ text: ['no model should answer'] }]);
+  const dir = await mkdtemp(join(tmpdir(), 'bmo-move-'));
+  const bin = join(dir, 'bin');
+  await mkdir(bin, { recursive: true });
+  await writeFile(join(bin, 'systemd-run'), SYSTEMD_RUN);
+  await writeFile(join(bin, 'systemctl'), SYSTEMCTL);
+  await chmod(join(bin, 'systemd-run'), 0o755);
+  await chmod(join(bin, 'systemctl'), 0o755);
+  await mkdir(join(dir, 'config', 'heybmo'), { recursive: true });
+  await writeFile(
+    join(dir, 'config', 'heybmo', 'providers.json'),
+    JSON.stringify({
+      provider: 'openai',
+      model: 'model-a',
+      urls: { openai: `${ai.url}/v1/` },
+      speed: { quick: true, profile: false, warm: false, routing: { on: false } },
+    }),
+  );
+  const d = await startDaemon({
+    dir,
+    speed: true,
+    dms: DMS,
+    claude: '#!/bin/sh\nexit 1\n',
+    extra: { BMO_GUIDES: 'on' },
+  });
+  try {
+    // the guides the quick command reads (slower when every test runs at once)
+    for (let i = 0; i < 800 && !d.log().includes('guides ready'); i++) await new Promise((r) => setTimeout(r, 25));
+    assert.match(d.log(), /bmo: guides ready/);
+    const c = await d.client();
+    await c.next('config');
+    c.send({ type: 'setKey', provider: 'openai', key: 'sk-test-0123456789' });
+    await c.next('config');
+    // the cards said yes to as they come, their titles kept
+    const asked: string[] = [];
+    void (async () => {
+      while (c.socket.readyState === 'open') {
+        const a = await c.next('ask', 500).catch(() => null);
+        if (a) {
+          asked.push(a.title);
+          c.send({ type: 'answer', id: a.id, yes: true });
+        }
+      }
+    })();
+    const t0 = Date.now();
+    c.send({ type: 'say', text: 'mets un minuteur de 30 minutes pour les lasagnes' });
+    const done = await c.next('done', 30000);
+    const ms = Date.now() - t0;
+    assert.match(
+      done.text,
+      /^Sands est installé et ton minuteur y est passé : il reste 30 min pour les lasagnes\. Le rappel de secours est annulé\.$/,
+    );
+    const rows = done.cmds.map((x: any) => x.command);
+    assert.equal(rows.length, 4);
+    assert.match(rows[0], /^systemd-run --user --unit=bmo-timer-[a-z0-9]+ --on-active=1800s /);
+    assert.equal(rows[1], 'dms plugins install smartTimer');
+    assert.match(rows[2], /^dms ipc call smartTimer start '29 min 5\d s lasagnes'$/);
+    const unit = rows[0].match(/--unit=(\S+)/)[1];
+    assert.equal(rows[3], `systemctl --user stop ${unit}.timer`);
+    assert.ok(done.cmds.every((x: any) => !x.failed));
+    // two cards: the reminder and the install; Sands' start and the stop of BMO's own reminder ask nothing
+    assert.deepEqual(asked, ['Bmo wants to run a command', 'Bmo wants to install a DMS plugin']);
+    // the systemd timer is gone, stopped after the status read back
+    assert.deepEqual(
+      (await readdir(bin)).filter((f) => f.startsWith('unit-')),
+      [],
+    );
+    const dmsLog = (await readFile(join(bin, 'dms.log'), 'utf8')).split('\n');
+    assert.ok(
+      dmsLog.indexOf('ipc call smartTimer status') > dmsLog.findIndex((l) => l.startsWith('ipc call smartTimer start')),
+    );
+    assert.equal(ai.seen.filter((s) => s.body?.stream).length, 0);
+    console.error(`reminder moved into Sands: ${ms} ms`);
+  } finally {
+    await d.stop();
+  }
+});

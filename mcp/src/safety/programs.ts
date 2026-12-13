@@ -290,6 +290,19 @@ function keyOf(name: string, a: string[]): string {
 }
 
 // The subcommand rule: none (the default view) or a read-only one is safe; else a card
+// A reminder of BMO's own stopped (systemd-run --user --unit=bmo-timer-…, made on a card, once it moved into a
+// timer plugin): as harmless as stopping a timer. Named units only, no pattern
+function bmoReminder(a: string[]): boolean {
+  const [sub, ...units] = operands(a, VALUED.systemctl);
+  return (
+    a.includes('--user') &&
+    !longHas(a, ['system', 'global']) &&
+    sub === 'stop' &&
+    units.length > 0 &&
+    units.every((u) => /^bmo-timer-[\w-]+\.(?:timer|service)$/.test(u))
+  );
+}
+
 function bySub(name: string, a: string[], extra: string[] = []): R {
   const sub = operands(a, VALUED[name] ?? [])[0];
   if (!sub || SUBS[name].includes(sub) || extra.includes(sub)) return safe();
@@ -369,7 +382,11 @@ const CHECKS: Record<string, (a: string[]) => R> = {
     return safe();
   },
   systemctl: (a) =>
-    shortHas(a, 'HM') || longHas(a, ['host', 'machine']) ? ask('a remote systemctl') : bySub('systemctl', a),
+    shortHas(a, 'HM') || longHas(a, ['host', 'machine'])
+      ? ask('a remote systemctl')
+      : bmoReminder(a)
+        ? safe()
+        : bySub('systemctl', a),
   loginctl: (a) => bySub('loginctl', a),
   timedatectl: (a) => bySub('timedatectl', a),
   hostnamectl: (a) => bySub('hostnamectl', a),
