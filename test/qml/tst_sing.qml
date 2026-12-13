@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import Quickshell
 import "../../qml/chat"
 
 // He sings (the real Client on stubs of DMS and Quickshell): a sing event hands the song to the face and marks him
@@ -17,6 +18,10 @@ Item {
         id: composer
         width: 600
         client: daemon
+    }
+    Component {
+        id: window
+        Client {}
     }
     SignalSpy {
         id: sang
@@ -60,6 +65,60 @@ Item {
                 "on": false
             }));
             verify(!daemon.singing);
+        }
+
+        function sent(type) {
+            // Object(): written is the stubs' own (test/qml/stubs), unknown to the real Quickshell qmllint reads
+            return Object(Quickshell).written.filter(m => m.type === type);
+        }
+        function listen(on) {
+            daemon.handle(JSON.stringify({
+                "type": "listen",
+                "on": on
+            }));
+        }
+
+        // a click-to-talk left on when the Island or the window closes: the mic stops, the room is not recorded
+        function test_closing_stops_the_mic() {
+            daemon.chatOpen = true;
+            listen(true);
+            Object(Quickshell).written = [];
+            daemon.chatOpen = false;
+            verify(sent("listen").some(m => m.cancel), "the Island closed");
+            listen(false);
+            Object(Quickshell).written = [];
+            daemon.chatOpen = true;
+            daemon.chatOpen = false;
+            compare(sent("listen").length, 0, "nothing to stop");
+
+            const w = window.createObject(root);
+            w.handle(JSON.stringify({
+                "type": "listen",
+                "on": true
+            }));
+            Object(Quickshell).written = [];
+            w.destroy();
+            tryVerify(() => sent("listen").some(m => m.cancel), 1000, "the window closed");
+        }
+
+        // the daemon gone: no recording, no ask is left from it (it sends its live asks again)
+        function test_a_lost_daemon_leaves_nothing_stuck() {
+            let socket = null;
+            for (let i = 0; i < daemon.resources.length; i++)
+                if (daemon.resources[i].parser !== undefined)
+                    socket = daemon.resources[i];
+            listen(true);
+            daemon.listenAsked = true;
+            daemon.handle(JSON.stringify({
+                "type": "ask",
+                "id": "q1",
+                "title": "Run"
+            }));
+            socket.connected = false;
+            verify(!daemon.listening);
+            verify(!daemon.listenAsked);
+            compare(daemon.asks.length, 0);
+            socket.connected = true;
         }
 
         function test_typing_keeps_the_song() {

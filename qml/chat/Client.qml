@@ -32,7 +32,14 @@ Scope {
     // the chat is open (the Island or the window): the daemon starts bmo-pc and the claude process for the first
     // message, and loads his voice if it is on; it stops them once it closes (shared/protocol.ts, type warm)
     property bool chatOpen: false
-    onChatOpenChanged: warm()
+    onChatOpenChanged: {
+        warm();
+        // a click-to-talk left on: the mic would record the room until the next Space
+        if (!chatOpen && (listening || listenAsked))
+            cancelListen();
+    }
+    Component.onDestruction: if (listening || listenAsked)
+        cancelListen()
     // One exchange per question (exchanges.mjs), and the one on screen
     property var exchanges: []
     property int selected: -1
@@ -512,7 +519,11 @@ Scope {
                 if (client.chatOpen)
                     client.warm();
             } else {
+                // the next daemon records nothing and sends its live asks again
                 client.speaking = false;
+                client.listening = false;
+                client.listenAsked = false;
+                client.asks = [];
                 retry.start();
             }
         }

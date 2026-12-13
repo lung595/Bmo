@@ -386,6 +386,8 @@ export async function serve(): Promise<void> {
       approvals.drop(c);
       dictation.drop(c);
       if (chats.delete(c)) brains.local.open(chats.size > 0);
+      // no chat left (one closed with its click-to-talk on): the mic stops recording the room
+      if (!chats.size) dictation.cancel();
     };
     c.on('close', gone).on('error', gone);
     readLines(c, (m) => dispatch(m, c));
