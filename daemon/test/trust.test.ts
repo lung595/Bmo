@@ -159,6 +159,15 @@ test('the approvals file: broken or hand-edited, only sane values come back', as
     'flock',
     'flatpak run',
     'busctl call',
+    // programs that run a command they are given: a tracer, ssh, a socket, make, an editor, an archiver
+    'strace',
+    'ssh',
+    'socat',
+    'make',
+    'nvim',
+    'tar',
+    'docker run',
+    'podman exec',
   ])
     assert.equal(ruleOk(r), false, r);
 });

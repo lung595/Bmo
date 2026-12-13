@@ -122,9 +122,40 @@ export const NEVER_ALWAYS = new Set([
   'uvx',
   'gdbus',
   'dbus-send',
+  // they run a command they are given: tracers and debuggers, remote shells, sockets, make, editors, archivers
+  'strace',
+  'ltrace',
+  'gdb',
+  'valgrind',
+  'perf',
+  'ssh',
+  'sshpass',
+  'socat',
+  'nc',
+  'ncat',
+  'netcat',
+  'make',
+  'vi',
+  'vim',
+  'nvim',
+  'emacs',
+  'tar',
+  'rsync',
+  'zip',
+  'parallel',
+  'rlwrap',
+  'pipx',
 ]);
 // subcommands that run anything
-const NEVER_ALWAYS_RULES = new Set(['flatpak run', 'busctl call', 'uv run']);
+const NEVER_ALWAYS_RULES = new Set([
+  'flatpak run',
+  'busctl call',
+  'uv run',
+  'docker run',
+  'docker exec',
+  'podman run',
+  'podman exec',
+]);
 
 // in the set, a versioned interpreter (python3.15, perl5.44.0) counted as its interpreter, or a mkfs
 export const neverAlways = (prog: string): boolean =>
