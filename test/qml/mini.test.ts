@@ -165,4 +165,6 @@ test('mini: only a deliberate hover wakes him; a pass, a pointer arriving still 
   const out = run.stdout + run.stderr;
   assert.equal(run.status, 0, out);
   assert.match(out, /Totals: \d+ passed, 0 failed/, out);
+  // a binding that throws draws a wrong page without failing a test
+  assert.doesNotMatch(out, /TypeError|ReferenceError|Binding loop/, out);
 });

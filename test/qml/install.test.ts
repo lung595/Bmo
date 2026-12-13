@@ -345,4 +345,6 @@ test('the page, the first run and the offer, clicked and pictured', { skip: !RUN
   const out = run.stdout + run.stderr;
   assert.equal(run.status, 0, out);
   assert.match(out, /Totals: \d+ passed, 0 failed/, out);
+  // a binding that throws draws a wrong page without failing a test
+  assert.doesNotMatch(out, /TypeError|ReferenceError|Binding loop/, out);
 });
