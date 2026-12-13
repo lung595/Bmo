@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { asleep, DEFAULT_KINDS, kindOf, moveAt, nextChange, reacts, signOf } from '../../qml/mini/mini.mjs';
+import { COLS, FACES, ROWS, SIGNS } from '../../qml/mini/pixel.mjs';
+
+test('mini: a notification is sorted by its category, then its app, then its words', () => {
+  assert.equal(kindOf({ app: 'Vesktop', summary: 'Léa' }), 'messages');
+  assert.equal(kindOf({ app: 'whatever', category: 'im.received' }), 'messages');
+  assert.equal(kindOf({ app: 'Thunderbird', summary: '3 new messages' }), 'email');
+  assert.equal(kindOf({ app: '', entry: 'org.gnome.Calendar' }), 'calendar');
+  assert.equal(kindOf({ app: 'Firefox', summary: 'Download complete' }), 'downloads');
+  assert.equal(kindOf({ app: 'x', category: 'transfer.complete' }), 'downloads');
+  assert.equal(kindOf({ app: 'niri', summary: 'Screenshot captured' }), 'screenshots');
+  assert.equal(kindOf({ app: 'DMS', summary: 'Battery low' }), 'system');
+  assert.equal(kindOf({ app: 'Spotify', summary: 'Island Song' }), 'music');
+  assert.equal(kindOf({ app: 'Sands', summary: 'Pasta' }), 'reminder');
+  assert.equal(kindOf({ app: 'Steam', summary: 'Your friend is online' }), 'other');
+});
+
+test('mini: he reacts to the kinds checked, to reminders and to anything urgent', () => {
+  assert.equal(reacts({ app: 'Vesktop' }, DEFAULT_KINDS), true);
+  assert.equal(reacts({ app: 'Spotify' }, DEFAULT_KINDS), false);
+  assert.equal(reacts({ app: 'niri', summary: 'Screenshot captured' }, DEFAULT_KINDS), false);
+  assert.equal(reacts({ app: 'Spotify', urgent: true }, DEFAULT_KINDS), true);
+  assert.equal(reacts({ app: 'Sands' }, []), true);
+  assert.equal(reacts({ app: 'Vesktop' }, []), false);
+});
+
+const at = (h: number, m = 0) => new Date(2026, 11, 13, h, m, 0, 0);
+const night = { dnd: false, nightAuto: true, nightMode: 'time', start: [20, 30], end: [6, 0], isDay: true };
+
+test('mini: he sleeps by the night light schedule, the fixed hours or do not disturb', () => {
+  assert.equal(asleep('night', at(21), night), true);
+  assert.equal(asleep('night', at(20, 29), night), false);
+  assert.equal(asleep('night', at(5, 59), night), true);
+  assert.equal(asleep('night', at(6), night), false);
+  // the sun's schedule: DMS says whether it is day
+  assert.equal(asleep('night', at(12), { ...night, nightMode: 'location', isDay: false }), true);
+  assert.equal(asleep('night', at(23), { ...night, nightMode: 'location', isDay: true }), false);
+  // no schedule: the fixed hours
+  assert.equal(asleep('night', at(23), { ...night, nightAuto: false }), true);
+  assert.equal(asleep('night', at(21), { ...night, nightAuto: false }), false);
+  assert.equal(asleep('fixed', at(22)), true);
+  assert.equal(asleep('fixed', at(7)), false);
+  assert.equal(asleep('dnd', at(12), { ...night, dnd: true }), true);
+  assert.equal(asleep('dnd', at(23), night), false);
+});
+
+test('mini: the sleep timer waits for the next boundary, and none for an event', () => {
+  assert.equal(nextChange('fixed', at(21, 30), night), 30 * 60000);
+  assert.equal(nextChange('fixed', at(23), night), 8 * 3600000);
+  assert.equal(nextChange('night', at(20), night), 30 * 60000);
+  assert.equal(nextChange('night', at(20), { ...night, nightMode: 'location' }), -1);
+  assert.equal(nextChange('dnd', at(20), night), -1);
+});
+
+test('mini: the sign shows what waits first', () => {
+  assert.equal(signOf({ reply: true, reminder: true, thinking: true, music: true, asleep: true }), 'bubble');
+  assert.equal(signOf({ reminder: true, music: true }), 'bell');
+  assert.equal(signOf({ thinking: true, music: true }), 'dots');
+  assert.equal(signOf({ music: true, asleep: true }), 'note');
+  assert.equal(signOf({ asleep: true }), 'zz');
+  assert.equal(signOf({}), '');
+});
+
+test('mini: a move starts and ends at rest; on the LCD it moves by whole cells', () => {
+  assert.deepEqual(moveAt('hop', 0, false), { x: 0, y: 0, s: 1, r: 0 });
+  assert.equal(moveAt('hop', 460, false), null);
+  assert.ok((moveAt('hop', 150, false)?.y ?? 0) < -2);
+  const p = moveAt('nodL', 210, true, 4 / 3);
+  assert.deepEqual(p, { x: 0, y: 4 / 3, s: 1, r: 0 });
+  assert.equal(moveAt('nope', 0, false), null);
+});
+
+test('mini: every LCD grid is 24 x 20 cells of known paints', () => {
+  for (const rows of Object.values(FACES)) {
+    assert.equal(rows.length, ROWS);
+    for (const r of rows) assert.match(r, new RegExp('^[.ksmtg]{' + COLS + '}$'));
+  }
+  for (const rows of Object.values(SIGNS)) for (const r of rows) assert.match(r, /^[.ks]{24}$/);
+});

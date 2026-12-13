@@ -138,6 +138,8 @@ function draw(ctx, o) {
         hatch = o.hatch || 0,
         slots = o.slots || [],
         arms = {};
+    // his face alone on a flat screen (BMO in the bar and the Island): o.flat maps the screen's points to the canvas
+    if (o.flat) return screenFace(o.flat);
     // comic: flat while a colour plate is drawn (the outline and the limbs alone), else the halftone
     var flat = !!MONO,
         comic = !!o.comic && !flat;

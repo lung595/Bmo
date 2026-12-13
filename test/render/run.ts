@@ -10,6 +10,7 @@ import { decodePng, diffShare } from './png.ts';
 
 const here = import.meta.dirname;
 const FACE = join(here, '../../qml/face/Face.qml');
+const MINI = join(here, '../../qml/mini/MiniFace.qml');
 const REF = join(here, 'ref');
 const OUT = join(here, 'out');
 const MAX_SHARE = 0.005;
@@ -23,17 +24,23 @@ function qmlBinary(): string {
 
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
-const run = spawnSync(qmlBinary(), [join(here, 'Harness.qml'), '--', pathToFileURL(FACE).href, OUT], {
-  env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', QML_XHR_ALLOW_FILE_READ: '1' },
-  encoding: 'utf8',
-  timeout: 120000,
-});
-if (run.status !== 0) {
-  console.error(run.stderr);
-  throw new Error('the harness failed (' + run.status + ')');
+// the chat's face, then BMO's bar face
+for (const [harness, face] of [
+  ['Harness.qml', FACE],
+  ['MiniHarness.qml', MINI],
+]) {
+  const run = spawnSync(qmlBinary(), [join(here, harness), '--', pathToFileURL(face).href, OUT], {
+    env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', QML_XHR_ALLOW_FILE_READ: '1' },
+    encoding: 'utf8',
+    timeout: 120000,
+  });
+  if (run.status !== 0) {
+    console.error(run.stderr);
+    throw new Error(harness + ' failed (' + run.status + ')');
+  }
+  // QML errors do not fail the harness: a broken face would draw nothing, so show them
+  if (/\bqml\b.*(Error|TypeError|ReferenceError)|Warning/.test(run.stderr)) console.error(run.stderr);
 }
-// QML errors do not fail the harness: a broken face would draw nothing, so show them
-if (/\bqml\b.*(Error|TypeError|ReferenceError)|Warning/.test(run.stderr)) console.error(run.stderr);
 
 const frames = (await readdir(OUT)).filter((f) => f.endsWith('.png')).sort();
 if (process.argv.includes('--update')) {
