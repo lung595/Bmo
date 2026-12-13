@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
+import "../common"
 
 // Settings › Dictionary: the words whisper should know when you dictate, the replacements applied to what it hears,
 // and the ones BMO learned from your corrections, each removable. They live in the daemon
@@ -59,7 +60,7 @@ Column {
     Rectangle {
         width: parent.width
         height: body.implicitHeight + 2 * Theme.spacingL
-        radius: Theme.cornerRadiusXL
+        radius: M3E.shape.extraLarge
         color: Theme.surfaceContainer
 
         Column {
@@ -240,7 +241,7 @@ Column {
         required property BrainLink link
         width: parent?.width ?? 0
         height: 48
-        radius: Theme.cornerRadiusL
+        radius: M3E.shape.large
         color: Theme.surfaceContainerHigh
         DIcon {
             id: rowIcon

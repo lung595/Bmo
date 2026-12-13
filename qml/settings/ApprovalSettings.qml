@@ -4,6 +4,7 @@ import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
 import qs.Widgets
+import "../common"
 
 // Settings › Approvals: what BMO may do without a card. The trust level, the access categories (system info,
 // clipboard, notifications, windows and screenshots: off, ask or allowed) and the kinds of commands always allowed
@@ -66,7 +67,7 @@ Column {
     Rectangle {
         width: parent.width
         height: body.implicitHeight + 2 * Theme.spacingL
-        radius: Theme.cornerRadiusXL
+        radius: M3E.shape.extraLarge
         color: Theme.surfaceContainer
 
         Column {
@@ -198,7 +199,7 @@ Column {
                         required property string modelData
                         width: body.width
                         height: 48
-                        radius: Theme.cornerRadiusL
+                        radius: M3E.shape.large
                         color: Theme.surfaceContainerHigh
                         DIcon {
                             id: entryIcon

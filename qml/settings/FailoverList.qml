@@ -4,6 +4,7 @@ import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
 import qs.Widgets
+import "../common"
 
 // Settings › Failover: off by default. On, a reply that fails before any word goes to the next brain of this
 // ordered list, and the reply says which one answered. Brains are picked among the menu's models.
@@ -51,7 +52,7 @@ Column {
             required property int index
             width: fo.width
             height: 48
-            radius: Theme.cornerRadiusL
+            radius: M3E.shape.large
             color: Theme.surfaceContainerHigh
             StyledText {
                 x: Theme.spacingL

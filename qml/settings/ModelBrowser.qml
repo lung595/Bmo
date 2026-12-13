@@ -5,6 +5,7 @@ import qs.Common
 import qs.DCommon.Widgets
 import qs.Widgets
 import "../common/models.mjs" as Models
+import "../common"
 
 // Every model of one provider, as the provider lists it (kept a day by the daemon): search it, pin a model to the
 // chat's menu, use one, and force its PC tools on or off when the guess is wrong. Long lists (OpenRouter has
@@ -77,12 +78,13 @@ Column {
             readonly property string tools: browser.link.toolsOf(modelData.provider, modelData.id)
             width: rows.width
             height: opened ? 108 : 56
-            radius: Theme.cornerRadiusL
+            radius: M3E.shape.large
             color: here ? Theme.primaryContainer : rowMouse.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh
             Behavior on height {
                 NumberAnimation {
-                    duration: 200
-                    easing.type: Easing.OutCubic
+                    duration: M3E.motion.defaultSpatial.duration
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: M3E.motion.defaultSpatial.curve
                 }
             }
             MouseArea {

@@ -4,6 +4,7 @@ import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
 import qs.Widgets
+import "../common"
 
 // Settings › Brain: which provider BMO thinks with and how to reach it, its models, and the failover chain.
 // Everything here lives in the daemon (BrainLink), keys in the keyring; only the provider and model in use are
@@ -60,20 +61,24 @@ Column {
                 readonly property bool inUse: modelData.id === brain.daemon.provider
                 readonly property bool picked: modelData.id === brain.shownId
                 width: (brain.width - 3 * Theme.spacingS) / 4
-                height: 72
-                radius: picked ? Theme.cornerRadiusXL : Theme.cornerRadiusL
-                color: picked ? Theme.primaryContainer : tileMouse.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh
+                height: 80
+                // a selectable card: the one shown in the secondary container, its corners growing on the fast spatial spring
+                radius: picked ? M3E.shape.large : M3E.shape.medium
+                color: picked ? M3E.color.secondaryContainer : M3E.layer(M3E.color.surfaceContainerHigh, M3E.color.onSurface, tileMouse.pressed ? M3E.state.pressed : tileMouse.containsMouse ? M3E.state.hover : 0)
                 border.width: inUse && !picked ? 2 : 0
-                border.color: Theme.primary
+                border.color: M3E.color.primary
                 Behavior on radius {
                     NumberAnimation {
-                        duration: 220
-                        easing.type: Easing.OutBack
+                        duration: M3E.motion.fastSpatial.duration
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: M3E.motion.fastSpatial.curve
                     }
                 }
                 Behavior on color {
                     ColorAnimation {
-                        duration: 160
+                        duration: M3E.motion.fastEffects.duration
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: M3E.motion.fastEffects.curve
                     }
                 }
                 DIcon {
@@ -81,7 +86,7 @@ Column {
                     y: Theme.spacingM
                     name: tile.modelData.kind === "cli" ? "terminal" : tile.modelData.kind === "local" ? "computer" : "cloud"
                     size: 20
-                    color: tile.picked ? Theme.primary : Theme.surfaceVariantText
+                    color: tile.picked ? M3E.color.onSecondaryContainer : M3E.color.onSurfaceVariant
                 }
                 DIcon {
                     anchors.right: parent.right
@@ -91,31 +96,34 @@ Column {
                     name: "check_circle"
                     filled: true
                     size: 18
-                    color: Theme.primary
+                    color: M3E.color.primary
                 }
+                // one line each: a long name elides instead of wrapping up over the icon
                 Column {
                     x: Theme.spacingM
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: Theme.spacingS
                     width: parent.width - 2 * Theme.spacingM
-                    StyledText {
+                    M3Text {
+                        role: M3E.type.titleSmall
                         width: parent.width
                         text: tile.modelData.name
                         elide: Text.ElideRight
-                        color: Theme.surfaceText
-                        font.pixelSize: Theme.fontSizeMedium
-                        font.weight: Font.Medium
+                        color: tile.picked ? M3E.color.onSecondaryContainer : M3E.color.onSurface
                     }
-                    StyledText {
+                    M3Text {
+                        role: M3E.type.bodySmall
                         width: parent.width
                         text: tile.inUse ? "In use" : !tile.modelData.ready ? (tile.modelData.needsKey ? "No key" : "No URL") : tile.modelData.key ? "Key " + tile.modelData.key : tile.modelData.kind === "local" ? tile.modelData.url.replace(/^https?:\/\//, "") : "Ready"
                         elide: Text.ElideRight
-                        color: tile.inUse ? Theme.primary : Theme.surfaceVariantText
-                        font.pixelSize: Theme.fontSizeSmall
+                        color: tile.inUse && !tile.picked ? M3E.color.primary : tile.picked ? M3E.color.onSecondaryContainer : M3E.color.onSurfaceVariant
                     }
                 }
                 MouseArea {
                     id: tileMouse
+                    Accessible.role: Accessible.RadioButton
+                    Accessible.name: tile.modelData.name
+                    Accessible.checked: tile.picked
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
@@ -129,8 +137,8 @@ Column {
     Rectangle {
         width: parent.width
         height: setup.implicitHeight + 2 * Theme.spacingL
-        radius: Theme.cornerRadiusXL
-        color: Theme.surfaceContainer
+        radius: M3E.shape.extraLarge
+        color: M3E.color.surfaceContainer
         visible: !!brain.shownInfo
         Column {
             id: setup
