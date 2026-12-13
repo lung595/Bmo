@@ -177,7 +177,7 @@ test('its card said no, Sands installed later by hand: the daemon sees it come a
       recursive: true,
     });
     await writeFile(join(bin, 'installed'), '');
-    const moved = new RegExp(`bmo: reminder ${unit} \\(lasagnes\\): moved into smartTimer, 1[78]\\d\\d s left`);
+    const moved = new RegExp(`bmo: reminder ${unit}: moved into smartTimer, 1[78]\\d\\d s left`);
     for (let i = 0; i < 800 && !moved.test(d.log()); i++) await new Promise((r) => setTimeout(r, 25));
     assert.match(d.log(), moved);
     assert.deepEqual(
@@ -211,7 +211,7 @@ test("Sands there but off, its card said no, then turned on in DMS's settings: t
     const t0 = Date.now();
     await writeFile(join(bin, 'installed'), '');
     await writeFile(join(d.dir, 'config', 'dms', 'plugin_settings.json'), '{"smartTimer":{"enabled":true}}');
-    const moved = new RegExp(`bmo: reminder ${unit} \\(lasagnes\\): moved into smartTimer, 1[78]\\d\\d s left`);
+    const moved = new RegExp(`bmo: reminder ${unit}: moved into smartTimer, 1[78]\\d\\d s left`);
     for (let i = 0; i < 800 && !moved.test(d.log()); i++) await new Promise((r) => setTimeout(r, 25));
     assert.match(d.log(), moved);
     assert.equal(d.log().match(/bmo: guides ready/g)?.length, (made ?? 0) + 1, 'the guides made again once');

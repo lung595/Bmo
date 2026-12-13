@@ -771,14 +771,15 @@ export function movePending(call: Call, log: (line: string) => void = console.er
       if (!list.length || !t || t.live === false) return;
       setPending([]);
       for (const p of list) {
-        const what = `bmo: reminder ${p.unit}${p.name ? ` (${p.name})` : ''}`;
+        // the unit only: the label is the user's words, and the log keeps no conversation (log.ts)
+        const what = `bmo: reminder ${p.unit}`;
         // stopped by the user meanwhile, or rung
         if (!(await call('run_shell', { command: `systemctl --user is-active ${p.unit}.timer` })).ok) {
           log(`${what}: gone, nothing to move`);
           continue;
         }
         const m = await moveIn(call, t.target, p.unit, p.ends, p.name);
-        log(`${what}: ${m.moved ? `moved into ${t.target}, ${m.left} s left` : `kept:${m.end[1]}`}`);
+        log(`${what}: ${m.moved ? `moved into ${t.target}, ${m.left} s left` : 'kept'}`);
       }
     })
     .catch((e) => log(`bmo: reminders not moved: ${e?.message}`));

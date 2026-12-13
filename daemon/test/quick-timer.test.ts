@@ -455,10 +455,7 @@ test('Sands installed later from DMS settings: the waiting reminder moves into i
       ['Lasagnes'],
     );
     assert.equal(pendingNow().length, 0);
-    assert.match(
-      logs.at(-1) ?? '',
-      new RegExp(`^bmo: reminder ${unit} \\(lasagnes\\): moved into smartTimer, 1[78]\\d\\d s left$`),
-    );
+    assert.match(logs.at(-1) ?? '', new RegExp(`^bmo: reminder ${unit}: moved into smartTimer, 1[78]\\d\\d s left$`));
     // one stopped by the user meanwhile: nothing started; one try each, then the file forgets it
     setGuides(() => guides());
     const q = pc({ deny: true });
