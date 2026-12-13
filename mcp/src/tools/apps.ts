@@ -16,10 +16,13 @@ async function desktopEntries(): Promise<{ id: string; name: string }[]> {
     '/var/lib/flatpak/exports/share',
   ].map((d) => join(d, 'applications'));
   const seen = new Map<string, { id: string; name: string }>();
+  // the first file of a name wins, a hidden one too (XDG): a user's Hidden=true hides the system's copy
+  const done = new Set<string>();
   for (const dir of dirs) {
     const files = await readdir(dir).catch(() => [] as string[]);
     for (const f of files) {
-      if (!f.endsWith('.desktop') || seen.has(f)) continue;
+      if (!f.endsWith('.desktop') || done.has(f)) continue;
+      done.add(f);
       const body = await readFile(join(dir, f), 'utf8').catch(() => '');
       const main = body.split(/^\[(?!Desktop Entry\])/m)[0];
       if (/^NoDisplay=true/m.test(main) || /^Hidden=true/m.test(main)) continue;

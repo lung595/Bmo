@@ -50,7 +50,7 @@ const logOf = async (bin: string) => (await readFile(join(bin, 'log'), 'utf8').c
 
 // its own config (Settings › Approvals), cache and socket folder: a command that runs without a card never reaches
 // the user's daemon, and the user's approvals never change a test
-async function stdioDesk(confirm: string, config?: object) {
+async function stdioDesk(confirm: string, config?: object, extra: Record<string, string> = {}) {
   const c = new Client({ name: 'test', version: '0' });
   const dir = await mkdtemp(join(tmpdir(), 'bmo-cfg-'));
   // Obsidian's vault list, empty: the user's vault never reaches a test
@@ -74,6 +74,7 @@ async function stdioDesk(confirm: string, config?: object) {
     PATH: bin + ':' + process.env.PATH,
     // niri's config is the one under XDG_CONFIG_HOME, never the user's
     NIRI_CONFIG: '',
+    ...extra,
   };
   await c.connect(
     new StdioClientTransport({ command: process.execPath, args: [join(here, '../src/main.ts')], env: env as any }),
@@ -81,6 +82,25 @@ async function stdioDesk(confirm: string, config?: object) {
   return { c, dir, bin };
 }
 const stdioClient = async (confirm: string, config?: object) => (await stdioDesk(confirm, config)).c;
+
+test('list_apps: a desktop file the user hid hides the system copy of the same name', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'bmo-apps-'));
+  const user = join(home, '.local/share/applications');
+  const sys = join(home, 'sys/applications');
+  await mkdir(user, { recursive: true });
+  await mkdir(sys, { recursive: true });
+  const entry = (name: string, more = '') => `[Desktop Entry]\nType=Application\nName=${name}\n${more}`;
+  await writeFile(join(user, 'bmo-test-hidden.desktop'), entry('Hidden one', 'Hidden=true\n'));
+  await writeFile(join(sys, 'bmo-test-hidden.desktop'), entry('Hidden one'));
+  await writeFile(join(sys, 'bmo-test-shown.desktop'), entry('Shown one'));
+  const { c } = await stdioDesk('no', undefined, { HOME: home, XDG_DATA_DIRS: join(home, 'sys') });
+  try {
+    const listed = textOf(await c.callTool({ name: 'list_apps', arguments: { query: 'bmo-test' } }));
+    assert.equal(listed, 'bmo-test-shown\tShown one');
+  } finally {
+    await c.close();
+  }
+});
 
 test('stdio: tools, safe calls, confirmation gate', async () => {
   const c = await stdioClient('no');
@@ -115,7 +135,6 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
       'wifi',
       'write_file',
     ]);
-    assert.match(textOf(await c.callTool({ name: 'list_apps', arguments: { query: 'firefox' } })) + 'x', /x/);
     // windows asks by default: the card says no here
     assert.match(textOf(await c.callTool({ name: 'list_windows', arguments: {} })), /Denied/);
     const shell = await c.callTool({ name: 'run_shell', arguments: { command: 'touch nothing', why: 'test' } });
