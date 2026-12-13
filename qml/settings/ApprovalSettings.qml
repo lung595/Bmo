@@ -52,6 +52,8 @@ Column {
         }
     ]
     readonly property int levelIndex: Math.max(0, levels.indexOf(link.trustLevel))
+    // a change sent while the daemon is down would be lost, and the values shown are only placeholders
+    readonly property bool live: link.connected && link.trustKnown
 
     width: parent?.width ?? 0
     spacing: Theme.spacingL
@@ -72,6 +74,14 @@ Column {
             font.pixelSize: Theme.fontSizeSmall
             color: Theme.surfaceVariantText
         }
+        StyledText {
+            visible: !approvals.live
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: "BMO is not running: approvals cannot be read or changed now."
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.error
+        }
     }
 
     Rectangle {
@@ -82,6 +92,7 @@ Column {
 
         Column {
             id: body
+            enabled: approvals.live
             x: Theme.spacingL
             y: Theme.spacingL
             width: parent.width - 2 * Theme.spacingL

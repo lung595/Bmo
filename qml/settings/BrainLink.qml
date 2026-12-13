@@ -38,6 +38,8 @@ Item {
             "music": "ask"
         })
     property var allowed: []
+    // the values above are placeholders until the daemon's first trust event
+    property bool trustKnown: false
     // Settings › Dictionary (daemon/src/dictionary.ts): the words given to whisper, the replacements ({heard, written,
     // learned})
     property var dictionary: ({
@@ -226,6 +228,7 @@ Item {
                     a[k] = ev[k];
             access = a;
             allowed = ev.allow ?? [];
+            trustKnown = true;
         } else if (ev.type === "dictionary") {
             dictionary = {
                 "words": ev.words ?? [],
