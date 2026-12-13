@@ -21,8 +21,9 @@
 
 ## hey.wav
 
-BMO's "Hey!" for the hey gag: a `bmo.onnx` take reshaped (pitch contour and length, with Praat's PSOLA) to the
-intonation of a recorded "hey", in BMO's own register. Made from the voice above; the same terms apply.
+BMO's "Hey!" for the hey gag: a recorded "hey" whose rights lung595 acquired, made to sound like it comes out of a
+small game console (8 bit at 11 kHz, then a small speaker: 450 to 4500 Hz, +5 dB at 2.3 kHz, light drive), same
+intonation and grain. It is not under the MIT license: it is used here under that license only.
 
 ## rizz.wav
 
