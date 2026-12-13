@@ -71,15 +71,13 @@ Scope {
     // levels kept: enough to fill the widest field (one bar every 6 px)
     readonly property int levelCount: 160
 
-    // the brain and the speed, as the daemon has them: the provider, its model (tools: it can touch the PC),
+    // the brain and the speed, as the daemon has them: the provider, its model,
     // the menu's models (pinned, grouped by provider) and every provider
     property string provider: ""
     property string model: ""
-    property bool tools: true
     property bool fast: false
     property var models: []
     property var providers: []
-    property var pins: []
     readonly property var current: models.find(m => m.provider === provider && m.id === model) ?? null
     // the voice dictionary, as the daemon has it: the words given to whisper, the replacements ({heard, written, learned})
     property var dictionary: ({
@@ -137,15 +135,18 @@ Scope {
     }
 
     function warm() {
-        if (socket.connected)
-            write({
-                "type": "warm",
-                "on": chatOpen
-            });
+        write({
+            "type": "warm",
+            "on": chatOpen
+        });
     }
+    // false: no daemon to send it to
     function write(message) {
+        if (!socket.connected)
+            return false;
         socket.write(JSON.stringify(message) + "\n");
         socket.flush();
+        return true;
     }
 
     // false when there is nothing to send or no daemon to send it to; dictated: the text came from the mic, heard:
@@ -153,9 +154,9 @@ Scope {
     // answers, no quick command, no automatic model (the reply's "ask the big model")
     function send(text, pics, dictated, heard, big) {
         text = text.trim();
-        if ((!text && !(pics?.length)) || !socket.connected)
+        if (!text && !(pics?.length))
             return false;
-        write(Object.assign({
+        return write(Object.assign({
             "type": "say",
             "text": text,
             "images": pics ?? [],
@@ -165,44 +166,36 @@ Scope {
         }, dictated && heard ? {
             "heard": heard
         } : {}));
-        return true;
     }
     // he goes quiet at once (the user types)
     // the music: a track's tempo, from the daemon's cache or heard once (shared/protocol.ts, type tempo)
     function askTempo(m) {
-        if (!socket.connected)
-            return false;
-        write(Object.assign({
+        return write(Object.assign({
             "type": "tempo"
         }, m));
-        return true;
     }
     function hush() {
         singing = false;
-        if (speaking && socket.connected)
+        if (speaking)
             write({
                 "type": "hush"
             });
     }
     // a song by its id (daemon/src/sing.ts), or "random": the IPC's, to test it
     function sing(song) {
-        if (socket.connected)
-            write({
-                "type": "sing",
-                "song": song || "random"
-            });
+        write({
+            "type": "sing",
+            "song": song || "random"
+        });
     }
     // a gag's or a fall's line, said aloud unless Voice is off
     function speakLine(text) {
-        if (socket.connected)
-            write({
-                "type": "speak",
-                "text": text
-            });
+        write({
+            "type": "speak",
+            "text": text
+        });
     }
     function listen(on) {
-        if (!socket.connected)
-            return;
         write(on ? {
             "type": "listen",
             "on": true,
@@ -214,10 +207,9 @@ Scope {
     }
     // the dictionary's panel: {addWord}, {removeWord}, {addRule: {heard, written}} or {removeRule}
     function editDictionary(change) {
-        if (socket.connected)
-            write(Object.assign({
-                "type": "dictionary"
-            }, change));
+        write(Object.assign({
+            "type": "dictionary"
+        }, change));
     }
     function cancelListen() {
         write({
@@ -227,15 +219,13 @@ Scope {
     }
     // always: yes, and the daemon remembers the card's kind (its rule) so it runs without a card next time
     function answer(yes, always) {
-        if (!asks.length || !socket.connected)
-            return;
-        write({
+        if (asks.length && write({
             "type": "answer",
             "id": asks[0].id,
             "yes": yes,
             "always": !!always && yes && !!asks[0].rule
-        });
-        asks = asks.slice(1);
+        }))
+            asks = asks.slice(1);
     }
     // the chat's Stop on the reply that streams
     function abort() {
@@ -259,40 +249,31 @@ Scope {
         });
     }
     function setConfig(o) {
-        if (!socket.connected)
-            return;
         write(Object.assign({
             "type": "set"
         }, o));
     }
     // erase the whole timeline (Settings › Clear history, /clear): the daemon sends it back empty
     function clear() {
-        if (!socket.connected)
-            return false;
-        write({
+        return write({
             "type": "clear"
         });
-        return true;
     }
     // /new: the next message starts a new conversation
     function newConversation() {
-        if (!socket.connected)
-            return false;
-        write({
+        if (!write({
             "type": "new"
-        });
+        }))
+            return false;
         newAsked = true;
         return true;
     }
     // erase one exchange, by the time it was asked (the timeline's menu)
     function deleteExchange(at) {
-        if (!socket.connected)
-            return false;
-        write({
+        return write({
             "type": "delete",
             "at": at
         });
-        return true;
     }
     // the exchange asked at `at` on screen (0: the last one), now if the history is here, else once it comes
     function showAt(at) {
@@ -456,28 +437,16 @@ Scope {
         } else if (ev.type === "config") {
             provider = ev.provider ?? "claude";
             model = ev.model;
-            tools = ev.tools !== false;
             fast = ev.fast;
             models = ev.models;
             voiceReady = ev.voiceReady !== false;
-            if (ev.voice !== undefined && ev.voice !== voice)
-                setConfig({
-                    "voice": voice
-                });
-            if (ev.voiceEngine !== undefined && ev.voiceEngine !== voiceEngine)
-                setConfig({
-                    "voiceEngine": voiceEngine
-                });
-            if (ev.expressiveVoice !== undefined && ev.expressiveVoice !== expressiveVoice)
-                setConfig({
-                    "expressiveVoice": expressiveVoice
-                });
             providers = ev.providers ?? [];
-            pins = ev.pins ?? [];
-            if (ev.chatLang !== chatLang)
-                setConfig({
-                    "chatLang": chatLang
-                });
+            // the settings win over what the daemon had
+            for (const k of ["voice", "voiceEngine", "expressiveVoice", "chatLang"])
+                if (ev[k] !== client[k])
+                    setConfig({
+                        [k]: client[k]
+                    });
             syncBrain();
         } else if (ev.type === "ask") {
             if (!asks.some(a => a.id === ev.id))
