@@ -62,6 +62,7 @@ import numpy as np  # noqa: E402
 from scipy.signal import resample_poly  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from speech_align import viterbi  # noqa: E402
 from speech_marks import phoneme_marks  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -747,38 +748,12 @@ class Expressive:
     def align(self, text, lp):
         t = letters(text)
         seq = [self.vocab["|"] if c == " " else self.vocab.get(c, self.vocab["<unk>"]) for c in t]
-        blank = self.vocab["<pad>"]
-        T, S = lp.shape[0], 2 * len(seq) + 1
-        if not seq or T < len(seq):
+        if not seq or lp.shape[0] < len(seq):
             return []
-        ext = np.array([blank if i % 2 == 0 else seq[i // 2] for i in range(S)])
-        skippable = np.array([i % 2 == 1 and i >= 2 and ext[i] != ext[i - 2] for i in range(S)])
-        neg = -1e9
-        dp = np.full(S, neg)
-        dp[0] = lp[0, ext[0]]
-        if S > 1:
-            dp[1] = lp[0, ext[1]]
-        bp = np.zeros((T, S), np.int8)
-        for i in range(1, T):
-            step = np.concatenate([[neg], dp[:-1]])
-            skip = np.where(skippable, np.concatenate([[neg, neg], dp[:-2]]), neg)
-            cand = np.stack([dp, step, skip])
-            bp[i] = cand.argmax(0)
-            dp = cand.max(0) + lp[i, ext]
-        s = S - 1 if S == 1 or dp[S - 1] >= dp[S - 2] else S - 2
-        path = []
-        for i in range(T - 1, -1, -1):
-            path.append(s)
-            s -= int(bp[i, s])
-        out = []
-        for i, s in enumerate(reversed(path)):
-            if s % 2:
-                if out and out[-1][0] == s // 2:
-                    out[-1][2] = i
-                else:
-                    out.append([s // 2, i, i])
-        ends = [a for _, a, _ in out[1:]] + [out[-1][2] + 1] if out else []
-        return [[t[k].lower(), round(a * 0.02, 3), round((e - a) * 0.02, 3)] for (k, a, _), e in zip(out, ends)]
+        first, last = viterbi(lp, seq, self.vocab["<pad>"])
+        ks = [k for k in range(len(seq)) if first[k] is not None]
+        ends = [first[k] for k in ks[1:]] + [last[ks[-1]] + 1] if ks else []
+        return [[t[k].lower(), round(first[k] * 0.02, 3), round((e - first[k]) * 0.02, 3)] for k, e in zip(ks, ends)]
 
     # -> (float32 sound at SR, letter timings, tries: 0 for a kept take), or (None, None, tries) when no take
     # passed in time
