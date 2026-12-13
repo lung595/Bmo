@@ -47,10 +47,11 @@ flowchart LR
 | `qml/widgets/`  | The live cards: `WidgetCard` and `Hold` (the user always wins a control), and one card per subject.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `qml/settings/` | The settings page, the store the plugin reads, and their shared defaults (`defaults.mjs`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `daemon/src/`   | `main.ts` wires the roles: `server` (socket, routing), `conversation` (timeline, turns, failover), `session` (the claude process), `history`, `prompt`, `approvals`, `dictation` (on `voice`), `say-block`, `speech` (on `speech-worker.py` and `visemes`), `act`, `action-log` (what BMO did, for a brain that did not see it), `hey`, `beat` (a song heard once, `tempo` its estimate, `tempo-cache`), `images`, `keys` (the keyring), `client` (connect, the `heybmo` command), `config`. `providers/`: the brains behind one interface (`types`), `claude-cli` and `ai-sdk` (with `pc-tools`, the MCP client), `registry`, `hub` (brains, settings, models), `catalog` and `models-dev` (lists, prices, tools probe), `settings` (providers.json), `errors`. |
-| `mcp/src/`      | `main.ts` (stdio or `--http`), `server.ts` (registers `tools/*`), `island.ts` (the line to the daemon), `run.ts` (commands and answers, masked), `http.ts`, `safety/` (the approvals' gate: parser, programs, private places, masker), `system/` (system_info's readers).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `shared/`       | `protocol.ts`, the socket protocol, `socket.ts`, its path, `skills.ts`, BMO's skills, and `trust.ts`, Settings › Approvals' file.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `mcp/src/`      | `main.ts` (stdio or `--http`), `server.ts` (registers `tools/*`), `island.ts` (the line to the daemon: cards, rows, `withAccess` for the access categories), `run.ts` (commands and answers, masked), `http.ts`, `safety/` (the approvals' gate: parser, programs, private places, masker), `system/` (system_info's readers).                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `shared/`       | `protocol.ts`, the socket protocol, `socket.ts`, its path, `skills.ts`, BMO's skills (three sources, the seeding), and `trust.ts`, Settings › Approvals' file.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `test/`         | `qml/` (node tests of the QML side's pure modules, and `tst_*.qml`, chat views driven by Qt's `qmltestrunner` on `stubs/` of DMS and Quickshell) and `render/` (screenshots of the face).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `scripts/`      | `heybmo` (the command), `install-whisper.sh`, `install-voice.sh`, `qml-check.ts` (qmllint and qmlformat).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `skills/`       | BMO's own skills (`<name>/SKILL.md`), copied into `~/.local/share/heybmo/skills` by the daemon (`seedSkills`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `docs/`         | Design material (the hey face's mockups).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 ## The protocol
@@ -75,18 +76,24 @@ list), `pin`, `toolsOverride` and `failover`; every change comes back as `config
 line) and `hush` go the other way. A tool's `ask` is relayed to the chats until one sends `answer`; its
 command's output streams as `out` and `cmd`; a tool that runs without a card says `run` instead, and its
 command streams the same way. The ask carries `rule`, the kind its Always allow would remember (`answer` with
-`always`). `trust` (on connect and at each change) is Settings › Approvals, which the page changes with `trust`.
+`always`). `trust` (on connect and at each change) is Settings › Approvals (the level, the categories, the always-allowed
+kinds), which the page changes with `trust`.
 `tempo` asks a track's beat (cached, or heard once when the chat allows it) and comes back as `tempo`.
 `act` (bmo_act; `times`: a named move up to 5 times in a row), `widget` (show_widget), `override` (the user kept a value) and `changes` (what changed during
 an exchange) are relayed and kept on the exchange.
 
 ## The MCP tools
 
-`media_control`, `volume`, `audio_output` (sound); `list_apps`, `open_app`, `list_windows`, `focus_window`
-(apps and niri windows); `bmo_act`, `show_widget` (BMO himself, harmless); `run_shell`, `read_file`,
-`write_file` (the gate decides, below; a card in the Island, else a desktop notification); `system_info` (the
-PC's state from /proc and /sys, `mcp/src/system/`); `load_skill` (one of BMO's skills, listed in his prompt);
-`wifi`, `bluetooth` (network; what can cut BMO off is asked); `screen`, `power_profile`. A change to a control
+`media_control`, `volume`, `audio_output` (sound); `list_apps`, `open_app` (apps); `bmo_act`, `show_widget` (BMO
+himself, harmless); `run_shell`, `read_file`, `write_file` (the gate decides, below; a card in the Island, else a
+desktop notification); `load_skill` (one of BMO's skills, listed in his prompt); `wifi`, `bluetooth` (network;
+what can cut BMO off is asked); `screen`, `power_profile`. The access categories, each off, ask or allowed in
+Settings › Approvals: `system_info` (System info: the PC's state from /proc and /sys, `mcp/src/system/`);
+`clipboard` (Clipboard: wl-paste and wl-copy); `notifications` (Notifications: DMS's history in
+`~/.cache/dms/notification_history.json`, `notify-send`, do-not-disturb through `dms ipc`); `list_windows`,
+`focus_window`, `move_window`, `screenshot` (Windows and screenshots: niri; a screen through `dms screenshot`,
+which leaves the clipboard alone, a window through niri, whose copy to the clipboard is undone; the picture goes
+to the model as an MCP image). A change to a control
 a card shows listens a moment for the user's `override`, so the model learns the user kept their value.
 Everything a tool hands back to the model goes through the secret masker (`safety/mask.ts`, in `run.ts`'s
 `text()`).
@@ -94,8 +101,8 @@ Everything a tool hands back to the model goes through the secret masker (`safet
 ### Approvals
 
 Settings › Approvals lives in `~/.config/heybmo/approvals.json` (0600, `shared/trust.ts`): the trust level
-(`ask`, `readonly` by default, `all`), the System (read) category for `system_info` (`off`, `ask`, `allowed`
-by default) and the always-allowed kinds. The daemon writes it (`Approvals.setTrust`, a card's Always allow);
+(`ask`, `readonly` by default, `all`), the access categories (`systemRead`, allowed by default; `clipboard`,
+`notifications`, `windows`, ask by default; each `off`, `ask` or `allowed`) and the always-allowed kinds. The daemon writes it (`Approvals.setTrust`, a card's Always allow);
 the tools read it at every call, so a change holds at once, for any AI. `mcp/src/safety/`:
 
 - `shell-parse.ts` reads the line like bash (quotes, escapes, `~`, globs expanded against the disk) and fails on
@@ -110,7 +117,22 @@ the tools read it at every call, so a change holds at once, for any AI. `mcp/src
   or always allowed; `all` runs everything else but a destructive program aimed at home, `/` or a private place.
 
 A command run without a card still goes through the daemon (`run`, then `out` and `ran`): the chat shows its
-row (marked auto) and the action log says `ran without a card`.
+row (marked auto) and the action log says `ran without a card`. A tool of an access category goes through
+`withAccess()` (`island.ts`): off answers so, ask shows the card, allowed says `run`; its row reads as its own words
+(`read the clipboard`), its output masked, and the action log names it by its kind (`clipboard \`read the
+clipboard\` → ran without a card, exit 0`). What a category covers cannot be read around: `niri msg windows` asks
+in a shell, and DMS's clipboard and notification histories are private places.
+
+### Skills
+
+BMO's skills come from three places only (`shared/skills.ts`): his own folder `~/.local/share/heybmo/skills`,
+which the daemon seeds at its start from the repo's `skills/` (each skill once, listed in `.seeded`, so the user's
+changes and deletions stay), then caveman and ponytail, read where Claude Code installed them
+(`~/.claude/plugins/installed_plugins.json`). Every brain sees them the same way: their index in the system prompt
+and the `load_skill` tool. The claude CLI is not given Claude Code's own skills: it runs with `--setting-sources ''`,
+`--tools ''` and `--strict-mcp-config`, so no other skill, plugin, hook or CLAUDE.md of the user's reaches it, and
+the two kinds of brain cannot drift apart. caveman is for his thinking and what he writes to tools (the prompt says
+so); his replies and his `<say>` block keep BMO's voice.
 
 ## The life of one reply
 

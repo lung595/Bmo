@@ -110,6 +110,20 @@ a zod schema and a description written for the model. Anything risky asks first:
 from `island.ts`. A change to something a card shows goes through `change(key, …)`. Give it an icon and a word
 for the timeline in `TOPICS` (`qml/chat/exchanges.mjs`), and extend `mcp/test/server.test.ts`.
 
+A tool that reads or touches something personal (the clipboard, the notifications, the windows) belongs to an
+access category: wrap it in `withAccess(category, {ask, ran, detail}, act)` (`island.ts`), which refuses when it is
+off, shows the card on ask and the row on allowed, and masks its output. A new category needs its default in
+`CATEGORIES` (`shared/trust.ts`), its words in `NAMES` (`island.ts`), its row in Settings › Approvals
+(`categories`, `qml/settings/ApprovalSettings.qml`) and its default in `BrainLink.qml`. Close the ways around it:
+the shell commands and files that read the same thing ask (`programs.ts`, `sensitive.ts`).
+
+### Add a skill
+
+A folder under `skills/` with a `SKILL.md` (front matter `name` and `description`, then the instructions). The
+daemon copies it once into `~/.local/share/heybmo/skills` (a user who deleted it does not get it back), and
+every brain lists it in the prompt and loads it with `load_skill`. Skills of the user's Claude Code other than
+caveman and ponytail (`BORROWED`, `shared/skills.ts`) never reach BMO.
+
 ### Add a setting
 
 1. Its default in `qml/settings/defaults.mjs`.
