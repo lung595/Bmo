@@ -18,9 +18,12 @@ os.environ.setdefault("TQDM_DISABLE", "1")
 import librosa  # noqa: E402
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
+from loguru import logger  # noqa: E402
 from fish_speech.models.text2semantic.inference import generate_long, load_model  # noqa: E402
 from fish_speech.models.vqgan.inference import load_model as load_vq  # noqa: E402
 
+logger.remove()  # fish-speech logs five lines per sentence: only its warnings reach the daemon's log
+logger.add(sys.stderr, level="WARNING")
 D, REF = sys.argv[1], sys.argv[2]
 CK = os.path.join(D, "checkpoint")
 model, decode_one_token = load_model(CK, "cuda", torch.bfloat16)

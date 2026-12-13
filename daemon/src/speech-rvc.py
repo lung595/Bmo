@@ -1,8 +1,9 @@
-"""RVC for the expressive voice (speech-expressive.py starts it): Chatterbox's sound turned back to bmo.onnx's
-timbre with the bmo-light model (Applio: pitch -2 semitones, since Chatterbox's BMO sits higher than bmo.onnx;
-index rate 0.3). It runs in RVC's own venv, whose numpy and transformers differ from Chatterbox's.
+"""RVC for the expressive voice (speech-expressive.py starts it): a sound turned to bmo.onnx's timbre with the
+bmo-light model (Applio, index rate 0.3): Chatterbox's (pitch -2 semitones, since Chatterbox's BMO sits higher than
+bmo.onnx) or fish-speech's interjection takes. It runs in RVC's own venv, whose numpy and transformers differ from
+Chatterbox's.
 
-argv: the rvc folder (venv/, applio/, bmo.pth, bmo.index)
+argv: the rvc folder (venv/, applio/, bmo.pth, bmo.index), the pitch shift in semitones (default -2)
 stdin, JSON lines:  {"pcm": "<base64 s16le mono>", "sr": 24000}
 stdout, JSON lines: {"sr": 32000} once loaded, then {"pcm": "<base64 s16le mono>", "sr": 32000} per input line
 """
@@ -26,10 +27,11 @@ vc = VoiceConverter()
 vc.get_vc(os.path.join(D, "bmo.pth"), 0)
 vc.load_hubert("contentvec")
 INDEX = os.path.join(D, "bmo.index")
+PITCH = int(sys.argv[2]) if len(sys.argv) > 2 else -2
 
 
 def convert(y16):
-    o = vc.vc.pipeline(model=vc.hubert_model, net_g=vc.net_g, sid=0, audio=y16, pitch=-2, f0_method="rmvpe",
+    o = vc.vc.pipeline(model=vc.hubert_model, net_g=vc.net_g, sid=0, audio=y16, pitch=PITCH, f0_method="rmvpe",
                        file_index=INDEX, index_rate=0.3, pitch_guidance=vc.use_f0, volume_envelope=1.0,
                        version=vc.version, protect=0.33, f0_autotune=False, f0_autotune_strength=1.0,
                        proposed_pitch=False, proposed_pitch_threshold=155.0)

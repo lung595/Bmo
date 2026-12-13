@@ -1,9 +1,13 @@
 """BMO's expressive voice, with safeguards, behind the same protocol as speech-worker.py, so speech.ts runs either
 one (Settings › Voice engine). speech.ts starts it on a CUDA GPU on AC power, and kills it after 10 minutes without
 a word, which frees its VRAM. Settings › Expressive voice (BMO_VOICE_EXPRESSIVE) picks what generates the sound:
-  m3       : Chatterbox multilingual v3 weights in English, its exaggeration set by the reply's mood (about 4 GB)
-  fish     : fish-speech 1.5 cloning the Fish Audio BMO voice's sample (speech-fish.py, a child in its own venv)
-  fish-bmo : fish-speech 1.5 cloning bmo.onnx's own voice
+  hybrid-bmo  : M3 (below) cloning bmo.onnx says the sentences; the interjection takes come from fish-speech, turned to
+                bmo.onnx's timbre by RVC, made once (the default)
+  hybrid-fish : M3 cloning the Fish Audio BMO voice's sample says the sentences; fish-speech's takes as they are
+  m3          : Chatterbox multilingual v3 weights in English, its exaggeration set by the reply's mood (about 4.4 GB),
+                its own interjection takes
+  fish        : fish-speech 1.5 cloning the Fish Audio BMO voice's sample (speech-fish.py, a child in its own venv)
+A hybrid holds M3 alone while it speaks: fish-speech (and RVC) run only while its takes are made, before M3 loads.
 
 stdin, JSON lines:  {"type": "say", "id": "u3", "text": "...", "mood": "excited"}  |  {"type": "cancel"}
 stdout, JSON lines: {"type": "ready", "sr": 24000}
@@ -17,11 +21,13 @@ Each sentence: interjections respelled (normtext), one under eight words joined 
 (RETRIES, within BUDGET_S), its letters timed by the same CTC pass for the mouth (marks: letters), then turned
 back to bmo.onnx's timbre by RVC (speech-rvc.py, a child process in RVC's own venv) with BMO_VOICE_RVC=1 (off by
 default: on M3 it did not bring the timbre closer and lost interjections). A bare interjection ("Ta-da!" alone) is
-replayed from takes made once, at the head of a carrier sentence and cut there, and kept only when whisper hears the
-interjection (cache/<voice>/ in the files folder).
+replayed from takes made once (at the first load, or by `--takes` when installing), at the head of a carrier sentence
+and cut there, and kept only when whisper hears the interjection (cache/<voice>/ in the files folder, a file "done"
+once all are made), alone or at the head of a sentence, at random without the same take twice in a row.
 Files: BMO_EXPRESSIVE (default ~/.local/share/heybmo/expressive): venv/ (this python), hf/ (HF_HOME: Chatterbox,
-wav2vec2), ref.wav (M3's voice prompt, bmo.onnx's own voice), fish/ (venv/, checkpoint/, fish.wav + fish.txt,
-bmo.wav + bmo.txt: the references and their transcripts), rvc/ (venv/, applio/, bmo.pth, bmo.index).
+wav2vec2), ref.wav (M3's voice prompt, bmo.onnx's own voice), fish/ (venv/, checkpoint/: fish-speech 1.5, whose
+weights are CC-BY-NC-SA-4.0; fish.wav + fish.txt: the Fish Audio BMO voice's sample and its transcript), rvc/ (venv/,
+applio/, bmo.pth, bmo.index).
 """
 
 import base64
@@ -48,7 +54,10 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")  # the weights are installed: never
 os.environ.setdefault("TQDM_DISABLE", "1")  # Chatterbox's progress bars would fill the daemon's log
 RVC = os.path.join(HOME, "rvc")
 USE_RVC = os.environ.get("BMO_VOICE_RVC") == "1" and os.path.exists(os.path.join(RVC, "bmo.pth"))
-VOICE = os.environ.get("BMO_VOICE_EXPRESSIVE") or "m3"
+VOICE = os.environ.get("BMO_VOICE_EXPRESSIVE") or "hybrid-bmo"
+HYBRID = VOICE.startswith("hybrid-")
+# fish-speech's interjections to bmo.onnx's timbre, raised toward M3's sentences (285 Hz; fish's takes: 242 Hz)
+FISH_TO_BMO_PITCH = 2
 SR = 24000  # what it sends: every voice's sound is resampled to it
 # Per mood (the <say mood="..."> the model writes): exaggeration and cfg weight, the voice lab's C4. Lower
 # exaggeration with a higher cfg is calmer, and it invents fewer words
@@ -108,11 +117,13 @@ BARE = {
     "psst": ("Psst.", "neutral", r"ps+t"),
 }
 CARRIER = " That is what Beemo says."
-KEEP = 3  # takes kept per interjection
+KEEP = 6  # takes kept per interjection
+# CTC splits his name ("BE MO"): one word for the checks
+NAME_SPLIT = re.compile(r"\b(?:BE|BEE|BI|B) ?(?:MO|MOE|MOW|EMO|MORE|MOH)\b")
 
 
 def bare(text):
-    t = re.sub(r"[.!?…\s]+$", "", text.strip()).lower()
+    t = re.sub(r"[.!?…,\s]+$", "", text.strip()).lower()
     return next((k for k, (w, _, _) in BARE.items() if t == re.sub(r"[.!?…]+$", "", w).lower()), None)
 
 
@@ -261,9 +272,9 @@ class Light:
 
 
 class Rvc:
-    def __init__(self):
+    def __init__(self, pitch=-2):
         self.p = subprocess.Popen(
-            [os.path.join(RVC, "venv/bin/python"), os.path.join(HERE, "speech-rvc.py"), RVC],
+            [os.path.join(RVC, "venv/bin/python"), os.path.join(HERE, "speech-rvc.py"), RVC, str(pitch)],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,
@@ -281,11 +292,11 @@ class Rvc:
 
 
 class M3:
-    def __init__(self):
+    def __init__(self, ref):
         from chatterbox.mtl_tts import ChatterboxMultilingualTTS
 
         self.tts = ChatterboxMultilingualTTS.from_pretrained(device="cuda", t3_model="v3")
-        self.tts.prepare_conditionals(os.path.join(HOME, "ref.wav"), exaggeration=1.0)
+        self.tts.prepare_conditionals(ref, exaggeration=1.0)
         self.sr = self.tts.sr
 
     def generate(self, text, mood):
@@ -317,38 +328,57 @@ class Fish:
         return resample(np.frombuffer(base64.b64decode(m["pcm"]), "<i2").astype(np.float32) / 32768, self.rate, SR)
 
 
+# a voice whose sound goes through RVC
+class Converted:
+    def __init__(self, voice, rvc):
+        self.voice, self.rvc = voice, rvc
+
+    def generate(self, text, mood):
+        return self.rvc.convert(self.voice.generate(text, mood), SR)
+
+
 # ── The expressive voice, checked ──
 
 
 class Expressive:
-    def __init__(self):
+    # speak=False: only the interjection takes are made (`--takes`)
+    def __init__(self, speak=True):
         import torch
         from transformers import Wav2Vec2ForCTC, Wav2Vec2Processor
 
         self.torch = torch
-        self.voice = M3() if VOICE == "m3" else Fish("bmo" if VOICE == "fish-bmo" else "fish")
-        self.sr = self.voice.sr
+        self.sr = SR
         self.proc = Wav2Vec2Processor.from_pretrained("facebook/wav2vec2-base-960h")
         self.ctc = Wav2Vec2ForCTC.from_pretrained("facebook/wav2vec2-base-960h").to("cuda").eval()
         self.vocab = self.proc.tokenizer.get_vocab()
-        self.rvc = None
+        self.rvc, self.last = None, {}
+        self.cache = os.path.join(HOME, "cache", VOICE)
+        if HYBRID:
+            self.fill_cache()  # before M3 loads: fish-speech and M3 are never in VRAM together for long
+        if not speak:
+            return
+        if VOICE == "fish":
+            self.voice = Fish("fish")
+        else:
+            self.voice = M3(os.path.join(HOME, "fish/fish.wav" if VOICE == "hybrid-fish" else "ref.wav"))
+        self.sr = self.voice.sr
         if USE_RVC:
             try:
                 self.rvc = Rvc()
             except Exception as e:  # no RVC: Chatterbox's own timbre
                 print(f"bmo voice: no RVC ({e})", file=sys.stderr)
         self.say("Hi there, friend.", "neutral")  # the first generation is slower: paid before it is used
-        self.cache = os.path.join(HOME, "cache", VOICE)
-        self.fill_cache()
+        if not HYBRID:
+            self.fill_cache()
 
     def generate(self, text, mood):
         return self.voice.generate(text, mood)
 
     # the interjection at the head of a carrier sentence, cut at the CTC timings of the gap after it; None if the
     # whole take fails its check
-    def carried(self, word, mood):
+    def carried(self, word, mood, maker=None):
         text = normtext(word) + CARRIER
-        y = self.generate(text, mood)
+        y = (maker or self).generate(text, mood)
         lp = self.emissions(y)
         if not self.passes(y, text, lp):
             return None
@@ -361,37 +391,62 @@ class Expressive:
         z[len(z) - fade :] *= np.linspace(1, 0, fade)
         return z
 
-    # once per set of weights: up to KEEP takes of each bare interjection that whisper hears right (whisper.cpp,
-    # installed for dictation; without it, takes that pass the checks)
+    # once per voice: up to KEEP takes of each bare interjection that whisper hears right (whisper.cpp, installed for
+    # dictation; without it, takes that pass the checks). A hybrid's come from fish-speech (through RVC for
+    # bmo.onnx's timbre, before they are checked), which is unloaded once they are made
     def fill_cache(self):
         import soundfile as sf
 
         os.makedirs(self.cache, exist_ok=True)
-        for tok, (word, mood, heard) in BARE.items():
-            if any(f.startswith(tok + "_") for f in os.listdir(self.cache)):
-                continue  # made before (tok_none: no take was good, not tried again)
-            takes = []
-            for _ in range(2):  # two rounds of six takes at most
-                new = [z for z in (self.carried(word, mood) for _ in range(6)) if z is not None]
-                hyps = whisper(new, self.sr)
-                if hyps is not None:
-                    new = [z for z, h in zip(new, hyps) if re.search(rf"\b(?:{heard})\b", h) and len(h.split()) <= 2]
-                takes += new
-                if len(takes) >= KEEP:
-                    break
-            for i, z in enumerate(takes[:KEEP]):
-                sf.write(os.path.join(self.cache, f"{tok}_{i}.wav"), z, self.sr, subtype="PCM_16")
-            if not takes:
-                open(os.path.join(self.cache, f"{tok}_none"), "w").close()
-            print(f"bmo voice: {len(takes[:KEEP])} takes of {word} kept", file=sys.stderr)
+        if os.path.exists(os.path.join(self.cache, "done")):
+            return
+        maker = rvc = None
+        try:
+            if HYBRID:
+                maker = Fish("fish")
+                if VOICE == "hybrid-bmo":  # the whole carrier through RVC, then checked and cut: short clips convert badly
+                    rvc = Rvc(FISH_TO_BMO_PITCH)
+                    maker = Converted(maker, rvc)
+            for tok, (word, mood, heard) in BARE.items():
+                if any(f.startswith(tok + "_") for f in os.listdir(self.cache)):
+                    continue  # made before (tok_none: no take was good, not tried again)
+                takes = []
+                for _ in range(3):  # three rounds of six takes at most
+                    new = [z for z in (self.carried(word, mood, maker) for _ in range(6)) if z is not None]
+                    hyps = whisper(new, self.sr)
+                    if hyps is not None:
+                        new = [z for z, h in zip(new, hyps) if re.search(rf"\b(?:{heard})\b", h) and len(h.split()) <= 2]
+                    takes += new
+                    if len(takes) >= KEEP:
+                        break
+                for i, z in enumerate(takes[:KEEP]):
+                    sf.write(os.path.join(self.cache, f"{tok}_{i}.wav"), z, self.sr, subtype="PCM_16")
+                if not takes:
+                    open(os.path.join(self.cache, f"{tok}_none"), "w").close()
+                print(f"bmo voice: {len(takes[:KEEP])} takes of {word} kept", file=sys.stderr)
+            open(os.path.join(self.cache, "done"), "w").close()
+        finally:
+            for child in (getattr(maker, "voice", maker), rvc):
+                if child:
+                    child.p.kill()
+                    child.p.wait()
 
+    def takes(self, tok):
+        files = os.listdir(self.cache) if os.path.isdir(self.cache) else []
+        return sorted(f for f in files if f.startswith(tok + "_") and f.endswith(".wav"))
+
+    # a kept take at random, never the one played last time
     def cached(self, tok):
         import random
 
         import soundfile as sf
 
-        files = [f for f in os.listdir(self.cache) if f.startswith(tok + "_") and f.endswith(".wav")]
-        return sf.read(os.path.join(self.cache, random.choice(files)), dtype="float32")[0] if files else None
+        files = self.takes(tok)
+        if not files:
+            return None
+        f = random.choice([f for f in files if f != self.last.get(tok)] or files)
+        self.last[tok] = f
+        return sf.read(os.path.join(self.cache, f), dtype="float32")[0]
 
     def emissions(self, y):
         import librosa
@@ -403,7 +458,7 @@ class Expressive:
 
     # the take says the text (a CTC transcript close to it) and has no acoustic glitch
     def passes(self, y, text, lp):
-        hyp = self.proc.decode(lp.argmax(-1))
+        hyp = NAME_SPLIT.sub("BEEMO", self.proc.decode(lp.argmax(-1)))
         if len(text.split()) <= 2:  # an interjection alone: CTC cannot spell it, so only no extra words
             ok = len(hyp.split()) <= 2
         else:
@@ -456,10 +511,11 @@ class Expressive:
     # -> (float32 sound at SR, letter timings, tries: 0 for a kept take), or (None, None, tries) when no take
     # passed in time
     def say(self, text, mood):
-        # a sentence that starts with a kept interjection ("Ta-da! Beemo fixed it all.") replays it, then says the rest
-        head = re.split(r"(?<=[.!?…])\s+", text.strip(), maxsplit=1)
+        # a sentence that starts with a kept interjection ("Ta-da! Beemo fixed it.", "Whoa, that's a lot!") replays
+        # it, then says the rest
+        head = re.split(r"(?<=[.!?…,])\s+", text.strip(), maxsplit=1)
         tok = bare(head[0])
-        if len(head) == 2 and tok and len(head[1].split()) >= 3 and self.cached(tok) is not None:
+        if len(head) == 2 and tok and self.takes(tok):
             y1, m1, tries = self.say(head[1], mood)
             if y1 is None:
                 return None, None, tries
@@ -554,4 +610,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if "--takes" in sys.argv:  # the installer: make the interjection takes now, then quit
+        Expressive(speak=not HYBRID)
+    else:
+        main()
