@@ -218,6 +218,10 @@ export const TIMER_FREE = [
   'list',
   'panel',
 ];
+// Whether a timer plugin's call runs without a card (dms_ipc or a plain dms call in run_shell): unless Settings ›
+// Approvals asks for everything
+export const timerFree = (g: TargetGuide | null | undefined, fn: string, level: string): boolean =>
+  !!g && level !== 'ask' && isTimer(g) && TIMER_FREE.includes(fn);
 
 // No timer plugin: a reminder from systemd and a notification, and Sands offered
 export const TIMER_FALLBACK =

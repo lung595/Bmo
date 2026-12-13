@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { failureOf, readGuides } from '../../../shared/guides.ts';
+import { failureOf, readGuides, timerFree } from '../../../shared/guides.ts';
 import { loadTrust } from '../../../shared/trust.ts';
 import { gate } from '../island.ts';
 import { ok, refused, stream, text } from '../run.ts';
@@ -38,23 +38,26 @@ export function registerShell(s: McpServer): void {
         command = su[2];
       }
       const dir = cwd ? expand(cwd) : HOME;
-      const d = decideShell(command, { admin, cwd: dir, home: HOME, trust: loadTrust() });
+      const trust = loadTrust();
+      const d = decideShell(command, { admin, cwd: dir, home: HOME, trust });
+      // a plain DMS call is judged like dms_ipc's: "No timer" exits 0 yet did nothing, and a timer's goes without a card
+      const ipc = admin ? null : command.match(/^\s*dms\s+ipc\s+call\s+(\S+)\s+(\w+)[^|;&<>`$\n]*$/);
+      const guide = ipc ? (readGuides()?.targets[ipc[1]] ?? null) : null;
+      const auto = d.auto || (!!ipc && timerFree(guide, ipc[2], trust.level));
       const title = admin
         ? 'Bmo wants to run a command as admin'
-        : d.auto
+        : auto
           ? 'Bmo ran a command'
           : 'Bmo wants to run a command';
-      const { yes, io } = await gate({ title, detail: command, why, admin, kind: 'shell', rule: d.rule }, d.auto);
+      const { yes, io } = await gate({ title, detail: command, why, admin, kind: 'shell', rule: d.rule }, auto);
       if (!yes) return refused;
-      // a plain DMS call is judged like dms_ipc's: "No timer" exits 0 yet did nothing
-      const ipc = admin ? null : command.match(/^\s*dms\s+ipc\s+call\s+(\S+)\s+(\w+)[^|;&<>`$\n]*$/);
       const held = ipc && io ? { ...io, done: () => {} } : io;
       // pkexec runs bash as root in the same folder: the command goes as an argument, never pasted into a string
       const r = admin
         ? await stream('pkexec', ['bash', '-c', 'cd "$1" && eval "$2"', 'bmo', dir, command], HOME, io)
         : await stream('bash', ['-c', command], dir, held);
       if (!ipc) return ok(r);
-      const failed = failureOf(readGuides()?.targets[ipc[1]] ?? null, ipc[2], r.out, r.code);
+      const failed = failureOf(guide, ipc[2], r.out, r.code);
       io?.done(r.code, failed);
       return failed
         ? text(

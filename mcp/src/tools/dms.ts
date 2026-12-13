@@ -19,7 +19,7 @@ import {
   readGuides,
   type TargetGuide,
   TIMER_FALLBACK,
-  TIMER_FREE,
+  timerFree,
 } from '../../../shared/guides.ts';
 import { loadTrust } from '../../../shared/trust.ts';
 import { gate, type Island } from '../island.ts';
@@ -185,7 +185,7 @@ export function registerDms(s: McpServer): void {
       const trust = loadTrust();
       const d = decideShell(line, { cwd: HOME, home: HOME, trust });
       // a timer is harmless: its calls run without a card, unless Settings › Approvals asks for everything
-      const auto = d.auto || (trust.level !== 'ask' && isTimer(guide) && TIMER_FREE.includes(fn));
+      const auto = d.auto || timerFree(guide, fn, trust.level);
       const turnOn = target === 'plugins' && fn === 'enable';
       const { yes, io } = await gate(
         {

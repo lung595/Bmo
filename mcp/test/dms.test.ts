@@ -312,6 +312,37 @@ test('a timer runs without a card, clear still asks; Settings › Approvals "alw
   }
 });
 
+test('run_shell: a plain dms call of the timer goes without a card like dms_ipc; clear, a pipe, another target ask', async () => {
+  const sh = (command: string) => c.callTool({ name: 'run_shell', arguments: { command, why: 'test' } });
+  const rows = () => got.filter((m) => m.type === 'ask' || m.type === 'run').map((m) => [m.type, m.title, m.detail]);
+  answerYes = false;
+  try {
+    got.length = 0;
+    await sh('dms ipc call smartTimer start "1 min tea"');
+    await sh('dms ipc call smartTimer stop');
+    await sh('dms ipc call smartTimer clear');
+    await sh('dms ipc call smartTimer stop | cat');
+    await sh('dms ipc call oldPlugin go');
+    assert.deepEqual(rows(), [
+      ['run', 'Bmo ran a command', 'dms ipc call smartTimer start "1 min tea"'],
+      ['run', 'Bmo ran a command', 'dms ipc call smartTimer stop'],
+      ['ask', 'Bmo wants to run a command', 'dms ipc call smartTimer clear'],
+      ['ask', 'Bmo wants to run a command', 'dms ipc call smartTimer stop | cat'],
+      ['ask', 'Bmo wants to run a command', 'dms ipc call oldPlugin go'],
+    ]);
+    await writeFile(join(dir, 'heybmo', 'approvals.json'), JSON.stringify({ level: 'ask' }));
+    try {
+      got.length = 0;
+      await sh('dms ipc call smartTimer start "1 min tea"');
+      assert.deepEqual(rows(), [['ask', 'Bmo wants to run a command', 'dms ipc call smartTimer start "1 min tea"']]);
+    } finally {
+      await rm(join(dir, 'heybmo', 'approvals.json'));
+    }
+  } finally {
+    answerYes = true;
+  }
+});
+
 test("a plugin of DMS's registry: a card, dms plugins install, turned on once DMS finds it; never one already here", async () => {
   await clearLog();
   got.length = 0;
