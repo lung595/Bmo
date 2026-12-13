@@ -84,7 +84,7 @@ test('an AI SDK brain: its <say> block is said, never shown nor kept in the time
     await c.next('speaking');
     assert.deepEqual(await lines('piper.log'), ['Hi from the cloud.']);
     // the prompt asks every brain for the block
-    assert.match(lastBody().messages[0].content, /<say>/);
+    assert.match(lastBody().messages[0].content, /<say mood=/);
     await d.stop();
     const saved = JSON.parse(await readFile(join(d.dir, 'history.json'), 'utf8'));
     assert.deepEqual(
@@ -171,7 +171,7 @@ test('delete the reply that streams on an AI SDK brain: it stops and the brain n
 });
 
 test('Stop silences him: the reply and his voice stop together', async () => {
-  ai.script([{ text: ['<say>One. ', 'Two. ', 'Three. '], hang: true }]);
+  ai.script([{ text: ['<say>Step one is done. ', 'Step two is done. ', 'Step three is done. '], hang: true }]);
   const { d, c, lines } = await onOpenAI();
   try {
     c.send({ type: 'say', text: 'count', dictated: true });

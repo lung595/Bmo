@@ -1,11 +1,14 @@
 // What BMO says aloud is not what his screen shows: the model writes a short spoken English version first, in a
-// <say>…</say> block, then the reply in the user's language. This module splits the stream as it comes: the
+// <say mood="…">…</say> block (the mood sets how the expressive voice sounds), then the reply in the user's language. This module splits the stream as it comes: the
 // block's words go to the voice sentence by sentence, the rest to the screen and the history, never the tags.
 // A tag cut between two chunks ("<sa" + "y>") is held back until it is whole; a block anywhere in the reply is
 // taken (the model may write it after a tool), and one left open at the end is closed there.
 
-const OPEN = '<say>';
+const OPEN = /<say(?:\s[^<>]*)?>/i;
 const CLOSE = '</say>';
+// The moods the model may put on the block; the expressive voice's exaggeration follows them (speech-expressive.py)
+export const SPOKEN_MOODS = ['excited', 'happy', 'sad', 'question', 'proud', 'sleepy', 'neutral'] as const;
+export type SpokenMood = (typeof SPOKEN_MOODS)[number];
 
 // The longest end of s that could still grow into tag (case-insensitive): held back until the next chunk
 function partialTail(s: string, tag: string): number {
@@ -14,14 +17,26 @@ function partialTail(s: string, tag: string): number {
   return 0;
 }
 
+// The longest end of s that could still grow into an opening tag, attributes and all ("<sa", '<say mood="ex')
+function openTail(s: string): number {
+  const m = /<(?:s(?:a(?:y(?:\s[^<>]{0,60})?)?)?)?$/i.exec(s);
+  return m ? s.length - m.index : 0;
+}
+
+function moodOf(tag: string): SpokenMood | undefined {
+  const m = /\bmood\s*=\s*["']?([a-z]+)/i.exec(tag)?.[1]?.toLowerCase();
+  return SPOKEN_MOODS.find((x) => x === m);
+}
+
 export type SayParts = { shown: string; said: string };
 
 export class SayFilter {
   // inside a block now
   inside = false;
   private held = '';
-  // a block was opened during this reply
+  // a block was opened during this reply, and the mood it said
   found = false;
+  mood: SpokenMood | undefined;
   // the screen's text, whole, and the spoken text, whole (both without tags)
   shown = '';
   said = '';
@@ -34,9 +49,9 @@ export class SayFilter {
     this.held = '';
     const parts = { shown: '', said: '' };
     while (s) {
-      const tag = this.inside ? CLOSE : OPEN;
-      const i = s.toLowerCase().indexOf(tag);
-      const n = i >= 0 ? 0 : partialTail(s, tag);
+      const open = this.inside ? null : OPEN.exec(s);
+      const i = this.inside ? s.toLowerCase().indexOf(CLOSE) : (open?.index ?? -1);
+      const n = i >= 0 ? 0 : this.inside ? partialTail(s, CLOSE) : openTail(s);
       const text = i >= 0 ? s.slice(0, i) : s.slice(0, s.length - n);
       if (this.inside) parts.said += text;
       else this.show(parts, text);
@@ -44,10 +59,12 @@ export class SayFilter {
         this.held = s.slice(s.length - n);
         break;
       }
-      s = s.slice(i + tag.length);
+      s = s.slice(i + (open ? open[0].length : CLOSE.length));
       this.inside = !this.inside;
-      if (this.inside) this.found = true;
-      else this.afterBlock = true;
+      if (open) {
+        this.found = true;
+        this.mood = moodOf(open[0]);
+      } else this.afterBlock = true;
     }
     this.said += parts.said;
     return parts;
@@ -81,10 +98,36 @@ export function splitSay(text: string): SayParts {
 }
 
 // Cuts spoken text into sentences as it streams: a sentence is whole once its end mark is followed by a space
-// or a line break; flush() gives the rest
+// or a line break; flush() gives the rest. With minWords, a shorter sentence waits to go with the next one
+// ("Ta-da!" alone is where the expressive voice glitches most)
 export class Sentences {
   private buf = '';
+  private short = '';
+  private readonly minWords: number;
+  constructor(minWords = 0) {
+    this.minWords = minWords;
+  }
   push(text: string): string[] {
+    return this.join(this.cut(text));
+  }
+  flush(): string[] {
+    const s = this.buf.trim();
+    this.buf = '';
+    const out = this.join(s ? [s] : []);
+    if (this.short) out.push(this.short);
+    this.short = '';
+    return out;
+  }
+  private join(list: string[]): string[] {
+    const out: string[] = [];
+    for (const s of list) {
+      const t = this.short ? `${this.short} ${s}` : s;
+      this.short = t.split(/\s+/).length < this.minWords ? t : '';
+      if (!this.short) out.push(t);
+    }
+    return out;
+  }
+  private cut(text: string): string[] {
     this.buf += text;
     const out: string[] = [];
     const re = /[.!?…]+["')\]]*\s+|\n+/g;
@@ -96,11 +139,6 @@ export class Sentences {
     }
     this.buf = this.buf.slice(from);
     return out;
-  }
-  flush(): string[] {
-    const s = this.buf.trim();
-    this.buf = '';
-    return s ? [s] : [];
   }
 }
 

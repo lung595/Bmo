@@ -199,7 +199,7 @@ test('the prompt: hands asleep without tools, the skills index with them', () =>
   for (const p of [on, off]) {
     assert.match(p, /Never say an action is done unless you called its tool in this very turn and it succeeded/);
     assert.match(p, /\[BMO did: \.\.\.\]/);
-    assert.match(p, /<say>/);
+    assert.match(p, /<say mood=/);
     // numbers as a chart or a table: the fences reach the model as written
     assert.match(p, /```bars then lines like "niri: 1241 MB"/);
     assert.match(p, /```gauge then lines like "Disk \/: 120\/500 GB"/);

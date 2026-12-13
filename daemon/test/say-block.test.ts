@@ -54,6 +54,35 @@ test('sentences: whole once their end mark is followed by a space, the rest on f
   assert.deepEqual(s.flush(), []);
 });
 
+test('the mood on the block: read even when the tag is cut inside it, never shown; unknown moods are dropped', () => {
+  const reply = '<say mood="excited">Ta-da! BMO did it.</say>Voilà.';
+  for (let i = 0; i <= reply.length; i++) {
+    const f = new SayFilter();
+    const a = f.push(reply.slice(0, i));
+    const b = f.push(reply.slice(i));
+    const e = f.end();
+    assert.equal(a.shown + b.shown + e.shown, 'Voilà.', `cut at ${i}`);
+    assert.equal(a.said + b.said + e.said, 'Ta-da! BMO did it.');
+    assert.equal(f.mood, 'excited');
+  }
+  assert.equal(splitSay("<SAY MOOD='Sad'>Oh no.</SAY>Zut.").said, 'Oh no.');
+  const f = new SayFilter();
+  f.push('<say mood="angry">Grr.</say>');
+  assert.equal(f.mood, undefined);
+  // a lone "<" in the screen's text is not held forever
+  assert.deepEqual(splitSay('2 < 3 <said> ok'), { shown: '2 < 3 <said> ok', said: '' });
+});
+
+test('sentences: one under four words waits to go with the next, and the last one comes on flush', () => {
+  const s = new Sentences(4);
+  assert.deepEqual(s.push('Ta-da! '), []);
+  assert.deepEqual(s.push('BMO fixed your Wi-Fi! Oh. '), ['Ta-da! BMO fixed your Wi-Fi!']);
+  assert.deepEqual(s.push('Yes. '), []);
+  assert.deepEqual(s.push('All done now, friend. Bye'), ['Oh. Yes. All done now, friend.']);
+  assert.deepEqual(s.flush(), ['Bye']);
+  assert.deepEqual(new Sentences(4).push('Hi! Hello! '), []);
+});
+
 test('what Piper reads: his name, no markdown, no emoji, no links', () => {
   assert.equal(speakable('Hey BMO! **B.M.O** is `here` 🎮 https://x.io/a'), 'Hey Beemo! Beemo is here the link');
   assert.equal(speakable('heyBMO rocks'), 'hey Beemo rocks');

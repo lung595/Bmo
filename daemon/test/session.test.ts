@@ -17,7 +17,7 @@ test('reply language: fr and en tip unclear words, auto and junk keep the plain 
 test('every reply starts with the spoken English block, and the reply language rules stay', () => {
   const a = claudeArgs('m', 's', { lang: 'fr' });
   const p = a[a.indexOf('--system-prompt') + 1];
-  assert.match(p, /always starts with a <say>\.\.\.<\/say> block/);
+  assert.match(p, /always starts with a <say mood="\.\.\.">\.\.\.<\/say> block/);
   assert.match(p, /The block is always in English/);
   assert.match(p, /French unless they clearly use another/);
   assert.match(p, /You are BMO/);
