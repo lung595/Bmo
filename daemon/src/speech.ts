@@ -65,7 +65,7 @@ export type Machine = { installed: boolean; cuda: boolean; battery: boolean; fre
 
 // Settings › Voice engine to the engine a worker starts with: the expressive voice needs its files, a CUDA GPU and
 // AC power, and Auto also enough free VRAM; anything missing gives the light voice, silently
-export function pickEngine(setting: VoiceEngine, m: Machine, voice: ExpressiveVoice = 'hybrid-bmo'): Engine {
+export function pickEngine(setting: VoiceEngine, m: Machine, voice: ExpressiveVoice = 'hybrid-fish'): Engine {
   if (setting === 'light' || !m.installed || !m.cuda || m.battery) return 'light';
   return setting === 'expressive' || m.freeMb() >= AUTO_FREE_MB[voice] ? 'expressive' : 'light';
 }
@@ -103,7 +103,7 @@ const FILES: Record<ExpressiveVoice, [string[], string[]]> = {
 };
 const has = (fs: string[]) => fs.every((f) => existsSync(join(EXPRESSIVE, f)));
 
-export function machine(voice: ExpressiveVoice = 'hybrid-bmo'): Machine {
+export function machine(voice: ExpressiveVoice = 'hybrid-fish'): Machine {
   const [run, make] = FILES[voice];
   return {
     installed: has(run) && (has([`cache/${voice}/done`]) || has(make)),
@@ -129,7 +129,7 @@ export class Speaker {
   // setting changes); the idle clock
   private engine: Engine = 'light';
   private setting: VoiceEngine = 'auto';
-  private voice: ExpressiveVoice = 'hybrid-bmo';
+  private voice: ExpressiveVoice = 'hybrid-fish';
   private broken = false;
   private idle: ReturnType<typeof setTimeout> | null = null;
   private readonly machine: (voice: ExpressiveVoice) => Machine;

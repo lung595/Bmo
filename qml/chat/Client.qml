@@ -22,7 +22,7 @@ Scope {
     property string voice: "dictation"
     // Settings › Voice engine (light, expressive, auto) and Expressive voice (hybrid-bmo, hybrid-fish, m3, fish)
     property string voiceEngine: "auto"
-    property string expressiveVoice: "hybrid-bmo"
+    property string expressiveVoice: "hybrid-fish"
     property bool voiceReady: true
     property bool speaking: false
 

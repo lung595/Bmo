@@ -75,7 +75,7 @@ export class Conversation {
   private chatLang: Lang = 'fr';
   private voice: VoiceMode = 'dictation';
   private voiceEngine: VoiceEngine = 'auto';
-  private expressiveVoice: ExpressiveVoice = 'hybrid-bmo';
+  private expressiveVoice: ExpressiveVoice = 'hybrid-fish';
   busy = false;
   private reply = '';
   // the question being answered (its at), and the provider answering it

@@ -236,8 +236,8 @@ with the rate, a `chunk` per sentence, `done`), so another engine is one more wo
   Chatterbox multilingual v3 in English, with its exaggeration and cfg set by the mood; fish-speech 1.5
   (`speech-fish.py`, a child in its own venv, which reads the mood from the words) clones the Fish Audio BMO voice's
   sample. fish-speech is the better at interjections, M3 at sentences (more varied, better pauses), so the two
-  hybrids let M3 say the sentences and replay interjection takes fish-speech made once: in bmo.onnx's timbre (M3
-  cloning bmo.onnx, the takes through RVC; the default) or in the Fish Audio voice's (M3 cloning its sample). A
+  hybrids let M3 say the sentences and replay interjection takes fish-speech made once: in the Fish Audio voice's (M3
+  cloning its sample; the default) or in bmo.onnx's timbre (M3 cloning bmo.onnx, the takes through RVC). A
   hybrid holds M3 alone while BMO speaks. M3 alone and fish-speech alone stay. The safeguards are the same for all: interjections
   are respelled ("Tah-dah"); each take is checked (a wav2vec2 CTC transcript against the text, and the voice lab's
   acoustic checks: noise bursts, pitch jumps, length, long gaps) and generated again while it fails, within a retry

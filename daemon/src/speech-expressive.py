@@ -2,8 +2,9 @@
 one (Settings › Voice engine). speech.ts starts it on a CUDA GPU on AC power, and kills it after 10 minutes without
 a word, which frees its VRAM. Settings › Expressive voice (BMO_VOICE_EXPRESSIVE) picks what generates the sound:
   hybrid-bmo  : M3 (below) cloning bmo.onnx says the sentences; the interjection takes come from fish-speech, turned to
-                bmo.onnx's timbre by RVC, made once (the default)
-  hybrid-fish : M3 cloning the Fish Audio BMO voice's sample says the sentences; fish-speech's takes as they are
+                bmo.onnx's timbre by RVC, made once
+  hybrid-fish : M3 cloning the Fish Audio BMO voice's sample says the sentences; fish-speech's takes as they are (the
+                default)
   m3          : Chatterbox multilingual v3 weights in English, its exaggeration set by the reply's mood (about 4.4 GB),
                 its own interjection takes
   fish        : fish-speech 1.5 cloning the Fish Audio BMO voice's sample (speech-fish.py, a child in its own venv)
@@ -54,7 +55,7 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")  # the weights are installed: never
 os.environ.setdefault("TQDM_DISABLE", "1")  # Chatterbox's progress bars would fill the daemon's log
 RVC = os.path.join(HOME, "rvc")
 USE_RVC = os.environ.get("BMO_VOICE_RVC") == "1" and os.path.exists(os.path.join(RVC, "bmo.pth"))
-VOICE = os.environ.get("BMO_VOICE_EXPRESSIVE") or "hybrid-bmo"
+VOICE = os.environ.get("BMO_VOICE_EXPRESSIVE") or "hybrid-fish"
 HYBRID = VOICE.startswith("hybrid-")
 # fish-speech's interjections to bmo.onnx's timbre, raised toward M3's sentences (285 Hz; fish's takes: 242 Hz)
 FISH_TO_BMO_PITCH = 2

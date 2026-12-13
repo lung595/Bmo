@@ -17,7 +17,7 @@ export const DEFAULTS = {
     voiceEngine: "auto",
     // the expressive voice: "hybrid-bmo" (M3's sentences, fish-speech's interjections, bmo.onnx's timbre),
     // "hybrid-fish" (the same in the Fish Audio BMO voice's timbre), "m3" (Chatterbox v3) or "fish" (fish-speech)
-    expressiveVoice: "hybrid-bmo",
+    expressiveVoice: "hybrid-fish",
     // "fr", "en" or "auto"
     voiceLang: "fr",
     chatLang: "fr",
