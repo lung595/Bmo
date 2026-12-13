@@ -1,4 +1,4 @@
-import { hash3 } from "./geometry.mjs";
+import { clamp, hash3 } from "./geometry.mjs";
 import { C0, CA_C } from "./ink.mjs";
 
 // Comic lettering, drawn as fat strokes so it needs no font: a letter is its width and
@@ -68,27 +68,50 @@ var MARKS = { "´": [[[-0.5, -0.7], [0.7, -1.8]]], "`": [[[0.5, -0.7], [-0.7, -1
               "~": [[[-1.2, -0.9], [-0.4, -1.5], [0.4, -0.9], [1.2, -1.5]]] };
 // A word's width in the glyphs' units (size / 7.3 a unit)
 function textWidth(text) {
-    var total = -2.1;
-    for (var i = 0; i < text.length; i++) total += (GLYPH[text[i]] || GLYPH[" "])[0] + 2.1;
+    var total = -WORD_ADV;
+    for (var i = 0; i < text.length; i++) total += (GLYPH[text[i]] || GLYPH[" "])[0] + WORD_ADV;
     return total;
 }
-// An onomatopoeia: its middle at x, y (sheet pixels), size high, each letter a little
-// off its line and bigger than the one before; n names the drawing (the letters shake)
+// The hand that letters the words and the balloons alike: a round pen, capitals that lean this much
+var SLANT = 0.16;
+// A glyph's strokes put on the path, its top left at ox, its middle line at oy; wob (the words): each point a hair
+// off, as drawn by hand, the same while the drawing n stays
+function trace(ctx, strokes, ox, oy, wob, i, n) {
+    wob = wob || 0;
+    strokes.forEach(function (st, s) {
+        for (let j = 0; j < st.length; j++) {
+            // slanted by hand: Qt's transform() would slant against the canvas origin
+            const h = wob ? hash3(i * 7 + s, j, n, 5.9) : [0.5, 0.5],
+                px = ox + st[j][0] - SLANT * (st[j][1] - 3) + (h[0] - 0.5) * wob,
+                py = oy + st[j][1] - 3 + (h[1] - 0.5) * wob;
+            if (j) ctx.lineTo(px, py);
+            else ctx.moveTo(px, py);
+        }
+    });
+}
+// A word's letters: the ink's width, the room between them, how far a point wobbles, a letter's turn and how far
+// it sits off its line at most, how much bigger the last letter is than the first
+var WORD_PEN = 1.3,
+    WORD_ADV = 2.1,
+    WORD_WOB = 0.22,
+    WORD_TURN = 0.07,
+    WORD_OFF = 0.4,
+    WORD_GROW = 0.16;
+// An onomatopoeia, in the balloons' hand with a fat pen: its middle at x, y (sheet pixels), size high, each
+// letter a little off its line and bigger than the one before; n names the drawing (the letters shake)
 function lettering(ctx, text, x, y, size, rot, fill, n, pop) {
     var u = size / 7.3,
-        sw = 1.3,
-        adv = 2.1,
-        total = -adv,
+        sw = WORD_PEN,
+        total = textWidth(text),
         i;
-    for (i = 0; i < text.length; i++) total += (GLYPH[text[i]] || GLYPH[" "])[0] + adv;
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(rot);
     ctx.scale(u * pop, u * pop);
-    ctx.lineCap = "square";
-    ctx.lineJoin = "miter";
-    ctx.miterLimit = 2;
-    // a colour plate out of register, a hard shadow, the ink round the letters, their colour, a shine
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    // a colour plate out of register, the ink pressed heavier at the lower right, the ink round the letters, their
+    // colour, a shine
     [
         [CA_C, sw + 0.75, -0.42],
         [C0.ink, sw + 0.95, 0.6],
@@ -102,24 +125,68 @@ function lettering(ctx, text, x, y, size, rot, fill, n, pop) {
         for (i = 0; i < text.length; i++) {
             const gl = GLYPH[text[i]] || GLYPH[" "],
                 h = hash3(i, n, 7.7, 1.3),
-                g = 0.92 + (0.16 * i) / text.length;
+                g = 1 - WORD_GROW / 2 + (WORD_GROW * i) / text.length;
             ctx.save();
-            ctx.translate(cx + gl[0] / 2 + ps[2], (h[1] - 0.5) * 0.9 + ps[2]);
-            ctx.rotate((h[0] - 0.5) * 0.18);
+            ctx.translate(cx + gl[0] / 2 + ps[2], (h[1] - 0.5) * 2 * WORD_OFF + ps[2]);
+            ctx.rotate((h[0] - 0.5) * 2 * WORD_TURN);
             ctx.scale(g, g);
             ctx.beginPath();
-            gl.slice(1).forEach(function (st) {
-                // slanted by hand: Qt's transform() would slant against the canvas origin
-                ctx.moveTo(st[0][0] - gl[0] / 2 - 0.2 * (st[0][1] - 3), st[0][1] - 3);
-                for (let j = 1; j < st.length; j++)
-                    ctx.lineTo(st[j][0] - gl[0] / 2 - 0.2 * (st[j][1] - 3), st[j][1] - 3);
-            });
+            trace(ctx, gl.slice(1), -gl[0] / 2, 0, WORD_WOB, i, n);
             ctx.stroke();
             ctx.restore();
-            cx += gl[0] + adv;
+            cx += gl[0] + WORD_ADV;
         }
     });
     ctx.restore();
+}
+// How far a word reaches from its middle, across and down (sheet pixels), at its biggest as it pops in (pop) and
+// whatever its letters' shake
+function wordReach(text, size, rot, pop) {
+    var u = (size / 7.3) * pop,
+        c = Math.cos(rot),
+        s = Math.sin(rot),
+        cx = -textWidth(text) / 2,
+        hw = 0,
+        hh = 0;
+    for (var i = 0; i < text.length; i++) {
+        const gl = GLYPH[text[i]] || GLYPH[" "],
+            g = 1 - WORD_GROW / 2 + (WORD_GROW * i) / text.length,
+            // the ink's half width, its heavier side, the wobble and the letter off its line
+            pad = (g * (WORD_PEN + 0.95)) / 2 + 0.6 + g * WORD_WOB * 0.5 + WORD_OFF,
+            mid = cx + gl[0] / 2;
+        gl.slice(1).forEach(function (st) {
+            st.forEach(function (p) {
+                var px = (p[0] - gl[0] / 2 - SLANT * (p[1] - 3)) * g,
+                    py = (p[1] - 3) * g;
+                [-WORD_TURN, 0, WORD_TURN].forEach(function (a) {
+                    var X = mid + px * Math.cos(a) - py * Math.sin(a),
+                        Y = px * Math.sin(a) + py * Math.cos(a);
+                    hw = Math.max(hw, Math.abs(X * c - Y * s) + pad);
+                    hh = Math.max(hh, Math.abs(X * s + Y * c) + pad);
+                });
+            });
+        });
+        cx += gl[0] + WORD_ADV;
+    }
+    return [hw * u, hh * u];
+}
+// Where a word goes so that it is whole on the sheet (320 by 360, WORD_EDGE inside it), even at its biggest as it
+// pops in and at the low end of its slope: [x, y, size] from the place and size its moment asks for; a word too
+// long for the sheet is set smaller
+var WORD_POP = 1.14,
+    WORD_EDGE = 3;
+function wordPlace(text, x, y, size, rot) {
+    var r = wordReach(text, size, rot, WORD_POP),
+        room = 320 - 2 * WORD_EDGE;
+    if (2 * r[0] > room) {
+        size *= room / (2 * r[0]);
+        r = wordReach(text, size, rot, WORD_POP);
+    }
+    return [
+        clamp(x, WORD_EDGE + r[0], 320 - WORD_EDGE - r[0]),
+        clamp(y, WORD_EDGE + r[1], 360 - WORD_EDGE - r[1]),
+        size,
+    ];
 }
 
 // A balloon's line as the letters to draw, in capitals: [glyph, its accent's strokes or null] each, or null when a
@@ -166,24 +233,13 @@ function caps(ctx, sp, x, y, size, color, seed) {
     for (var i = 0; i < sp.length; i++) {
         const g = sp[i][0],
             w = g[0] < 0 ? CAP_SPACE : g[0],
-            dy = (hash3(i, seed, 3.1, 8.7)[1] - 0.5) * 0.36,
-            at = cx,
-            pen = function (st, ox) {
-                // slanted a little, as the words are
-                ctx.moveTo(at + ox + st[0][0] - 0.13 * (st[0][1] - 3), st[0][1] - 3 + dy);
-                for (let j = 1; j < st.length; j++)
-                    ctx.lineTo(at + ox + st[j][0] - 0.13 * (st[j][1] - 3), st[j][1] - 3 + dy);
-            };
-        g.slice(1).forEach(function (st) {
-            pen(st, 0);
-        });
-        (sp[i][1] || []).forEach(function (st) {
-            pen(st, w / 2);
-        });
+            dy = (hash3(i, seed, 3.1, 8.7)[1] - 0.5) * 0.36;
+        trace(ctx, g.slice(1), cx, dy);
+        if (sp[i][1]) trace(ctx, sp[i][1], cx + w / 2, dy);
         cx += w + CAP_ADV;
     }
     ctx.stroke();
     ctx.restore();
 }
 
-export { CAP_ADV, CAP_SPACE, caps, capsWidth, GLYPH, lettering, spell, textWidth };
+export { CAP_ADV, CAP_SPACE, caps, capsWidth, GLYPH, lettering, spell, textWidth, WORD_POP, wordPlace };

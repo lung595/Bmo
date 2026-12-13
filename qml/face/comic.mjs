@@ -13,7 +13,7 @@ import { draw } from "./body.mjs";
 import { D, H, LEG, W } from "./dimensions.mjs";
 import { clamp, dist3, hash3, sstep } from "./geometry.mjs";
 import { ALT, C, C0, CA_C, CA_R, poly, setMono, setPalette, stroke } from "./ink.mjs";
-import { caps, capsWidth, lettering, spell, textWidth } from "./lettering.mjs";
+import { caps, capsWidth, lettering, spell, WORD_POP, wordPlace } from "./lettering.mjs";
 import { track } from "./motion.mjs";
 import { balloon, balloonLayout, grain, gutters, PAPER, tint } from "./print.mjs";
 import { bodyXf, frame, view } from "./projection.mjs";
@@ -93,44 +93,35 @@ function caption(ctx, text, x, y, rot, sc, right) {
 // A balloon where the page wants it: its middle at x, y (sheet pixels) and where its tail points, kept whole inside
 // the panel's margins whatever its line; think: a thought
 function bubble(ctx, text, x, y, tail, think, pop, n) {
+    var at = bubbleAt(ctx, text, x, y);
+    balloon(ctx, at.L, at.x, at.y, tail, pop, n, think);
+}
+function bubbleAt(ctx, text, x, y) {
     var L = balloonLayout(ctx, text, 150, 10);
-    balloon(
-        ctx,
-        L,
-        clamp(x, SAFE + L.a, 320 - SAFE - L.a),
-        clamp(y, SAFE + L.b, 360 - SAFE - L.b),
-        tail,
-        pop,
-        n,
-        think,
-    );
+    return { L: L, x: clamp(x, SAFE + L.a, 320 - SAFE - L.a), y: clamp(y, SAFE + L.b, 360 - SAFE - L.b) };
 }
 // The margin kept clear inside the panel's border, in sheet pixels (the border is 8 in)
 var SAFE = 17;
 
-// Where a word goes so that it is whole on the sheet, even at its biggest as it pops in and at the low end of its
-// slope: [x, y, size] from the place and size its moment asks for (a word too long for the sheet is set smaller)
-function wordPlace(text, x, y, size, rot) {
-    var wide = function (s) {
-        return (textWidth(text) * s * 1.12) / 7.3 + 0.3 * s;
-    };
-    if (wide(size) > 296) size *= 296 / wide(size);
-    var hw = wide(size) / 2,
-        reach = 1.14 * (0.47 * size + Math.abs(rot) * hw) + 0.2 * size;
-    return [clamp(x, 12 + hw, 308 - hw), clamp(y, 4 + reach, 356 - reach), size];
-}
-// A page of its own, laid out: the balloon at the top, in the middle, with clear room around it (or the word where
-// its moment puts it), and the panel's camera: how much smaller (z) and how far (d, canvas pixels, about the point
-// p) he is drawn so that his box and his feet sit whole in the room that is left, in the panel's middle. Set once
-// a page, from its first drawing: a song's page goes on while he moves, and the camera must not follow him
-function layout(ctx, o, mo, X0, Y0, k) {
-    var L = mo.say ? balloonLayout(ctx, mo.say[1], 196, 11.5) : null,
+// A page laid out. One of its own (own: all but the swap's): the balloon at the top, in the middle, with clear room
+// around it, or the word where its moment puts it. The swap's keep the places their moments give the word, the
+// balloon and the close-ups. Then, for both, the panel's camera: how much smaller (z) and how far (d, canvas
+// pixels, about the point p) he is drawn so that his box and his feet sit whole in the room that is left, in its
+// middle. Set once a page, from its first drawing: a song's page goes on while he moves, and the camera must not
+// follow him
+function layout(ctx, o, mo, X0, Y0, k, own) {
+    var L = own && mo.say ? balloonLayout(ctx, mo.say[1], 196, 11.5) : null,
         zone = [20, SAFE, 300, 340];
     if (L) zone[1] = SAFE + 2 * L.b + 20;
     else if (mo.word) {
         var wp = wordPlace(mo.word[0], mo.word[1], mo.word[2], mo.word[3], mo.word[4]);
         if (wp[1] > 180) zone[3] = wp[1] - wp[2] * 0.56;
         else zone[1] = wp[1] + wp[2] * 0.56;
+    }
+    // the swap's balloon, placed by its moment: along the top of the page, he stands under it
+    if (!L && mo.say && mo.say[3] < 70) {
+        var at = bubbleAt(ctx, mo.say[1], mo.say[2], mo.say[3]);
+        zone[1] = Math.max(zone[1], at.y + at.L.b + 6);
     }
     var xf = bodyXf(o),
         v = view(o),
@@ -339,24 +330,25 @@ function comicFrame(ctx, w, h, sw, sh, st) {
     var page = !!(mo && mo.bg),
         fit = st.cache.fit,
         back = 1;
-    if (page && !scene) {
+    if (page) {
         var fk = (mo.word ? mo.word[0] : "") + "|" + (mo.say ? mo.say[1] : "") + "|" + mo.bg[0];
         if (!fit || fit.key !== fk) {
-            fit = st.cache.fit = layout(ctx, main, mo, X0, Y0, k);
+            fit = st.cache.fit = layout(ctx, main, mo, X0, Y0, k, !scene);
             fit.key = fk;
         }
         fit.out = 0;
     } else if (fit) {
         if (fresh) fit.out++;
         back = [1, 0.45, 0.12][fit.out] || 0;
-        if (!back || scene) fit = st.cache.fit = null;
+        if (!back) fit = st.cache.fit = null;
     }
     if (fit)
         [main, m.late[0], m.late[1], m.plate, m.old].forEach(function (o) {
             shoot(o, fit, back);
         });
-    // the sheet's screen of dots: its period in whole canvas pixels, from a whole pixel
-    var G = { k: k, org: [Math.round(X0), Math.round(Y0)], T: Math.max(6, Math.round(11.3 * k)), cache: st.cache };
+    // the sheet's screen of dots, from a whole pixel: its period a multiple of 4 pixels, so it is a whole number
+    // of the display's own pixels at a scale of 1, 1.25, 1.5, 1.75 or 2 and every dot is the same
+    var G = { k: k, org: [Math.round(X0), Math.round(Y0)], T: Math.max(8, 4 * Math.round(2.9 * k)), cache: st.cache };
     if (!m.smear) {
         // a hand that went far since the last drawing leaves a smear along its way
         var tips = [m.old, m.late[1], m.late[0], main].map(function (o) {
@@ -625,7 +617,7 @@ function comicFrame(ctx, w, h, sw, sh, st) {
             mo.word[4],
             mo.word[5],
             beat ? beat.n : Math.floor(un / 3),
-            un < 1 ? 0.7 : un < 2 ? 1.14 : 1,
+            un < 1 ? 0.7 : un < 2 ? WORD_POP : 1,
         );
     if (mo && mo.word && beat && beat.d < 2) ctx.restore();
     if (mo && mo.say && pop(mo.say[0])) {
