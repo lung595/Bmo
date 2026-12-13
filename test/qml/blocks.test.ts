@@ -116,20 +116,24 @@ test('the reply draws headless: text, bars, gauges and tables, cut mid-stream or
     );
     assert.equal(run.status, 0, run.stderr);
     assert.doesNotMatch(run.stderr, /Error|Warning|warning/, run.stderr);
-    const drawn = new Map<string, { height: number; parts: string[] }>();
+    const drawn = new Map<string, { height: number; parts: string[]; ligatures: number }>();
     for (const m of run.stderr.matchAll(/BLOCK (.*)/g)) {
       const r = JSON.parse(m[1]);
       drawn.set(r.name, r);
     }
-    assert.equal(drawn.size, 12, run.stderr);
-    for (const [name, r] of drawn) assert.ok(r.height > 20, `${name}: ${r.height} px`);
+    assert.equal(drawn.size, 13, run.stderr);
+    for (const [name, r] of drawn) {
+      assert.ok(r.height > 20, `${name}: ${r.height} px`);
+      // VT323's "fi" ligature would draw "firefox" as "ﬁrefox"
+      assert.equal(r.ligatures, 0, `${name}: texts with the ligature on`);
+    }
     assert.deepEqual(drawn.get('narrow')?.parts, ['text', 'bars', 'text', 'gauge', 'text', 'table']);
     assert.deepEqual(drawn.get('stream-cut')?.parts, ['text', 'bars']);
     assert.deepEqual(drawn.get('stream-fence')?.parts, ['text']);
     assert.deepEqual(drawn.get('malformed')?.parts, ['text', 'gauge', 'text', 'text']);
     // a narrow screen wraps the table's long cells instead of hiding them
     assert.ok((drawn.get('narrow')?.height ?? 0) > (drawn.get('table-long')?.height ?? 0) * 3);
-    assert.equal(readdirSync(out).filter((f) => f.endsWith('.png')).length, 12);
+    assert.equal(readdirSync(out).filter((f) => f.endsWith('.png')).length, 13);
   } finally {
     if (!process.env.BMO_BLOCKS_OUT) rmSync(out, { recursive: true, force: true });
   }

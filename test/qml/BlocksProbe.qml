@@ -2,8 +2,8 @@ import QtQuick
 
 // Draws replies with tables, bar charts and gauges on BMO's green screen, headless, and saves each as a PNG
 // (blocks.test.ts): bars with 1, 3 and 9 items, long labels, zeros, ties; gauges from 0 to 100 %; a table with
-// long cells; a narrow screen; blocks cut mid-stream or malformed. Arguments after `--`: ReplyBody's URL and the
-// folder the PNGs go to.
+// long cells; a narrow screen; blocks cut mid-stream or malformed; "fi" with no ligature. Arguments after `--`:
+// ReplyBody's URL and the folder the PNGs go to.
 Window {
     id: probe
 
@@ -62,6 +62,10 @@ Window {
             "reply": "```bars\n# Oops\nlots of stuff\nno numbers here\n```\n```gauge\nCPU: 65 °C\nDisk /: 120/500 GB\n```\nRun `df -h` to see more."
         },
         {
+            "name": "ligatures",
+            "reply": "Tu es fier de firefox ? Le fichier est prêt, profile-le.\n```bars\n# firefox\nfirefox: 1.9 GB\nfichier: 120 MB\n```\n| Fichier | Taille |\n|---|---|\n| fichier.txt | 12 Ko |\n| firefox.desktop | 1 Ko |\nIl est fier."
+        },
+        {
             "name": "reply-fr",
             "reply": "Voilà ce qui mange ta RAM :\n```bars\n# RAM\nfirefox: 1.9 Go\nniri: 1241 Mo\nqs: 926 Mo\nopencode: 434 Mo\n```\nFirefox est le plus gourmand ! `free -h` en dit plus."
         }
@@ -85,6 +89,13 @@ Window {
         radius: 10
         color: "#21322a"
     }
+    // the Text items in VT323 that still draw its "fi" ligature
+    function ligatures(item) {
+        let n = item instanceof Text && item.font.family === vt323.name && item.font.features.liga !== 0 ? 1 : 0;
+        for (const c of item.children)
+            n += ligatures(c);
+        return n;
+    }
     function shoot() {
         const c = cases[at];
         body.width = c.width ?? 380;
@@ -101,7 +112,8 @@ Window {
             console.info("BLOCK " + JSON.stringify({
                 "name": c.name,
                 "height": probe.body.height,
-                "parts": probe.body.parts.map(p => p.kind)
+                "parts": probe.body.parts.map(p => p.kind),
+                "ligatures": probe.ligatures(probe.body)
             }));
             if (probe.at + 1 < probe.cases.length) {
                 probe.at++;

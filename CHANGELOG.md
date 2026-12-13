@@ -63,6 +63,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- BMO's pixel font no longer joins "fi" into one letter on his screen: "firefox", "fier" and "fichier" read as written, in the reply, its charts and tables, the line above and the chips.
 - A new cover or video thumbnail at the same path but of another size no longer cuts BMO's drawing (no buttons or arms, frozen while it lasted): his face shows until the picture can be drawn.
 - In front of a video, BMO no longer drops into his seat in one frame after a move (a skate trick, a flip, a fall): he hops back into it, facing us.
 - In front of a video, the thumbnail now shows on BMO's screen instead of his face or a blank screen with half of him missing: a new picture (Jellyfin's `data:` URLs too) is loaded at its own size, never the last picture's, and drawn whatever size the canvas holds.

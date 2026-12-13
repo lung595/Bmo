@@ -37,6 +37,10 @@ Column {
                 }
                 color: "#b9f5cf"
                 font.family: body.fontFamily
+                // VT323's "fi" ligature turns "firefox" into "ﬁrefox"
+                font.features: {
+                    "liga": 0
+                }
                 font.pixelSize: 23
                 wrapMode: Text.Wrap
                 lineHeight: 0.95

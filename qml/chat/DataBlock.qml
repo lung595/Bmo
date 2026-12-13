@@ -37,6 +37,10 @@ Column {
         text: (chart.block.title ?? "").toUpperCase()
         color: chart.amber
         font.family: chart.fontFamily
+        // VT323's "fi" ligature turns "firefox" into "ﬁrefox"
+        font.features: {
+            "liga": 0
+        }
         font.pixelSize: 18
         elide: Text.ElideRight
     }
@@ -57,6 +61,9 @@ Column {
                 text: bar.modelData.label
                 color: chart.ink
                 font.family: chart.fontFamily
+                font.features: {
+                    "liga": 0
+                }
                 font.pixelSize: 19
                 elide: Text.ElideRight
             }
@@ -90,6 +97,9 @@ Column {
                 text: bar.modelData.text
                 color: bar.best ? chart.amber : chart.dim
                 font.family: chart.fontFamily
+                font.features: {
+                    "liga": 0
+                }
                 font.pixelSize: 19
             }
         }
@@ -114,6 +124,9 @@ Column {
                     text: gauge.modelData.label
                     color: chart.ink
                     font.family: chart.fontFamily
+                    font.features: {
+                        "liga": 0
+                    }
                     font.pixelSize: 19
                     elide: Text.ElideRight
                 }
@@ -123,6 +136,9 @@ Column {
                     text: gauge.modelData.text + (gauge.modelData.text.includes("%") ? "" : "  " + Math.round(gauge.modelData.share * 100) + "%")
                     color: gauge.full ? chart.amber : chart.dim
                     font.family: chart.fontFamily
+                    font.features: {
+                        "liga": 0
+                    }
                     font.pixelSize: 19
                 }
             }
@@ -193,6 +209,9 @@ Column {
                             horizontalAlignment: table.align[index] === "right" ? Text.AlignRight : table.align[index] === "center" ? Text.AlignHCenter : Text.AlignLeft
                             color: tableRow.index === 0 ? chart.amber : chart.ink
                             font.family: chart.fontFamily
+                            font.features: {
+                                "liga": 0
+                            }
                             font.pixelSize: tableRow.index === 0 ? 17 : 19
                             lineHeight: 0.9
                             wrapMode: Text.Wrap

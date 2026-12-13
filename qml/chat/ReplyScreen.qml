@@ -105,6 +105,10 @@ Rectangle {
                 // your words in your DMS colour, Bmo's in his green
                 color: screen.client.listening ? "#6fc596" : Theme.primary
                 font.family: screen.fontFamily
+                // VT323's "fi" ligature turns "firefox" into "ﬁrefox"
+                font.features: {
+                    "liga": 0
+                }
                 font.pixelSize: 17
                 elide: Text.ElideRight
             }
@@ -137,6 +141,9 @@ Rectangle {
                 text: "↪ answered by " + (screen.client.shown?.by ?? "")
                 color: "#7fbf9a"
                 font.family: screen.fontFamily
+                font.features: {
+                    "liga": 0
+                }
                 font.pixelSize: 17
                 elide: Text.ElideRight
             }
@@ -163,6 +170,9 @@ Rectangle {
                         text: "OPEN SETTINGS"
                         color: "#b9f5cf"
                         font.family: screen.fontFamily
+                        font.features: {
+                            "liga": 0
+                        }
                         font.pixelSize: 17
                     }
                 }
@@ -179,6 +189,9 @@ Rectangle {
                 text: "█"
                 color: "#b9f5cf"
                 font.family: screen.fontFamily
+                font.features: {
+                    "liga": 0
+                }
                 font.pixelSize: 23
                 SequentialAnimation on opacity {
                     running: screen.client.listening
@@ -214,6 +227,9 @@ Rectangle {
                             text: chip.modelData
                             color: "#9fe3bb"
                             font.family: screen.fontFamily
+                            font.features: {
+                                "liga": 0
+                            }
                             font.pixelSize: 16
                         }
                     }
