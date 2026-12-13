@@ -176,6 +176,27 @@ const skip = (next: boolean): Act =>
           ['Back one song!', 'Going back!', 'Rewind!'],
         ],
   );
+// An album, a playlist, an artist or a song by name: play_music finds it (its card asks) and names what plays
+const WHERE: Record<string, [string, string]> = {
+  'the music folder': ['ton dossier Musique', 'your music folder'],
+};
+const music =
+  (kind: string, name: string, artist?: string): Act =>
+  async (lang, call) => {
+    const r = await call('play_music', { kind, name: name.trim(), ...(artist ? { artist: artist.trim() } : {}) });
+    const m = r.ok ? r.text.match(/^Playing \w+ "(.+?)"(?: by .+?)? on (.+?)(?: \(.*\))?\.$/m) : null;
+    if (!m) return failed(lang, r.text);
+    const [fr, en] = WHERE[m[2]] ?? [m[2], m[2]];
+    return pick(
+      lang,
+      [
+        [`Je lance « ${m[1]} » (${fr}).`, `C'est parti pour « ${m[1]} » (${fr}) !`],
+        [`Playing “${m[1]}” (${en}).`, `Here comes “${m[1]}” (${en})!`],
+        [`Here comes ${m[1]}!`, `BMO is playing ${m[1]}!`],
+      ],
+      'excited',
+    );
+  };
 const brightness = (v: number): Act =>
   one('screen', { action: 'brightness', value: v }, [
     [`Luminosité à ${v} %.`, `Écran à ${v} % de lumière.`, `Hop, luminosité à ${v} % !`],
@@ -1206,6 +1227,27 @@ const RULES: Rule[] = [
   ),
   R('en', '(?:turn\\s+(?:it|the\\s+volume|the\\s+sound)\\s+(up|down)|volume\\s+(up|down)|(louder|quieter))', (m) =>
     louder(/^(up|louder)$/i.test(m[1] ?? m[2] ?? m[3])),
+  ),
+  // Music by name: the album (and its artist after "de" or "by"), the playlist, the artist, the song
+  R(
+    'fr',
+    "(?:mets|lance|joue|passe|[eé]coute)(?:-moi)?\\s+(?:(l['’]album|la\\s+chanson|le\\s+morceau|le\\s+titre)\\s+(.+?)(?:\\s+(?:de|d['’])\\s*(.+))?|(?:la|ma)\\s+playlist\\s+(.+)|l['’]artiste\\s+(.+))",
+    (m) =>
+      m[4]
+        ? music('playlist', m[4])
+        : m[5]
+          ? music('artist', m[5])
+          : music(/album/i.test(m[1]) ? 'album' : 'song', m[2], m[3]),
+  ),
+  R(
+    'en',
+    '(?:play|put\\s+on)\\s+(?:(?:the\\s+)?(album|song|track)\\s+(.+?)(?:\\s+by\\s+(.+))?|(?:the\\s+)?playlist\\s+(.+)|my\\s+(.+?)\\s+playlist|(?:the\\s+)?artist\\s+(.+))',
+    (m) =>
+      m[4] || m[5]
+        ? music('playlist', m[4] ?? m[5])
+        : m[6]
+          ? music('artist', m[6])
+          : music(m[1].toLowerCase() === 'album' ? 'album' : 'song', m[2], m[3]),
   ),
   // The music
   R(

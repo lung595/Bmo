@@ -295,3 +295,37 @@ test('a reply has a few lines in his voice, picked at random, the order done the
     'There, thirty percent!',
   );
 });
+
+test('music by name: the album and its artist, a playlist, an artist, a song; the name of what plays', async () => {
+  const cases: [string, Record<string, unknown>][] = [
+    ["mets l'album Discovery de Daft Punk", { kind: 'album', name: 'Discovery', artist: 'Daft Punk' }],
+    ['lance ma playlist chill', { kind: 'playlist', name: 'chill' }],
+    ['BMO, joue la playlist chill de ce soir', { kind: 'playlist', name: 'chill de ce soir' }],
+    ["mets l'artiste Air", { kind: 'artist', name: 'Air' }],
+    ['mets la chanson One More Time', { kind: 'song', name: 'One More Time' }],
+    ['play the album Discovery by Daft Punk', { kind: 'album', name: 'Discovery', artist: 'Daft Punk' }],
+    ['play my chill playlist', { kind: 'playlist', name: 'chill' }],
+    ['play the artist Air', { kind: 'artist', name: 'Air' }],
+  ];
+  for (const [text, args] of cases) {
+    const r = await run(text, 'Playing album "Discovery" by Daft Punk on Feishin.', true);
+    assert.deepEqual(r?.calls, [['play_music', args]], text);
+  }
+  const fr = await run(
+    "mets l'album Discovery de Daft Punk",
+    'Playing album "Discovery" by Daft Punk on Feishin.',
+    true,
+  );
+  assert.deepEqual(fr?.out, {
+    screen: 'Je lance « Discovery » (Feishin).',
+    say: 'Here comes Discovery!',
+    mood: 'excited',
+  });
+  const local = await run('play my chill playlist', 'Playing playlist "chill" on the music folder.', true);
+  assert.equal(local?.out?.screen, 'Playing “chill” (your music folder).');
+  const none = await run('lance ma playlist chill', 'Feishin found nothing for "chill".', false);
+  assert.equal(none?.out?.mood, 'sad');
+  assert.match(none?.out?.screen ?? '', /^Je n'ai pas pu : Feishin found nothing/);
+  // a bare "mets X" is not one: the model reads it
+  assert.equal(await run('mets Discovery'), null);
+});
