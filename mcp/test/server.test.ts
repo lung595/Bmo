@@ -61,6 +61,8 @@ async function stdioDesk(confirm: string, config?: object) {
     XDG_CONFIG_HOME: dir,
     XDG_RUNTIME_DIR: dir,
     XDG_CACHE_HOME: dir,
+    // his knowledge (memories) and skills folders: the user's never reach a test
+    XDG_DATA_HOME: dir,
     // Claude Code's folder, where BMO borrows two skills: the user's never reaches a test
     CLAUDE_CONFIG_DIR: dir,
     PATH: bin + ':' + process.env.PATH,
@@ -86,6 +88,7 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
       'list_windows',
       'load_skill',
       'media_control',
+      'memory',
       'move_window',
       'notifications',
       'open_app',
@@ -189,7 +192,7 @@ test('http: token and host checks, then a call', async () => {
     await c.connect(
       new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { authorization: 'Bearer ' + tok } } }),
     );
-    assert.equal((await c.listTools()).tools.length, 22);
+    assert.equal((await c.listTools()).tools.length, 23);
     await c.close();
   } finally {
     srv.kill();
@@ -284,6 +287,40 @@ test('load_skill: the full text of a skill by name (his own or borrowed), the li
   } finally {
     await c.close();
     delete process.env.BMO_SKILLS;
+  }
+});
+
+test('memory: a line kept after the card, never twice, never a secret; forget takes it out after a card', async () => {
+  const { c, dir } = await stdioDesk('yes');
+  const prefs = join(dir, 'heybmo/knowledge/prefs.md');
+  const call = async (action: string, fact: string) => {
+    const r: any = await c.callTool({ name: 'memory', arguments: { action, fact } });
+    return { error: r.isError === true, text: textOf(r) };
+  };
+  try {
+    assert.match((await call('remember', 'Likes the volume at 30 in the evening')).text, /^Kept/);
+    assert.equal((await call('remember', '  Likes the volume at 30  in the evening ')).text, 'Already remembered.');
+    await call('remember', 'Calls the Sony headset "le casque"');
+    const secret = await call('remember', 'Wi-Fi password is hunter2 token ghp_abcdefghijklmnopqrstuvwxyz0123456789');
+    assert.equal(secret.error, true);
+    assert.equal(
+      await readFile(prefs, 'utf8'),
+      '- Likes the volume at 30 in the evening\n- Calls the Sony headset "le casque"\n',
+    );
+    assert.equal((await call('forget', '- Likes the volume at 30 in the evening')).text, 'Forgotten.');
+    assert.equal((await call('forget', 'nothing like this')).error, true);
+    assert.equal(await readFile(prefs, 'utf8'), '- Calls the Sony headset "le casque"\n');
+  } finally {
+    await c.close();
+  }
+  // the card says no: nothing kept
+  const no = await stdioDesk('no');
+  try {
+    const r: any = await no.c.callTool({ name: 'memory', arguments: { action: 'remember', fact: 'Likes jazz' } });
+    assert.match(textOf(r), /Denied/);
+    await assert.rejects(readFile(join(no.dir, 'heybmo/knowledge/prefs.md'), 'utf8'));
+  } finally {
+    await no.c.close();
   }
 });
 

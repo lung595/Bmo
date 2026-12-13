@@ -24,6 +24,7 @@ export const TOPICS = {
     screen: ["brightness_medium", "screen"],
     power_profile: ["battery_std", "power"],
     show_widget: ["widgets", "card"],
+    memory: ["bookmark", "memory"],
 };
 
 // The live card a tool's subject shows

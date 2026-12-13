@@ -10,6 +10,10 @@ import { basename, join } from 'node:path';
 export const skillsDir = (): string =>
   process.env.BMO_SKILLS || join(process.env.XDG_DATA_HOME || join(homedir(), '.local/share'), 'heybmo/skills');
 
+// His knowledge files (the daemon's knowledge.ts): the PC profile it writes, the memories the user accepted
+export const knowledgeDir = (): string =>
+  join(process.env.XDG_DATA_HOME || join(homedir(), '.local/share'), 'heybmo/knowledge');
+
 // The repo's skills, copied into his folder (seedSkills)
 export const SEED_DIR = join(import.meta.dirname, '../skills');
 

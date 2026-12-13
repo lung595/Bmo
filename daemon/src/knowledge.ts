@@ -3,15 +3,15 @@
 // connections, printers, folders, DMS's IPC targets), is made from read-only commands at the daemon's start and goes
 // into his prompt, so a version, an address or an output's name costs no tool call; pc-detail.md holds what is too
 // long for it (every DMS IPC function, the screens), read with read_file when needed. prefs.md holds the memories
-// the user accepted on a card (the remember tool). Never a secret: no password, key or serial number, and home is ~.
+// the user accepted on a card (bmo-pc's memory tool). Never a secret: no password, key or serial number, and home is ~.
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { cpus, homedir, totalmem } from 'node:os';
 import { join } from 'node:path';
+import { knowledgeDir } from '../../shared/skills.ts';
 
-export const knowledgeDir = (): string =>
-  join(process.env.XDG_DATA_HOME || join(homedir(), '.local/share'), 'heybmo/knowledge');
+export { knowledgeDir };
 
 // What each part of the prompt may weigh at most, in characters (about four per token)
 const PROFILE_MAX = 2400;
