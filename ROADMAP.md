@@ -60,10 +60,29 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] The clipboard, the notifications and do-not-disturb, the windows and screenshots, each with its own Off / Ask / Allowed in Settings › Approvals.
 - [x] Skills: his own (PC care, Fedora updates, niri, DMS), plus caveman and ponytail, for every brain.
 - [x] DMS and its plugins through their own docs (the PC guides), and timers: Sands, or a systemd reminder without it. A call that did nothing shows as failed.
-- [ ] Web search, reminders, the calendar and a todo list.
+- [x] The Obsidian vault: search, read, write and add to notes; sort them by subject (folders, tags, [[links]]) on one card with the plan, merge duplicates into the vault's trash, summaries on long notes; every change on a card, undo for the last one, never a deletion. Its own Off / Ask / Allowed (Obsidian notes).
 - [x] Live widgets in the chat: Wi-Fi and Bluetooth, volume and music, screen, battery and power; you always win over Bmo.
 - [x] A "/" menu like Claude Code's, with pickers for /model, /wifi and the rest; Tab completes, Enter runs.
 - [x] Safe actions run at once. Files and shell ask with a card in the chat that shows the command and why; admin goes through pkexec. A spoken "yes" comes later.
+
+## His assistant work
+
+Chosen by the user, in this order. Every action that sends or changes something shows a card first.
+
+- [ ] Proton Mail through Proton Mail Bridge: read and summarise mails, draft a reply, send it after a card. Next in line.
+- [ ] Discord through its desktop notifications: read the messages, reply after a card.
+- [ ] SMS and phone calls through KDE Connect.
+- [ ] What came while you were away: a summary of the notifications you got.
+- [ ] The agenda: read and create events, and reminders.
+- [ ] A to-do list he keeps for you.
+- [ ] A morning brief: the weather, the agenda, the important mails, the reminders.
+- [ ] Tidying files (Downloads first), each move on a card.
+- [ ] A check for system updates, with the "T'es en manque hein !" gag.
+- [ ] Explaining a screenshot of a window or of an error.
+- [ ] Home Assistant for the smart home, once there is hardware to drive.
+- [ ] Web search, with its sources.
+- [ ] Mini games in the Island.
+- [ ] Translation, spoken and written.
 
 ## Voice
 
