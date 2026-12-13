@@ -149,8 +149,9 @@ export class Sentences {
 }
 
 // A first sentence over LONG words in two, at its first comma with min words on each side (else whole): its first
-// part is made in half the time
-const LONG = 14;
+// part is made in half the time. Not a shorter one: its halves are said as two sentences, the pause at the comma as
+// long as a full stop's (0.73 s, 0.46 s said whole), for 0.2 s sooner
+const LONG = 24;
 function halved(s: string, min: number): string[] {
   const w = s.split(/\s+/);
   const i = w.length > LONG ? w.findIndex((x, k) => k + 1 >= min && w.length - k - 1 >= min && x.endsWith(',')) : -1;

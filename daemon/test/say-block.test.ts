@@ -88,12 +88,19 @@ test('the first sentence goes from four words, and a long one in two at a comma'
   assert.deepEqual(s.push('Done! BMO put it at thirty. Bye now, friend. '), ['Done! BMO put it at thirty.']);
   assert.deepEqual(s.push('See you. '), [], 'the next ones wait for eight words again');
   assert.deepEqual(s.push('Have fun, pal. '), ['Bye now, friend. See you. Have fun, pal.']);
-  const long = 'BMO upgraded twenty-three system packages, but I could not confirm the Flatpak apps right now, sorry. ';
+  const long =
+    'BMO upgraded twenty-three system packages and four Flatpak apps this morning, but I could not confirm the last two right now because the network was slow, sorry. ';
   assert.deepEqual(new Sentences(8, 4).push(long), [
-    'BMO upgraded twenty-three system packages,',
-    'but I could not confirm the Flatpak apps right now, sorry.',
+    'BMO upgraded twenty-three system packages and four Flatpak apps this morning,',
+    'but I could not confirm the last two right now because the network was slow, sorry.',
   ]);
-  // no comma with four words on each side, or fourteen words or fewer: whole
+  // no comma with four words on each side, or twenty-four words or fewer: whole
+  assert.deepEqual(
+    new Sentences(8, 4).push(
+      'BMO upgraded twenty-three system packages, but I could not confirm the Flatpak apps right now, sorry. ',
+    ),
+    ['BMO upgraded twenty-three system packages, but I could not confirm the Flatpak apps right now, sorry.'],
+  );
   assert.deepEqual(new Sentences(8, 4).push('Yes, BMO can do that for you right now if you want it. '), [
     'Yes, BMO can do that for you right now if you want it.',
   ]);
