@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../face/body.mjs" as Body
 import "../face/ink.mjs" as Ink
+import "../face/lipsync.mjs" as Lipsync
 import "mini.mjs" as Mini
 import "pixel.mjs" as Pixel
 
@@ -93,6 +94,26 @@ Item {
     property string moveName: ""
     property real moveMs: 0
     readonly property bool plates: comic && !pixel && moveName !== ""
+    // his voice: the sentences' mouths (lipsync.mjs) and the time they are drawn at, in seconds since the epoch;
+    // lips is the mouth to draw, null when he says nothing. Held drawings (Spider-Verse, the LCD) show one shape each
+    property var mouthTracks: []
+    property real talkAt: 0
+    readonly property real talkHold: !stepped ? 0 : pixel ? 0.125 : 1 / 12
+    readonly property var lips: mouthTracks.length ? Lipsync.mouthAt(mouthTracks, talkAt, talkHold) : null
+    onLipsChanged: paint(litFace)
+    // a sentence's mouth, as the daemon sends it: when its sound starts (ms since the epoch), its shapes, its mood
+    function speak(at, shapes, len, mood) {
+        talkAt = Date.now() / 1000;
+        mouthTracks = Lipsync.addTrack(mouthTracks, at / 1000, shapes, len, talkAt, mood);
+    }
+    function hush() {
+        mouthTracks = [];
+    }
+    function talkStep() {
+        talkAt = Date.now() / 1000;
+        if (!mouthTracks.some(tr => tr.from + tr.len + 0.2 > talkAt))
+            mouthTracks = [];
+    }
 
     readonly property color screenLit: "#d3f6d8"
     readonly property color screenDull: "#4e6155"
@@ -137,8 +158,9 @@ Item {
     // The face of name in the canvas: the chat's drawing, mapped on his screen 15 % larger (eyes 40 % of its width
     // apart), or the LCD's cells. mono: one colour for every line and fill (the rest face's dark ink, a plate)
     function paintFace(ctx, name, mono, shadow) {
+        const said = name === "sleep" ? null : lips;
         if (pixel) {
-            paintCells(ctx, Pixel.FACES[name] ?? Pixel.FACES.idle, mono, shadow);
+            paintCells(ctx, Pixel.talking(Pixel.FACES[name] ?? Pixel.FACES.idle, said?.name), mono, shadow);
             return;
         }
         ctx.save();
@@ -150,7 +172,9 @@ Item {
             Body.draw(ctx, {
                 "s": 74,
                 "flat": F,
-                "screen": Mini.FACES[name] ?? Mini.FACES.idle
+                "screen": Object.assign({
+                    "lips": said
+                }, Mini.FACES[name] ?? Mini.FACES.idle)
             });
         } finally {
             Ink.setMono(null);
@@ -252,6 +276,18 @@ Item {
         id: unblink
         interval: 130
         onTriggered: mini.blinking = false
+    }
+
+    // his voice's clock, while a sentence plays: every frame in Smooth, every drawing in Spider-Verse and on the LCD
+    FrameAnimation {
+        running: mini.mouthTracks.length > 0 && mini.running && !mini.stepped
+        onTriggered: mini.talkStep()
+    }
+    Timer {
+        running: mini.mouthTracks.length > 0 && mini.running && mini.stepped
+        interval: mini.talkHold * 1000
+        repeat: true
+        onTriggered: mini.talkStep()
     }
 
     // the move's clock: every frame in Smooth, every drawing in Spider-Verse (1/12 s) and on the LCD (1/8 s)

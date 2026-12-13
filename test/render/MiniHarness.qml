@@ -10,7 +10,31 @@ Window {
     readonly property string faceUrl: args[args.length - 2]
     readonly property string outDir: args[args.length - 1]
     // each case: the face's properties, and its scale (4 by default)
+    // a sentence being said: an open a at 0.5 s, sad
+    readonly property var talk: ({
+            "talkAt": 0.5,
+            "mouthTracks": [
+                {
+                    "from": 0,
+                    "len": 2,
+                    "shapes": [[0, "open", 1]],
+                    "mood": "sad"
+                }
+            ]
+        })
     readonly property var cases: [
+        {
+            "name": "mini-smooth-talk",
+            "props": Object.assign({
+                "style": "smooth"
+            }, talk)
+        },
+        {
+            "name": "mini-pixel-talk",
+            "props": Object.assign({
+                "style": "pixel"
+            }, talk)
+        },
         {
             "name": "mini-smooth-idle",
             "props": {

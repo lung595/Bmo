@@ -206,6 +206,69 @@ export const FACES = {
     ],
 };
 
+// His mouth while he speaks, on the LCD: rows 11 to 16 of a face. The LCD has five of them: the lips shut, the
+// teeth (f, v, s, l, th), half open, open and round; the sentence's mood is not played here
+// biome-ignore format: the grids are pictures
+const MOUTHS = {
+    closed: [
+        "........................",
+        "........................",
+        "........................",
+        ".........kkkkkk.........",
+        "..........ssssss........",
+        "........................",
+    ],
+    teeth: [
+        "........................",
+        "........................",
+        "........kkkkkkkk........",
+        "........kttttttks.......",
+        ".........kkkkkk.s.......",
+        "..........ssssss........",
+    ],
+    mid: [
+        "........................",
+        "........................",
+        "........kkkkkkkk........",
+        "........kttttttks.......",
+        ".........kmmmmk.s.......",
+        "..........kkkk.s........",
+    ],
+    open: [
+        "........kkkkkkkk........",
+        "........kttttttks.......",
+        "........kmmmmmmks.......",
+        ".........kmggmk.s.......",
+        "..........kkkk.s........",
+        "...........ssss.........",
+    ],
+    round: [
+        "...........kk...........",
+        "..........kmmk..........",
+        "..........kmmks.........",
+        "...........kk.s.........",
+        "............ss..........",
+        "........................",
+    ],
+};
+const SAID = {
+    closed: "closed",
+    fv: "teeth",
+    wide: "teeth",
+    tongue: "teeth",
+    th: "teeth",
+    mid: "mid",
+    open: "open",
+    round: "round",
+    pucker: "round",
+};
+
+// The face's grid with the mouth of a viseme (lipsync.mjs), the face as it is for none or his rest
+export function talking(rows, viseme) {
+    const m = MOUTHS[SAID[viseme]];
+    return m ? rows.slice(0, 11).concat(m, rows.slice(17)) : rows;
+}
+
 // The signs in the corner, on the same grid (the thinking dots are three signs, shown one to three at a time)
 // biome-ignore format: the grids are pictures
 export const SIGNS = {
