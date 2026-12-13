@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import type { ExpressiveVoice, ServerEvent, VoiceEngine } from '../../shared/protocol.ts';
+import { CACHE_DIR } from './config.ts';
 import { type SpokenMood, speakable } from './say-block.ts';
 import { type Phoneme, visemes } from './visemes.ts';
 
@@ -273,6 +274,11 @@ export class Speaker {
               BMO_VOICE_EXPRESSIVE: voice,
               BMO_PIPER: PIPER,
               BMO_VOICE_MODEL: MODEL,
+              // the GPU code CUDA's driver prepares for M3 (~0.5 GB, ~15 s of a load), in the voice's own cache: in the
+              // shared ~/.nv one (1 GiB) every CUDA program pushes some of it out. A load writes only a third to half of
+              // what it prepares (whatever the size, the lock, lazy or eager loading), so the third load is the first fast one
+              CUDA_CACHE_PATH: join(CACHE_DIR, 'cuda'),
+              CUDA_CACHE_MAXSIZE: String(2 ** 32),
             },
             stdio: ['pipe', 'pipe', 'inherit'],
           })

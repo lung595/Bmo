@@ -556,6 +556,7 @@ test('removing: the light voice takes the expressive one; packages only when BMO
   await f.inst.start(['piper', 'playerctl', 'wmodel', 'engine']);
   await settle(f);
   await mkdir(join(f.data, 'expressive', 'venv'), { recursive: true });
+  await mkdir(join(f.data, 'cache', 'cuda'), { recursive: true });
   await writeFile(join(f.data, 'history.json'), '[]');
   let s = await f.inst.state();
   assert.equal(row(s, 'piper').remove, 'user');
@@ -565,6 +566,7 @@ test('removing: the light voice takes the expressive one; packages only when BMO
   s = await f.inst.state();
   assert.equal(row(s, 'piper').status, 'missing');
   assert.ok(!existsSync(join(f.data, 'expressive')));
+  assert.ok(!existsSync(join(f.data, 'cache', 'cuda')), "and the GPU code it kept, in BMO's cache");
   assert.equal(roots(f).at(-1), 'pkexec dnf remove -y playerctl');
   assert.equal(row(s, 'playerctl').status, 'missing');
   await f.inst.removeAll();

@@ -639,9 +639,11 @@ export class Installer {
         return gone(dirname(p.uv));
       case 'piper':
         // the expressive voice runs only next to the light one
-        await gone(p.expressive);
+        await this.removeUser('expressive');
         return gone(dirname(dirname(p.piper)));
       case 'expressive':
+        // with the GPU code its worker keeps (speech.ts)
+        await gone(join(this.cache, 'cuda'));
         return gone(p.expressive);
       case 'whisper':
         return gone(join(this.data, 'whisper'));
@@ -725,7 +727,9 @@ export class Installer {
     for (const f of await partials(this.data)) partial += await du(f);
     partial += await du(join(this.data, 'downloads'));
     return {
-      voice: mb((await d('piper')) + (await d('expressive')) + (await d('python'))),
+      voice: mb(
+        (await d('piper')) + (await d('expressive')) + (await d('python')) + (await du(join(this.cache, 'cuda'))),
+      ),
       dictation: mb((await d('whisper')) + (await d('models'))),
       engine: mb(e.engine),
       models: mb(e.models),

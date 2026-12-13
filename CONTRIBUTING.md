@@ -43,6 +43,9 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
 - The expressive voice's knobs: `BMO_VOICE_EXPRESSIVE` (`hybrid-bmo`, `hybrid-fish`, `m3`, `fish`, `fast`; the daemon passes Settings' one), `BMO_VOICE_RVC=1` (RVC on M3's sentences), `BMO_VOICE_RETRIES` (2),
   `BMO_VOICE_BUDGET_S` (3 s per sentence before the light voice says it), `BMO_VOICE_IDLE_MS` (10 minutes), `TORCHINDUCTOR_CACHE_DIR`
   (`~/.cache/heybmo/inductor`, T3's compiled graphs: delete it after a torch update if the voice stays uncompiled).
+  The daemon gives the worker `CUDA_CACHE_PATH` (`~/.cache/heybmo/cuda`, up to 4 GiB): the GPU code CUDA's driver
+  prepares for M3 (~0.5 GB, ~15 s of a load). A load writes a third to half of it, so after deleting it the third load
+  is the first fast one (~9 s instead of ~25 s).
 - `heybmo "texte"` talks to the daemon from a terminal; `heybmo --serve` runs it in the foreground;
   `heybmo --clear` erases the whole history.
 - The daemon logs to `~/.local/state/heybmo/daemon.log`; the shell's log is under

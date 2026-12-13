@@ -78,6 +78,8 @@ test('every copy goes; what BMO keeps of the user, other projects and memory/ st
     'claude/settings.json',
     `cache/claude-cli-nodejs/-home-me-code/mcp-logs-x/1.jsonl`,
     `cache/claude-cli-nodejs/${project}/other.txt`,
+    // BMO's cache, the voice's GPU code with it: nothing of a conversation
+    'cache/heybmo/cuda/00/x.bin',
     'run/heybmo.sock',
     'run/notes.png',
     'tmp/bmo-other/f',

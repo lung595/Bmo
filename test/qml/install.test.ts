@@ -288,6 +288,7 @@ test('deleting the folder: after the grace, BMO’s downloads go; his conversati
   const alive = (p: ReturnType<typeof daemon>) => p.exitCode === null && p.signalCode === null;
   await new Promise((r) => setTimeout(r, 100));
   await touch(home, 'cache/heybmo/uv/x');
+  await touch(home, 'cache/heybmo/cuda/00/x.bin');
   const env = { HOME: home, XDG_DATA_HOME: data, XDG_CACHE_HOME: join(home, 'cache'), PATH: process.env.PATH ?? '' };
   const run = (dir: string) => {
     const [cmd, ...args] = sweepArgv(dir, 0);

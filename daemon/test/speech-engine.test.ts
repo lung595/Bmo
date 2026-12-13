@@ -17,6 +17,7 @@ const PHONEMES = "[['^', 0, 0.04], ['m', 0.04, 0.06], ['a', 0.1, 0.1], ['.', 0.2
 const worker = (name: string, sr: number, marks: string) => `#!/usr/bin/env node
 const fs = require('fs'), log = (s) => fs.appendFileSync(process.env.LOG_DIR + '/worker.log', s + '\\n');
 log('start ${name} ' + process.pid + ' ' + (process.env.BMO_VOICE_EXPRESSIVE || ''));
+if ('${name}' === 'expressive') fs.writeFileSync(process.env.LOG_DIR + '/cuda-cache', process.env.CUDA_CACHE_PATH + ' ' + process.env.CUDA_CACHE_MAXSIZE);
 if ('${name}' === 'expressive' && fs.existsSync(process.env.LOG_DIR + '/crash')) process.exit(1);
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 out({ type: 'ready', sr: ${sr} });
@@ -146,6 +147,11 @@ test('the expressive worker: its sentences with their mood, mouth shapes from le
     ]);
     // the player was started again at the worker's own rate before it played
     assert.match((await lines('pw-play.log')).at(-1) ?? '', /--rate 24000/);
+    // CUDA keeps the GPU code it prepares for M3 in the voice's own cache, 4 GiB at most
+    assert.equal(
+      await readFile(join(dir, 'cuda-cache'), 'utf8'),
+      `${join(process.env.XDG_CACHE_HOME ?? '', 'heybmo', 'cuda')} 4294967296`,
+    );
 
     // nothing more for the idle time: the worker is gone (its VRAM with it), and the next words load it again
     const pid = await lastPid('expressive');

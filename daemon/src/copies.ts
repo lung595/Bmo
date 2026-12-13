@@ -1,7 +1,7 @@
 // Every copy of the conversations heyBMO leaves outside the timeline, erased when the history is cleared
 // (Conversation.clear: /clear, Settings › Clear history, heybmo --clear). What BMO keeps of the user lives elsewhere
 // and is never touched here: what he was asked to remember and his knowledge (knowledge/), the settings, the voice
-// dictionary, the skills, the models.
+// dictionary, the skills, the models, his cache (~/.cache/heybmo: the voice's GPU code, the models' list).
 import { readdir, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
