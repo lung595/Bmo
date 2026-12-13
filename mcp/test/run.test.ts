@@ -39,8 +39,14 @@ test('the Island gets batched, masked output with whole characters', async () =>
   );
   const all = f.outs.join('');
   assert.ok(!all.includes(String.fromCharCode(0xfffd)), 'a character was split');
-  assert.ok(f.outs.length < 20, `${f.outs.length} events`);
   assert.match(all, /password=\[masked: password\]/);
+});
+
+test('a command that prints often reaches the Island a few times a second', async () => {
+  const f = fakeIsland();
+  await stream('bash', ['-c', 'for i in $(seq 300); do echo line$i; sleep 0.002; done'], '/', f.io);
+  assert.match(f.outs.join(''), /line1\n[\s\S]*line300\n$/);
+  assert.ok(f.outs.length < 100, `${f.outs.length} events`);
 });
 
 test('a long output keeps its newest end for the model', async () => {
