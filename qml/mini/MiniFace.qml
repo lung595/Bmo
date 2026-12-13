@@ -113,7 +113,13 @@ Item {
         }
         body.pose = [p.x, p.y, p.s, p.r];
     }
-    onRunningChanged: if (!running) {
+    onRunningChanged: {
+        if (running && stale) {
+            stale = false;
+            repaint();
+        }
+        if (running)
+            return;
         moveName = "";
         body.pose = [0, 0, 1, 0];
     }
@@ -377,13 +383,22 @@ Item {
 
     // a change repaints once; the size and the screen's density too
     function repaint() {
-        litFace.requestPaint();
-        restFace.requestPaint();
-        signs.requestPaint();
+        paint(litFace);
+        paint(restFace);
+        paint(signs);
     }
-    onFaceChanged: litFace.requestPaint()
-    onBlinkingChanged: litFace.requestPaint()
-    onPlatesChanged: litFace.requestPaint()
+    // nobody sees him (a hidden bar, the pill of the other orientation): a change is painted when he shows again
+    property bool ready: false
+    property bool stale: false
+    function paint(canvas) {
+        if (running || !ready)
+            canvas.requestPaint();
+        else
+            stale = true;
+    }
+    onFaceChanged: paint(litFace)
+    onBlinkingChanged: paint(litFace)
+    onPlatesChanged: paint(litFace)
     onStyleChanged: repaint()
     onCellChanged: repaint()
     onWidthChanged: repaint()
@@ -391,16 +406,17 @@ Item {
     Component.onCompleted: {
         glowing.stop();
         glow = lit ? 1 : 0;
+        ready = true;
     }
     onLitChanged: {
         fade();
-        litFace.requestPaint();
+        paint(litFace);
         if (pixel)
-            signs.requestPaint();
+            paint(signs);
     }
-    onDotsChanged: signs.requestPaint()
+    onDotsChanged: paint(signs)
     onSignChanged: {
-        signs.requestPaint();
+        paint(signs);
         if (sign && running && sign !== "dots")
             pop.restart();
     }

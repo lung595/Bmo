@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { asleep, DEFAULT_KINDS, kindOf, moveAt, nextChange, reacts, signOf } from '../../qml/mini/mini.mjs';
+import { asleep, DEFAULT_KINDS, KINDS, kindOf, moveAt, nextChange, reacts, signOf } from '../../qml/mini/mini.mjs';
 import { COLS, FACES, ROWS, SIGNS } from '../../qml/mini/pixel.mjs';
+import { DEFAULTS } from '../../qml/settings/defaults.mjs';
 
 test('mini: a notification is sorted by its category, then its app, then its words', () => {
   assert.equal(kindOf({ app: 'Vesktop', summary: 'Léa' }), 'messages');
@@ -78,4 +81,15 @@ test('mini: every LCD grid is 24 x 20 cells of known paints', () => {
     for (const r of rows) assert.match(r, new RegExp('^[.ksmtg]{' + COLS + '}$'));
   }
   for (const rows of Object.values(SIGNS)) for (const r of rows) assert.match(r, /^[.ks]{24}$/);
+});
+
+test('mini: his settings have defaults the store reads, and he is in the Island only when asked', () => {
+  const store = readFileSync(join(import.meta.dirname, '../../qml/settings/Store.qml'), 'utf8');
+  const keys = Object.keys(DEFAULTS).filter((k) => k.startsWith('mini'));
+  assert.equal(keys.length, 8);
+  for (const k of keys) assert.match(store, new RegExp(`property \\w+ ${k}: load\\("${k}"\\)`));
+  assert.ok(DEFAULTS.miniKinds.every((k) => KINDS.includes(k)));
+  assert.equal(DEFAULTS.miniIsland, false);
+  assert.equal(DEFAULTS.miniStyle, 'smooth');
+  assert.equal(DEFAULTS.miniSleep, 'night');
 });
