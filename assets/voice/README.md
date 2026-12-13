@@ -56,6 +56,13 @@ BMO's Christmas songs, sung in his voice: `we-wish-you.flac` ("We Wish You a Mer
   written for heyBMO, synthesized in the voice lab, 12 dB under his voice.
 - Loudness matched to rizz.wav; 24 kHz, 16-bit FLAC.
 
+## warm.wav
+
+BMO's "BMO is so warm!" at the end of the winter sweater's scene, played whichever voice engine is set, like rizz.wav.
+A take of the expressive voice's default (M3, Chatterbox multilingual v3, cloning the Fish Audio BMO voice's
+sample), cosy: exaggeration 0.75, cfg 0.35, one of 16 takes that whisper heard right. Only its silences are trimmed
+(30 ms kept before the voice, 150 ms after); 1.59 s, 24 kHz.
+
 ## Fan project disclaimer
 
 heyBMO and this voice are a non-commercial fan project. "BMO" and Adventure Time are trademarks and copyrights of

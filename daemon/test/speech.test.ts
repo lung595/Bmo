@@ -372,6 +372,25 @@ test('a song plays its take with its act and mouth; a hush stops it; Voice off: 
   }
 });
 
+// The winter sweater's line is a recording too (assets/voice/warm.wav), said at the end of the scene
+test('the sweater line plays its recording', async () => {
+  const b = await daemon();
+  try {
+    await b.next('config');
+    b.send({ type: 'set', voice: 'always' });
+    await b.next('config');
+    b.send({ type: 'speak', text: 'BMO is so warm!' });
+    await b.next('speaking', (e) => e.on);
+    await b.next('speaking', (e) => !e.on);
+    const played = (await b.lines('pw-play.log')).filter((l) => l.startsWith('start'));
+    assert.equal(played.length, 1);
+    assert.match(played[0], /assets\/voice\/warm\.wav$/);
+    assert.deepEqual(await b.lines('piper.log'), []);
+  } finally {
+    b.stop();
+  }
+});
+
 // The rizz line is a recording too (assets/voice/rizz.wav), with either engine. Without its file Piper says it, from
 // the words it says right: written as shown, "needy, huh?" comes out "needy health?" (speech.ts PIPER_SAYS)
 test('the rizz line plays its recording; without it, Piper gets words it says right', async () => {

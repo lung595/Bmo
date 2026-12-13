@@ -43,7 +43,11 @@ const VOLUME = process.env.BMO_VOICE_VOLUME;
 const TARGET = process.env.BMO_VOICE_TARGET;
 // Lines BMO says from a recording instead of Piper, so they keep an intonation of their own (assets/voice)
 const CLIPS_DIR = process.env.BMO_VOICE_CLIPS || join(import.meta.dirname, '../../assets/voice');
-export const CLIPS: Record<string, string> = { 'Hey!': 'hey.wav', 'Feeling needy, huh?': 'rizz.wav' };
+export const CLIPS: Record<string, string> = {
+  'Hey!': 'hey.wav',
+  'Feeling needy, huh?': 'rizz.wav',
+  'BMO is so warm!': 'warm.wav',
+};
 // What Piper is given for a line it says wrong as written, when the line's recording cannot play: run together,
 // "needy, huh?" often comes out "needy health?" (whisper heard it in 11 takes of 30; with the pause, in none of 50)
 export const PIPER_SAYS: Record<string, string> = { 'Feeling needy, huh?': 'Feeling needy... huh?' };
