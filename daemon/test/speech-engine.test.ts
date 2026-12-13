@@ -50,6 +50,7 @@ for (const [file, body] of [
 }
 process.env.PATH = `${dir}:${process.env.PATH}`;
 process.env.LOG_DIR = dir;
+process.env.BMO_VOICE_LATENCY_MS = '30'; // not this machine's output, whatever it is
 process.env.BMO_PIPER = join(dir, 'piper');
 process.env.BMO_EXPRESSIVE = exp;
 const { AUTO_FREE_MB, Speaker, pickEngine, onBattery } = await import('../src/speech.ts');

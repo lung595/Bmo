@@ -88,6 +88,7 @@ async function daemon(extra: Record<string, string> = {}) {
     XDG_CACHE_HOME: join(dir, 'cache'),
     XDG_DATA_HOME: join(dir, 'data'),
     BMO_WHISPER: '/bin/false',
+    BMO_VOICE_LATENCY_MS: '30', // not this machine's output, whatever it is
     LOG_DIR: dir,
     ...extra,
   };
@@ -419,4 +420,50 @@ test('the rizz line plays its recording; without it, Piper gets words it says ri
       b.stop();
     }
   }
+});
+
+// PipeWire's report of the output (a fake pw-dump), asked as he starts to speak: on earphones that hold the sound
+// 0.2 s his mouth is timed that much later than on a wired output, and it is not sent to rest before the sound is out
+test('his mouth follows the output: later on a Bluetooth one, and until its sound is heard', async () => {
+  const timing = async (ns: number) => {
+    const b = await daemon({ BMO_VOICE_LATENCY_MS: '' });
+    try {
+      const dump = [
+        {
+          type: 'PipeWire:Interface:Metadata',
+          props: { 'metadata.name': 'default' },
+          metadata: [{ key: 'default.audio.sink', value: { name: 'out' } }],
+        },
+        {
+          id: 5,
+          info: {
+            props: { 'media.class': 'Audio/Sink', 'node.name': 'out' },
+            params: { Latency: [{ direction: 'Input', minNs: ns, maxNs: ns }] },
+          },
+        },
+      ];
+      await writeFile(join(b.dir, 'pw-dump'), `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(dump)}\nEOF\n`);
+      await chmod(join(b.dir, 'pw-dump'), 0o755);
+      await b.next('config');
+      b.send({ type: 'set', voice: 'always' });
+      await b.next('config');
+      // the first line asks PipeWire; the second is timed on its answer
+      let mouth: any, off: any;
+      for (const text of ['One.', 'Two.']) {
+        b.send({ type: 'speak', text });
+        mouth = await b.next('mouth');
+        off = await b.next('speaking', (e) => !e.on);
+      }
+      return { ahead: mouth.at - (performance.timeOrigin + mouth.t), tail: off.t - mouth.t };
+    } finally {
+      b.stop();
+    }
+  };
+  const wired = await timing(10e6);
+  const buds = await timing(200e6);
+  // 190 ms more held by the output: the mouth's track that much later, and the rest that much later too
+  const later = buds.ahead - wired.ahead;
+  assert.ok(later > 150 && later < 230, `the mouth is ${later.toFixed(0)} ms later`);
+  assert.ok(buds.tail - wired.tail > 130, `at rest ${(buds.tail - wired.tail).toFixed(0)} ms later`);
+  console.log(`# wired: mouth ${wired.ahead.toFixed(0)} ms ahead; Bluetooth 0.2 s: ${buds.ahead.toFixed(0)} ms`);
 });

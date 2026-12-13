@@ -57,7 +57,10 @@ async function onOpenAI(dir?: string): Promise<{ d: Daemon; c: Client; lines: (f
   await writeFile(join(dir, 'bin', 'pw-play'), PWPLAY);
   await chmod(join(dir, 'piper'), 0o755);
   await chmod(join(dir, 'bin', 'pw-play'), 0o755);
-  const d = await startDaemon({ dir, extra: { BMO_PIPER: join(dir, 'piper'), LOG_DIR: dir } });
+  const d = await startDaemon({
+    dir,
+    extra: { BMO_PIPER: join(dir, 'piper'), LOG_DIR: dir, BMO_VOICE_LATENCY_MS: '30' },
+  });
   const c = await d.client();
   await c.next('config');
   c.send({ type: 'setUrl', provider: 'openai', url: `${ai.url}/v1` });

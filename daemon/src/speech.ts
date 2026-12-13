@@ -12,6 +12,7 @@ import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import type { ExpressiveVoice, ServerEvent, VoiceEngine } from '../../shared/protocol.ts';
 import { cudaEnv } from './install/prefill.ts';
+import { measure } from './latency.ts';
 import { type SpokenMood, speakable } from './say-block.ts';
 import { type Song, singEvent, sungShapes } from './sing.ts';
 import { envelope, type Phoneme, visemes } from './visemes.ts';
@@ -36,14 +37,16 @@ export const AUTO_FREE_MB: Record<ExpressiveVoice, number> = {
   fish: 3000,
   fast: 3500,
 };
-// From a write to pw-play to the sound leaving the speakers, about: its 20 ms buffer and the graph's quantum
-// (a second of silence written to it is played within 10 ms of a second: the buffer is nearly all of it)
-const LATENCY_MS = Number(process.env.BMO_VOICE_LATENCY_MS) || 30;
+// From a write to pw-play to the sound being heard: pw-play's own part (its 20 ms buffer; started on a recorded line,
+// it takes as long to play its first sound), then what the output holds, asked of PipeWire (latency.ts): 10 ms on
+// a wired output, which makes the 30 ms measured there (a second of silence written is played within 10 ms of a
+// second; a 630 ms clip in 650 ms), and the default until PipeWire answers. BMO_VOICE_LATENCY_MS: the whole, fixed
+const PLAYER_MS = 20;
+const LATENCY_MS = 30;
+const FIXED_MS = Number(process.env.BMO_VOICE_LATENCY_MS);
 // His mouth is ahead of his voice (lipsync.mjs): when nothing plays, a sentence's sound waits this long, behind
 // silence, so its first shapes reach the face in time
 const HEAD_MS = 50;
-// A recorded line's sound comes about this long after pw-play is started (it plays a 630 ms clip in 650 ms)
-const CLIP_START_MS = 30;
 // Tests and silent checks: a stream volume (0 is silent) and a target node (a null sink)
 const VOLUME = process.env.BMO_VOICE_VOLUME;
 const TARGET = process.env.BMO_VOICE_TARGET;
@@ -177,6 +180,8 @@ export class Speaker {
   private failed = false;
   // a song asked for while a reply is said: it starts once the reply ends
   private queued: (() => void) | null = null;
+  // from a write to pw-play to the sound being heard, ms
+  private latency = FIXED_MS || LATENCY_MS;
   private readonly broadcast: (ev: ServerEvent) => void;
 
   constructor(
@@ -186,6 +191,28 @@ export class Speaker {
     this.broadcast = broadcast;
     this.machine = o.machine ?? machine;
     this.idleMs = o.idleMs ?? IDLE_MS;
+    this.tune();
+  }
+
+  // The output's latency, asked again as he starts to speak: the answer comes before his first sound is ready, and
+  // serves a recorded line, which starts at once, the next time. shortcut: a Bluetooth output that has not played
+  // since it connected may report nothing yet, so the first thing said on it is timed as on a wired one
+  private tune(): void {
+    if (!FIXED_MS)
+      measure(TARGET, (ms) => {
+        this.latency = PLAYER_MS + ms;
+      });
+  }
+
+  // He has said it all. The output still holds the end of the sound (a Bluetooth one, 0.2 s): his mouth goes on
+  // until it is heard, unless he speaks again
+  private over(): void {
+    const held = this.latency - LATENCY_MS;
+    if (held < 20) this.broadcast({ type: 'speaking', on: false });
+    else
+      setTimeout(() => {
+        if (!this.now) this.broadcast({ type: 'speaking', on: false });
+      }, held);
   }
 
   // the worker running now: its engine, or null
@@ -283,7 +310,7 @@ export class Speaker {
       this.queued = () => this.sing(file, song);
       return;
     }
-    const at = Date.now() + LATENCY_MS;
+    const at = Date.now() + this.latency;
     this.clip(file);
     this.broadcast(singEvent(song, at));
     this.broadcast({ type: 'mouth', at, shapes: sungShapes(song), len: song.len });
@@ -386,6 +413,7 @@ export class Speaker {
     p.on('error', (e) => console.error(`bmo voice: pw-play ${e.message}`));
     const u: Utterance = { id: `u${++this.count}`, kind: 'line', player: p, waiting: 0, ended: true, playEnd: 1 };
     this.now = u;
+    this.tune();
     this.broadcast({ type: 'speaking', on: true });
     // the clip's mouth: its phonemes, timed on the recording itself, shipped beside it (<clip>.json,
     // scripts/mouth-marks.py), and its loudness (s16 mono)
@@ -395,19 +423,20 @@ export class Speaker {
       const pcm = wav.subarray(wav.indexOf('data') + 8);
       const sr = wav.readUInt32LE(24);
       const len = Math.round((pcm.length / 2 / sr) * 1000);
-      this.broadcast({ type: 'mouth', at: Date.now() + CLIP_START_MS, shapes: visemes(marks, envelope(pcm, sr)), len });
+      this.broadcast({ type: 'mouth', at: Date.now() + this.latency, shapes: visemes(marks, envelope(pcm, sr)), len });
     } catch {
       // a clip without marks: his mouth stays as it is
     }
     p.on('exit', () => {
       if (this.now !== u) return;
       this.now = null;
-      this.broadcast({ type: 'speaking', on: false });
+      this.over();
     });
   }
 
   private play(): Player | null {
     if (!voiceReady()) return null;
+    this.tune();
     const args = ['--raw', '--rate', String(this.sr), '--channels', '1', '--format', 's16', '--latency', '20ms'];
     args.push('--media-role', 'Assistant', '-P', '{ media.name = "BMO speaks" }');
     if (VOLUME) args.push('--volume', VOLUME);
@@ -419,7 +448,7 @@ export class Speaker {
       const u = this.now;
       if (u?.player !== p) return;
       this.now = null;
-      this.broadcast({ type: 'speaking', on: false });
+      this.over();
       this.next();
     });
     return p;
@@ -458,9 +487,9 @@ export class Speaker {
     if (!u.player || !pcm.length) return;
     const first = !u.playEnd;
     // nothing plays (his first words, or the voice was slower than he speaks): the sound waits for the mouth
-    const dry = Date.now() + LATENCY_MS > u.playEnd;
+    const dry = Date.now() + this.latency > u.playEnd;
     if (dry) u.player.stdin.write(Buffer.alloc(Math.round((this.sr * HEAD_MS) / 1000) * 2));
-    const at = dry ? Date.now() + LATENCY_MS + HEAD_MS : u.playEnd;
+    const at = dry ? Date.now() + this.latency + HEAD_MS : u.playEnd;
     const len = Math.round((pcm.length / 2 / this.sr) * 1000);
     u.player.stdin.write(pcm);
     u.playEnd = at + len;
