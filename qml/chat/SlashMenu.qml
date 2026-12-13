@@ -11,15 +11,14 @@ import "../common"
 MenuSurface {
     id: menu
 
-    // the composer's text; the commands this chat lacks
+    // the composer's text
     property string text: ""
-    property var hidden: []
     // the settings now (chatLang, voiceLang, bothLangs, voice, motion): the choice in use is checked
     property var current: ({})
     // Esc closed it: it stays closed until the text changes
     property bool dismissed: false
     property int index: 0
-    readonly property var list: Slash.menuOf(text, hidden)
+    readonly property var list: Slash.menuOf(text)
     readonly property var items: list?.items ?? []
     signal ran(string command, string setting, string value)
     signal textAsked(string text)

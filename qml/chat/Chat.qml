@@ -207,7 +207,7 @@ FocusScope {
         else if (command === "model")
             modelMenu.open = true;
         else if (command === "dico")
-            Object(chat).openDictionary();
+            openDictionary();
         else if (command === "settings")
             openSettings();
         else if (setting === "chatLang")
@@ -519,8 +519,6 @@ FocusScope {
     SlashMenu {
         id: slashMenu
         text: composer.text
-        // /dico comes with the dictionary (openDictionary), when this chat has one
-        hidden: "openDictionary" in chat ? [] : ["dico"]
         current: ({
                 "chatLang": daemon.chatLang,
                 "voiceLang": daemon.lang,

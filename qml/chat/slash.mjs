@@ -44,14 +44,13 @@ export const CHOICES = {
 };
 
 // The menu for the field's text: null, or { command: "" (the commands) or the one whose choices show, items }, or
-// for a /word no command has { command: "", items: [], unknown: "/word" }. hidden: the commands this chat lacks
-export function menuOf(text, hidden = []) {
+// for a /word no command has { command: "", items: [], unknown: "/word" }
+export function menuOf(text) {
     const m = /^\/(\w*)(?: (.*))?$/.exec(text);
     if (!m) return null;
     const word = m[1].toLowerCase(),
         arg = m[2];
-    const shown = COMMANDS.filter((c) => !hidden.includes(c.name));
-    const known = shown.some((c) => c.name === word);
+    const known = COMMANDS.some((c) => c.name === word);
     if (arg !== undefined && known && CHOICES[word]) {
         // every word typed starts a word of the choice ("dict en": Dictation language, English)
         const typed = arg
@@ -65,7 +64,9 @@ export function menuOf(text, hidden = []) {
         return items.length ? { command: word, items } : null;
     }
     // "/new " is still /new; "/new idea" is a message
-    const items = shown.filter((c) => (arg === undefined ? c.name.startsWith(word) : c.name === word && !arg.trim()));
+    const items = COMMANDS.filter((c) =>
+        arg === undefined ? c.name.startsWith(word) : c.name === word && !arg.trim(),
+    );
     if (items.length) return { command: "", items };
     return word && !known ? { command: "", items: [], unknown: "/" + word } : null;
 }

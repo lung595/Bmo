@@ -12,7 +12,7 @@ Item {
     height: 528
 
     property int dictionaryOpened: 0
-    // as on Chat.qml: the menu shows /dico because the chat has it
+    // as on Chat.qml: /dico opens the dictionary
     function openDictionary() {
         dictionaryOpened++;
     }
@@ -56,7 +56,6 @@ Item {
     SlashMenu {
         id: menu
         text: composer.text
-        hidden: "openDictionary" in root ? [] : ["dico"]
         current: ({
                 "chatLang": daemon.chatLang,
                 "voiceLang": daemon.lang,

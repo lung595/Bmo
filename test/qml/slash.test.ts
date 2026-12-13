@@ -2,7 +2,7 @@
 // then the real menu and composer with the keyboard (tst_slash.qml, Qt's qmltestrunner, skipped without it).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CHOICES, COMMANDS, menuOf, pick, startOf, tab } from '../../qml/chat/slash.mjs';
@@ -16,19 +16,15 @@ const RUNNER = [
 ].find((p) => p && existsSync(p));
 
 const all = COMMANDS.map((c: any) => c.name);
-const names = (text: string, hidden: string[] = []) =>
-  menuOf(text, hidden)?.items.map((i: any) => i.name ?? i.setting + ':' + i.value);
+const names = (text: string) => menuOf(text)?.items.map((i: any) => i.name ?? i.setting + ':' + i.value);
 
 test('"/" lists every command the chat has, the word typed filters them', () => {
   assert.deepEqual(names('/'), all);
   assert.equal(all.at(-1), 'clear', 'the one that erases comes last');
-  assert.deepEqual(names('/', ['dico', 'settings']), ['new', 'model', 'lang', 'voice', 'look', 'clear']);
   assert.deepEqual(names('/l'), ['lang', 'look']);
   assert.deepEqual(names('/LO'), ['look']);
   assert.deepEqual(names('/new'), ['new']);
   assert.deepEqual(names('/new '), ['new']);
-  // a hidden command is not there, even typed whole
-  assert.deepEqual(menuOf('/dico', ['dico']), { command: '', items: [], unknown: '/dico' });
 });
 
 test('a text that is not a command has no menu: it is sent as it is', () => {
@@ -41,11 +37,8 @@ test('a /word no command has says so: "No commands match", and nothing to pick',
     ['/zzz', '/zzz'],
     ['/modl', '/modl'],
     ['/Zzz hello', '/zzz'],
-    ['/lang fr', '/lang'],
-  ]) {
-    const hidden = t === '/lang fr' ? ['lang'] : [];
-    assert.deepEqual(menuOf(t, hidden), { command: '', items: [], unknown: word }, t);
-  }
+  ])
+    assert.deepEqual(menuOf(t), { command: '', items: [], unknown: word }, t);
 });
 
 test('a command with choices lists them after a space, filtered by each word', () => {
@@ -105,12 +98,6 @@ test('the menu starts on the choice in use, else on the first row', () => {
   assert.equal(startOf(menuOf('/look '), now), 0, 'none in use: the first');
   assert.equal(startOf(menuOf('/'), now), 0, 'the commands: the first');
   assert.equal(startOf(null, now), 0);
-});
-
-test('/dico shows in the chat: Chat.qml has openDictionary(), which its menu looks for', () => {
-  const chat = readFileSync(join(here, '../../qml/chat/Chat.qml'), 'utf8');
-  assert.match(chat, /function openDictionary\(\)/);
-  assert.match(chat, /hidden: "openDictionary" in chat \? \[\] : \["dico"\]/);
 });
 
 test('the menu with the keyboard: filter, Up and Down, Tab, Enter, Esc, a click; Space still talks', {
