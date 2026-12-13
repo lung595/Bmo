@@ -537,6 +537,8 @@ export class Conversation {
     // a plain order: done without a model when it can be (quick.ts); else the model takes the message as it was
     const quick = this.brains.settings.speed.quick && !n && !big ? matchQuick(text, this.chatLang, this.rand) : null;
     if (quick && (await this.quickTurn(quick, stopper))) return;
+    // a quick command that handed over only read: the PC is untouched, another brain may still take the turn
+    this.acted = false;
     // automatic model: the small one leads for a plain request (router.ts), the one picked behind it if it fails
     const smallRef = this.small(first);
     const routed =

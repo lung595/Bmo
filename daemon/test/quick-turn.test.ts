@@ -89,7 +89,20 @@ async function open(quick: boolean, speaker = silent) {
     });
     await tick();
   };
-  return { conv, evs, lines, calls, say, reply };
+  const fail = async () => {
+    on.result({
+      isError: true,
+      status: 0,
+      error: 'server down',
+      result: '',
+      cost: 0,
+      tokensIn: 0,
+      tokensOut: 0,
+      contextWindow: 0,
+    });
+    await tick();
+  };
+  return { conv, evs, lines, calls, say, reply, fail };
 }
 
 test('a plain order is done without the model; the next model turn reads what it did', async () => {
@@ -137,4 +150,17 @@ test('quick commands off in Settings: the model gets the order', async () => {
   assert.deepEqual(c.calls, []);
   assert.equal(c.lines.length, 1);
   await c.reply('ok');
+});
+
+test('a quick command that only looked hands over untouched: a brain that then fails leaves no new session', async () => {
+  const c = await open(true);
+  // no app fits: list_apps only read, the model takes the message
+  await c.say('ouvre musique');
+  assert.deepEqual(c.calls, [['list_apps', { query: 'musique' }]]);
+  assert.equal(c.lines.length, 1);
+  c.lines.length = 0;
+  // ...and fails before its first word
+  await c.fail();
+  assert.ok(c.evs.some((e) => e.type === 'error'));
+  assert.equal((c.conv as unknown as { acted: boolean; behind: boolean }).behind, false, 'nothing on the PC changed');
 });
