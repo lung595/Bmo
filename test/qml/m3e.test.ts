@@ -35,6 +35,7 @@ test("M3E: the colour roles are the theme's, the scales the spec's", { skip: !QM
     primaryContainer: '#020202',
     onPrimaryContainer: '#222222',
     secondary: '#030303',
+    onSecondary: '#090909',
     secondaryContainer: '#040404',
     onSecondaryContainer: '#232323',
     tertiary: '#050505',

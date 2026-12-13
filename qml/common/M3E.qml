@@ -16,6 +16,8 @@ QtObject {
             "primaryContainer": Theme.primaryContainer,
             "onPrimaryContainer": Theme.onPrimaryContainer,
             "secondary": Theme.secondary,
+            // DMS has no onSecondary: its surface reads on secondary as matugen's on_secondary does, dark or light
+            "onSecondary": Theme.surface,
             "secondaryContainer": Theme.secondaryContainer,
             "onSecondaryContainer": Theme.onSecondaryContainer,
             "tertiary": Theme.tertiary,
