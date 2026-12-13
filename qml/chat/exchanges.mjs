@@ -204,7 +204,7 @@ export function richText(s) {
         return '<a href="copy:' + (codes.length - 1) + '">' + body + "</a>" + (block ? "<br>" : "");
     };
     let html = "";
-    const re = /```[a-z]*\n?([\s\S]*?)```|`([^`\n]+)`/g;
+    const re = /```(?:[\w+#.-]*\n)?([\s\S]*?)```|`([^`\n]+)`/g;
     let last = 0;
     for (let m = re.exec(s); m; m = re.exec(s)) {
         html += esc(s.slice(last, m.index)).replace(/\n/g, "<br>") + link(m[1] ?? m[2], m[1] !== undefined);
@@ -314,7 +314,7 @@ export function blocks(s, streaming) {
         }
         flush();
     };
-    if (streaming && (s.match(/```/g) ?? []).length % 2) s = s.replace(/\n?```[a-z]*$/, "");
+    if (streaming && (s.match(/```/g) ?? []).length % 2) s = s.replace(/\n?```[\w+#.-]*$/, "");
     const re = /```(bars|gauge)[^\n]*\n([\s\S]*?)(```|$)/g;
     let last = 0;
     for (let m = re.exec(s); m; m = re.exec(s)) {

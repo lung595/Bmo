@@ -109,4 +109,8 @@ test('rich text: code becomes copy links, the rest is escaped', () => {
   const r = richText('run `ls -a` <now>\n```sh\necho hi\n```');
   assert.deepEqual(r.codes, ['ls -a', 'echo hi']);
   assert.match(r.html, /^run <a href="copy:0">ls -a<\/a> &lt;now&gt;<br><a href="copy:1">echo hi<\/a><br>$/);
+  // any language tag stays out of the code: digits, signs, capitals
+  assert.deepEqual(richText('```python3\nprint(1)\n```').codes, ['print(1)']);
+  assert.deepEqual(richText('```c++\nint x;\n```').codes, ['int x;']);
+  assert.deepEqual(richText('```Bash\nls\n```').codes, ['ls']);
 });
