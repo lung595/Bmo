@@ -245,7 +245,9 @@ with the rate, a `chunk` per sentence, `done`), so another engine is one more wo
   light voice, never glitched. A bare interjection ("Ta-da!", "Whoa!", "Uh-oh!"…) is said at the head of a carrier
   sentence and cut there, kept when whisper.cpp hears it (`cache/<voice>/`, six takes each, made by the installer
   with `--takes` or at the first load), then replayed at random, never the same take twice in a row, alone or at the
-  head of a sentence (before a comma too). RVC (`speech-rvc.py`, the voice lab's bmo-light model) turns the hybrid's
+  head of a sentence (before a comma too). The Fish voice hybrid's Ta-da is spelled as written and made in rounds of
+  16 until six score well on `ta_da_shape`, an ear proxy (the "da" about 2 semitones or more above the "ta", longer
+  and not quieter, under a second): fish-speech's first takes often fell flat. RVC (`speech-rvc.py`, the voice lab's bmo-light model) turns the hybrid's
   takes to bmo.onnx's timbre; on M3's sentences it is off (`BMO_VOICE_RVC=1`: it lost interjections and brought the
   timbre no closer). A swapped word ("her phone") passes the CTC check: wav2vec2-base misspells too much to compare
   words one by one. Its

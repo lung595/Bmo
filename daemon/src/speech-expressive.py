@@ -119,6 +119,9 @@ BARE = {
 }
 CARRIER = " That is what Beemo says."
 KEEP = 6  # takes kept per interjection
+# hybrid-fish's Ta-da (the user heard its takes flat): spelled as written, not "Tah-dah", made in rounds of 16 until
+# KEEP of them score this on ta_da_shape (about 2 semitones up to a full "da"; 4 rounds at most), the best kept
+TADA_GOOD = 1.2
 # CTC splits his name ("BE MO"): one word for the checks
 NAME_SPLIT = re.compile(r"\b(?:BE|BEE|BI|B) ?(?:MO|MOE|MOW|EMO|MORE|MOH)\b")
 
@@ -377,20 +380,40 @@ class Expressive:
 
     # the interjection at the head of a carrier sentence, cut at the CTC timings of the gap after it; None if the
     # whole take fails its check
-    def carried(self, word, mood, maker=None):
-        text = normtext(word) + CARRIER
+    def carried(self, word, mood, maker=None, spell=None):
+        said = spell or normtext(word)
+        text = said + CARRIER
         y = (maker or self).generate(text, mood)
         lp = self.emissions(y)
         if not self.passes(y, text, lp):
             return None
         gaps = [m for m in self.align(text, lp) if m[0] == " "]
-        n = len(letters(normtext(word)).split())
+        n = len(letters(said).split())
         if len(gaps) < n:
             return None
         z = y[: int((gaps[n - 1][1] + min(gaps[n - 1][2], 0.25)) * self.sr)].copy()
         fade = min(len(z), int(0.03 * self.sr))
         z[len(z) - fade :] *= np.linspace(1, 0, fade)
         return z
+
+    # an ear proxy for a Ta-da: the "da" higher than the "ta" (semitones), longer and not quieter, the whole under 1 s
+    def ta_da_shape(self, z, spell):
+        import parselmouth
+
+        dur = len(z) / self.sr
+        d = next((m[1] for m in self.align(spell, self.emissions(z)) if m[0] == "d"), dur / 2)
+        snd = parselmouth.Sound(z.astype(np.float64), self.sr)
+        pitch = snd.to_pitch(time_step=0.01, pitch_floor=90, pitch_ceiling=700)
+        f0, ts = pitch.selected_array["frequency"], pitch.xs()
+        ta, da = f0[(ts < d) & (f0 > 0)], f0[(ts >= d) & (f0 > 0)]
+        rise = 12 * np.log2(np.median(da) / np.median(ta)) if len(ta) > 1 and len(da) > 1 else -4
+
+        def db(s):
+            return 20 * np.log10(np.sqrt(np.mean(s**2)) + 1e-9) if len(s) else -90
+
+        loud = db(z[int(d * self.sr) :]) - db(z[: int(d * self.sr)])
+        longer = min((dur - d) / max(d, 0.02), 2)
+        return min(max(rise, -4), 8) / 4 + longer / 4 - 2 * max(0, dur - 1) - max(0, -3 - loud) / 3
 
     # once per voice: up to KEEP takes of each bare interjection that whisper hears right (whisper.cpp, installed for
     # dictation; without it, takes that pass the checks). A hybrid's come from fish-speech (through RVC for
@@ -411,13 +434,25 @@ class Expressive:
             for tok, (word, mood, heard) in BARE.items():
                 if any(f.startswith(tok + "_") for f in os.listdir(self.cache)):
                     continue  # made before (tok_none: no take was good, not tried again)
-                takes = []
-                for _ in range(3):  # three rounds of six takes at most
-                    new = [z for z in (self.carried(word, mood, maker) for _ in range(6)) if z is not None]
+
+                def heard_right(new):
                     hyps = whisper(new, self.sr)
-                    if hyps is not None:
-                        new = [z for z, h in zip(new, hyps) if re.search(rf"\b(?:{heard})\b", h) and len(h.split()) <= 2]
-                    takes += new
+                    if hyps is None:
+                        return new
+                    return [z for z, h in zip(new, hyps) if re.search(rf"\b(?:{heard})\b", h) and len(h.split()) <= 2]
+
+                takes = []
+                if VOICE == "hybrid-fish" and tok == "tada":
+                    scored = []
+                    for _ in range(4):
+                        new = [z for z in (self.carried(word, mood, maker, word) for _ in range(16)) if z is not None]
+                        scored += [(self.ta_da_shape(z, word), z) for z in heard_right(new)]
+                        if sum(s >= TADA_GOOD for s, _ in scored) >= KEEP:
+                            break
+                    takes = [z for _, z in sorted(scored, key=lambda p: p[0], reverse=True)]
+                for _ in range(0 if takes else 3):  # three rounds of six takes at most
+                    new = [z for z in (self.carried(word, mood, maker) for _ in range(6)) if z is not None]
+                    takes += heard_right(new)
                     if len(takes) >= KEEP:
                         break
                 for i, z in enumerate(takes[:KEEP]):
