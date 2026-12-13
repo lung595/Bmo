@@ -27,3 +27,6 @@ process.env.BMO_NOW_LINE ??= 'off';
 process.env.BMO_RIZZ ??= 'off';
 // a daemon a test starts never reads the real PC for its profile (bluetoothctl, nmcli, dms…)
 process.env.BMO_PROFILE ??= 'off';
+// nor the real DMS, its plugins or its source for the PC guides (guides.test.ts and the end-to-end test give theirs)
+process.env.BMO_GUIDES ??= 'off';
+process.env.DMS_SHELL_DIR ??= join(root, 'no-dms');

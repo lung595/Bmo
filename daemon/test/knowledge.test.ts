@@ -5,7 +5,7 @@ import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { buildProfile, ipcTargets, type Run, readKnowledge, refreshProfile } from '../src/knowledge.ts';
+import { buildProfile, type Run, readKnowledge, refreshProfile } from '../src/knowledge.ts';
 import { systemPrompt } from '../src/prompt.ts';
 
 const OUT: Record<string, string> = {
@@ -47,20 +47,13 @@ test('the profile: the facts BMO needs without a tool, short, home as ~, no seri
     'Maison (wifi); Wired connection 1 (ethernet)',
     'Printers: HP_LaserJet',
     'flatpak (2 apps)',
-    'dms ipc call <target> <function> [args]): theme: toggle(), dark(); brightness: set(percentage,device); other targets wallpaper, their functions in',
   ])
     assert.ok(short.includes(s), s);
   assert.doesNotMatch(short + detail, /SECRET123|loopback|\/home\//);
   assert.ok(short.length < 2400);
-  assert.match(detail, /- brightness: set\(percentage,device\)/);
-});
-
-test("dms ipc show's targets and their functions, with the arguments' names only", () => {
-  assert.deepEqual(ipcTargets(OUT['dms ipc show']), {
-    theme: ['toggle()', 'dark()'],
-    brightness: ['set(percentage,device)'],
-    wallpaper: ['next()'],
-  });
+  // DMS's targets are the guides' business now (guides.test.ts), not the profile's
+  assert.doesNotMatch(short + detail, /dms ipc|brightness/);
+  assert.match(detail, /## Screens\n- DP-2 LG ULTRAGEAR/);
 });
 
 test('the files are written when what they say changes, and read back cut to size', async () => {
@@ -75,7 +68,7 @@ test('the files are written when what they say changes, and read back cut to siz
   const k = readKnowledge(dir);
   assert.equal(k.profile, short);
   assert.ok(k.prefs.length <= 1600 && k.prefs.endsWith('- likes the volume at 30'));
-  assert.deepEqual(readKnowledge(join(dir, 'none')), { profile: '', prefs: '' });
+  assert.deepEqual(readKnowledge(join(dir, 'none')), { profile: '', prefs: '', guides: '' });
 });
 
 test('the prompt ends with the profile and the memories, and says nothing of them when there are none', () => {

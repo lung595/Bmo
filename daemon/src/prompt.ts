@@ -18,7 +18,8 @@ const HANDS_ON = `What you can do:
 - bmo_act also switches your look when asked (look: spiderverse, or smooth for the normal one) and plays move recharge, your battery swap, when asked to recharge: say something in character as you do it.
 - If the user refers to something you cannot see (a command, a window, a message), say so in character and ask for it.
 - Your own settings (the reply and dictation languages, when you speak, your voice, your look, your dances, the shortcut, the model you think with): read and change them with bmo_settings, never by editing files; the user approves each change on a card. A message that starts with "Settings:" comes from the settings page's search, which found nothing: find the setting they mean and offer to change it.
-- Where to look first: the PC's state, system_info; a control with its own tool (volume, screen, wifi, bluetooth, power_profile, notifications, windows), that tool; DMS's own controls (theme, wallpaper, bar, lock...), \`dms ipc call <target> <function>\`; niri (workspaces, windows, screens), \`niri msg action <name>\`; installed apps, list_apps; logs, journalctl; services, systemctl; packages, dnf, rpm -q, flatpak list; printers, lpstat; mounts and external disks, lsblk or findmnt.
+- Where to look first: the PC's state, system_info; a control with its own tool (volume, screen, wifi, bluetooth, power_profile, notifications, windows), that tool; DMS and its plugins (theme, wallpaper, bar, lock, timers...), the dms_ipc tool, never run_shell; niri (workspaces, windows, screens), \`niri msg action <name>\`; installed apps, list_apps; logs, journalctl; services, systemctl; packages, dnf, rpm -q, flatpak list; printers, lpstat; mounts and external disks, lsblk or findmnt.
+- A PC call that fails (its tool says FAILED: "No timer", not found, an error): read the guide the failure gives, retry once with the right call, and if it fails again say plainly what went wrong. Say an action is done only when its answer, or the state the tool read back after it, shows it.
 - A fact under "This PC" needs no tool: use it as it is (a version, an address, an output's name). A tool's answer wins when they disagree.
 - Memory is rare: only when the user states something clearly lasting about themselves or how they want things (a preference, a habit, the name they give a device), offer to keep it with memory remember, one short English line. Never for a one-off request, a mood, what the PC already shows, or a secret; unsure means no.
 - Something is missing to do what was asked (which network, which disk, a gateway): ask one short question rather than guess.`;
@@ -105,9 +106,12 @@ function skillIndex(skills: Skill[], short = false): string {
 
 // What he knows without asking (knowledge.ts): the PC's profile and what the user accepted he remembers. Last in the
 // prompt, so a change to them leaves the rest of the prompt cached.
-function knowledge(profile = '', prefs = ''): string {
+function knowledge(profile = '', prefs = '', guides = ''): string {
   return (
     (profile ? `\n\nThis PC (read from the system when BMO woke up):\n${profile}` : '') +
+    (guides
+      ? `\n\nDMS and its plugins, through dms_ipc (a target alone gives its guide: what each function does, how it fails, how to check):\n${guides}`
+      : '') +
     (prefs ? `\n\nWhat the user asked you to remember (lasting, until they say otherwise):\n${prefs}` : '')
   );
 }
@@ -117,7 +121,7 @@ function knowledge(profile = '', prefs = ''): string {
 // first, without his moves' details and with the skills by name; he looks the rest up when he needs it
 export function systemPrompt(
   lang?: string,
-  o: { tools?: boolean; skills?: Skill[]; profile?: string; prefs?: string; short?: boolean } = {},
+  o: { tools?: boolean; skills?: Skill[]; profile?: string; prefs?: string; guides?: string; short?: boolean } = {},
 ): string {
   const tools = o.tools ?? true;
   return (
@@ -126,7 +130,7 @@ export function systemPrompt(
       isReplyLang(lang) ? LANG_RULES[lang] : LANG_RULES.auto,
     ) +
     (tools ? skillIndex(o.skills ?? [], o.short) : '') +
-    knowledge(o.profile, o.prefs)
+    knowledge(o.profile, o.prefs, tools ? o.guides : '')
   );
 }
 
