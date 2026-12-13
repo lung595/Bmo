@@ -1,8 +1,7 @@
 import QtQuick
-import qs.Common
 import "../common"
 
-// A menu's title row: 16 px from the edge like everything inside
+// A menu's title row, its text where the items' labels start
 Item {
     property alias text: mtText.text
 
@@ -10,10 +9,9 @@ Item {
     height: 40
     M3Text {
         id: mtText
-        role: M3E.type.titleSmall
         anchors.left: parent.left
-        anchors.leftMargin: 8
+        anchors.leftMargin: 12
         anchors.verticalCenter: parent.verticalCenter
-        color: Theme.surfaceText
+        role: M3E.type.titleSmall
     }
 }

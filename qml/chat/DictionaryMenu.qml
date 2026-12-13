@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import qs.Common
 import qs.DCommon.Widgets
 import "dictionary.mjs" as Dictionary
 import "../common"
@@ -9,7 +8,7 @@ import "../common"
 // The voice dictionary over the chat (opened by openDictionary(): "/dico", the mic menu): the words whisper should
 // know as chips, then the replacements, heard → written, the learned ones marked; × removes one. The field adds a
 // word, or a replacement written "heard → written" (or ->). They live in the daemon, like Settings › Dictionary.
-GlassMenu {
+MenuSurface {
     id: menu
 
     // the daemon's dictionary: {words, rules}
@@ -41,12 +40,12 @@ GlassMenu {
     }
     M3Text {
         role: M3E.type.bodySmall
-        x: 8
-        width: parent.width - 16
+        x: 12
+        width: parent.width - 24
         bottomPadding: 6
         text: "Words whisper should know, and fixes for what it hears."
         wrapMode: Text.WordWrap
-        color: Theme.surfaceVariantText
+        color: M3E.color.onSurfaceVariant
     }
     Flickable {
         id: list
@@ -62,44 +61,47 @@ GlassMenu {
 
             M3Text {
                 role: M3E.type.labelMedium
-                x: 8
+                x: 12
                 topPadding: 4
                 text: "Words  ·  " + menu.dictionary.words.length
-                color: Theme.surfaceVariantText
+                color: M3E.color.onSurfaceVariant
             }
+            // input chips: outlined, 32 px, small corners, × to remove
             Flow {
-                x: 8
-                width: parent.width - 16
-                spacing: 6
+                x: 12
+                width: parent.width - 24
+                spacing: 8
                 Repeater {
                     model: menu.dictionary.words
                     Rectangle {
                         id: chip
                         required property string modelData
-                        width: chipRow.implicitWidth + 18
-                        height: 28
-                        radius: 14
-                        color: Theme.surfaceContainerHighest
+                        width: chipRow.implicitWidth + 20
+                        height: M3E.size.chip
+                        radius: M3E.shape.small
+                        color: "transparent"
+                        border.width: 1
+                        border.color: M3E.color.outlineVariant
                         Row {
                             id: chipRow
                             x: 12
                             anchors.verticalCenter: parent.verticalCenter
-                            spacing: 4
+                            spacing: 8
                             M3Text {
-                                role: M3E.type.labelMedium
+                                role: M3E.type.labelLarge
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: chip.modelData
-                                color: Theme.surfaceText
+                                color: M3E.color.onSurfaceVariant
                             }
                             DIcon {
                                 anchors.verticalCenter: parent.verticalCenter
                                 name: "close"
-                                size: 14
-                                color: chipX.containsMouse ? Theme.error : Theme.surfaceVariantText
+                                size: M3E.size.chipIcon
+                                color: chipX.containsMouse ? M3E.color.error : M3E.color.onSurfaceVariant
                                 MouseArea {
                                     id: chipX
                                     anchors.fill: parent
-                                    anchors.margins: -6
+                                    anchors.margins: -7
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: menu.edited({
@@ -114,10 +116,10 @@ GlassMenu {
 
             M3Text {
                 role: M3E.type.labelMedium
-                x: 8
+                x: 12
                 topPadding: 10
                 text: "Replacements  ·  " + menu.dictionary.rules.length
-                color: Theme.surfaceVariantText
+                color: M3E.color.onSurfaceVariant
             }
             Repeater {
                 model: menu.dictionary.rules
@@ -125,32 +127,32 @@ GlassMenu {
                     id: rule
                     required property var modelData
                     width: listCol.width
-                    height: 34
-                    radius: 10
-                    color: ruleMouse.containsMouse ? Qt.alpha(Theme.surfaceText, 0.06) : "transparent"
+                    height: 44
+                    radius: M3E.shape.extraSmall
+                    color: ruleMouse.containsMouse ? Qt.alpha(M3E.color.onSurface, M3E.state.hover) : "transparent"
                     MouseArea {
                         id: ruleMouse
                         anchors.fill: parent
                         hoverEnabled: true
                     }
                     Row {
-                        x: 8
-                        width: parent.width - 16 - ruleX.width
+                        x: 12
+                        width: parent.width - 24 - ruleX.width
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
+                        spacing: 8
                         M3Text {
                             role: M3E.type.bodyMedium
                             anchors.verticalCenter: parent.verticalCenter
                             width: Math.min(implicitWidth, (parent.width - learnedBadge.width) / 2 - 16)
                             text: rule.modelData.heard
                             elide: Text.ElideRight
-                            color: Theme.surfaceVariantText
+                            color: M3E.color.onSurfaceVariant
                         }
                         DIcon {
                             anchors.verticalCenter: parent.verticalCenter
                             name: "arrow_forward"
-                            size: 14
-                            color: Theme.surfaceVariantText
+                            size: 18
+                            color: M3E.color.onSurfaceVariant
                         }
                         M3Text {
                             role: M3E.type.labelLarge
@@ -158,38 +160,37 @@ GlassMenu {
                             width: Math.min(implicitWidth, (parent.width - learnedBadge.width) / 2 - 16)
                             text: rule.modelData.written
                             elide: Text.ElideRight
-                            color: Theme.surfaceText
                         }
                         // learned from your corrections
                         Rectangle {
                             id: learnedBadge
                             anchors.verticalCenter: parent.verticalCenter
                             visible: !!rule.modelData.learned
-                            width: visible ? learnedText.implicitWidth + 12 : 0
-                            height: 18
-                            radius: 9
-                            color: Qt.alpha(Theme.primary, 0.16)
+                            width: visible ? learnedText.implicitWidth + 16 : 0
+                            height: 24
+                            radius: M3E.shape.small
+                            color: M3E.color.secondaryContainer
                             M3Text {
                                 id: learnedText
                                 role: M3E.type.labelSmall
                                 anchors.centerIn: parent
                                 text: "learned"
-                                color: Theme.primary
+                                color: M3E.color.onSecondaryContainer
                             }
                         }
                     }
                     DIcon {
                         id: ruleX
                         anchors.right: parent.right
-                        anchors.rightMargin: 10
+                        anchors.rightMargin: 12
                         anchors.verticalCenter: parent.verticalCenter
                         name: "close"
-                        size: 16
-                        color: ruleXMouse.containsMouse ? Theme.error : Theme.surfaceVariantText
+                        size: 20
+                        color: ruleXMouse.containsMouse ? M3E.color.error : M3E.color.onSurfaceVariant
                         MouseArea {
                             id: ruleXMouse
                             anchors.fill: parent
-                            anchors.margins: -6
+                            anchors.margins: -12
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: menu.edited({
@@ -205,29 +206,29 @@ GlassMenu {
     // add: a word, or heard → written
     Rectangle {
         width: parent.width
-        height: 40
-        radius: 10
-        color: field.activeFocus ? Qt.alpha(Theme.surfaceText, 0.06) : "transparent"
+        height: 44
+        radius: M3E.shape.extraSmall
+        color: field.activeFocus ? Qt.alpha(M3E.color.onSurface, M3E.state.focus) : "transparent"
         DIcon {
             id: addIcon
             anchors.left: parent.left
             anchors.leftMargin: 12
             anchors.verticalCenter: parent.verticalCenter
             name: "add"
-            size: 18
-            color: Theme.surfaceVariantText
+            size: 20
+            color: M3E.color.onSurfaceVariant
         }
         TextInput {
             id: field
             anchors.left: addIcon.right
-            anchors.leftMargin: 10
+            anchors.leftMargin: 12
             anchors.right: parent.right
             anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
             clip: true
-            color: Theme.surfaceText
-            selectionColor: Theme.primary
-            selectedTextColor: Theme.onPrimary
+            color: M3E.color.onSurface
+            selectionColor: M3E.color.primary
+            selectedTextColor: M3E.color.onPrimary
             font.family: M3E.font
             font.pixelSize: M3E.type.bodyMedium.size
             font.letterSpacing: M3E.type.bodyMedium.tracking
@@ -238,7 +239,7 @@ GlassMenu {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: !field.text && !field.preeditText
                 text: "Add a word, or heard → written"
-                color: Theme.surfaceVariantText
+                color: M3E.color.onSurfaceVariant
                 font: field.font
             }
         }

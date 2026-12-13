@@ -1,15 +1,13 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import qs.Common
-import qs.DCommon.Widgets
 import "slash.mjs" as Slash
 import "../common"
 
 // The composer's command menu (slash.mjs): "/" at the start of the field lists the commands, filtered as you type,
 // and a command's choices as a second level. The composer's keys move and pick, so the field keeps the keyboard;
 // a click picks too. A pick that runs comes out as ran(), one that changes the field as textAsked().
-GlassMenu {
+MenuSurface {
     id: menu
 
     // the composer's text; the commands this chat lacks
@@ -50,10 +48,10 @@ GlassMenu {
         M3Text {
             role: M3E.type.bodySmall
             anchors.right: parent.right
-            anchors.rightMargin: 8
+            anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
             text: menu.list?.command ? "↑↓  Enter  Esc" : "↑↓  Enter  Tab  Esc"
-            color: Theme.surfaceVariantText
+            color: M3E.color.onSurfaceVariant
         }
     }
     Repeater {
@@ -65,7 +63,7 @@ GlassMenu {
             readonly property bool here: modelData.setting !== undefined && menu.current[modelData.setting] === modelData.value
             // /clear erases at once: it shows in the error colour
             readonly property bool danger: modelData.name === "clear"
-            width: menu.width - 16
+            width: menu.width - 8
             // a heading where a group starts (the two languages)
             Item {
                 visible: !!entry.modelData.group && (entry.index === 0 || menu.items[entry.index - 1].group !== entry.modelData.group)
@@ -78,65 +76,23 @@ GlassMenu {
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: 4
                     text: entry.modelData.group ?? ""
-                    color: Theme.surfaceVariantText
+                    color: M3E.color.onSurfaceVariant
                 }
             }
-            Rectangle {
-                width: parent.width
-                // 32 like the model menu's rows: /lang's seven rows and two headings fit above the field
+            MenuItem {
+                // dense (M3's density -3): /lang's seven rows and two headings fit above the field
                 height: 32
-                radius: 10
-                color: menu.index === entry.index ? Qt.alpha(entry.danger ? Theme.error : Theme.primary, 0.14) : "transparent"
-                DIcon {
-                    id: icon
-                    visible: !!entry.modelData.icon
-                    anchors.left: parent.left
-                    anchors.leftMargin: 12
-                    anchors.verticalCenter: parent.verticalCenter
-                    name: entry.modelData.icon ?? ""
-                    size: 18
-                    color: entry.danger ? Theme.error : menu.index === entry.index ? Theme.primary : Theme.surfaceVariantText
-                }
-                M3Text {
-                    id: label
-                    role: M3E.type.labelLarge
-                    emphasized: entry.here || !!entry.modelData.name
-                    anchors.left: icon.visible ? icon.right : parent.left
-                    anchors.leftMargin: 12
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: entry.modelData.name ? "/" + entry.modelData.name : entry.modelData.label
-                    color: entry.danger ? Theme.error : Theme.surfaceText
-                }
-                M3Text {
-                    role: M3E.type.bodySmall
-                    anchors.left: label.right
-                    anchors.leftMargin: 10
-                    anchors.right: check.left
-                    anchors.rightMargin: 8
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: entry.modelData.desc ?? ""
-                    elide: Text.ElideRight
-                    color: Theme.surfaceVariantText
-                }
-                DIcon {
-                    id: check
-                    anchors.right: parent.right
-                    anchors.rightMargin: 10
-                    anchors.verticalCenter: parent.verticalCenter
-                    name: "check"
-                    size: 18
-                    color: Theme.primary
-                    opacity: entry.here ? 1 : 0
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onEntered: menu.index = entry.index
-                    onClicked: {
-                        menu.index = entry.index;
-                        menu.choose(false);
-                    }
+                icon: entry.modelData.icon ?? ""
+                label: entry.modelData.name ? "/" + entry.modelData.name : entry.modelData.label
+                trailing: entry.modelData.desc ?? ""
+                selected: entry.here
+                emphasized: entry.here || !!entry.modelData.name
+                focused: menu.index === entry.index
+                danger: entry.danger
+                onEntered: menu.index = entry.index
+                onClicked: {
+                    menu.index = entry.index;
+                    menu.choose(false);
                 }
             }
         }

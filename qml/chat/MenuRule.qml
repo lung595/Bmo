@@ -1,9 +1,14 @@
 import QtQuick
-import qs.Common
+import "../common"
 
-// A hairline between a menu's parts
-Rectangle {
+// A divider between a menu's parts: outline variant, 8 px around it
+Item {
     width: parent?.width ?? 0
-    height: 1
-    color: Qt.alpha(Theme.outline, 0.15)
+    height: 17
+    Rectangle {
+        anchors.verticalCenter: parent.verticalCenter
+        width: parent.width
+        height: 1
+        color: M3E.color.outlineVariant
+    }
 }

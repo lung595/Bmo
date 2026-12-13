@@ -1,14 +1,12 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import qs.Common
-import qs.DCommon.Widgets
 import "../common/models.mjs" as Models
 import "../common"
 
 // The models pinned in Settings › Model, grouped by provider, the one in use checked; a model that cannot use
 // the PC tools says so. The last row opens the settings to browse and pin more.
-GlassMenu {
+MenuSurface {
     id: menu
 
     required property Client client
@@ -17,9 +15,6 @@ GlassMenu {
 
     readonly property var grouped: Models.groups(client.models, client.providers)
 
-    MenuTitle {
-        text: "Model"
-    }
     Flickable {
         id: list
         width: parent.width
@@ -50,96 +45,23 @@ GlassMenu {
                             anchors.bottom: parent.bottom
                             anchors.bottomMargin: 4
                             text: group.modelData.name + (group.modelData.ready ? "" : "  ·  not set up")
-                            color: Theme.surfaceVariantText
+                            color: M3E.color.onSurfaceVariant
                         }
                     }
                     Repeater {
                         model: group.modelData.models
-                        Rectangle {
+                        MenuItem {
                             id: row
                             required property var modelData
                             readonly property bool here: modelData.provider === menu.client.provider && modelData.id === menu.client.model
-                            readonly property bool handless: modelData.tools === false
                             width: group.width
-                            height: 48
-                            radius: 10
-                            color: rowMouse.containsMouse ? Qt.alpha(Theme.surfaceText, 0.06) : "transparent"
-                            Rectangle {
-                                id: mBadge
-                                anchors.left: parent.left
-                                anchors.leftMargin: 8
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 32
-                                height: 32
-                                radius: 16
-                                color: row.here ? Theme.primary : Theme.surfaceContainerHighest
-                                DIcon {
-                                    anchors.centerIn: parent
-                                    name: row.modelData.provider === "ollama" || row.modelData.provider === "lmstudio" || row.modelData.provider === "custom" ? "computer" : /opus/i.test(row.modelData.name) ? "neurology" : /haiku|mini|flash/i.test(row.modelData.name) ? "bolt" : "auto_awesome"
-                                    size: 16
-                                    color: row.here ? Theme.onPrimary : Theme.surfaceVariantText
-                                }
-                            }
-                            Column {
-                                anchors.left: mBadge.right
-                                anchors.leftMargin: 12
-                                anchors.right: noTools.visible ? noTools.left : mCheck.left
-                                anchors.rightMargin: 8
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: 1
-                                M3Text {
-                                    role: M3E.type.labelLarge
-                                    emphasized: row.here
-                                    width: parent.width
-                                    text: row.modelData.name
-                                    elide: Text.ElideRight
-                                    color: Theme.surfaceText
-                                }
-                                M3Text {
-                                    role: M3E.type.bodySmall
-                                    width: parent.width
-                                    visible: text !== ""
-                                    text: Models.facts(row.modelData)
-                                    elide: Text.ElideRight
-                                    color: row.here ? Theme.primary : Theme.surfaceVariantText
-                                }
-                            }
+                            icon: modelData.provider === "ollama" || modelData.provider === "lmstudio" || modelData.provider === "custom" ? "computer" : /opus/i.test(modelData.name) ? "neurology" : /haiku|mini|flash/i.test(modelData.name) ? "bolt" : "auto_awesome"
+                            label: modelData.name
+                            supporting: Models.facts(modelData)
                             // no PC control with this one
-                            Rectangle {
-                                id: noTools
-                                visible: row.handless
-                                anchors.right: mCheck.left
-                                anchors.rightMargin: 6
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: noToolsText.implicitWidth + 12
-                                height: 20
-                                radius: 10
-                                color: Theme.surfaceContainerHighest
-                                M3Text {
-                                    id: noToolsText
-                                    role: M3E.type.labelSmall
-                                    anchors.centerIn: parent
-                                    text: "no tools"
-                                    color: Theme.surfaceVariantText
-                                }
-                            }
-                            DIcon {
-                                id: mCheck
-                                anchors.right: parent.right
-                                anchors.rightMargin: 8
-                                anchors.verticalCenter: parent.verticalCenter
-                                name: "check"
-                                size: 18
-                                color: Theme.primary
-                                opacity: row.here ? 1 : 0
-                            }
-                            MouseArea {
-                                id: rowMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: menu.picked(row.modelData.provider, row.modelData.id)
-                            }
+                            badge: modelData.tools === false ? "no tools" : ""
+                            selected: here
+                            onClicked: menu.picked(row.modelData.provider, row.modelData.id)
                         }
                     }
                 }
@@ -147,35 +69,10 @@ GlassMenu {
         }
     }
     MenuRule {}
-    Rectangle {
+    MenuItem {
         id: more
-        width: parent.width
-        height: 40
-        radius: 10
-        color: moreMouse.containsMouse ? Qt.alpha(Theme.surfaceText, 0.06) : "transparent"
-        DIcon {
-            id: moreIcon
-            anchors.left: parent.left
-            anchors.leftMargin: 16
-            anchors.verticalCenter: parent.verticalCenter
-            name: "tune"
-            size: 18
-            color: Theme.surfaceVariantText
-        }
-        M3Text {
-            role: M3E.type.labelLarge
-            anchors.left: moreIcon.right
-            anchors.leftMargin: 16
-            anchors.verticalCenter: parent.verticalCenter
-            text: "More models and providers…"
-            color: Theme.surfaceText
-        }
-        MouseArea {
-            id: moreMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: menu.settingsRequested()
-        }
+        icon: "tune"
+        label: "More models and providers…"
+        onClicked: menu.settingsRequested()
     }
 }

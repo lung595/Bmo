@@ -350,7 +350,6 @@ FocusScope {
     // a step's menu (a right click on the timeline)
     ExchangeMenu {
         id: exchangeMenu
-        backdrop: stage
         client: daemon
         onDeleted: {
             exchangeMenu.open = false;
@@ -359,7 +358,6 @@ FocusScope {
     }
     ModelMenu {
         id: modelMenu
-        backdrop: stage
         client: daemon
         x: composer.x + composer.card.width - 50 - width
         y: composer.y + composer.card.height - 46 - height
@@ -380,7 +378,6 @@ FocusScope {
     // the composer's commands, above the field, on its left edge
     SlashMenu {
         id: slashMenu
-        backdrop: stage
         text: composer.text
         // /dico comes with the dictionary (openDictionary), when this chat has one
         hidden: "openDictionary" in chat ? [] : ["dico"]
@@ -399,7 +396,6 @@ FocusScope {
     // above the strip, its right edge on the field's
     MicMenu {
         id: micMenu
-        backdrop: stage
         muted: chat.muted
         x: composer.x + composer.width - width
         y: composer.y + composer.height - 44 - height
@@ -412,7 +408,6 @@ FocusScope {
     // the voice dictionary, its left edge on the field's, like the model menu above the composer's tools
     DictionaryMenu {
         id: dictMenu
-        backdrop: stage
         dictionary: daemon.dictionary
         x: composer.x
         y: composer.y + composer.card.height - 46 - height

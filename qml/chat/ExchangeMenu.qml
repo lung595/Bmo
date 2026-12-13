@@ -1,11 +1,8 @@
 import QtQuick
-import qs.Common
-import qs.DCommon.Widgets
 import "exchanges.mjs" as Exchanges
-import "../common"
 
 // A step's menu, under it on the timeline: which exchange, and Delete exchange (the click is the confirmation)
-GlassMenu {
+MenuSurface {
     id: menu
 
     required property Client client
@@ -27,39 +24,14 @@ GlassMenu {
     function deletePoint() {
         return deleteRow.mapToGlobal(deleteRow.width / 2, deleteRow.height / 2);
     }
-    Rectangle {
+    MenuItem {
         id: deleteRow
-        width: parent.width
-        height: 40
-        radius: 10
-        color: delMouse.containsMouse ? Qt.alpha(Theme.error, 0.1) : "transparent"
-        Row {
-            anchors.left: parent.left
-            anchors.leftMargin: 8
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 12
-            DIcon {
-                anchors.verticalCenter: parent.verticalCenter
-                name: "delete"
-                size: 18
-                color: Theme.error
-            }
-            M3Text {
-                role: M3E.type.labelLarge
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Delete exchange"
-                color: Theme.error
-            }
-        }
-        MouseArea {
-            id: delMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: {
-                menu.client.deleteExchange(menu.at);
-                menu.deleted();
-            }
+        icon: "delete"
+        label: "Delete exchange"
+        danger: true
+        onClicked: {
+            menu.client.deleteExchange(menu.at);
+            menu.deleted();
         }
     }
 }

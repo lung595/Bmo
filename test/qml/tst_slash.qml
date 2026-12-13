@@ -55,7 +55,6 @@ Item {
     }
     SlashMenu {
         id: menu
-        backdrop: stage
         text: composer.text
         hidden: "openDictionary" in root ? [] : ["dico"]
         current: ({
