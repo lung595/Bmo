@@ -306,6 +306,10 @@ Item {
         }
 
         function test_8_every_section_at_both_sizes() {
+            // BMO back in his seat in the Island's header
+            const stage = island.children.find(c => c.now !== undefined);
+            if (stage.popped)
+                stage.toggle();
             for (const id of ["general", "appearance", "voice", "system"]) {
                 wide.open(id);
                 island.open(id);

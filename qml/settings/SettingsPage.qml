@@ -344,7 +344,8 @@ FocusScope {
                 "y": p.y
             } : null, {
                 "w": page.width,
-                "h": page.height
+                // above the source's link
+                "h": page.height - foot.height
             }, rail.width, {
                 "w": stage.card.width,
                 "h": stage.card.height

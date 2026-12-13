@@ -137,11 +137,11 @@ Item {
         gradient: Gradient {
             GradientStop {
                 position: 0
-                color: stage.full ? "#34463d" : M3E.color.surfaceContainerHighest
+                color: "#34463d"
             }
             GradientStop {
                 position: 1
-                color: stage.full ? "#22302a" : M3E.color.surfaceContainerHighest
+                color: "#22302a"
             }
         }
 
@@ -175,10 +175,10 @@ Item {
             id: face
             // his drawing sits high in its frame: lowered so he stands in the scene, smaller with the mic pill
             readonly property real k: stage.now?.listen && stage.now.sign !== "glow" && stage.full ? 0.86 : 1
-            height: backdrop.height * 1.22 * k
+            height: backdrop.height * (stage.full ? 1.22 : 1.08) * k
             width: height * sheetWidth / sheetHeight
             x: (backdrop.width - width) / 2 + (stage.now?.bubble || stage.now?.mute || stage.now?.think ? -backdrop.width * 0.12 : 0)
-            y: -backdrop.height * (stage.full ? 0.02 : 0.1) - (k < 1 ? 6 : 0)
+            y: stage.full ? -backdrop.height * 0.02 - (k < 1 ? 6 : 0) : 1
             comic: stage.comic
             poseRate: stage.comic ? 12 : 0
             dancing: !!stage.now?.dance
