@@ -104,19 +104,23 @@ PluginSettings {
     SelectionSetting {
         settingKey: "expressiveVoice"
         label: "Expressive voice"
-        description: "What the expressive engine speaks with. M3: Chatterbox v3, follows the reply's mood. Fish: fish-speech 1.5 with the Fish Audio BMO voice. Fish: bmo.onnx: fish-speech 1.5 with the light voice's own timbre. Fish needs its files in the expressive folder (fish/)."
+        description: "What the expressive engine speaks with. The two hybrids: M3 (Chatterbox v3, which follows the reply's mood) says the sentences, and the interjections (Ta-da!, Whoa!, Oops!…) are takes fish-speech 1.5 made once, checked and replayed at random; in bmo.onnx's timbre, or in the Fish Audio BMO voice's. M3: Chatterbox alone, the quickest. Fish: fish-speech alone, best at interjections, flatter in sentences. fish-speech's weights are CC-BY-NC-SA-4.0."
         options: [
+            {
+                "label": "Hybrid: bmo.onnx timbre",
+                "value": "hybrid-bmo"
+            },
+            {
+                "label": "Hybrid: Fish voice timbre",
+                "value": "hybrid-fish"
+            },
             {
                 "label": "M3",
                 "value": "m3"
             },
             {
-                "label": "Fish: Fish voice",
+                "label": "Fish",
                 "value": "fish"
-            },
-            {
-                "label": "Fish: bmo.onnx",
-                "value": "fish-bmo"
             }
         ]
         defaultValue: Defaults.DEFAULTS.expressiveVoice

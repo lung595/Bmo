@@ -60,9 +60,10 @@ export type VoiceMode = (typeof VOICE_MODES)[number];
 // files, a CUDA GPU, on AC power), or auto (the same, and only with enough free VRAM). Light when it cannot.
 export const VOICE_ENGINES = ['light', 'expressive', 'auto'] as const;
 export type VoiceEngine = (typeof VOICE_ENGINES)[number];
-// Settings › Expressive voice: Chatterbox multilingual v3 (m3), or fish-speech 1.5 cloning the Fish Audio BMO
-// voice's sample (fish) or bmo.onnx's own voice (fish-bmo)
-export const EXPRESSIVE_VOICES = ['m3', 'fish', 'fish-bmo'] as const;
+// Settings › Expressive voice: Chatterbox multilingual v3 (M3) says the sentences and fish-speech 1.5 made the
+// interjection takes once, in bmo.onnx's timbre (hybrid-bmo, M3 cloning bmo.onnx, the takes through RVC) or in the
+// Fish Audio BMO voice's (hybrid-fish, M3 cloning its sample); or M3 alone (m3), or fish-speech alone (fish)
+export const EXPRESSIVE_VOICES = ['hybrid-bmo', 'hybrid-fish', 'm3', 'fish'] as const;
 export type ExpressiveVoice = (typeof EXPRESSIVE_VOICES)[number];
 // His mouth shapes while he speaks: lips shut (m, b, p), open (a), round (o, u, w), wide (e, i and most
 // consonants), lower lip on the teeth (f, v), and at rest between phrases

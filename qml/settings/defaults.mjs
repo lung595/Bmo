@@ -15,9 +15,9 @@ export const DEFAULTS = {
     voice: "dictation",
     // "light" (Piper), "expressive" (Chatterbox, when the PC can run it) or "auto" (expressive with free VRAM)
     voiceEngine: "auto",
-    // the expressive voice: "m3" (Chatterbox v3), "fish" (fish-speech, the Fish Audio BMO voice) or "fish-bmo"
-    // (fish-speech, bmo.onnx's voice)
-    expressiveVoice: "m3",
+    // the expressive voice: "hybrid-bmo" (M3's sentences, fish-speech's interjections, bmo.onnx's timbre),
+    // "hybrid-fish" (the same in the Fish Audio BMO voice's timbre), "m3" (Chatterbox v3) or "fish" (fish-speech)
+    expressiveVoice: "hybrid-bmo",
     // "fr", "en" or "auto"
     voiceLang: "fr",
     chatLang: "fr",
@@ -31,5 +31,5 @@ export const MOTIONS = ["smooth", "spiderverse"];
 export const LANGS = ["fr", "en", "auto"];
 export const VOICES = ["off", "dictation", "always"];
 export const VOICE_ENGINES = ["light", "expressive", "auto"];
-export const EXPRESSIVE_VOICES = ["m3", "fish", "fish-bmo"];
+export const EXPRESSIVE_VOICES = ["hybrid-bmo", "hybrid-fish", "m3", "fish"];
 export const THINK_DANCES = ["off", "busy", "new"];

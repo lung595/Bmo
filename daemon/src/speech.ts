@@ -24,8 +24,14 @@ export const EXPRESSIVE = process.env.BMO_EXPRESSIVE || join(homedir(), '.local/
 const EXPRESSIVE_WORKER = join(import.meta.dirname, 'speech-expressive.py');
 // A voice not used this long is unloaded (the expressive one holds 3 to 4.4 GB of VRAM)
 const IDLE_MS = Number(process.env.BMO_VOICE_IDLE_MS) || 10 * 60_000;
-// Auto leaves the GPU alone below this much free VRAM: a game or a model already uses it
-export const AUTO_FREE_MB = 6000;
+// Auto leaves the GPU alone below this much free VRAM (what the voice holds, and a margin): a game or a model
+// already uses it. A hybrid holds M3 alone: fish-speech only made its takes, once
+export const AUTO_FREE_MB: Record<ExpressiveVoice, number> = {
+  'hybrid-bmo': 4500,
+  'hybrid-fish': 4500,
+  m3: 4500,
+  fish: 3000,
+};
 // From a write to pw-play to the sound leaving the speakers, about: its 20 ms buffer and the graph's quantum
 const LATENCY_MS = Number(process.env.BMO_VOICE_LATENCY_MS) || 60;
 // Tests and silent checks: a stream volume (0 is silent) and a target node (a null sink)
@@ -59,9 +65,9 @@ export type Machine = { installed: boolean; cuda: boolean; battery: boolean; fre
 
 // Settings › Voice engine to the engine a worker starts with: the expressive voice needs its files, a CUDA GPU and
 // AC power, and Auto also enough free VRAM; anything missing gives the light voice, silently
-export function pickEngine(setting: VoiceEngine, m: Machine): Engine {
+export function pickEngine(setting: VoiceEngine, m: Machine, voice: ExpressiveVoice = 'hybrid-bmo'): Engine {
   if (setting === 'light' || !m.installed || !m.cuda || m.battery) return 'light';
-  return setting === 'expressive' || m.freeMb() >= AUTO_FREE_MB ? 'expressive' : 'light';
+  return setting === 'expressive' || m.freeMb() >= AUTO_FREE_MB[voice] ? 'expressive' : 'light';
 }
 
 // On battery: a battery of the PC's own is discharging (a mouse's battery has scope Device; a desktop has none)
@@ -82,16 +88,25 @@ export function onBattery(dir = '/sys/class/power_supply'): boolean {
   }
 }
 
-// the files each expressive voice needs (fish-speech runs in a venv of its own, the checks in the main one)
-const FILES: Record<ExpressiveVoice, string[]> = {
-  m3: ['venv/bin/python', 'hf', 'ref.wav'],
-  fish: ['venv/bin/python', 'hf', 'fish/venv/bin/python', 'fish/checkpoint', 'fish/fish.wav', 'fish/fish.txt'],
-  'fish-bmo': ['venv/bin/python', 'hf', 'fish/venv/bin/python', 'fish/checkpoint', 'fish/bmo.wav', 'fish/bmo.txt'],
+// the files each expressive voice needs (fish-speech runs in a venv of its own, the checks in the main one); a
+// hybrid needs fish-speech (and RVC for bmo.onnx's timbre) only until its interjection takes are made
+const FISH = ['fish/venv/bin/python', 'fish/checkpoint', 'fish/fish.wav', 'fish/fish.txt'];
+const RVC = ['rvc/venv/bin/python', 'rvc/applio', 'rvc/bmo.pth', 'rvc/bmo.index'];
+const FILES: Record<ExpressiveVoice, [string[], string[]]> = {
+  'hybrid-bmo': [
+    ['venv/bin/python', 'hf', 'ref.wav'],
+    [...FISH, ...RVC],
+  ],
+  'hybrid-fish': [['venv/bin/python', 'hf', 'fish/fish.wav'], FISH],
+  m3: [['venv/bin/python', 'hf', 'ref.wav'], []],
+  fish: [['venv/bin/python', 'hf', ...FISH], []],
 };
+const has = (fs: string[]) => fs.every((f) => existsSync(join(EXPRESSIVE, f)));
 
-export function machine(voice: ExpressiveVoice = 'm3'): Machine {
+export function machine(voice: ExpressiveVoice = 'hybrid-bmo'): Machine {
+  const [run, make] = FILES[voice];
   return {
-    installed: FILES[voice].every((f) => existsSync(join(EXPRESSIVE, f))),
+    installed: has(run) && (has([`cache/${voice}/done`]) || has(make)),
     cuda: existsSync('/proc/driver/nvidia/gpus'),
     battery: onBattery(),
     freeMb: () => {
@@ -114,7 +129,7 @@ export class Speaker {
   // setting changes); the idle clock
   private engine: Engine = 'light';
   private setting: VoiceEngine = 'auto';
-  private voice: ExpressiveVoice = 'm3';
+  private voice: ExpressiveVoice = 'hybrid-bmo';
   private broken = false;
   private idle: ReturnType<typeof setTimeout> | null = null;
   private readonly machine: (voice: ExpressiveVoice) => Machine;
@@ -167,7 +182,8 @@ export class Speaker {
   warm(): void {
     if (!voiceReady()) return;
     if (this.worker && this.engine === 'expressive' && !this.now && this.machine(this.voice).battery) this.kill();
-    if (!this.worker) this.start(this.broken ? 'light' : pickEngine(this.setting, this.machine(this.voice)));
+    if (!this.worker)
+      this.start(this.broken ? 'light' : pickEngine(this.setting, this.machine(this.voice), this.voice));
     this.touch();
   }
 

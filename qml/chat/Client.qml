@@ -20,9 +20,9 @@ Scope {
     property bool comic: false
     // Settings › Voice (off, dictation, always), passed on to the daemon; Piper is installed; he speaks now
     property string voice: "dictation"
-    // Settings › Voice engine (light, expressive, auto) and Expressive voice (m3, fish, fish-bmo), passed on
+    // Settings › Voice engine (light, expressive, auto) and Expressive voice (hybrid-bmo, hybrid-fish, m3, fish)
     property string voiceEngine: "auto"
-    property string expressiveVoice: "m3"
+    property string expressiveVoice: "hybrid-bmo"
     property bool voiceReady: true
     property bool speaking: false
 

@@ -96,8 +96,13 @@ test('the engine: light when asked, or when files, a CUDA GPU or AC power are mi
     assert.equal(pickEngine('auto', desk({ ...o, freeMb: vram(99999) })), 'light', JSON.stringify(o));
   }
   assert.equal(asked, 0, 'the GPU is not asked when the answer is light anyway');
-  assert.equal(pickEngine('auto', desk({ freeMb: vram(AUTO_FREE_MB) })), 'expressive');
-  assert.equal(pickEngine('auto', desk({ freeMb: vram(AUTO_FREE_MB - 1) })), 'light', 'a game holds the GPU');
+  const need = AUTO_FREE_MB['hybrid-bmo'];
+  assert.equal(pickEngine('auto', desk({ freeMb: vram(need) })), 'expressive');
+  assert.equal(pickEngine('auto', desk({ freeMb: vram(need - 1) })), 'light', 'a game holds the GPU');
+  // the threshold follows the voice: fish-speech alone holds less than M3
+  assert.ok(AUTO_FREE_MB.fish < AUTO_FREE_MB.m3);
+  assert.equal(pickEngine('auto', desk({ freeMb: vram(AUTO_FREE_MB.fish) }), 'fish'), 'expressive');
+  assert.equal(pickEngine('auto', desk({ freeMb: vram(AUTO_FREE_MB.fish) }), 'm3'), 'light');
 });
 
 test('on battery: only a discharging battery of the PC itself, not a mouse, and a desktop has none', async () => {
@@ -179,19 +184,19 @@ test('Settings › Voice engine and the battery swap the worker while he is quie
 });
 
 test('Settings › Expressive voice: the worker starts again with it, and one whose files are missing is light', async () => {
-  const s = new Speaker(() => {}, { machine: (v: ExpressiveVoice) => desk({ installed: v !== 'fish-bmo' }) });
+  const s = new Speaker(() => {}, { machine: (v: ExpressiveVoice) => desk({ installed: v !== 'hybrid-fish' }) });
   try {
     const started = (voice: string) => async () => (await lines('worker.log')).filter((l) => l.endsWith(` ${voice}`));
-    const before = (await started('m3')()).length;
+    const before = (await started('hybrid-bmo')()).length;
     s.warm();
-    await until(async () => (await started('m3')()).length > before);
+    await until(async () => (await started('hybrid-bmo')()).length > before);
     const pid = await lastPid('expressive');
     s.setEngine('auto', 'fish');
     assert.equal(s.loaded, 'expressive');
     await until(() => !alive(pid));
     await until(async () => (await lastStart('expressive'))[3] === 'fish');
-    s.setEngine('auto', 'fish-bmo');
-    assert.equal(s.loaded, 'light', 'fish-bmo is not installed here');
+    s.setEngine('auto', 'hybrid-fish');
+    assert.equal(s.loaded, 'light', 'hybrid-fish is not installed here');
   } finally {
     s.close();
   }
