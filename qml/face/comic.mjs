@@ -111,12 +111,14 @@ var SAFE = 17;
 // follow him
 function layout(ctx, o, mo, X0, Y0, k, own) {
     var L = own && mo.say ? balloonLayout(ctx, mo.say[1], 196, 11.5) : null,
-        zone = [20, SAFE, 300, 340];
+        zone = [20, SAFE, 300, 340],
+        wp;
     if (L) zone[1] = SAFE + 2 * L.b + 20;
-    else if (mo.word) {
-        var wp = wordPlace(mo.word[0], mo.word[1], mo.word[2], mo.word[3], mo.word[4]);
+    // a page can have both (the sweater's: the balloon at the top, COZY ! at the bottom): he stands between them
+    if (mo.word) {
+        wp = wordPlace(mo.word[0], mo.word[1], mo.word[2], mo.word[3], mo.word[4]);
         if (wp[1] > 180) zone[3] = wp[1] - wp[2] * 0.56;
-        else zone[1] = wp[1] + wp[2] * 0.56;
+        else zone[1] = Math.max(zone[1], wp[1] + wp[2] * 0.56);
     }
     // the swap's balloon, placed by its moment: along the top of the page, he stands under it
     if (!L && mo.say && mo.say[3] < 70) {
@@ -146,7 +148,7 @@ function layout(ctx, o, mo, X0, Y0, k, own) {
         z = clamp(Math.min((zone[2] - zone[0]) / bw, (zone[3] - zone[1]) / bh), 0.6, 1),
         slack = zone[3] - zone[1] - bh * z;
     // under a balloon he stands close to it; else in the middle of his room
-    var cy = zone[1] + (L ? Math.min(slack / 2, 6) : slack / 2) + (bh * z) / 2 - 6 * z,
+    var cy = zone[1] + (L && !wp ? Math.min(slack / 2, 6) : slack / 2) + (bh * z) / 2 - 6 * z,
         p = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2];
     return { L: L, z: z, p: p, d: [X0 + 160 * k - p[0], Y0 + cy * k - p[1]] };
 }
