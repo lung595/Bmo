@@ -265,8 +265,9 @@ def _runs(b):
 
 
 # The voice lab's acoustic checks (glitch.py), on 10 ms frames: burst (loud, noise-flat frames where a vowel should
-# be: the "krr" on Ta-da), f0jump (squeaks), dur (far longer or shorter than the text needs), gap (a long silence
-# inside: babble after the line seemed over)
+# be: the "krr" on Ta-da), f0jump (squeaks: three pitch jumps over 7 semitones; two were mostly the tracker slipping an
+# octave on BMO's high voice in takes the user heard clean), dur (far longer or shorter than the text needs), gap (a long
+# silence inside: babble after the line seemed over)
 def acoustic(y, sr, text):
     import librosa
     import parselmouth
@@ -287,7 +288,7 @@ def acoustic(y, sr, text):
     st = np.abs(12 * np.log2(f0[1:][both] / f0[:-1][both]))
     return {
         "burst": any(r >= 3 for r in _runs((db[:n] > db.max() - 12) & (flat[:n] > 0.30))),
-        "f0jump": int(np.sum(st > 7)) >= 2,
+        "f0jump": int(np.sum(st > 7)) >= 3,
         "dur": span > 2.3 * expect + 0.7 or span < 0.35 * expect,
         "gap": gaps > 0.9,
     }
