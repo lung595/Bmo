@@ -34,6 +34,7 @@ applio/, bmo.pth, bmo.index).
 """
 
 import base64
+import ctypes
 import json
 import os
 import queue
@@ -44,6 +45,7 @@ import threading
 import time
 from math import gcd
 
+ctypes.CDLL(None).prctl(15, b"bmo-voice", 0, 0, 0)  # PR_SET_NAME, first: the process list shows BMO Voice
 PROTO = sys.stdout  # the protocol's channel: anything a library prints goes to stderr
 sys.stdout = sys.stderr
 

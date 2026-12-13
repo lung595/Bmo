@@ -66,7 +66,7 @@ ln -s "$PWD/scripts/heybmo" ~/.local/bin/heybmo
    `~/.local/share/heybmo`; his settings for the brains in `~/.config/heybmo`.
 
 To update later: `git pull && npm install` in the plugin's folder, then `dms restart`. To remove heyBMO, delete
-its folder: BMO removes what he downloaded and his cache by himself (Settings › System › Dependencies can also remove it
+its folder: BMO removes what he downloaded, his cache and his processes' names in the process list by himself (Settings › System › Dependencies can also remove it
 all first); the conversations stay in `~/.local/share/heybmo` until you delete them. Developers: see
 [CONTRIBUTING.md](CONTRIBUTING.md).
 

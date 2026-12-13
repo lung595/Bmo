@@ -45,7 +45,7 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
 Reloading: `qml/chat/Chat.qml` is loaded with a fresh query at each opening, so a change to it shows at the next
 `toggle`. Every other QML file and every `.mjs` module is cached by the engine: run `dms restart`. A new file
 in a QML folder also needs `dms restart`. The daemon reloads when it restarts (it quits after 10 idle minutes;
-`pkill -f 'daemon/src/main.ts --serve'` restarts it at the next message).
+`pkill -x bmo` restarts it at the next message: the daemon's process is called `bmo`, `daemon/src/names.ts`).
 
 ## Test and check
 

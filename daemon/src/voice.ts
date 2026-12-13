@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { LANGS } from '../../shared/protocol.ts';
 import { DATA_DIR } from './config.ts';
+import { named } from './names.ts';
 
 const RATE = 16000;
 const FRAME = 640 * 2; // 40 ms of 16-bit samples
@@ -193,7 +194,7 @@ export async function transcribe(pcm: Buffer, lang: string, prompt = ''): Promis
     ];
     if (existsSync(VAD)) args.push('--vad', '-vm', VAD);
     if (prompt) args.push('--prompt', prompt);
-    const p = spawn(whisper(), args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(named('bmo-ears', whisper()), args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '',
       err = '';
     p.stdout.on('data', (d) => {

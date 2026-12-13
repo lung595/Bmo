@@ -8,6 +8,7 @@ import { closeSync, mkdirSync, openSync, readFileSync, readlinkSync, writeFileSy
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import type { LocalKeep } from '../../../shared/protocol.ts';
+import { named } from '../names.ts';
 import { BrainError } from '../providers/types.ts';
 import type { Engine } from './engine.ts';
 
@@ -81,7 +82,8 @@ export class Runner {
     const port = await freePort();
     mkdirSync(dirname(this.log), { recursive: true });
     const fd = openSync(this.log, 'w');
-    const child = spawn(exe, serverArgs(this.models, port, this.memory()), {
+    // shown as bmo-local-ai; its /proc/PID/exe stays exe, which reap() compares
+    const child = spawn(named('bmo-local-ai', exe), serverArgs(this.models, port, this.memory()), {
       cwd: engine.dir,
       stdio: ['ignore', fd, fd],
     });

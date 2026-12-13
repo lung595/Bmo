@@ -3,15 +3,16 @@
 // temp home, then the real views clicked and pictured by Qt's qmltestrunner (tst_install.qml, skipped without it),
 // which reads those states from test/qml/out/install-states.json and saves its pictures next to it.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { NAMES as PROCESS_NAMES } from '../../daemon/src/names.ts';
 import { AMD, BASE, fake, settle } from '../../daemon/test/install-fake.ts';
 import * as I from '../../qml/install/install.mjs';
-import { PARTS, sweepArgv } from '../../qml/install/sweep.mjs';
+import { NAMES, PARTS, sweepArgv } from '../../qml/install/sweep.mjs';
 import type { InstallState } from '../../shared/protocol.ts';
 
 const here = import.meta.dirname;
@@ -272,7 +273,20 @@ test('deleting the folder: after the grace, BMO’s downloads go; his conversati
     ...PARTS.map((p: string) => 'heybmo/' + p + '/x'),
     'heybmo/history.json',
     'heybmo/skills/a/SKILL.md',
+    // the process list's names (daemon/src/names.ts), and another app's
+    ...NAMES.flatMap((n: string) => ['applications/' + n + '.desktop', 'icons/hicolor/scalable/apps/hey' + n + '.svg']),
+    'heybmo/bin/bmo-brain',
+    'applications/firefox.desktop',
   );
+  assert.deepEqual(NAMES, Object.keys(PROCESS_NAMES));
+  // the daemon, called bmo: this home's stops, another home's (a test's) stays
+  await mkdir(join(home, 'proc'));
+  symlinkSync(spawnSync('sh', ['-c', 'command -v sleep'], { encoding: 'utf8' }).stdout.trim(), join(home, 'proc/bmo'));
+  const daemon = (h: string) => spawn(join(home, 'proc/bmo'), ['30'], { env: { HOME: h } });
+  const mine = daemon(home);
+  const theirs = daemon(join(home, 'other'));
+  const alive = (p: ReturnType<typeof daemon>) => p.exitCode === null && p.signalCode === null;
+  await new Promise((r) => setTimeout(r, 100));
   await touch(home, 'cache/heybmo/uv/x');
   const env = { HOME: home, XDG_DATA_HOME: data, XDG_CACHE_HOME: join(home, 'cache'), PATH: process.env.PATH ?? '' };
   const run = (dir: string) => {
@@ -282,15 +296,26 @@ test('deleting the folder: after the grace, BMO’s downloads go; his conversati
   // the folder came back (an update): nothing goes
   await touch(plugin, 'plugin.json');
   assert.equal(run(plugin).status, 0);
-  assert.equal((await readdir(join(data, 'heybmo'))).length, PARTS.length + 2);
+  assert.equal((await readdir(join(data, 'heybmo'))).length, PARTS.length + 3);
+  assert.ok(alive(mine));
   // no folder known: nothing at all
   assert.equal(run('').status, 0);
-  assert.equal((await readdir(join(data, 'heybmo'))).length, PARTS.length + 2);
-  // gone: the installer's parts and the cache, not the rest
+  assert.equal((await readdir(join(data, 'heybmo'))).length, PARTS.length + 3);
+  // gone: the installer's parts, the links, the cache and the names, not the rest
   await rm(join(plugin, 'plugin.json'));
-  assert.equal(run(plugin).status, 0);
+  try {
+    assert.equal(run(plugin).status, 0);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.ok(!alive(mine));
+    assert.ok(alive(theirs));
+  } finally {
+    mine.kill();
+    theirs.kill();
+  }
   assert.deepEqual((await readdir(join(data, 'heybmo'))).sort(), ['history.json', 'skills']);
   assert.ok(!existsSync(join(home, 'cache/heybmo')));
+  assert.deepEqual(await readdir(join(data, 'applications')), ['firefox.desktop']);
+  assert.deepEqual(await readdir(join(data, 'icons/hicolor/scalable/apps')), []);
 });
 
 // DMS's engine warns when a module uses a top-level const above its declaration (qt.qml.usedbeforedeclared), and

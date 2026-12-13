@@ -21,11 +21,13 @@ export const CONFIG_DIR = join(process.env.XDG_CONFIG_HOME || join(homedir(), '.
 export const CACHE_DIR = join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'heybmo');
 // The MCP server that gives BMO his hands, run by claude or by the daemon itself for the other brains
 export const MCP_SERVER = join(import.meta.dirname, '../../mcp/src/main.ts');
-// The built-in local AI (llama.cpp): its engine, its models and their downloads (local/); BMO_LLAMA_DIR for the tests
+// The user's data folder: the process list's entries and icons go in there (names.ts)
+export const DATA_HOME = process.env.XDG_DATA_HOME || join(homedir(), '.local/share');
 // BMO's own folder: what the installer downloads (voices, dictation, uv), his history and his knowledge
-export const DATA_DIR =
-  process.env.BMO_DATA_DIR || join(process.env.XDG_DATA_HOME || join(homedir(), '.local/share'), 'heybmo');
-export const LLAMA_DIR =
-  process.env.BMO_LLAMA_DIR || join(process.env.XDG_DATA_HOME || join(homedir(), '.local/share'), 'heybmo/llama');
+export const DATA_DIR = process.env.BMO_DATA_DIR || join(DATA_HOME, 'heybmo');
+// The built-in local AI (llama.cpp): its engine, its models and their downloads (local/); BMO_LLAMA_DIR for the tests
+export const LLAMA_DIR = process.env.BMO_LLAMA_DIR || join(DATA_HOME, 'heybmo/llama');
+// The symlinks claude, whisper and llama-server run through, so they show as bmo-brain, bmo-ears, bmo-local-ai
+export const BIN_DIR = join(DATA_DIR, 'bin');
 // models.dev: prices, context windows and abilities of most models
 export const MODELS_DEV_URL = process.env.BMO_MODELS_DEV_URL || 'https://models.dev/api.json';

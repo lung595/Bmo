@@ -49,12 +49,12 @@ test("only bmo-pc: no other MCP server, and none of the user's claude.ai connect
 // a claude that answers each line with what it was started with
 const CLAUDE = `#!/usr/bin/env node
 require('readline').createInterface({ input: process.stdin }).on('line', () => {
-  const seen = { connectors: process.env.ENABLE_CLAUDEAI_MCP_SERVERS ?? null, cwd: process.cwd(), args: process.argv.slice(2) };
+  const seen = { connectors: process.env.ENABLE_CLAUDEAI_MCP_SERVERS ?? null, cwd: process.cwd(), args: process.argv.slice(2), as: require('path').basename(process.argv[1]) };
   console.log(JSON.stringify({ type: 'result', result: JSON.stringify(seen) }));
 });
 `;
 
-test('the claude process starts in the brain folder, with the connectors off', async () => {
+test('the claude process starts in the brain folder, as bmo-brain, with the connectors off', async () => {
   const bin = await mkdtemp(join(tmpdir(), 'bmo-cli-'));
   await writeFile(join(bin, 'claude'), CLAUDE);
   await chmod(join(bin, 'claude'), 0o755);
@@ -79,6 +79,8 @@ test('the claude process starts in the brain folder, with the connectors off', a
     const got = JSON.parse(seen);
     assert.equal(got.connectors, 'false');
     assert.equal(got.cwd, BRAIN_DIR);
+    // through its link, so the process list tells BMO's claude from the user's
+    assert.equal(got.as, 'bmo-brain');
     assert.ok(got.args.includes('--strict-mcp-config'));
   } finally {
     process.env.PATH = path;

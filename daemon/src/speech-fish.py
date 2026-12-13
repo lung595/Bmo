@@ -7,10 +7,12 @@ stdout, JSON lines: {"sr": 44100} once loaded, then {"pcm": "<base64 s16le mono>
 """
 
 import base64
+import ctypes
 import json
 import os
 import sys
 
+ctypes.CDLL(None).prctl(15, b"bmo-voice", 0, 0, 0)  # PR_SET_NAME, first: the process list shows BMO Voice
 PROTO = sys.stdout  # the protocol's channel: anything a library prints goes to stderr
 sys.stdout = sys.stderr
 os.environ.setdefault("TQDM_DISABLE", "1")

@@ -9,10 +9,12 @@ stdout, JSON lines: {"sr": 32000} once loaded, then {"pcm": "<base64 s16le mono>
 """
 
 import base64
+import ctypes
 import json
 import os
 import sys
 
+ctypes.CDLL(None).prctl(15, b"bmo-voice", 0, 0, 0)  # PR_SET_NAME, first: the process list shows BMO Voice
 PROTO = sys.stdout  # Applio prints: everything but the protocol goes to stderr
 sys.stdout = sys.stderr
 D = os.path.abspath(sys.argv[1])

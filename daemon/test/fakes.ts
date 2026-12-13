@@ -232,6 +232,7 @@ export function fakeAnthropic(): Promise<FakeServer> {
 
 export type Daemon = {
   dir: string;
+  pid: number;
   env: NodeJS.ProcessEnv;
   client: () => Promise<Client>;
   // what the daemon wrote on stderr
@@ -344,6 +345,7 @@ export async function startDaemon(
   };
   return {
     dir,
+    pid: d.pid ?? 0,
     env,
     client,
     log: () => log,

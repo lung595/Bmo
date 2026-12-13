@@ -4,6 +4,7 @@ import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { resultText } from './action-log.ts';
 import { BRAIN_DIR } from './config.ts';
+import { named, onPath } from './names.ts';
 import { systemPrompt } from './prompt.ts';
 
 // session: the conversation's id; resume picks it up again (after a model or speed change) instead of starting it;
@@ -121,7 +122,12 @@ export class ClaudeSession {
   }
 
   private start(): Claude {
-    const p = spawn('claude', this.args(), { cwd: BRAIN_DIR, env: claudeEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
+    // through a link named bmo-brain: the user's own claude keeps its name in the process list
+    const p = spawn(named('bmo-brain', onPath('claude') ?? 'claude'), this.args(), {
+      cwd: BRAIN_DIR,
+      env: claudeEnv(),
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
     this.lastTotal = 0;
     let err = '';
     p.stdin.on('error', () => {});

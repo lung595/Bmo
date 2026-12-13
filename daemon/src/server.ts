@@ -21,6 +21,7 @@ import { Installer } from './install/installer.ts';
 import { readLines, writeLine } from './json-lines.ts';
 import { refreshProfile } from './knowledge.ts';
 import { logged } from './log.ts';
+import { showNames } from './names.ts';
 import { Brains } from './providers/hub.ts';
 import { isProvider } from './providers/registry.ts';
 import { Speaker, voiceReady } from './speech.ts';
@@ -45,6 +46,11 @@ export async function serve(): Promise<void> {
   if (await running()) {
     console.error('bmo: already running');
     process.exit(0);
+  }
+  try {
+    showNames();
+  } catch (e) {
+    console.error(`bmo: the process list's names: ${(e as Error).message}`);
   }
   const clients = new Set<Socket>();
   // the sockets of open chats (the Island, the window): the local AI keeps its model loaded while there is one
