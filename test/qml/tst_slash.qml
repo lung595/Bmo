@@ -357,7 +357,8 @@ Item {
             compare(composer.text, "");
             daemon.exchanges = [];
         }
-        // an ask waiting, the field empty: Enter allows the first, Esc denies the next
+        // an ask waiting, the field empty: Enter allows the first, Esc denies the next; an Enter as the card
+        // comes (the Island takes the keyboard, a double press reaches the next card) allows nothing
         function test_15_ask_keys() {
             daemon.asks = [
                 {
@@ -369,6 +370,11 @@ Item {
             ];
             composer.focusInput();
             keyClick(Qt.Key_Return);
+            compare(daemon.asks.length, 2);
+            wait(650);
+            keyClick(Qt.Key_Return);
+            keyClick(Qt.Key_Return);
+            compare(daemon.asks.length, 1);
             keyClick(Qt.Key_Escape);
             compare(Object(Quickshell).written.filter(m => m.type === "answer").map(m => [m.id, m.yes]), [["q", true], ["r", false]]);
             compare(said(), []);

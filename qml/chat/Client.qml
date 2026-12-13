@@ -61,6 +61,13 @@ Scope {
     property bool newAsked: false
     // what a bmo-pc tool asks you (run a command, read or write a file): the first one is on the screen
     property var asks: []
+    // when the card on screen came: an Allow too soon after is a key or click meant for something else
+    property real askShownAt: 0
+    property string askShownId: ""
+    onAsksChanged: if ((asks[0]?.id ?? "") !== askShownId) {
+        askShownId = asks[0]?.id ?? "";
+        askShownAt = Date.now();
+    }
 
     // the voice: recording now, a start sent and not answered yet, the live levels (0..1, newest last), the mic warning
     property bool listening: false
@@ -219,6 +226,9 @@ Scope {
     }
     // always: yes, and the daemon remembers the card's kind (its rule) so it runs without a card next time
     function answer(yes, always) {
+        // the Island just took the keyboard, or a double press reached the next card: Allow waits, Deny does not
+        if (yes && Date.now() - askShownAt < 600)
+            return;
         if (asks.length && write({
             "type": "answer",
             "id": asks[0].id,
