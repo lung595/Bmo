@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { chmod, mkdtemp, writeFile } from 'node:fs/promises';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -101,6 +102,7 @@ test('listen: level, warn, heard', async () => {
     const h = await next('heard');
     assert.match(h.text, /^bonjour Bmo \(en, \d+ o\)$/);
     assert.ok(Number(h.text.match(/(\d+) o/)[1]) > 16000, 'about half a second or more of audio');
+    assert.equal(existsSync(join(dir, 'bmo-voice.wav')), false, 'the recording is not kept');
     assert.ok(evs.some((e) => e.type === 'listen' && e.on === false));
     assert.ok(!evs.some((e) => e.type === 'warn' && e.warn), 'a normal level gives no warning');
 

@@ -4,7 +4,7 @@
 // whisper.cpp (built with Vulkan by scripts/install-whisper.sh).
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
@@ -161,12 +161,13 @@ const bare = (s: string) =>
 export const echoed = (t: string, prompt: string): boolean =>
   prompt.split(', ').length >= 3 && bare(t) === bare(prompt);
 
-// prompt: the voice dictionary's words (dictionary.ts), so whisper spells them right
+// prompt: the voice dictionary's words (dictionary.ts), so whisper spells them right. The recording is deleted once
+// whisper has read it: the user's voice is not kept.
 export async function transcribe(pcm: Buffer, lang: string, prompt = ''): Promise<string> {
   if (pcm.length < RATE * 2 * 0.3) return ''; // under 0.3 s: a slip of the key
   const file = join(process.env.XDG_RUNTIME_DIR || '/tmp', 'bmo-voice.wav');
   await writeFile(file, wav(pcm));
-  return new Promise((done, fail) => {
+  return new Promise<string>((done, fail) => {
     const args = [
       '-m',
       MODEL,
@@ -194,5 +195,5 @@ export async function transcribe(pcm: Buffer, lang: string, prompt = ''): Promis
         ? fail(new Error('whisper quit (' + code + ') ' + err.trim().split('\n').pop()))
         : done(((t) => (madeUp(t) || echoed(t, prompt) ? '' : t))(out.replace(/\s+/g, ' ').trim())),
     );
-  });
+  }).finally(() => rm(file, { force: true }));
 }
