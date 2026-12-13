@@ -4,12 +4,13 @@
 // whose reply the clear cuts.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { BRAIN_DIR } from '../src/config.ts';
 import { eraseCopies, places, projectFolder } from '../src/copies.ts';
+import { logged } from '../src/log.ts';
 import { type FakeServer, fakeOpenAI, startDaemon } from './fakes.ts';
 
 const ID = (n: number) => `0000000${n}-aaaa-4bbb-8ccc-dddddddddddd`;
@@ -46,7 +47,6 @@ test('every copy goes; what BMO keeps of the user, other projects and memory/ st
     cliCache: join(root, 'cache/claude-cli-nodejs'),
     runtime: join(root, 'run'),
     tmp: join(root, 'tmp'),
-    log: join(root, 'state/daemon.log'),
   };
   const gone = [
     'share/history.json.v1-1797000000000',
@@ -82,14 +82,13 @@ test('every copy goes; what BMO keeps of the user, other projects and memory/ st
     'run/notes.png',
     'tmp/bmo-other/f',
   ];
-  await lay(root, Object.fromEntries([...gone, ...kept, 'state/daemon.log'].map((p) => [p, 'secret words'])));
+  await lay(root, Object.fromEntries([...gone, ...kept].map((p) => [p, 'secret words'])));
   await eraseCopies(at);
   assert.deepEqual(left(root, gone), []);
   assert.deepEqual(left(root, kept), kept);
-  assert.equal(await readFile(at.log, 'utf8'), '', 'the log is emptied, not removed');
   assert.ok(existsSync(join(at.claudeDir, 'projects', project, 'memory')));
   // nothing there: nothing to do, no error
-  await eraseCopies({ ...at, claudeDir: join(root, 'none'), runtime: join(root, 'none'), log: join(root, 'none/log') });
+  await eraseCopies({ ...at, claudeDir: join(root, 'none'), runtime: join(root, 'none') });
 });
 
 // claude as the daemon runs it: each line read and each reply written to its session's transcript, in its project's
@@ -106,6 +105,8 @@ process.on('SIGTERM', () => setTimeout(() => { keep({ type: 'last-prompt' }); pr
 require('readline').createInterface({ input: process.stdin }).on('line', (l) => {
   const text = JSON.parse(l).message.content;
   keep({ type: 'user', text });
+  // what claude says on stderr is kept for the error a crash shows, never written to the daemon's log
+  process.stderr.write('claude read: ' + text + '\\n');
   out({ type: 'stream_event', event: { delta: { type: 'text_delta', text: 'echo ' + text } } });
   if (text.includes('long')) return;
   keep({ type: 'assistant', text: 'echo ' + text });
@@ -121,7 +122,7 @@ test('the daemon clears during a claude reply: the transcripts go once claude ha
   await lay(dir, {
     'history.json.v1-1': 'old secret',
     'heybmo-paste-1.png': 'picture',
-    '.local/state/heybmo/daemon.log': 'an old error quoting a secret\n',
+    '.local/state/heybmo/daemon.log': 'bmo listening\n',
     [`cache/claude-cli-nodejs/${projectFolder(join(dir, '.local/share/heybmo/brain'))}/mcp-logs-bmo-pc/1.jsonl`]: '{}',
     'data/heybmo/knowledge/prefs.md': '- likes jazz\n',
     'config/heybmo/dictionary.json': '{"words":[]}',
@@ -159,7 +160,9 @@ test('the daemon clears during a claude reply: the transcripts go once claude ha
         .length,
       0,
     );
-    assert.equal((await stat(join(dir, '.local/state/heybmo/daemon.log'))).size, 0);
+    // the daemon's log is kept, and nothing of the conversation was written to it
+    assert.equal(await readFile(join(dir, '.local/state/heybmo/daemon.log'), 'utf8'), 'bmo listening\n');
+    assert.doesNotMatch(d.log(), /secret|hello again/);
     assert.equal(await readFile(join(dir, 'data/heybmo/knowledge/prefs.md'), 'utf8'), '- likes jazz\n');
     assert.ok(existsSync(join(dir, 'config/heybmo/dictionary.json')));
     assert.ok(existsSync(join(dir, 'claude/projects/-home-me-code/x.jsonl')));
@@ -207,4 +210,19 @@ test('an AI SDK reply cut by the clear: its brain keeps nothing of it, in memory
     await d.stop();
   }
   assert.doesNotMatch(await readFile(join(d.dir, 'history.json'), 'utf8'), /secret/);
+});
+
+test("the daemon's log gets an error's kind and frames, never its message", () => {
+  const thrown = (f: () => unknown) => {
+    try {
+      f();
+    } catch (e) {
+      return e;
+    }
+  };
+  for (const e of [new Error('my secret plan'), thrown(() => JSON.parse('my secret plan')), 'my secret plan']) {
+    const line = logged(e);
+    assert.doesNotMatch(line, /secret/);
+    if (e instanceof Error) assert.match(line, /^(Error|SyntaxError)\n\s+at /);
+  }
 });

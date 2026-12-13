@@ -33,6 +33,7 @@ import { heyFace } from './hey.ts';
 import { HistoryWriter, lastExchanges, type Saved } from './history.ts';
 import { readImages } from './images.ts';
 import { readKnowledge } from './knowledge.ts';
+import { logged } from './log.ts';
 import { isReplyLang, LANG_HINT, nowLine, systemPrompt } from './prompt.ts';
 import { CLAUDE_MODELS } from './providers/catalog.ts';
 import type { Brains } from './providers/hub.ts';
@@ -207,7 +208,7 @@ export class Conversation {
       .then(() => this.turn(text, images, look, dictated, big))
       .catch((e) => {
         this.busy = false;
-        console.error(`bmo: turn failed: ${e?.stack ?? e}`);
+        console.error(`bmo: turn failed: ${logged(e)}`);
         this.broadcast({ type: 'error', message: 'Something went wrong in BMO.' });
       });
     return this.queue;
@@ -689,7 +690,7 @@ export class Conversation {
     try {
       out = await q.run(call);
     } catch (e) {
-      console.error(`bmo: quick command failed: ${(e as Error)?.message ?? e}`);
+      console.error(`bmo: quick command failed: ${logged(e)}`);
     }
     if (this.stopper !== stopper) return true;
     if (!out) return false;

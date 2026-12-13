@@ -233,14 +233,14 @@ brains have stopped writing (`Brains.reset()` resolves when the claude process h
   waiting in the composer) and a dictation's recording (`bmo-voice.wav`, which whisper's end already deletes).
   Pictures dropped from the file manager are the user's own files and stay.
 - In the temp folder: a window screenshot whose server died before it cleaned up (`bmo-shot-*`).
-- `~/.local/state/heybmo/daemon.log` is emptied: no message is logged there, but an old error could have quoted one.
 
-Kept: what BMO knows of the user (`~/.local/share/heybmo/knowledge/`: `prefs.md`, the lines the `memory` tool keeps,
-and the PC profile), his skills, `tempo.json`, the settings (`~/.config/heybmo/`: providers, keys, approvals, the
-voice dictionary), DMS's plugin settings, the models and voices, the model caches. Outside heyBMO and left alone:
-DMS's clipboard history (a window screenshot passes through the clipboard), the shell's history of `heybmo "…"`,
-Quickshell's log, and the files Claude Code keys by BMO's session ids that hold no message (`~/.claude/file-history/<id>/`
-lists the tools used, `~/.claude/session-env/<id>/` is empty).
+Kept: the daemon's log (`~/.local/state/heybmo/daemon.log`), which holds no conversation (an error goes there as its
+kind and frames, never its message: `log.ts`), what BMO knows of the user (`~/.local/share/heybmo/knowledge/`:
+`prefs.md`, the lines the `memory` tool keeps, and the PC profile), his skills, `tempo.json`, the settings
+(`~/.config/heybmo/`: providers, keys, approvals, the voice dictionary), DMS's plugin settings, the models and voices,
+the model caches. Outside heyBMO and left alone: DMS's clipboard history (a window screenshot passes through the
+clipboard), the shell's history of `heybmo "…"`, Quickshell's log, and the files Claude Code keys by BMO's session ids
+that hold no message (`~/.claude/file-history/<id>/` lists the tools used, `~/.claude/session-env/<id>/` is empty).
 
 ## His voice
 

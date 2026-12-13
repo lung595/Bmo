@@ -15,6 +15,7 @@ import { Dictionary } from './dictionary.ts';
 import { loadHistory } from './history.ts';
 import { readLines, writeLine } from './json-lines.ts';
 import { refreshProfile } from './knowledge.ts';
+import { logged } from './log.ts';
 import { Brains } from './providers/hub.ts';
 import { isProvider } from './providers/registry.ts';
 import { Speaker } from './speech.ts';
@@ -253,5 +254,10 @@ export async function serve(): Promise<void> {
       .finally(() => process.exit(0));
   }
   process.on('SIGTERM', quit).on('SIGINT', quit);
+  // a crash leaves its trace in the log, not its message (log.ts); it still ends the daemon
+  process.on('uncaughtException', (e) => {
+    console.error(`bmo: crashed: ${logged(e)}`);
+    process.exit(1);
+  });
   touch();
 }

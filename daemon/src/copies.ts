@@ -2,14 +2,14 @@
 // (Conversation.clear: /clear, Settings › Clear history, heybmo --clear). What BMO keeps of the user lives elsewhere
 // and is never touched here: what he was asked to remember and his knowledge (knowledge/), the settings, the voice
 // dictionary, the skills, the models.
-import { readdir, rm, truncate } from 'node:fs/promises';
+import { readdir, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { BRAIN_DIR, CACHE_DIR, HISTORY_FILE, LOG_FILE } from './config.ts';
+import { BRAIN_DIR, CACHE_DIR, HISTORY_FILE } from './config.ts';
 
 // history: the history file (its old copies lie beside it); brainDir: the folder claude runs in for BMO, which
 // names its project; claudeDir and cliCache: the claude CLI's own folders; runtime and tmp: where the pictures, the
-// recording and the screenshots pass; log: the daemon's log
+// recording and the screenshots pass. The daemon's log is kept: no message is written there (log.ts).
 export type Places = {
   history: string;
   brainDir: string;
@@ -17,7 +17,6 @@ export type Places = {
   cliCache: string;
   runtime: string;
   tmp: string;
-  log: string;
 };
 
 export function places(history = HISTORY_FILE): Places {
@@ -28,7 +27,6 @@ export function places(history = HISTORY_FILE): Places {
     cliCache: join(dirname(CACHE_DIR), 'claude-cli-nodejs'),
     runtime: process.env.XDG_RUNTIME_DIR || '/tmp',
     tmp: tmpdir(),
-    log: LOG_FILE,
   };
 }
 
@@ -66,7 +64,5 @@ export async function eraseCopies(at: Places = places()): Promise<void> {
     removeIn(at.runtime, (n) => n.startsWith('heybmo-paste-') || n === 'bmo-voice.wav'),
     // a window's screenshot whose server died before it cleaned up (mcp/src/tools/windows.ts)
     removeIn(at.tmp, (n) => n.startsWith('bmo-shot-')),
-    // no message is written to the daemon's log, but an old error may have quoted one
-    truncate(at.log, 0).catch(() => {}),
   ]);
 }
