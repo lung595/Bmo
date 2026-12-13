@@ -109,19 +109,14 @@ export class Catalog {
     const cached = await this.cached(p);
     let error: string | undefined;
     if (refresh || !cached || Date.now() - cached.at > DAY) {
-      try {
-        if (PROVIDER_DEFS[p].needsKey && !key) throw Object.assign(new Error('no key'), { statusCode: 401 });
-        if (p !== 'claude' && !url) throw new Error('no URL');
-        const models = await fetchModels(p, key, url);
-        await this.keep(p, { at: Date.now(), models });
-      } catch (e) {
-        error =
-          p !== 'claude' && !url
-            ? 'Set the server URL first.'
-            : PROVIDER_DEFS[p].needsKey && !key
-              ? `Add your ${PROVIDER_DEFS[p].name} key first.`
-              : explain(e, PROVIDER_DEFS[p], { url, model: '', key }).message;
-      }
+      if (p !== 'claude' && !url) error = 'Set the server URL first.';
+      else if (PROVIDER_DEFS[p].needsKey && !key) error = `Add your ${PROVIDER_DEFS[p].name} key first.`;
+      else
+        try {
+          await this.keep(p, { at: Date.now(), models: await fetchModels(p, key, url) });
+        } catch (e) {
+          error = explain(e, PROVIDER_DEFS[p], { url, model: '', key }).message;
+        }
     }
     const listed = this.lists.get(p)?.models ?? [];
     // models.dev's Anthropic models for the subscription's browser, after the CLI's own names
