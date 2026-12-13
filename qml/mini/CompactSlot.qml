@@ -152,7 +152,7 @@ Item {
                 plugin: slot.plugin
                 screen: place.modelData.host?.screen ?? null
                 origin: Qt.point(place.controller?.sectionOriginX ?? 0, place.controller?.sectionOriginY ?? 0)
-                shown: !SessionService.locked && !IdleService.monitorsOff && place.controller?.expanded !== true
+                shown: !SessionService.locked && !IdleService.isShellLocked && !IdleService.monitorsOff && place.controller?.expanded !== true
                 onHoveredChanged: place.countHover(hovered)
             }
         }
