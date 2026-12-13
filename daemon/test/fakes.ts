@@ -250,7 +250,15 @@ export type Client = {
 // HOME, XDG folders, history and socket in a temp folder, with a fake `dms` (the Island is not opened), a fake
 // `secret-tool` (keyringDown: no secret service) and, when given, a fake `claude`; extra: more environment
 export async function startDaemon(
-  o: { extra?: NodeJS.ProcessEnv; dir?: string; claude?: string; keyringDown?: boolean; speed?: boolean } = {},
+  o: {
+    extra?: NodeJS.ProcessEnv;
+    dir?: string;
+    claude?: string;
+    keyringDown?: boolean;
+    speed?: boolean;
+    // a fake dms of the test's (it logs its calls in bin/dms.log first); else one that only logs
+    dms?: string;
+  } = {},
 ): Promise<Daemon> {
   const dir = o.dir ?? (await mkdtemp(join(tmpdir(), 'bmo-p-')));
   // the brains answer every message as picked, unless a test asks for the speed settings (quick commands, the
@@ -263,7 +271,7 @@ export async function startDaemon(
   const bin = join(dir, 'bin');
   await mkdir(bin, { recursive: true });
   await writeFile(join(bin, 'secret-tool'), SECRET_TOOL);
-  await writeFile(join(bin, 'dms'), '#!/bin/sh\necho "$@" >> "$(dirname "$0")/dms.log"\n');
+  await writeFile(join(bin, 'dms'), `#!/bin/sh\necho "$@" >> "$(dirname "$0")/dms.log"\n${o.dms ?? ''}`);
   if (o.claude) await writeFile(join(bin, 'claude'), o.claude);
   for (const f of ['secret-tool', 'dms', ...(o.claude ? ['claude'] : [])]) await chmod(join(bin, f), 0o755);
   const env: NodeJS.ProcessEnv = {
