@@ -20,7 +20,7 @@ if (!file) throw new Error('usage: node test/render/sequence.ts spec.json');
 const spec = JSON.parse(readFileSync(file, 'utf8'));
 mkdirSync(spec.out, { recursive: true });
 const run = spawnSync(qmlBinary(), [join(here, 'Sequence.qml'), '--', pathToFileURL(FACE).href, JSON.stringify(spec)], {
-  env: { ...process.env, QT_QPA_PLATFORM: 'offscreen' },
+  env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', QT_FORCE_STDERR_LOGGING: '1' },
   encoding: 'utf8',
   timeout: 600000,
 });

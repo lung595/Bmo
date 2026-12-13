@@ -30,7 +30,8 @@ for (const [harness, face] of [
   ['MiniHarness.qml', MINI],
 ]) {
   const run = spawnSync(qmlBinary(), [join(here, harness), '--', pathToFileURL(face).href, OUT], {
-    env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', QML_XHR_ALLOW_FILE_READ: '1' },
+    // Qt logs to the journal when stderr is no terminal: forced here, or a QML error would never show
+    env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', QML_XHR_ALLOW_FILE_READ: '1', QT_FORCE_STDERR_LOGGING: '1' },
     encoding: 'utf8',
     timeout: 120000,
   });
