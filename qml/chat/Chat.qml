@@ -112,8 +112,14 @@ FocusScope {
         exchangeMenu.at = at;
         exchangeMenu.x = Math.max(8, Math.min(chat.width - exchangeMenu.width - 8, p.x - exchangeMenu.width / 2));
         exchangeMenu.y = p.y;
-        modelMenu.open = micMenu.open = false;
+        modelMenu.open = micMenu.open = dictMenu.open = false;
         exchangeMenu.open = true;
+    }
+    // the voice dictionary's panel, its field ready (the "/dico" command, the mic menu, the IPC's dico)
+    function openDictionary() {
+        modelMenu.open = micMenu.open = exchangeMenu.open = false;
+        dictMenu.open = true;
+        dictMenu.focusField();
     }
     // the plugin's remembered exchange (after a move between the Island and the window, or a DMS restart)
     function showAt(at) {
@@ -318,12 +324,12 @@ FocusScope {
             windowed: chat.windowed
             controller: chat.controller
             muted: chat.muted
-            menuOpen: modelMenu.open || micMenu.open || exchangeMenu.open
+            menuOpen: modelMenu.open || micMenu.open || exchangeMenu.open || dictMenu.open
             micMenuOpen: micMenu.open
             slash: slashMenu
             onModelMenuToggled: modelMenu.open = !modelMenu.open
             onMicMenuToggled: micMenu.open = !micMenu.open
-            onCloseMenus: modelMenu.open = micMenu.open = exchangeMenu.open = false
+            onCloseMenus: modelMenu.open = micMenu.open = exchangeMenu.open = dictMenu.open = false
             onLangRequested: lang => chat.langRequested(lang)
             onVoiceToggled: chat.voiceToggled()
         }
@@ -333,9 +339,13 @@ FocusScope {
     MouseArea {
         anchors.fill: parent
         z: 99
-        visible: modelMenu.open || micMenu.open || exchangeMenu.open
+        visible: modelMenu.open || micMenu.open || exchangeMenu.open || dictMenu.open
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onClicked: modelMenu.open = micMenu.open = exchangeMenu.open = false
+        onClicked: {
+            modelMenu.open = micMenu.open = exchangeMenu.open = dictMenu.open = false;
+            // the dictionary's field had the keyboard: Space talks again
+            composer.focusInput();
+        }
     }
     // a step's menu (a right click on the timeline)
     ExchangeMenu {
@@ -395,6 +405,20 @@ FocusScope {
         y: composer.y + composer.height - 44 - height
         onPicked: {
             micMenu.open = false;
+            composer.focusInput();
+        }
+        onDictionaryRequested: chat.openDictionary()
+    }
+    // the voice dictionary, its left edge on the field's, like the model menu above the composer's tools
+    DictionaryMenu {
+        id: dictMenu
+        backdrop: stage
+        dictionary: daemon.dictionary
+        x: composer.x
+        y: composer.y + composer.card.height - 46 - height
+        onEdited: change => daemon.editDictionary(change)
+        onClosed: {
+            dictMenu.open = false;
             composer.focusInput();
         }
     }

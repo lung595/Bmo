@@ -65,6 +65,11 @@ Scope {
     property var providers: []
     property var pins: []
     readonly property var current: models.find(m => m.provider === provider && m.id === model) ?? null
+    // the voice dictionary, as the daemon has it: the words given to whisper, the replacements ({heard, written, learned})
+    property var dictionary: ({
+            "words": [],
+            "rules": []
+        })
 
     // what whisper understood, for the field
     signal heard(string text)
@@ -109,18 +114,21 @@ Scope {
         socket.flush();
     }
 
-    // false when there is nothing to send or no daemon to send it to; dictated: the text came from the mic
-    function send(text, pics, dictated) {
+    // false when there is nothing to send or no daemon to send it to; dictated: the text came from the mic, heard:
+    // what the mic put in the field (the dictionary learns from the user's corrections)
+    function send(text, pics, dictated, heard) {
         text = text.trim();
         if ((!text && !(pics?.length)) || !socket.connected)
             return false;
-        write({
+        write(Object.assign({
             "type": "say",
             "text": text,
             "images": pics ?? [],
             "look": comic ? "spiderverse" : "smooth",
             "dictated": !!dictated
-        });
+        }, dictated && heard ? {
+            "heard": heard
+        } : {}));
         return true;
     }
     // he goes quiet at once (the user types)
@@ -158,6 +166,13 @@ Scope {
             "type": "listen",
             "on": false
         });
+    }
+    // the dictionary's panel: {addWord}, {removeWord}, {addRule: {heard, written}} or {removeRule}
+    function editDictionary(change) {
+        if (socket.connected)
+            write(Object.assign({
+                "type": "dictionary"
+            }, change));
     }
     function cancelListen() {
         write({
@@ -351,6 +366,11 @@ Scope {
             warn = ev.warn || "";
         } else if (ev.type === "heard") {
             heard(ev.text);
+        } else if (ev.type === "dictionary") {
+            dictionary = {
+                "words": ev.words ?? [],
+                "rules": ev.rules ?? []
+            };
         } else if (ev.type === "cmd") {
             // what a tool asked or ran this turn: kept on the last exchange, with what it printed
             updateLast(e => Exchanges.withCmd(e, ev.cmd));

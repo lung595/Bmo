@@ -308,6 +308,13 @@ Item {
         function move(spec: string): string {
             return root.play("move:" + spec);
         }
+        // dms ipc call heybmo dico: the voice dictionary's panel over the open chat
+        function dico(): string {
+            if (!root.chat)
+                return "not open";
+            root.chat.openDictionary();
+            return "dictionary";
+        }
         // dms ipc call heybmo music: what plays as BMO sees it (music or video, the tempo, his beat against the
         // player's), as JSON
         function music(): string {

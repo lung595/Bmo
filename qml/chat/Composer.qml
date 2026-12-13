@@ -26,6 +26,8 @@ Column {
     property string recallDraft: ""
     // the field holds what the mic heard (Voice › Dictation says the reply); an emptied field forgets it
     property bool dictated: false
+    // what the mic put in the field, sent with it: the dictionary compares it with what you send to learn your fixes
+    property string heard: ""
     // the widget card clicked last: a tap on Space opens or closes it (a hold talks); typing forgets it
     property var spaceTap: null
     // the command menu "/" opens: while it shows, Up, Down, Enter, Tab and Esc are its own
@@ -54,11 +56,12 @@ Column {
         return ok.length > 0;
     }
     function sendField() {
-        if (client.send(input.text, images, dictated)) {
+        if (client.send(input.text, images, dictated, heard)) {
             input.text = "";
             images = [];
             recall = -1;
             dictated = false;
+            heard = "";
         }
     }
     function listen(on) {
@@ -71,6 +74,7 @@ Column {
         if (text) {
             input.text = (input.text ? input.text + " " : "") + text;
             dictated = true;
+            heard = (heard ? heard + " " : "") + text;
         }
         input.cursorPosition = input.text.length;
         input.forceActiveFocus();
@@ -184,9 +188,10 @@ Column {
                         focus: true
                         // typing silences him; an emptied field is no longer dictated
                         onTextChanged: {
-                            if (!text)
+                            if (!text) {
                                 composer.dictated = false;
-                            else {
+                                composer.heard = "";
+                            } else {
                                 composer.client.hush();
                                 composer.spaceTap = null;
                             }

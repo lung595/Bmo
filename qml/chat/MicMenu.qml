@@ -6,12 +6,13 @@ import qs.Services
 import qs.DCommon.Widgets
 
 // The microphone menu: mute and volume on top, then the sources DMS shows in its input panel (hidden ones left
-// out); a click makes one the default.
+// out); a click makes one the default. The last row opens the voice dictionary.
 GlassMenu {
     id: menu
 
     property bool muted: false
     signal picked
+    signal dictionaryRequested
 
     // title and mute
     Item {
@@ -166,6 +167,38 @@ GlassMenu {
                     menu.picked();
                 }
             }
+        }
+    }
+    MenuRule {}
+    // the words whisper should know and its fixes
+    Rectangle {
+        width: parent.width
+        height: 40
+        radius: 10
+        color: dictMouse.containsMouse ? Qt.alpha(Theme.surfaceText, 0.06) : "transparent"
+        DIcon {
+            id: dictIcon
+            anchors.left: parent.left
+            anchors.leftMargin: 16
+            anchors.verticalCenter: parent.verticalCenter
+            name: "menu_book"
+            size: 18
+            color: Theme.surfaceVariantText
+        }
+        Text {
+            anchors.left: dictIcon.right
+            anchors.leftMargin: 16
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Voice dictionary…"
+            color: Theme.surfaceText
+            font.pixelSize: 13
+        }
+        MouseArea {
+            id: dictMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: menu.dictionaryRequested()
         }
     }
 }
