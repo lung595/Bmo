@@ -104,6 +104,13 @@ MiniFace {
         function onLitChanged() {
             bmo.settleHover();
         }
+        // his voice: his mouth says it too
+        function onSpoke(at, shapes, len, mood) {
+            bmo.speak(at, shapes, len, mood);
+        }
+        function onHushed() {
+            bmo.hush();
+        }
     }
 
     onClicked: {

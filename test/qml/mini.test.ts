@@ -14,6 +14,7 @@ import {
   reacts,
   screenAt,
   signOf,
+  voiced,
 } from '../../qml/mini/mini.mjs';
 import { COLS, FACES, ROWS, SIGNS } from '../../qml/mini/pixel.mjs';
 import { DEFAULTS } from '../../qml/settings/defaults.mjs';
@@ -112,6 +113,17 @@ test('mini: a move starts and ends at rest; on the LCD it moves by whole cells',
   const p = moveAt('nodL', 210, true, 4 / 3);
   assert.deepEqual(p, { x: 0, y: 4 / 3, s: 1, r: 0 });
   assert.equal(moveAt('nope', 0, false), null);
+});
+
+test("mini: of the daemon's lines, his faces take a sentence's mouth and the end of his voice", () => {
+  const mouth = { type: 'mouth', at: 1765666000000, shapes: [[0, 'closed', 1]], len: 300 };
+  assert.deepEqual(voiced(JSON.stringify(mouth)), { at: mouth.at, shapes: mouth.shapes, len: 300, mood: '' });
+  const sad = { at: mouth.at, shapes: mouth.shapes, len: 300, mood: 'sad' };
+  assert.deepEqual(voiced(JSON.stringify({ ...mouth, mood: 'sad' })), sad);
+  assert.equal(voiced('{"type":"speaking","on":false}'), 'hush');
+  assert.equal(voiced('{"type":"speaking","on":true}'), null);
+  // a reply's text is never parsed, whatever it holds
+  assert.equal(voiced('{"type":"delta","text":"{\\"type\\":\\"mouth\\""}'), null);
 });
 
 test('mini: every LCD grid is 24 x 20 cells of known paints', () => {

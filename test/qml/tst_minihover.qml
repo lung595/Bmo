@@ -3,8 +3,8 @@ import QtTest
 import "../../qml/mini"
 
 // BMO in the bar woken by hover (MiniBmo): the pointer must rest on him (0.6 s here), his backlight starting to
-// glow meanwhile; a pass, a pointer arriving without moving, or one leaving early does not wake him. Run by
-// qmltestrunner (mini.test.ts).
+// glow meanwhile; a pass, a pointer arriving without moving, or one leaving early does not wake him. And his voice:
+// his mouth follows the presence's. Run by qmltestrunner (mini.test.ts).
 Item {
     id: root
 
@@ -33,6 +33,8 @@ Item {
             woken++;
             awake = true;
         }
+        signal spoke(real at, var shapes, real len, string mood)
+        signal hushed
     }
     QtObject {
         id: fakePlugin
@@ -165,6 +167,16 @@ Item {
             compare(fakePlugin.dropAt, Qt.point(170, 100));
             compare(fakePlugin.opened, 0, "a drop is no click");
             verify(!bmo.held);
+        }
+
+        // His voice: a sentence's mouth from the presence moves his own, its end puts it back to rest
+        function test_his_mouth_follows_his_voice() {
+            verify(!bmo.lips);
+            fakePresence.spoke(Date.now(), [[0, "open", 1]], 2000, "happy");
+            compare(bmo.mouthTracks.length, 1);
+            tryVerify(() => bmo.lips && bmo.lips.name === "open", 500, "his mouth opens");
+            fakePresence.hushed();
+            verify(!bmo.lips);
         }
 
         // Click only: resting never wakes him

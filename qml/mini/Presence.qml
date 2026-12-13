@@ -224,9 +224,23 @@ Item {
     onMusicOnChanged: if (musicOn && music === "track" && !nod.running && song)
         nod.restart()
 
+    // his voice, for every face: a sentence's mouth (MiniFace.speak), and its end
+    signal spoke(real at, var shapes, real len, string mood)
+    signal hushed
+
     // The daemon's turns, on its socket: a turn starts (he thinks, lit), it ends (a reply ready, if the chat is
-    // not on screen). Only a few lines are read: the reply's text is never parsed
+    // not on screen), and his voice (lit while he talks). Only a few lines are read: the reply's text is never parsed
     function heard(line) {
+        const said = Mini.voiced(line);
+        if (said === "hush") {
+            hushed();
+            return;
+        }
+        if (said) {
+            wake();
+            spoke(said.at, said.shapes, said.len, said.mood);
+            return;
+        }
         if (line.startsWith('{"type":"history"')) {
             const i = line.lastIndexOf('"busy":');
             thinking = i > 0 && line.startsWith("true", i + 7);
