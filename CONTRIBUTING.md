@@ -165,6 +165,8 @@ allowed ones and the tricky refused ones, to the tables of `mcp/test/safety.test
    `daemon/test/brains.test.ts`. The tests never call a paid API and never use a real key.
 
 The settings page and the chat's menu read the providers from the daemon's `config`: nothing to add in QML.
+A provider whose server the daemon runs itself (`managed`, like `llama`) has no key or URL: the hub asks its
+own code (`local/local.ts`) whether it is ready, for its URL and for its models.
 A backend of a new kind implements `Brain` (`providers/types.ts`): `run` a turn, `reset`, `forget` one exchange
 (or say it cannot, and the conversation starts anew), `snapshot` and `close`. The `<say>` block, the history and
 the 10-minute rule are the conversation's business: every word goes through the turn's `delta`.
