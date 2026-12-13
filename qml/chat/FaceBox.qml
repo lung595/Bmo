@@ -39,10 +39,13 @@ Item {
     // after the fart's sound
     readonly property var fartLines: ["Excuse BMO!", "Oops. Pardon me!", "Hehe. That was not BMO."]
 
-    // a line in the bubble after delay ms; bubble false only says it (the hey face shows its own word)
-    function sayLater(text, delay, bubble) {
+    // a line in the bubble after delay ms; bubble false only says it (the hey face shows its own word); spoken:
+    // what he says aloud when it is not the line itself (the rizz line is written in the reply's language), ""
+    // nothing
+    function sayLater(text, delay, bubble, spoken) {
         fallLine.text = text;
-        fallSay.bubble = bubble !== false;
+        fallSay.bubble = bubble !== false && text !== "";
+        fallSay.spoken = spoken ?? text;
         fallSay.interval = Math.max(1, delay);
         fallSay.restart();
     }
@@ -61,8 +64,10 @@ Item {
         Timer {
             id: fallSay
             property bool bubble: true
+            property string spoken: ""
             onTriggered: {
-                box.said(fallLine.text);
+                if (spoken)
+                    box.said(spoken);
                 if (!bubble)
                     return;
                 fallBubble.opacity = 1;
@@ -77,8 +82,9 @@ Item {
         Rectangle {
             id: fallBubble
             anchors.horizontalCenter: parent.horizontalCenter
-            y: -34
-            width: fallLine.implicitWidth + 20
+            // a long line wraps, the bubble growing up
+            y: -34 - (fallLine.lineCount - 1) * 15
+            width: fallLine.width + 20
             height: fallLine.implicitHeight + 10
             radius: 10
             color: "#fffbe6"
@@ -94,6 +100,9 @@ Item {
             Text {
                 id: fallLine
                 anchors.centerIn: parent
+                width: Math.min(implicitWidth, box.width - 40)
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
                 color: "#1c1c1c"
                 font.pixelSize: 12
                 font.weight: Font.Bold

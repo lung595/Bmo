@@ -41,3 +41,17 @@ test('a skate bail: once up, he says an English line, and the chat has the daemo
     /onSaid: text => daemon\.speakLine\(text\)/,
   );
 });
+
+test("the rizz line: written in the reply's language in the bubble, said in English", { skip: !QML }, () => {
+  const run = spawnSync(
+    QML!,
+    [join(here, 'SaidProbe.qml'), '--', 'rizz', pathToFileURL(join(here, '../../qml/chat/FaceBox.qml')).href],
+    {
+      env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', QT_FORCE_STDERR_LOGGING: '1' },
+      encoding: 'utf8',
+      timeout: 40000,
+    },
+  );
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stderr.match(/SAID (.*)/)?.[1], 'Feeling needy, huh?');
+});

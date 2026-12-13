@@ -79,6 +79,9 @@ Scope {
     signal rechargeRequested
     // a bare greeting in Spider-Verse: the hey face
     signal heyRequested
+    // now and then after an update request, a compliment, a flirt or "rizz": the rizz face, his line (for his
+    // bubble, "" none) and what he says aloud ("" nothing)
+    signal rizzRequested(string line, string said)
     // Bmo asked to change his look (bmo_act's look): the plugin writes Settings › Motion
     signal lookRequested(string look)
     // a piece of the reply arrived: the mouth moves
@@ -387,6 +390,8 @@ Scope {
                 acted(ev.move, ev.mood, ev.keys, ev.tricks || null, ev.times || 1);
         } else if (ev.type === "hey") {
             heyRequested();
+        } else if (ev.type === "rizz") {
+            rizzRequested(ev.line, ev.said);
         } else if (ev.type === "speaking") {
             speaking = ev.on;
         } else if (ev.type === "mouth") {

@@ -280,6 +280,10 @@ Item {
         function hey(): string {
             return root.play("hey");
         }
+        // dms ipc call heybmo rizz: the rizz face and its line (it comes by itself now and then: daemon/src/rizz.ts)
+        function rizz(): string {
+            return root.play("rizz");
+        }
         // dms ipc call heybmo fall back|belly|side|roll|head|dizzy|sit: knocks him over, to test the falls
         function fall(kind: string): string {
             return root.play("fall:" + kind);

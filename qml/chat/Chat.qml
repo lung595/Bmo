@@ -66,10 +66,13 @@ FocusScope {
     onIslandHeightChanged: controller?.setDestinationContentHeight("powermenu", islandHeight)
     readonly property bool muted: AudioService.source?.audio?.muted ?? false
 
-    // a scene, or a gag: fart, hey, skate:<tricks> (as `dms ipc call heybmo skate` takes them), move:<name>:<times>
+    // a scene, or a gag: fart, hey, rizz, skate:<tricks> (as `dms ipc call heybmo skate` takes them),
+    // move:<name>:<times>
     function play(name) {
         if (name === "fart" || name === "hey")
             doAct(name, "");
+        else if (name === "rizz")
+            rizz("T'es en manque hein !", "Feeling needy, huh?");
         else if (name.startsWith("skate"))
             doAct("skate", "", null, {
                 "words": name.slice(6)
@@ -89,6 +92,12 @@ FocusScope {
             box.sayLater("Hey!", 1150, false);
         else if (box.face.act === "fart")
             box.sayLater(box.pick(box.fartLines), 2300);
+    }
+    // the rizz gag: his face, his line in his bubble (in Spider-Verse the comic draws its own) and what he says
+    function rizz(line, said) {
+        box.face.rizzLine = line;
+        box.face.doAct("rizz", "");
+        box.sayLater(line, 700, !box.comic, said);
     }
     // the timeline for `dms ipc call heybmo timeline`: what it holds, and where to click (global points) on a
     // step or on the menu's Delete exchange
@@ -230,6 +239,7 @@ FocusScope {
             }, times)
         onRechargeRequested: chat.play("swap")
         onHeyRequested: chat.doAct("hey", "")
+        onRizzRequested: (line, said) => chat.rizz(line, said)
         onLookRequested: look => chat.lookRequested(look)
         onSpoke: talkHold.restart()
         onMouth: (at, shapes, len) => box.face.speak(at, shapes, len)
