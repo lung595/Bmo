@@ -2,6 +2,7 @@
 // worker (BMO_PIPER) and a fake pw-play on PATH write what they get to logs, and nothing makes a sound.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -132,6 +133,16 @@ async function daemon(extra: Record<string, string> = {}) {
   return { dir, evs, next, send, lines, turn, mark, stop };
 }
 
+// killed: SIGKILL on its way, or dead (a zombie its parent has not reaped yet, or gone): it can play nothing more
+const killed = (pid: number) => {
+  try {
+    const s = readFileSync(`/proc/${pid}/status`, 'utf8');
+    const mask = (k: string) => BigInt(`0x${s.match(new RegExp(`^${k}:\\s*([0-9a-f]+)`, 'm'))?.[1] ?? '0'}`);
+    return /^State:\s*[ZX]/m.test(s) || ((mask('SigPnd') | mask('ShdPnd')) & 0x100n) !== 0n;
+  } catch {
+    return true;
+  }
+};
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0);
@@ -256,7 +267,7 @@ test('Off, Dictation, Always; gag and fall lines; the fallback without a block',
   }
 });
 
-// he goes quiet at once: pw-play is gone a few ms after the message, the rest of the reply is not said
+// he goes quiet at once: pw-play is killed before he says he stopped, the rest of the reply is not said
 for (const [how, msg] of [
   ['typing', { type: 'hush' }],
   ['talking', { type: 'listen', on: true }],
@@ -273,11 +284,14 @@ for (const [how, msg] of [
       assert.ok(alive(pid));
       const t0 = performance.now();
       b.send(msg);
-      while (alive(pid) && performance.now() - t0 < 2000) await wait(1);
-      const ms = performance.now() - t0;
-      assert.ok(ms < 100, `pw-play gone after ${ms.toFixed(1)} ms`);
-      console.log(`# ${how}: pw-play gone ${ms.toFixed(1)} ms after the message`);
+      // the daemon kills it and says he stopped in one step: killed by then, however loaded the PC (a time limit
+      // measured the scheduler: 220 ms at worst under load, the kill itself first)
       await b.next('speaking', (e) => !e.on);
+      assert.ok(killed(pid), 'pw-play still playing when he said he stopped');
+      const ms = performance.now() - t0;
+      // only a stop put off to the end of the sentence takes this long
+      assert.ok(ms < 1000, `he stopped ${ms.toFixed(1)} ms after the message`);
+      console.log(`# ${how}: he stopped ${ms.toFixed(1)} ms after the message`);
       await b.next('done');
       await wait(100);
       const said = await b.lines('piper.log');
