@@ -1,5 +1,5 @@
 // What BMO does on his own or when asked, on top of his pose: the moves drawn by a formula, the gags (the hey
-// face, the fart, the dizzy stars) and the falls a hard pull knocks him into.
+// face, the rizz face, the fart, the dizzy stars) and the falls a hard pull knocks him into.
 import { H, LEG } from "./dimensions.mjs";
 import { dizzyStars, fartCloud } from "./effects.mjs";
 import { smooth } from "./motion.mjs";
@@ -21,9 +21,11 @@ export function formulaMove(o, act, u) {
     else if (act === "shake") o.turn += 0.3 * Math.sin(3 * k) * (1 - u);
 }
 
-// The gags, ax seconds in: the hey face on his screen, the fart's cloud, the stars or the kicking legs of a fall
+// The gags, ax seconds in: the hey face on his screen, the rizz face (his brow goes up first), the fart's
+// cloud, the stars or the kicking legs of a fall
 export function gag(o, act, fallKind, ax) {
     if (act === "hey") o.screen = { hey: ax < 0.55 ? 0 : ax < 1.3 ? 1 : 2 };
+    else if (act === "rizz") o.screen = { hey: ax < 0.25 ? 0 : ax < 0.55 ? 3 : 4 };
     else if (act === "fart") o.fx = fartCloud(ax, REAR);
     else if (act === "fall" && fallKind === "dizzy") o.fx = dizzyStars(ax, HOME);
     else if (act === "fall" && fallKind === "head" && ax > 0.5 && ax < 1.45) {

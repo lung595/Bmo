@@ -56,6 +56,9 @@ export const KEY_MOVES = {
              { "t": 3.1, "lean": -0.12, "sq": 1.05, "armL": 0.9, "armR": 0.9, "mood": "proud" }, { "t": 3.7, "lean": -0.1 }],
     // the hey face: he turns to the viewer, his head tilts a little (the face itself: acts.mjs)
     "hey": [{ "t": 0.3, "turn": -0.9 }, { "t": 0.6, "roll": 0 }, { "t": 0.9, "roll": 0.09 }, { "t": 1.9, "turn": -0.9, "roll": 0.07 }],
+    // the rizz face: he turns to the viewer and leans back, cool, his head cocked (the face itself: acts.mjs)
+    "rizz": [{ "t": 0.25, "turn": -0.9 }, { "t": 0.55, "roll": 0, "lean": 0 }, { "t": 0.8, "roll": -0.07, "lean": -0.06 },
+             { "t": 2.1, "turn": -0.9, "roll": -0.06, "lean": -0.05 }],
     "celebrate": [{ "t": 0.2, "sq": 0.82, "lift": 0, "armL": 0.3, "armR": 0.3, "mood": "happy" },
                   { "t": 0.4, "sq": 1.12, "lift": 0.15, "armL": 2.9, "armR": 2.9 },
                   { "t": 0.6, "sq": 1, "lift": 0.2, "turn": 3.14 },
@@ -78,6 +81,8 @@ export const ACT_MOMENTS = {
     "jump": { "at": 0.15, "len": 0.6, "bg": ["#2a33b8", "#3d55e0", "#22d4e8", "#fffbe6"], "word": ["BOING !", 160, 318, 46, -0.07, "#ffe23d"] },
     // the mouth opens on "hey": the page turns pink and HEY ! bursts out
     "hey": { "at": 1.35, "len": 0.9, "bg": ["#ff5fae", "#f0328c", "#c9207a", "#ffe9f4"], "word": ["HEY !", 160, 318, 52, -0.07, "#ffe23d"] },
+    // the rizz face lands: a velvet page, his line in a bubble (Face.qml writes the line of the moment in)
+    "rizz": { "at": 0.75, "len": 2, "hold": 1.2, "bg": ["#5a2a9c", "#7d47d6", "#ff5fae", "#ffe9f4"], "say": [1, "T'ES EN MANQUE HEIN !", 160, 21, [174, 58]] },
     "fart": { "at": 1.3, "len": 0.8, "bg": ["#b8f03a", "#8ad62e", "#4fae3a", "#f6ffdc"], "word": ["PFFRT !", 160, 318, 42, -0.07, "#fff27a"] },
     "surprised": { "at": 0.15, "len": 0.6, "bg": ["#3b1a6b", "#5a2a9c", "#7d47d6", "#ffd23f"], "word": ["WHOA !", 160, 318, 48, 0.06, "#fffbe6"] }
 };

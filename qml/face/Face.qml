@@ -321,6 +321,8 @@ Item {
     readonly property real actRise: 0.3
     // Spider-Verse: the moments the move is held as freeze frames, by time
     property var actHolds: []
+    // The rizz gag's line, for its comic bubble: the chat sets it before doAct("rizz")
+    property string rizzLine: ""
     // The skate act laid out (skate.mjs), the board knocked away on its own, and where his feet were then
     property var skatePlan: null
     property var looseBoard: null
@@ -356,14 +358,19 @@ Item {
         act = own ? "keys" : move || "";
         actMood = mood || "";
         actFrom = clock;
-        const n = own || act === "fart" || act === "hey" ? 1 : Math.max(1, Math.min(Moves.MAX_TIMES, Math.floor(+times || 1)));
+        const n = own || act === "fart" || act === "hey" || act === "rizz" ? 1 : Math.max(1, Math.min(Moves.MAX_TIMES, Math.floor(+times || 1)));
         const named = Moves.KEY_MOVES[act];
         actKeys = own || (named && n > 1 ? Poses.tracksOf(Moves.repeatKeys(named, n), true) : Poses.tracksOf(named));
         actOne = actKeys ? actKeys.len : Moves.ACT_LENGTHS[act] ?? 1.5;
         actMain = actKeys ? actKeys.len : actOne * n;
         actTail = n >= Moves.DIZZY_FROM ? Poses.tracksOf(Acts.DIZZY_KEYS) : null;
         actLen = actMain + (actTail ? actTail.len : 0);
-        const hold = comic ? Moves.ACT_MOMENTS[act] ?? (own ? Moves.keyMoment(keys) : null) ?? (actMood === "surprised" ? Moves.ACT_MOMENTS.surprised : null) : null;
+        let hold = comic ? Moves.ACT_MOMENTS[act] ?? (own ? Moves.keyMoment(keys) : null) ?? (actMood === "surprised" ? Moves.ACT_MOMENTS.surprised : null) : null;
+        // the rizz bubble says the line of the moment (none: no bubble)
+        if (act === "rizz" && hold)
+            hold = Object.assign({}, hold, {
+                "say": rizzLine ? [hold.say[0], rizzLine.toUpperCase()].concat(hold.say.slice(2)) : null
+            });
         actHolds = hold ? [hold] : [];
     }
     // Knocked over by a hard pull while he moves (a move, a dance), never at rest or in a scene

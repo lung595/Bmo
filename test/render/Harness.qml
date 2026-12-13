@@ -100,6 +100,24 @@ Window {
             }
         },
         {
+            "name": "rizz-brow",
+            "setup": f => {
+                f.t = 0.5;
+                f.rizzLine = "T'es en manque hein !";
+                f.doAct("rizz", "");
+                f.clock = 0.4;
+            }
+        },
+        {
+            "name": "rizz",
+            "setup": f => {
+                f.t = 0.5;
+                f.rizzLine = "T'es en manque hein !";
+                f.doAct("rizz", "");
+                f.clock = 1.5;
+            }
+        },
+        {
             "name": "fart",
             "setup": f => {
                 f.t = 0.5;
@@ -199,6 +217,18 @@ Window {
                 f.t = 0.5;
                 f.doAct("hey", "");
                 f.clock = 1.8;
+            }
+        },
+        {
+            "name": "sv-rizz-held",
+            "setup": f => {
+                f.comic = true;
+                f.poseRate = 12;
+                f.t = 0.5;
+                f.rizzLine = "T'es en manque hein !";
+                f.doAct("rizz", "");
+                f.clock = 1.4;
+                f.t = 1.9;
             }
         },
         {

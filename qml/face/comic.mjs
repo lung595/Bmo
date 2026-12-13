@@ -84,13 +84,29 @@ function caption(ctx, text, x, y, rot, sc, right) {
 // thought, a cloud with small rounds for a tail
 function bubble(ctx, text, x, y, tail, think, pop) {
     ctx.save();
+    ctx.font = "italic bold 14px sans-serif";
+    // a line wider than the page has room for goes on several (a line BMO made up), the bubble growing down
+    var rows = [],
+        row = "";
+    text.split(" ").forEach(function (w) {
+        var next = row ? row + " " + w : w;
+        if (row && ctx.measureText(next).width > 230) {
+            rows.push(row);
+            row = w;
+        } else row = next;
+    });
+    rows.push(row);
+    y += 8 * (rows.length - 1);
     ctx.translate(x, y);
     ctx.scale(pop, pop);
-    ctx.font = "italic bold 14px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
-    var rx = ctx.measureText(text).width / 2 + 12,
-        ry = 13,
+    var wide = 0;
+    rows.forEach(function (r) {
+        wide = Math.max(wide, ctx.measureText(r).width);
+    });
+    var rx = wide / 2 + 12,
+        ry = 13 + 8 * (rows.length - 1),
         tx = (tail[0] - x) / pop,
         ty = (tail[1] - y) / pop;
     var a0 = Math.atan2(ty / ry, tx / rx),
@@ -128,7 +144,9 @@ function bubble(ctx, text, x, y, tail, think, pop) {
         poly(ctx, pts, "#ffffff", true, 1.8);
     }
     ctx.fillStyle = C0.ink;
-    ctx.fillText(text, 0, 4.3);
+    rows.forEach(function (r, i) {
+        ctx.fillText(r, 0, 4.3 + 16 * (i - (rows.length - 1) / 2));
+    });
     ctx.restore();
 }
 // The page behind a held moment: rays from c, dots that grow away from it and a blast
