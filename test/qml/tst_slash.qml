@@ -335,5 +335,45 @@ Item {
             compare(Object(Quickshell).written.filter(m => m.type === "listen").map(m => m.on), [true, false]);
             compare(composer.text, "");
         }
+        // outside the menu: ↑ / ↓ walk through what was asked back to the draft, Enter sends and empties the field
+        function test_14_enter_sends_and_recall() {
+            daemon.exchanges = [
+                {
+                    "ask": "a"
+                },
+                {
+                    "ask": "b"
+                }
+            ];
+            composer.focusInput();
+            type("x");
+            const seen = [];
+            for (const k of [Qt.Key_Up, Qt.Key_Up, Qt.Key_Down, Qt.Key_Down]) {
+                keyClick(k);
+                seen.push(composer.text);
+            }
+            compare(seen, ["b", "a", "b", "x"]);
+            keyClick(Qt.Key_Return);
+            compare(said(), ["x"]);
+            compare(composer.text, "");
+            daemon.exchanges = [];
+        }
+        // an ask waiting, the field empty: Enter allows the first, Esc denies the next
+        function test_15_ask_keys() {
+            daemon.asks = [
+                {
+                    "id": "q"
+                },
+                {
+                    "id": "r"
+                }
+            ];
+            composer.focusInput();
+            keyClick(Qt.Key_Return);
+            keyClick(Qt.Key_Escape);
+            compare(Object(Quickshell).written.filter(m => m.type === "answer").map(m => [m.id, m.yes]), [["q", true], ["r", false]]);
+            compare(said(), []);
+            compare(daemon.asks.length, 0);
+        }
     }
 }
