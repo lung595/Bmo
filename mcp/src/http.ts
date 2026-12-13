@@ -2,6 +2,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -21,7 +22,7 @@ async function token(): Promise<string> {
 
 export async function serveHttp(port: number): Promise<void> {
   const want = Buffer.from('Bearer ' + (await token()));
-  createServer(async (req, res) => {
+  const srv = createServer(async (req, res) => {
     const host = req.headers.host ?? '';
     const auth = Buffer.from(req.headers.authorization ?? '');
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) {
@@ -44,5 +45,9 @@ export async function serveHttp(port: number): Promise<void> {
     });
     await server.connect(transport);
     await transport.handleRequest(req, res);
-  }).listen(port, '127.0.0.1', () => console.error('bmo-pc on http://127.0.0.1:' + port + '/mcp'));
+  });
+  // the bound port: port 0 takes a free one
+  srv.listen(port, '127.0.0.1', () =>
+    console.error('bmo-pc on http://127.0.0.1:' + (srv.address() as AddressInfo).port + '/mcp'),
+  );
 }

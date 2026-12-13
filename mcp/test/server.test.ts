@@ -201,15 +201,17 @@ test('Settings › Approvals: always ask asks even date; system info off says so
 });
 
 test('http: token and host checks, then a call', async () => {
-  const port = 17879;
   // a home of its own, so the test never reads or writes the user's token
   const home = await mkdtemp(join(tmpdir(), 'bmo-home-'));
-  const srv = spawn(process.execPath, [join(here, '../src/main.ts'), '--http', String(port)], {
+  const srv = spawn(process.execPath, [join(here, '../src/main.ts'), '--http', '0'], {
     env: { ...process.env, HOME: home },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
-  await new Promise((r) => srv.stderr!.once('data', r));
+  // a free port, as the server says it
+  const said = String(await new Promise((r) => srv.stderr!.once('data', r)));
+  const port = Number(said.match(/127\.0\.0\.1:(\d+)\//)?.[1]);
   try {
+    assert.ok(port, said);
     const tok = (await readFile(join(home, '.local/share/heybmo/mcp-token'), 'utf8')).trim();
     const url = 'http://127.0.0.1:' + port + '/mcp';
     assert.equal((await fetch(url, { method: 'POST' })).status, 401);
