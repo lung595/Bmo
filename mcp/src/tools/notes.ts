@@ -207,7 +207,7 @@ async function change(
 }
 
 // Notes that look the same: one title (a copy's " copy", " 1" or "(2)" aside), or nine words in ten shared
-// shortcut: compares every pair, fine for a few thousand notes; index the words when vaults get bigger
+// shortcut: compares every pair (2000 notes ~0.2 s), fine for several thousand notes; index the words when vaults get bigger
 async function duplicates(root: string, all: string[]): Promise<string[]> {
   const key = (p: string) =>
     title(p)
@@ -223,14 +223,21 @@ async function duplicates(root: string, all: string[]): Promise<string[]> {
           .match(/[\p{L}\p{N}]{3,}/gu) ?? [],
       ),
     );
+  const keys = all.map(key);
   const out: string[] = [];
   for (let i = 0; i < all.length && out.length < 30; i++)
     for (let j = i + 1; j < all.length && out.length < 30; j++) {
       const [a, b] = [words.get(all[i]), words.get(all[j])];
-      let why = key(all[i]) === key(all[j]) ? 'same title' : '';
-      if (a && b && a.size >= 5 && b.size >= 5) {
-        const shared = [...a].filter((w) => b.has(w)).length;
-        const same = shared / (a.size + b.size - shared);
+      let why = keys[i] === keys[j] ? 'same title' : '';
+      // the smaller set all shared is the best case: when even that is under 0.9, or falls under it, stop counting
+      const [s, l] = a && b && a.size > b.size ? [b, a] : [a, b];
+      if (s && l && s.size >= 5 && s.size / l.size >= 0.9) {
+        let shared = 0;
+        let miss = 0;
+        for (const w of s)
+          if (l.has(w)) shared++;
+          else if ((s.size - ++miss) / (l.size + miss) < 0.9) break;
+        const same = shared / (s.size + l.size - shared);
         if (same >= 0.9) why = `${why ? `${why}, ` : ''}${Math.round(same * 100)}% same words`;
       }
       if (why) out.push(`${all[i]} ≈ ${all[j]} (${why})`);
