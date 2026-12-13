@@ -143,7 +143,8 @@ export class Brains {
 
   // the Island opened: bmo-pc (quick commands, the AI SDK brains) and the brain of the next turn start now
   warm(p: ProviderId, turn: Pick<Turn, 'model' | 'instructions' | 'fast'>): void {
-    this.pc.tools().catch(() => {});
+    // the claude brain runs its own bmo-pc: the daemon's serves only the quick commands then
+    if (this.settings.speed.quick || PROVIDER_DEFS[p].kind !== 'cli') this.pc.tools().catch(() => {});
     this.brain(p).warm?.(turn);
   }
 
