@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../common"
 
 // Bmo asks before he runs a command or touches a file: why (and admin), the exact thing, then Deny, Allow, or
 // Always allow when the daemon can remember the command's kind (its rule: "journalctl", "git status")
@@ -11,12 +12,12 @@ Column {
     signal answered(bool yes, bool always)
 
     spacing: 12
-    Text {
+    M3Text {
+        role: M3E.type.bodyMedium
         width: parent.width
         visible: !!card.ask?.why || !!card.ask?.admin
         text: (card.ask?.admin ? "🔒 as admin: the system asks your password   " : "") + (card.ask?.why ?? "")
         color: "#9fe3bb"
-        font.pixelSize: 13
         wrapMode: Text.Wrap
     }
     Rectangle {
@@ -25,15 +26,15 @@ Column {
         radius: 6
         color: "#172620"
         clip: true
-        Text {
+        M3Text {
             id: askText
+            role: M3E.type.bodyMedium
             x: 10
             y: 10
             width: parent.width - 20
             text: card.ask?.detail ?? ""
             color: "#e8fff0"
-            font.family: "monospace"
-            font.pixelSize: 13
+            font.family: M3E.mono
             wrapMode: Text.WrapAnywhere
         }
     }
@@ -69,13 +70,12 @@ Column {
                 color: filled ? "#6fc596" : modelData.always ? Qt.alpha("#6fc596", 0.16) : "transparent"
                 border.width: modelData.yes ? 0 : 1
                 border.color: Qt.alpha("#6fc596", 0.5)
-                Text {
+                M3Text {
                     id: askBtn
+                    role: M3E.type.labelLarge
                     anchors.centerIn: parent
                     text: button.modelData.label
                     color: button.filled ? "#10241a" : "#b9f5cf"
-                    font.pixelSize: 13
-                    font.weight: Font.DemiBold
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -85,12 +85,12 @@ Column {
             }
         }
     }
-    Text {
+    M3Text {
+        role: M3E.type.bodySmall
         width: parent.width
         visible: !!card.ask?.rule
         text: "Always allow runs every “" + (card.ask?.rule ?? "") + "” command without asking. Settings › Approvals lists them."
         color: Qt.alpha("#9fe3bb", 0.7)
-        font.pixelSize: 11
         wrapMode: Text.Wrap
     }
 }

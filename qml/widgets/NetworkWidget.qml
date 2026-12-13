@@ -4,6 +4,7 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
+import "../common"
 
 // Wi-Fi and Bluetooth: each on or off, the network in use and its signal, the networks around (a click connects,
 // the password is typed right in the card when one is needed), the paired Bluetooth devices (a click connects or
@@ -127,25 +128,25 @@ WidgetCard {
             size: 18
             color: line.active ? Theme.primary : Theme.surfaceVariantText
         }
-        Text {
+        M3Text {
             id: lineText
+            role: M3E.type.labelLarge
+            emphasized: line.active
             x: 36
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(implicitWidth, parent.width - x - rightSlot.width - detailText.implicitWidth - 24)
             text: line.text
             elide: Text.ElideRight
             color: line.active ? Theme.primary : Theme.surfaceText
-            font.pixelSize: 13
-            font.weight: line.active ? Font.DemiBold : Font.Normal
         }
-        Text {
+        M3Text {
             id: detailText
+            role: M3E.type.bodySmall
             anchors.left: lineText.right
             anchors.leftMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             text: line.detail
             color: Theme.surfaceVariantText
-            font.pixelSize: 12
         }
         MouseArea {
             id: lineMouse
@@ -169,12 +170,11 @@ WidgetCard {
         default property alias trailing: sectionRight.data
         width: parent?.width ?? 0
         height: 30
-        Text {
+        M3Text {
+            role: M3E.type.labelMedium
             anchors.verticalCenter: parent.verticalCenter
             text: section.text
             color: Theme.surfaceVariantText
-            font.pixelSize: 12
-            font.weight: Font.Medium
         }
         Row {
             id: sectionRight
@@ -250,12 +250,12 @@ WidgetCard {
                 }
             }
         }
-        Text {
+        M3Text {
+            role: M3E.type.bodySmall
             visible: !!NetworkService.connectionError
             x: 8
             text: NetworkService.connectionError
             color: Theme.error
-            font.pixelSize: 12
         }
     }
 
@@ -291,11 +291,11 @@ WidgetCard {
                         size: 14
                         color: Theme.surfaceVariantText
                     }
-                    Text {
+                    M3Text {
+                        role: M3E.type.bodySmall
                         anchors.verticalCenter: parent.verticalCenter
                         text: Math.round((device.modelData.battery ?? 0) * 100) + "%"
                         color: Theme.surfaceVariantText
-                        font.pixelSize: 12
                     }
                 }
             }

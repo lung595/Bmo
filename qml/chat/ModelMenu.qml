@@ -4,6 +4,7 @@ import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
 import "../common/models.mjs" as Models
+import "../common"
 
 // The models pinned in Settings › Model, grouped by provider, the one in use checked; a model that cannot use
 // the PC tools says so. The last row opens the settings to browse and pin more.
@@ -42,16 +43,14 @@ GlassMenu {
                     Item {
                         width: parent.width
                         height: group.index === 0 ? 24 : 32
-                        Text {
+                        M3Text {
+                            role: M3E.type.labelMedium
                             anchors.left: parent.left
                             anchors.leftMargin: 12
                             anchors.bottom: parent.bottom
                             anchors.bottomMargin: 4
                             text: group.modelData.name + (group.modelData.ready ? "" : "  ·  not set up")
                             color: Theme.surfaceVariantText
-                            font.pixelSize: 11
-                            font.weight: Font.DemiBold
-                            font.letterSpacing: 0.4
                         }
                     }
                     Repeater {
@@ -88,21 +87,21 @@ GlassMenu {
                                 anchors.rightMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 1
-                                Text {
+                                M3Text {
+                                    role: M3E.type.labelLarge
+                                    emphasized: row.here
                                     width: parent.width
                                     text: row.modelData.name
                                     elide: Text.ElideRight
                                     color: Theme.surfaceText
-                                    font.pixelSize: 13
-                                    font.weight: row.here ? Font.DemiBold : Font.Medium
                                 }
-                                Text {
+                                M3Text {
+                                    role: M3E.type.bodySmall
                                     width: parent.width
                                     visible: text !== ""
                                     text: Models.facts(row.modelData)
                                     elide: Text.ElideRight
                                     color: row.here ? Theme.primary : Theme.surfaceVariantText
-                                    font.pixelSize: 11
                                 }
                             }
                             // no PC control with this one
@@ -116,13 +115,12 @@ GlassMenu {
                                 height: 20
                                 radius: 10
                                 color: Theme.surfaceContainerHighest
-                                Text {
+                                M3Text {
                                     id: noToolsText
+                                    role: M3E.type.labelSmall
                                     anchors.centerIn: parent
                                     text: "no tools"
                                     color: Theme.surfaceVariantText
-                                    font.pixelSize: 10
-                                    font.weight: Font.DemiBold
                                 }
                             }
                             DIcon {
@@ -164,13 +162,13 @@ GlassMenu {
             size: 18
             color: Theme.surfaceVariantText
         }
-        Text {
+        M3Text {
+            role: M3E.type.labelLarge
             anchors.left: moreIcon.right
             anchors.leftMargin: 16
             anchors.verticalCenter: parent.verticalCenter
             text: "More models and providers…"
             color: Theme.surfaceText
-            font.pixelSize: 13
         }
         MouseArea {
             id: moreMouse

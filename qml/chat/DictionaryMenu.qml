@@ -4,6 +4,7 @@ import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
 import "dictionary.mjs" as Dictionary
+import "../common"
 
 // The voice dictionary over the chat (opened by openDictionary(): "/dico", the mic menu): the words whisper should
 // know as chips, then the replacements, heard → written, the learned ones marked; × removes one. The field adds a
@@ -38,14 +39,14 @@ GlassMenu {
     MenuTitle {
         text: "Dictionary"
     }
-    Text {
+    M3Text {
+        role: M3E.type.bodySmall
         x: 8
         width: parent.width - 16
         bottomPadding: 6
         text: "Words whisper should know, and fixes for what it hears."
         wrapMode: Text.WordWrap
         color: Theme.surfaceVariantText
-        font.pixelSize: 11
     }
     Flickable {
         id: list
@@ -59,14 +60,12 @@ GlassMenu {
             width: list.width
             spacing: 4
 
-            Text {
+            M3Text {
+                role: M3E.type.labelMedium
                 x: 8
                 topPadding: 4
                 text: "Words  ·  " + menu.dictionary.words.length
                 color: Theme.surfaceVariantText
-                font.pixelSize: 11
-                font.weight: Font.DemiBold
-                font.letterSpacing: 0.4
             }
             Flow {
                 x: 8
@@ -86,12 +85,11 @@ GlassMenu {
                             x: 12
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 4
-                            Text {
+                            M3Text {
+                                role: M3E.type.labelMedium
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: chip.modelData
                                 color: Theme.surfaceText
-                                font.pixelSize: 12
-                                font.weight: Font.Medium
                             }
                             DIcon {
                                 anchors.verticalCenter: parent.verticalCenter
@@ -114,14 +112,12 @@ GlassMenu {
                 }
             }
 
-            Text {
+            M3Text {
+                role: M3E.type.labelMedium
                 x: 8
                 topPadding: 10
                 text: "Replacements  ·  " + menu.dictionary.rules.length
                 color: Theme.surfaceVariantText
-                font.pixelSize: 11
-                font.weight: Font.DemiBold
-                font.letterSpacing: 0.4
             }
             Repeater {
                 model: menu.dictionary.rules
@@ -142,13 +138,13 @@ GlassMenu {
                         width: parent.width - 16 - ruleX.width
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 6
-                        Text {
+                        M3Text {
+                            role: M3E.type.bodyMedium
                             anchors.verticalCenter: parent.verticalCenter
                             width: Math.min(implicitWidth, (parent.width - learnedBadge.width) / 2 - 16)
                             text: rule.modelData.heard
                             elide: Text.ElideRight
                             color: Theme.surfaceVariantText
-                            font.pixelSize: 13
                         }
                         DIcon {
                             anchors.verticalCenter: parent.verticalCenter
@@ -156,14 +152,13 @@ GlassMenu {
                             size: 14
                             color: Theme.surfaceVariantText
                         }
-                        Text {
+                        M3Text {
+                            role: M3E.type.labelLarge
                             anchors.verticalCenter: parent.verticalCenter
                             width: Math.min(implicitWidth, (parent.width - learnedBadge.width) / 2 - 16)
                             text: rule.modelData.written
                             elide: Text.ElideRight
                             color: Theme.surfaceText
-                            font.pixelSize: 13
-                            font.weight: Font.DemiBold
                         }
                         // learned from your corrections
                         Rectangle {
@@ -174,13 +169,12 @@ GlassMenu {
                             height: 18
                             radius: 9
                             color: Qt.alpha(Theme.primary, 0.16)
-                            Text {
+                            M3Text {
                                 id: learnedText
+                                role: M3E.type.labelSmall
                                 anchors.centerIn: parent
                                 text: "learned"
                                 color: Theme.primary
-                                font.pixelSize: 10
-                                font.weight: Font.DemiBold
                             }
                         }
                     }
@@ -234,7 +228,9 @@ GlassMenu {
             color: Theme.surfaceText
             selectionColor: Theme.primary
             selectedTextColor: Theme.onPrimary
-            font.pixelSize: 13
+            font.family: M3E.font
+            font.pixelSize: M3E.type.bodyMedium.size
+            font.letterSpacing: M3E.type.bodyMedium.tracking
             Keys.onReturnPressed: menu.add()
             Keys.onEnterPressed: menu.add()
             Keys.onEscapePressed: menu.closed()

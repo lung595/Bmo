@@ -1,4 +1,5 @@
 import QtQuick
+import "../common"
 
 // A command Bmo ran for the exchange: the command, why, its state (auto: it ran without a card) and what it
 // printed (live while it runs; a click on the line shows it again afterwards). Stop ends a running shell command.
@@ -15,13 +16,13 @@ Column {
     Row {
         width: parent.width
         spacing: 8
-        Text {
+        M3Text {
+            role: M3E.type.bodyMedium
             width: parent.width - stateText.width - stopBtn.width - 16
             readonly property string kind: cmdItem.modelData.kind ?? ""
             text: (kind === "read" ? "read " : kind === "write" ? "write " : kind === "shell" || kind === "" ? "$ " : "") + (cmdItem.modelData.admin ? "🔒 " : "") + cmdItem.modelData.command.split("\n")[0]
             color: "#ffcf7a"
-            font.family: "monospace"
-            font.pixelSize: 13
+            font.family: M3E.mono
             elide: Text.ElideRight
             MouseArea {
                 anchors.fill: parent
@@ -29,13 +30,12 @@ Column {
                 onClicked: cmdItem.open = !cmdItem.open
             }
         }
-        Text {
+        M3Text {
             id: stateText
+            role: M3E.type.labelMedium
             readonly property var st: cmdItem.modelData
             text: (st.auto ? "auto  " : "") + (st.state === "running" ? "running…" : st.state === "denied" ? "denied" : st.state === "ask" ? "waiting" : st.code === undefined || st.code === 0 ? "✓" : "✗ " + st.code)
             color: st.state === "done" && st.code ? "#ff8a80" : "#9fe3bb"
-            font.pixelSize: 12
-            font.weight: Font.DemiBold
         }
         Rectangle {
             id: stopBtn
@@ -46,11 +46,11 @@ Column {
             color: "transparent"
             border.width: 1
             border.color: "#ff8a80"
-            Text {
+            M3Text {
+                role: M3E.type.bodySmall
                 anchors.centerIn: parent
                 text: "Stop"
                 color: "#ff8a80"
-                font.pixelSize: 11
             }
             MouseArea {
                 anchors.fill: parent
@@ -59,12 +59,12 @@ Column {
             }
         }
     }
-    Text {
+    M3Text {
+        role: M3E.type.bodySmall
         width: parent.width
         visible: !!cmdItem.modelData.why
         text: cmdItem.modelData.why
         color: "#7fbf9a"
-        font.pixelSize: 12
         wrapMode: Text.Wrap
     }
     // the output, newest at the bottom
@@ -75,15 +75,15 @@ Column {
         radius: 6
         color: "#101b16"
         clip: true
-        Text {
+        M3Text {
             id: outText
+            role: M3E.type.bodySmall
             x: 8
             width: parent.width - 16
             y: Math.min(8, parent.height - implicitHeight - 8)
             text: cmdItem.modelData.out.slice(-6000)
             color: "#cfe9da"
-            font.family: "monospace"
-            font.pixelSize: 11
+            font.family: M3E.mono
             wrapMode: Text.WrapAnywhere
         }
     }

@@ -5,6 +5,7 @@ import Quickshell.Widgets
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
+import "../common"
 
 // Volume and music: the volume and mute, where the sound goes, and what plays (cover, title, controls, progress).
 // Live: every value follows the services, whoever changes it; the user always wins (Hold).
@@ -117,14 +118,14 @@ WidgetCard {
                         size: 15
                         color: chip.current ? Theme.primary : Theme.surfaceVariantText
                     }
-                    Text {
+                    M3Text {
+                        role: M3E.type.labelMedium
+                        emphasized: chip.current
                         anchors.verticalCenter: parent.verticalCenter
                         width: Math.min(implicitWidth, root.width - 90)
                         text: AudioService.displayName(chip.modelData)
                         elide: Text.ElideRight
                         color: chip.current ? Theme.primary : Theme.surfaceText
-                        font.pixelSize: 12
-                        font.weight: chip.current ? Font.DemiBold : Font.Normal
                     }
                 }
                 MouseArea {
@@ -175,20 +176,19 @@ WidgetCard {
                     anchors.right: buttons.left
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
-                    Text {
+                    M3Text {
+                        role: M3E.type.labelLarge
                         width: parent.width
                         text: root.player?.trackTitle || "Nothing playing"
                         elide: Text.ElideRight
                         color: Theme.surfaceText
-                        font.pixelSize: 13
-                        font.weight: Font.DemiBold
                     }
-                    Text {
+                    M3Text {
+                        role: M3E.type.bodySmall
                         width: parent.width
                         text: root.player?.trackArtist ?? ""
                         elide: Text.ElideRight
                         color: Theme.surfaceVariantText
-                        font.pixelSize: 12
                     }
                 }
                 Row {

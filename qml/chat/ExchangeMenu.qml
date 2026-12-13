@@ -2,6 +2,7 @@ import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
 import "exchanges.mjs" as Exchanges
+import "../common"
 
 // A step's menu, under it on the timeline: which exchange, and Delete exchange (the click is the confirmation)
 GlassMenu {
@@ -43,12 +44,11 @@ GlassMenu {
                 size: 18
                 color: Theme.error
             }
-            Text {
+            M3Text {
+                role: M3E.type.labelLarge
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Delete exchange"
                 color: Theme.error
-                font.pixelSize: 13
-                font.weight: Font.Medium
             }
         }
         MouseArea {

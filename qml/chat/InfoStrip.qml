@@ -4,6 +4,7 @@ import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 import "exchanges.mjs" as Exchanges
+import "../common"
 
 // The see-through strip under the composer: the numbers of the exchange shown (speed, tokens, cost, context),
 // then the mic's warning, his voice on or off, the mic (its menu on a click) and the dictation language.
@@ -96,22 +97,21 @@ Rectangle {
                             }
                         }
                     }
-                    Text {
+                    M3Text {
+                        role: M3E.type.labelMedium
                         anchors.verticalCenter: parent.verticalCenter
                         text: seg.modelData.value
                         color: Theme.surfaceText
-                        font.pixelSize: 12
-                        font.weight: Font.DemiBold
                         font.features: {
                             "tnum": 1
                         }
                     }
-                    Text {
+                    M3Text {
+                        role: M3E.type.labelMedium
                         anchors.verticalCenter: parent.verticalCenter
                         visible: seg.modelData.unit !== ""
                         text: seg.modelData.unit
                         color: Theme.surfaceVariantText
-                        font.pixelSize: 11
                     }
                     Item {
                         width: 6
@@ -132,12 +132,12 @@ Rectangle {
                     color: Theme.surfaceContainerHighest
                     border.width: 1
                     border.color: Qt.alpha(Theme.outline, 0.25)
-                    Text {
+                    M3Text {
                         id: tipText
+                        role: M3E.type.bodySmall
                         anchors.centerIn: parent
                         text: seg.modelData.tip
                         color: Theme.surfaceText
-                        font.pixelSize: 11
                     }
                 }
             }
@@ -149,13 +149,12 @@ Rectangle {
         anchors.bottom: parent.bottom
         height: 34
         spacing: 8
-        Text {
+        M3Text {
+            role: M3E.type.labelMedium
             anchors.verticalCenter: parent.verticalCenter
             visible: strip.client.warn !== ""
             text: strip.client.warn === "clip" ? "clipping: turn the mic down" : "mic too quiet: turn it up"
             color: Theme.error
-            font.pixelSize: 12
-            font.weight: Font.DemiBold
         }
         // his voice: on (Settings › Voice, Dictation or Always) or off; a click switches
         DIcon {
@@ -182,8 +181,9 @@ Rectangle {
                 color: Theme.surfaceContainerHighest
                 border.width: 1
                 border.color: Qt.alpha(Theme.outline, 0.25)
-                Text {
+                M3Text {
                     id: voiceTip
+                    role: M3E.type.bodySmall
                     anchors.centerIn: parent
                     text: !strip.client.voiceReady ? "Voice not installed: run scripts/install-voice.sh" : ({
                             "off": "BMO's voice is off",
@@ -191,7 +191,6 @@ Rectangle {
                             "always": "BMO always speaks"
                         })[strip.client.voice] ?? ""
                     color: Theme.surfaceText
-                    font.pixelSize: 11
                 }
             }
         }
@@ -219,12 +218,12 @@ Rectangle {
                 color: Theme.surfaceContainerHighest
                 border.width: 1
                 border.color: Qt.alpha(Theme.outline, 0.25)
-                Text {
+                M3Text {
                     id: micTip
+                    role: M3E.type.bodySmall
                     anchors.centerIn: parent
                     text: AudioService.displayName(AudioService.source)
                     color: Theme.surfaceText
-                    font.pixelSize: 11
                 }
             }
         }
@@ -234,13 +233,12 @@ Rectangle {
             height: 20
             radius: 5
             color: Theme.surfaceContainerHigh
-            Text {
+            M3Text {
                 id: langText
+                role: M3E.type.labelMedium
                 anchors.centerIn: parent
                 text: strip.client.lang.toUpperCase()
                 color: Theme.surfaceText
-                font.pixelSize: 11
-                font.weight: Font.Bold
             }
             MouseArea {
                 anchors.fill: parent

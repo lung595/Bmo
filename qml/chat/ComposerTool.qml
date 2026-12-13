@@ -1,6 +1,7 @@
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
+import "../common"
 
 // A tool under the field: an icon, a label or both; on: tinted, framed: a hairline round it
 Rectangle {
@@ -29,13 +30,12 @@ Rectangle {
             size: 17
             color: tool.on ? Theme.primary : Theme.surfaceText
         }
-        Text {
+        M3Text {
+            role: M3E.type.labelLarge
             anchors.verticalCenter: parent.verticalCenter
             visible: tool.label !== ""
             text: tool.label
             color: tool.on ? Theme.primary : Theme.surfaceText
-            font.pixelSize: 13
-            font.weight: Font.DemiBold
         }
     }
     MouseArea {

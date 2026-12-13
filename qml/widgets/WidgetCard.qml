@@ -2,6 +2,7 @@ import QtQuick
 import qs.Common
 import qs.DCommon.Common
 import qs.DCommon.Widgets
+import "../common"
 
 // A live card under Bmo's screen: flat, a hairline border, the composer's colours. Closed, it is one line:
 // the icon, the title and a short summary, then the card's main control (line) and an arrow that opens the
@@ -83,23 +84,22 @@ Rectangle {
         anchors.verticalCenter: icon.verticalCenter
         // too narrow to read: the icon (and the control) say what the card is
         visible: !card.pill && room >= Math.min(natural, 40)
-        Text {
+        M3Text {
             id: titleText
+            role: M3E.type.titleSmall
             width: parent.width
             text: card.title
             elide: Text.ElideRight
             color: Theme.surfaceText
-            font.pixelSize: 13
-            font.weight: Font.DemiBold
         }
-        Text {
+        M3Text {
             id: sumText
+            role: M3E.type.bodySmall
             width: parent.width
             visible: text !== ""
             text: card.summary
             elide: Text.ElideRight
             color: Theme.surfaceVariantText
-            font.pixelSize: 11
         }
     }
     Item {

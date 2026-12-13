@@ -4,6 +4,7 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
+import "../common"
 
 // The microphone menu: mute and volume on top, then the sources DMS shows in its input panel (hidden ones left
 // out); a click makes one the default. The last row opens the voice dictionary.
@@ -18,14 +19,13 @@ GlassMenu {
     Item {
         width: parent.width
         height: 40
-        Text {
+        M3Text {
+            role: M3E.type.titleSmall
             anchors.left: parent.left
             anchors.leftMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             text: "Microphone"
             color: Theme.surfaceText
-            font.pixelSize: 13
-            font.weight: Font.DemiBold
         }
         Rectangle {
             anchors.right: parent.right
@@ -47,11 +47,11 @@ GlassMenu {
                     size: 14
                     color: menu.muted ? Theme.error : Theme.surfaceVariantText
                 }
-                Text {
+                M3Text {
+                    role: M3E.type.bodySmall
                     anchors.verticalCenter: parent.verticalCenter
                     text: menu.muted ? "Muted" : "Mute"
                     color: menu.muted ? Theme.error : Theme.surfaceVariantText
-                    font.pixelSize: 12
                 }
             }
             MouseArea {
@@ -79,7 +79,8 @@ GlassMenu {
             enabled: !menu.muted
             onSliderValueChanged: v => AudioService.setMicVolume(v)
         }
-        Text {
+        M3Text {
+            role: M3E.type.labelMedium
             anchors.right: parent.right
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
@@ -87,8 +88,6 @@ GlassMenu {
             horizontalAlignment: Text.AlignRight
             text: AudioService.sourceVolumePercent + "%"
             color: menu.muted ? Theme.surfaceVariantText : Theme.surfaceText
-            font.pixelSize: 12
-            font.weight: Font.DemiBold
             font.features: {
                 "tnum": 1
             }
@@ -131,19 +130,19 @@ GlassMenu {
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 1
-                Text {
+                M3Text {
+                    role: M3E.type.labelLarge
+                    emphasized: row.here
                     width: parent.width
                     text: AudioService.displayName(row.modelData)
                     elide: Text.ElideRight
                     color: Theme.surfaceText
-                    font.pixelSize: 13
-                    font.weight: row.here ? Font.DemiBold : Font.Medium
                 }
-                Text {
+                M3Text {
+                    role: M3E.type.bodySmall
                     width: parent.width
                     text: row.here ? "In use" : "Available"
                     color: row.here ? Theme.primary : Theme.surfaceVariantText
-                    font.pixelSize: 11
                 }
             }
             DIcon {
@@ -185,13 +184,13 @@ GlassMenu {
             size: 18
             color: Theme.surfaceVariantText
         }
-        Text {
+        M3Text {
+            role: M3E.type.labelLarge
             anchors.left: dictIcon.right
             anchors.leftMargin: 16
             anchors.verticalCenter: parent.verticalCenter
             text: "Voice dictionary…"
             color: Theme.surfaceText
-            font.pixelSize: 13
         }
         MouseArea {
             id: dictMouse

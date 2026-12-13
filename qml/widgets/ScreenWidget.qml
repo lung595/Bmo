@@ -4,6 +4,7 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
+import "../common"
 
 // The screen: one brightness slider per screen, night mode on or off and its colour temperature. Live from
 // DMS BrightnessService, NightModeService and SessionData; the user always wins on every control (Hold).
@@ -78,11 +79,10 @@ WidgetCard {
                 onApply: v => BrightnessService.setBrightness(v, scr.modelData.name, true)
                 onKept: (k, v) => root.kept(k, v)
             }
-            Text {
+            M3Text {
+                role: M3E.type.labelMedium
                 text: BrightnessService.deviceTitle(scr.modelData) + "  ·  " + scr.level + "%"
                 color: Theme.surfaceVariantText
-                font.pixelSize: 12
-                font.weight: Font.Medium
             }
             DSlider {
                 id: slider
@@ -101,11 +101,11 @@ WidgetCard {
             }
         }
     }
-    Text {
+    M3Text {
+        role: M3E.type.bodySmall
         visible: root.screens.length === 0
         text: "No screen brightness control here."
         color: Theme.surfaceVariantText
-        font.pixelSize: 12
     }
 
     Hold {
@@ -140,11 +140,11 @@ WidgetCard {
                 size: 18
                 color: NightModeService.nightModeEnabled ? Theme.primary : Theme.surfaceVariantText
             }
-            Text {
+            M3Text {
+                role: M3E.type.bodyMedium
                 anchors.verticalCenter: parent.verticalCenter
                 text: NightModeService.automationAvailable ? "Night mode  ·  " + SessionData.nightModeTemperature + " K" : "Night mode · not available"
                 color: Theme.surfaceText
-                font.pixelSize: 13
             }
         }
         DToggle {

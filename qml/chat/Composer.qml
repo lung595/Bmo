@@ -5,6 +5,7 @@ import Quickshell.Io
 import qs.Common
 import qs.DCommon.Widgets
 import "exchanges.mjs" as Exchanges
+import "../common"
 
 // The composer, at the foot of the sheet, in two parts: an opaque card where you write (it grows with the text),
 // with its tools under the text, and the see-through strip under it. While you talk, the level replaces the text.
@@ -184,7 +185,9 @@ Column {
                         color: Theme.surfaceText
                         selectionColor: Theme.primary
                         selectedTextColor: Theme.onPrimary
-                        font.pixelSize: Theme.fontSizeMedium
+                        font.family: M3E.font
+                        font.pixelSize: M3E.type.bodyLarge.size
+                        font.letterSpacing: M3E.type.bodyLarge.tracking
                         focus: true
                         // typing silences him; an emptied field is no longer dictated
                         onTextChanged: {
@@ -315,8 +318,9 @@ Column {
                         count: Math.max(8, Math.floor((width + spacing) / (barWidth + spacing)))
                         color: Theme.primary
                     }
-                    Text {
+                    M3Text {
                         id: clock
+                        role: M3E.type.labelLarge
                         anchors.verticalCenter: parent.verticalCenter
                         property real now: Date.now()
                         Timer {
@@ -330,8 +334,6 @@ Column {
                             return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
                         }
                         color: Theme.primary
-                        font.pixelSize: 13
-                        font.weight: Font.Bold
                     }
                 }
                 Rectangle {

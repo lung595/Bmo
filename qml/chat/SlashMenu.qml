@@ -4,6 +4,7 @@ import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
 import "slash.mjs" as Slash
+import "../common"
 
 // The composer's command menu (slash.mjs): "/" at the start of the field lists the commands, filtered as you type,
 // and a command's choices as a second level. The composer's keys move and pick, so the field keeps the keyboard;
@@ -46,13 +47,13 @@ GlassMenu {
 
     MenuTitle {
         text: menu.list?.command ? "/" + menu.list.command : "Commands"
-        Text {
+        M3Text {
+            role: M3E.type.bodySmall
             anchors.right: parent.right
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             text: menu.list?.command ? "↑↓  Enter  Esc" : "↑↓  Enter  Tab  Esc"
             color: Theme.surfaceVariantText
-            font.pixelSize: 11
         }
     }
     Repeater {
@@ -70,16 +71,14 @@ GlassMenu {
                 visible: !!entry.modelData.group && (entry.index === 0 || menu.items[entry.index - 1].group !== entry.modelData.group)
                 width: parent.width
                 height: entry.index === 0 ? 24 : 32
-                Text {
+                M3Text {
+                    role: M3E.type.labelMedium
                     anchors.left: parent.left
                     anchors.leftMargin: 12
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: 4
                     text: entry.modelData.group ?? ""
                     color: Theme.surfaceVariantText
-                    font.pixelSize: 11
-                    font.weight: Font.DemiBold
-                    font.letterSpacing: 0.4
                 }
             }
             Rectangle {
@@ -98,17 +97,18 @@ GlassMenu {
                     size: 18
                     color: entry.danger ? Theme.error : menu.index === entry.index ? Theme.primary : Theme.surfaceVariantText
                 }
-                Text {
+                M3Text {
                     id: label
+                    role: M3E.type.labelLarge
+                    emphasized: entry.here || !!entry.modelData.name
                     anchors.left: icon.visible ? icon.right : parent.left
                     anchors.leftMargin: 12
                     anchors.verticalCenter: parent.verticalCenter
                     text: entry.modelData.name ? "/" + entry.modelData.name : entry.modelData.label
                     color: entry.danger ? Theme.error : Theme.surfaceText
-                    font.pixelSize: 13
-                    font.weight: entry.here || entry.modelData.name ? Font.DemiBold : Font.Medium
                 }
-                Text {
+                M3Text {
+                    role: M3E.type.bodySmall
                     anchors.left: label.right
                     anchors.leftMargin: 10
                     anchors.right: check.left
@@ -117,7 +117,6 @@ GlassMenu {
                     text: entry.modelData.desc ?? ""
                     elide: Text.ElideRight
                     color: Theme.surfaceVariantText
-                    font.pixelSize: 12
                 }
                 DIcon {
                     id: check

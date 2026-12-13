@@ -4,6 +4,7 @@ import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
 import "exchanges.mjs" as Exchanges
+import "../common"
 
 // The timeline: a rail with one step per question. The chosen one is big (icon, time, what it was about), its
 // neighbours shrink step by step to an icon, then to dots. It stays in the middle, except near the end, where
@@ -172,7 +173,8 @@ Item {
                             filled: step.d === 0
                             color: step.d === 0 ? Theme.primary : step.d === 1 ? Theme.surfaceText : Theme.surfaceVariantText
                         }
-                        Text {
+                        M3Text {
+                            role: step.d === 0 ? M3E.type.labelLarge : step.d === 1 ? M3E.type.labelMedium : M3E.type.labelSmall
                             anchors.verticalCenter: parent.verticalCenter
                             visible: step.d < 3
                             // the chosen one from another day says which
@@ -180,8 +182,6 @@ Item {
                             width: Math.min(implicitWidth, step.width - 50)
                             elide: Text.ElideRight
                             color: step.d === 0 ? Theme.primary : step.d === 1 ? Theme.surfaceText : Theme.surfaceVariantText
-                            font.pixelSize: step.d === 0 ? 13 : step.d === 1 ? 12 : 11
-                            font.weight: step.d === 0 ? Font.DemiBold : Font.Medium
                         }
                     }
                     MouseArea {

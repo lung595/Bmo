@@ -2,6 +2,7 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
+import "../common"
 
 // Battery and power: the level, charging or not, the time left, and the power profile (power saver, balanced,
 // performance). A computer with no battery says so and keeps the profiles. Live from DMS BatteryService and
@@ -59,13 +60,13 @@ WidgetCard {
         }
         Column {
             anchors.verticalCenter: parent.verticalCenter
-            Text {
+            M3Text {
+                role: BatteryService.batteryAvailable ? M3E.type.titleLarge : M3E.type.titleMedium
                 text: BatteryService.batteryAvailable ? Math.round(BatteryService.batteryLevel) + "%" : "No battery"
                 color: Theme.surfaceText
-                font.pixelSize: BatteryService.batteryAvailable ? 22 : 15
-                font.weight: Font.DemiBold
             }
-            Text {
+            M3Text {
+                role: M3E.type.bodySmall
                 text: {
                     if (!BatteryService.batteryAvailable)
                         return "This computer runs on mains power.";
@@ -78,7 +79,6 @@ WidgetCard {
                     return "On battery" + (known ? " · " + left + " left" : "");
                 }
                 color: Theme.surfaceVariantText
-                font.pixelSize: 12
             }
         }
     }
@@ -100,10 +100,10 @@ WidgetCard {
                 profileHold.set(PowerProfileWatcher.profileSlug(root.profiles[index]));
         }
     }
-    Text {
+    M3Text {
+        role: M3E.type.bodySmall
         visible: !PowerProfileWatcher.available
         text: "Power profiles are not available here (power-profiles-daemon)."
         color: Theme.surfaceVariantText
-        font.pixelSize: 12
     }
 }
