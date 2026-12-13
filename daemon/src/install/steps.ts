@@ -8,6 +8,7 @@
 import { cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { arch } from 'node:os';
 import { join } from 'node:path';
+import type { InstallErrorKind } from '../../../shared/protocol.ts';
 import { unpack } from '../local/engine.ts';
 import type { Hardware } from '../local/hardware.ts';
 import { FILES, type Pinned } from './catalog.ts';
@@ -32,11 +33,16 @@ export type Ctx = {
   download: (f: Pinned, file: string, span: [number, number]) => Promise<void>;
   // the uv to run: BMO's own copy, else the system's
   uv: string;
-  // the step's own error: the build failed (dictation offers the processor's build)
-  BuildError: new (
-    message: string,
-  ) => Error;
 };
+
+// a step's own error, of a kind the page explains (a failed build: dictation offers the processor's build)
+export class StepError extends Error {
+  readonly kind: InstallErrorKind;
+  constructor(kind: InstallErrorKind, message: string) {
+    super(message);
+    this.kind = kind;
+  }
+}
 
 export const paths = (data: string) => ({
   uv: join(data, 'uv', 'uv'),
@@ -112,7 +118,7 @@ async function whisper(c: Ctx): Promise<void> {
     );
   } catch (e) {
     if (c.signal.aborted || !vulkan) throw e;
-    throw new c.BuildError((e as Error).message);
+    throw new StepError('build', (e as Error).message);
   }
 }
 

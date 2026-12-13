@@ -38,7 +38,7 @@ import {
 import type { Power, Probe } from './detect.ts';
 import { packagesOf, plan, things, type View, wants } from './plan.ts';
 import { du } from './prefill.ts';
-import { type Ctx, paths, STEPS } from './steps.ts';
+import { type Ctx, paths, STEPS, StepError } from './steps.ts';
 
 // Runs a command, its stdout and stderr together, line by line; code 127: not found
 export type Runner = (
@@ -102,19 +102,6 @@ export function sysError(code: number, out: string, mgr: string): InstallError {
   if (DISK.test(out)) return { kind: 'disk', detail: tail };
   if (NET.test(out)) return { kind: 'net', detail: tail };
   return { kind: 'other', detail: tail || `${mgr} stopped (${code})` };
-}
-
-export class StepError extends Error {
-  readonly kind: InstallErrorKind;
-  constructor(kind: InstallErrorKind, message: string) {
-    super(message);
-    this.kind = kind;
-  }
-}
-class BuildError extends StepError {
-  constructor(message: string) {
-    super('build', message);
-  }
 }
 
 // A step's failure; null: it was stopped
@@ -557,7 +544,6 @@ export class Installer {
       signal,
       progress,
       uv: existsSync(paths(this.data).uv) ? paths(this.data).uv : 'uv',
-      BuildError,
       run: async (argv, o = {}) => {
         this.log(`$ ${argv.join(' ')}`);
         const r = await this.run(argv, {
