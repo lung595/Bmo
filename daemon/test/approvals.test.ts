@@ -89,3 +89,42 @@ test('a failed call BMO makes again in the same turn with success reads fixed; a
   row('5', 'ls /nope', 0);
   assert.equal(a.cmds.find((c) => c.id === '4')?.fixed, true);
 });
+
+test("a run's Stop reaches its tool, output from another tool is ignored, a gone tool's asks are denied", async () => {
+  // dms opens the Island on an ask: a fake that does nothing, never the real one
+  const dir = await mkdtemp(join(tmpdir(), 'bmo-a-'));
+  await writeFile(join(dir, 'dms'), '#!/bin/sh\n');
+  await chmod(join(dir, 'dms'), 0o755);
+  const path = process.env.PATH;
+  process.env.PATH = dir + ':' + path;
+  try {
+    const evs: any[] = [];
+    const a = new Approvals((e) => evs.push(e));
+    const tool = () => {
+      const lines: any[] = [];
+      return { lines, socket: { write: (l: string) => lines.push(JSON.parse(l)) } as unknown as Socket };
+    };
+    const A = tool(),
+      B = tool();
+    a.run({ id: 'r1', title: 'Bmo ran a command', detail: 'journalctl -f', kind: 'shell' }, A.socket);
+    a.out('r1', 'x', B.socket);
+    assert.equal(a.cmds[0].out, '');
+    a.ran('r1', 0, B.socket);
+    assert.equal(a.cmds[0].state, 'running');
+    a.stop('r1');
+    assert.deepEqual(A.lines.at(-1), { type: 'stop', id: 'r1' });
+    assert.equal(B.lines.length, 0);
+    a.ask({ id: 'a1', title: 'Bmo wants to run a command', detail: 'ls' }, A.socket);
+    a.drop(A.socket);
+    assert.ok(evs.some((e) => e.type === 'answered' && e.id === 'a1'));
+    assert.deepEqual(
+      a.cmds.map((c) => [c.id, c.state]),
+      [
+        ['r1', 'done'],
+        ['a1', 'denied'],
+      ],
+    );
+  } finally {
+    process.env.PATH = path;
+  }
+});
