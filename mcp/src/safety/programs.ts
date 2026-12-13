@@ -9,13 +9,10 @@ export type Verdict = 'safe' | 'ask' | 'strict';
 // recurse: the folders a recursive reader searches (checked as a whole); notPaths: words that are patterns
 export type Check = { v: Verdict; key: string; why: string; recurse?: string[]; notPaths?: Set<number> };
 
-const SAFE: Verdict = 'safe';
-const ASK: Verdict = 'ask';
-const STRICT: Verdict = 'strict';
 type R = { v: Verdict; why?: string; recurse?: string[]; notPaths?: Set<number> };
-const safe = (): R => ({ v: SAFE });
-const ask = (why: string): R => ({ v: ASK, why });
-const strict = (why: string): R => ({ v: STRICT, why });
+const safe = (): R => ({ v: 'safe' });
+const ask = (why: string): R => ({ v: 'ask', why });
+const strict = (why: string): R => ({ v: 'strict', why });
 
 // A short option word (-abc) holding one of the letters; the letters of a bundle are all checked, values included
 const shortHas = (a: string[], letters: string) =>
@@ -137,9 +134,6 @@ const READERS = new Set([
   'lsns',
   'lslogins',
   'sleep',
-  'grep',
-  'egrep',
-  'fgrep',
 ]);
 
 // The tools whose first operand is a subcommand: it joins the key
@@ -203,7 +197,6 @@ const VALUED: Record<string, string[]> = {
   ip: ['-n', '-netns', '-b', '-batch', '-rc', '-rcvbuf', '-l', '-loops', '-f', '-family'],
   pactl: ['-s', '--server', '-n', '--client-name'],
   brightnessctl: ['-d', '-c', '--device', '--class'],
-  journalctl: [],
 };
 VALUED.dnf5 = VALUED.dnf;
 VALUED.yum = VALUED.dnf;
@@ -302,9 +295,9 @@ function bmoReminder(a: string[]): boolean {
   );
 }
 
-function bySub(name: string, a: string[], extra: string[] = []): R {
+function bySub(name: string, a: string[]): R {
   const sub = operands(a, VALUED[name] ?? [])[0];
-  if (!sub || SUBS[name].includes(sub) || extra.includes(sub)) return safe();
+  if (!sub || SUBS[name].includes(sub)) return safe();
   return ask(`${name} ${sub} may change something`);
 }
 
@@ -321,7 +314,7 @@ const CHECKS: Record<string, (a: string[]) => R> = {
         ? strict('sort --files0-from reads the files it is fed')
         : safe(),
   // diff -r reads whole folders, and diff -N of two folders their top-level files
-  diff: (a) => ({ v: SAFE, recurse: operands(a) }),
+  diff: (a) => ({ v: 'safe', recurse: operands(a) }),
   // BSD e (ps e, ps aux e) prints every process's environment; a value of -C, -u, -o… is not an option word
   ps: (a) =>
     a.some(
@@ -342,7 +335,7 @@ const CHECKS: Record<string, (a: string[]) => R> = {
       return safe();
     const ops = operands(a, ['-e', '-f', '-m', '-A', '-B', '-C', '-d', '-D']);
     return {
-      v: ASK,
+      v: 'ask',
       why: 'grep -r reads a whole folder, hidden files too',
       recurse: ops.length > 1 ? ops : [...ops, '.'],
     };
@@ -353,7 +346,7 @@ const CHECKS: Record<string, (a: string[]) => R> = {
     if (shortHas(a, 'u.L') || longHas(a, ['hidden', 'no-ignore', 'unrestricted', 'follow']))
       return ask('rg would read hidden files');
     const ops = operands(a, ['-e', '-f', '-g', '-t', '-T', '-m', '-A', '-B', '-C', '-j', '-M', '-E', '--type']);
-    return { v: SAFE, recurse: ops.length > 1 ? ops : [...ops, '.'] };
+    return { v: 'safe', recurse: ops.length > 1 ? ops : [...ops, '.'] };
   },
   find: (a) => {
     if (hasWord(a, ['-delete', '-exec', '-execdir', '-ok', '-okdir', '-fprint', '-fprint0', '-fprintf', '-fls']))
@@ -363,7 +356,7 @@ const CHECKS: Record<string, (a: string[]) => R> = {
     a.forEach((x, i) => {
       if (pattern.includes(x)) notPaths.add(i + 2);
     });
-    return { v: SAFE, notPaths };
+    return { v: 'safe', notPaths };
   },
   journalctl: (a) =>
     longHas(a, [
@@ -407,22 +400,10 @@ const CHECKS: Record<string, (a: string[]) => R> = {
       : bmoReminder(a)
         ? safe()
         : bySub('systemctl', a),
-  loginctl: (a) => bySub('loginctl', a),
-  timedatectl: (a) => bySub('timedatectl', a),
-  hostnamectl: (a) => bySub('hostnamectl', a),
-  localectl: (a) => bySub('localectl', a),
-  'rpm-ostree': (a) => bySub('rpm-ostree', a),
-  flatpak: (a) => bySub('flatpak', a),
-  wpctl: (a) => bySub('wpctl', a),
-  pactl: (a) => bySub('pactl', a),
-  powerprofilesctl: (a) => bySub('powerprofilesctl', a),
-  gsettings: (a) => bySub('gsettings', a),
   resolvectl: (a) =>
     operands(a).length > 1 && operands(a)[0] !== 'query'
       ? ask('resolvectl with values changes DNS')
       : bySub('resolvectl', a),
-  coredumpctl: (a) => bySub('coredumpctl', a),
-  'systemd-analyze': (a) => bySub('systemd-analyze', a),
   bluetoothctl: (a) => (operands(a).length ? bySub('bluetoothctl', a) : ask('bluetoothctl alone is interactive')),
   upower: (a) => (longHas(a, ['monitor', 'monitor-detail']) ? ask('upower --monitor runs forever') : safe()),
   brightnessctl: (a) => {
@@ -584,6 +565,7 @@ const CHECKS: Record<string, (a: string[]) => R> = {
     return ask('dms may change the shell');
   },
 };
+for (const n of Object.keys(SUBS)) CHECKS[n] ??= (a) => bySub(n, a);
 CHECKS.egrep = CHECKS.grep;
 CHECKS.fgrep = CHECKS.grep;
 CHECKS.dnf5 = CHECKS.dnf;
@@ -599,17 +581,17 @@ export function checkCommand(argv: string[]): Check {
     name = dir ? name.slice(dir.length) : '';
   }
   const a = argv.slice(1);
-  if (!name || !/^[A-Za-z0-9._+-]+$/.test(name)) return { v: STRICT, key: '', why: 'a program by its path' };
+  if (!name || !/^[A-Za-z0-9._+-]+$/.test(name)) return { v: 'strict', key: '', why: 'a program by its path' };
   const lower = name.toLowerCase();
   const key = keyOf(lower, a).toLowerCase();
   const offer = ruleOk(key) ? key : '';
   if (NEVER_ALWAYS.has(lower) || /^mkfs/.test(lower))
-    return { v: STRICT, key: '', why: `${name} can run or destroy anything` };
+    return { v: 'strict', key: '', why: `${name} can run or destroy anything` };
   const check = CHECKS[lower];
   const r: R = check ? check(a) : READERS.has(lower) ? safe() : ask(`${name} is not a known read-only program`);
   return {
     v: r.v,
-    key: r.v === STRICT ? '' : offer,
+    key: r.v === 'strict' ? '' : offer,
     why: r.why ?? '',
     ...(r.recurse ? { recurse: r.recurse } : {}),
     ...(r.notPaths ? { notPaths: r.notPaths } : {}),
