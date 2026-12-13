@@ -123,6 +123,88 @@ Item {
             socket.connected = true;
         }
 
+        // a turn through handle(): the history keeps the exchange on screen, a new one is followed as it streams,
+        // done and error end it
+        function test_turn() {
+            const ev = o => daemon.handle(JSON.stringify(o));
+            ev({
+                "type": "history",
+                "messages": [
+                    {
+                        "role": "user",
+                        "at": 1,
+                        "text": "one"
+                    },
+                    {
+                        "role": "bmo",
+                        "text": "1"
+                    },
+                    {
+                        "role": "user",
+                        "at": 2,
+                        "text": "two"
+                    }
+                ]
+            });
+            compare(daemon.exchanges.length, 2);
+            ev({
+                "type": "user",
+                "at": 3,
+                "text": "three"
+            });
+            compare(daemon.selected, 2, "the new one followed");
+            verify(daemon.busy);
+            Object(Quickshell).written = [];
+            ev({
+                "type": "delta",
+                "text": "Hel"
+            });
+            ev({
+                "type": "delta",
+                "text": "lo"
+            });
+            ev({
+                "type": "tool",
+                "name": "volume"
+            });
+            compare(daemon.shown.reply, "Hello");
+            compare(daemon.shown.tools, ["volume"]);
+            verify(sent("widget").some(m => m.name === "audio"));
+            ev({
+                "type": "done",
+                "stats": {
+                    "tps": 40,
+                    "in": 10,
+                    "out": 2,
+                    "unpriced": true
+                }
+            });
+            verify(!daemon.busy);
+            ev({
+                "type": "error",
+                "message": "down"
+            });
+            compare(daemon.shown.reply, "Hello\n⚠ down");
+            daemon.selected = 0;
+            ev({
+                "type": "history",
+                "messages": [
+                    {
+                        "role": "user",
+                        "at": 1,
+                        "text": "one"
+                    },
+                    {
+                        "role": "user",
+                        "at": 3,
+                        "text": "three"
+                    }
+                ]
+            });
+            compare(daemon.selected, 0, "the history keeps the one on screen");
+            daemon.selected = daemon.exchanges.length - 1;
+        }
+
         function test_typing_keeps_the_song() {
             daemon.handle(event(5000));
             composer.setText("what time is it");

@@ -1,3 +1,8 @@
 module qs.Services
 singleton AudioService 1.0 AudioService.qml
 singleton ToastService 1.0 ToastService.qml
+singleton NightModeService 1.0 NightModeService.qml
+singleton BrightnessService 1.0 BrightnessService.qml
+singleton NetworkService 1.0 NetworkService.qml
+singleton BluetoothService 1.0 BluetoothService.qml
+singleton PowerProfileWatcher 1.0 PowerProfileWatcher.qml

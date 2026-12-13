@@ -52,4 +52,7 @@ QtObject {
         onError = "#660004";
         onErrorContainer = "#ffffff";
     }
+    function getPowerProfileLabel(profile) {
+        return "";
+    }
 }
