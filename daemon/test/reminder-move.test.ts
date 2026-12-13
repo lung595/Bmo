@@ -1,13 +1,15 @@
 // The reminder moved into Sands, end to end: a daemon in a sandbox with no timer plugin, a fake dms that installs
 // Sands from its registry on the card, fake systemd-run and systemctl, and the real bmo-pc. "Timer 30 min lasagnes":
 // the reminder from systemd (a card), Sands installed (a card), the timer started in Sands for the time left, read
-// back, and only then the systemd timer stopped (no card: it is BMO's own). No model answers.
+// back, and only then the systemd timer stopped (no card: it is BMO's own). And when its card is said no to and
+// Sands is installed later by hand, the daemon sees it come and moves the reminder with no chat. No model answers.
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { type FakeServer, fakeOpenAI, startDaemon } from './fakes.ts';
+import { type Client, type Daemon, type FakeServer, fakeOpenAI, startDaemon } from './fakes.ts';
+import { makeDesk } from './guides-desk.ts';
 
 // Sands is there once installed; its status shows the time the start asked ("29 min 59 s lasagnes")
 const DMS = String.raw`here=$(dirname "$0")
@@ -34,6 +36,7 @@ echo "Running timer as unit: x.timer"
 const SYSTEMCTL = `#!/bin/sh
 here=$(dirname "$0")
 echo "systemctl $*" >> "$here/systemd.log"
+[ "$1 $2" = "--user is-active" ] && exec test -e "$here/unit-$(basename "$3" .timer)"
 [ "$1 $2" = "--user stop" ] && rm "$here/unit-$(basename "$3" .timer)"
 `;
 
@@ -43,8 +46,8 @@ before(async () => {
 });
 after(() => ai.close());
 
-test('timer 30 min lasagnes with no Sands: the reminder, Sands installed on its card, the timer moved, the reminder stopped', async () => {
-  ai.script([{ text: ['no model should answer'] }]);
+// a daemon with no timer plugin, the fakes in its bin, the cards answered as yes() says (their titles kept)
+async function desk(yes: (title: string) => boolean): Promise<{ d: Daemon; c: Client; bin: string; asked: string[] }> {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-move-'));
   const bin = join(dir, 'bin');
   await mkdir(bin, { recursive: true });
@@ -52,6 +55,8 @@ test('timer 30 min lasagnes with no Sands: the reminder, Sands installed on its 
   await writeFile(join(bin, 'systemctl'), SYSTEMCTL);
   await chmod(join(bin, 'systemd-run'), 0o755);
   await chmod(join(bin, 'systemctl'), 0o755);
+  // the plugins folder the daemon watches, empty
+  await mkdir(join(dir, 'config', 'dms', 'plugins'), { recursive: true });
   await mkdir(join(dir, 'config', 'heybmo'), { recursive: true });
   await writeFile(
     join(dir, 'config', 'heybmo', 'providers.json'),
@@ -69,25 +74,30 @@ test('timer 30 min lasagnes with no Sands: the reminder, Sands installed on its 
     claude: '#!/bin/sh\nexit 1\n',
     extra: { BMO_GUIDES: 'on' },
   });
-  try {
-    // the guides the quick command reads (slower when every test runs at once)
-    for (let i = 0; i < 800 && !d.log().includes('guides ready'); i++) await new Promise((r) => setTimeout(r, 25));
-    assert.match(d.log(), /bmo: guides ready/);
-    const c = await d.client();
-    await c.next('config');
-    c.send({ type: 'setKey', provider: 'openai', key: 'sk-test-0123456789' });
-    await c.next('config');
-    // the cards said yes to as they come, their titles kept
-    const asked: string[] = [];
-    void (async () => {
-      while (c.socket.readyState === 'open') {
-        const a = await c.next('ask', 500).catch(() => null);
-        if (a) {
-          asked.push(a.title);
-          c.send({ type: 'answer', id: a.id, yes: true });
-        }
+  // the guides the quick command reads (slower when every test runs at once)
+  for (let i = 0; i < 800 && !d.log().includes('guides ready'); i++) await new Promise((r) => setTimeout(r, 25));
+  assert.match(d.log(), /bmo: guides ready/);
+  const c = await d.client();
+  await c.next('config');
+  c.send({ type: 'setKey', provider: 'openai', key: 'sk-test-0123456789' });
+  await c.next('config');
+  const asked: string[] = [];
+  void (async () => {
+    while (c.socket.readyState === 'open') {
+      const a = await c.next('ask', 500).catch(() => null);
+      if (a) {
+        asked.push(a.title);
+        c.send({ type: 'answer', id: a.id, yes: yes(a.title) });
       }
-    })();
+    }
+  })();
+  return { d, c, bin, asked };
+}
+
+test('timer 30 min lasagnes with no Sands: the reminder, Sands installed on its card, the timer moved, the reminder stopped', async () => {
+  ai.script([{ text: ['no model should answer'] }]);
+  const { d, c, bin, asked } = await desk(() => true);
+  try {
     const t0 = Date.now();
     c.send({ type: 'say', text: 'mets un minuteur de 30 minutes pour les lasagnes' });
     const done = await c.next('done', 30000);
@@ -117,6 +127,45 @@ test('timer 30 min lasagnes with no Sands: the reminder, Sands installed on its 
     );
     assert.equal(ai.seen.filter((s) => s.body?.stream).length, 0);
     console.error(`reminder moved into Sands: ${ms} ms`);
+  } finally {
+    await d.stop();
+  }
+});
+
+test('its card said no, Sands installed later by hand: the daemon sees it come and moves the reminder, no chat', async () => {
+  ai.script([{ text: ['no model should answer'] }]);
+  const { d, c, bin, asked } = await desk((title) => !/install/.test(title));
+  try {
+    c.send({ type: 'say', text: 'mets un minuteur de 30 minutes pour les lasagnes' });
+    const done = await c.next('done', 30000);
+    assert.equal(done.text, "Pas de plugin minuteur : je t'envoie une notification dans 30 min pour les lasagnes.");
+    assert.deepEqual(asked, ['Bmo wants to run a command', 'Bmo wants to install a DMS plugin']);
+    const unit = done.cmds[0].command.match(/--unit=(\S+)/)[1];
+    assert.deepEqual(
+      (await readdir(bin)).filter((f) => f.startsWith('unit-')),
+      [`unit-${unit}`],
+    );
+    // Sands from DMS's settings: its folder lands, DMS shows its target
+    const t0 = Date.now();
+    await cp(join((await makeDesk()).plugins, 'smartTimer'), join(d.dir, 'config', 'dms', 'plugins', 'smartTimer'), {
+      recursive: true,
+    });
+    await writeFile(join(bin, 'installed'), '');
+    const moved = new RegExp(`bmo: reminder ${unit} \\(lasagnes\\): moved into smartTimer, 1[78]\\d\\d s left`);
+    for (let i = 0; i < 800 && !moved.test(d.log()); i++) await new Promise((r) => setTimeout(r, 25));
+    assert.match(d.log(), moved);
+    assert.deepEqual(
+      (await readdir(bin)).filter((f) => f.startsWith('unit-')),
+      [],
+    );
+    const dmsLog = (await readFile(join(bin, 'dms.log'), 'utf8')).split('\n');
+    assert.ok(dmsLog.some((l) => /^ipc call smartTimer start (29 min \d+ s|30 min) lasagnes$/.test(l)));
+    assert.ok((await readFile(join(bin, 'systemd.log'), 'utf8')).includes(`systemctl --user is-active ${unit}.timer`));
+    // no chat: the history holds the one exchange, no new card
+    const history = JSON.parse(await readFile(join(d.dir, 'history.json'), 'utf8'));
+    assert.equal(history.history.length, 2);
+    assert.equal(asked.length, 2);
+    console.error(`reminder moved once Sands came by hand: ${Date.now() - t0} ms after its folder`);
   } finally {
     await d.stop();
   }

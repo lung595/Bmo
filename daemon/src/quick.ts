@@ -4,7 +4,11 @@
 // else, or a value that cannot be found (no app by that name, two headsets), goes to the model. When something is
 // missing (which network, a gateway for a fixed address), BMO asks one short question and the model takes the
 // answer. On the brain bench such an order took 2.4 s and ~33k tokens through a model; here ~0.1 s and none.
-import { type Guides, isTimer, readGuides, type TargetGuide } from '../../shared/guides.ts';
+import { execFile } from 'node:child_process';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { failureOf, type Guides, isTimer, readGuides, type TargetGuide } from '../../shared/guides.ts';
 import type { Lang, Move, Widget } from '../../shared/protocol.ts';
 
 export type QuickLang = 'fr' | 'en';
@@ -641,6 +645,72 @@ async function moveIn(call: Call, target: string, unit: string, ends: number, na
   return { moved: true, left };
 }
 
+// BMO's reminders that wait for a timer plugin (none, Sands off, DMS down, or its card said no), kept in a file so a
+// daemon started again still knows them. Only the quick command's: the model's own systemd-run reminders stay as
+// they are
+type Pending = { unit: string; name: string; ends: number };
+const pendingFile = () =>
+  join(process.env.XDG_DATA_HOME || join(homedir(), '.local/share'), 'heybmo', 'reminders.json');
+export function pendingNow(): Pending[] {
+  try {
+    const j = JSON.parse(readFileSync(pendingFile(), 'utf8'));
+    return Array.isArray(j)
+      ? j.filter(
+          (p) => /^bmo-timer-[a-z0-9]+$/.test(p?.unit) && typeof p.name === 'string' && typeof p.ends === 'number',
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+function setPending(list: Pending[]): void {
+  const f = pendingFile();
+  mkdirSync(dirname(f), { recursive: true });
+  writeFileSync(`${f}.tmp`, JSON.stringify(list.filter((p) => p.ends > Date.now())));
+  renameSync(`${f}.tmp`, f);
+}
+
+// Sands came by itself (installed from DMS's settings, the guides made again): the reminders that wait move into it
+// with the same checks as after its card (moveIn), one try each and no chat message, only the log. Once at a time
+let moving: Promise<void> = Promise.resolve();
+export function movePending(call: Call, log: (line: string) => void = console.error): Promise<void> {
+  moving = moving
+    .then(async () => {
+      const list = pendingNow();
+      const t = timerTarget();
+      if (!list.length || !t || t.live === false) return;
+      setPending([]);
+      for (const p of list) {
+        const what = `bmo: reminder ${p.unit}${p.name ? ` (${p.name})` : ''}`;
+        // stopped by the user meanwhile, or rung
+        if (!(await call('run_shell', { command: `systemctl --user is-active ${p.unit}.timer` })).ok) {
+          log(`${what}: gone, nothing to move`);
+          continue;
+        }
+        const m = await moveIn(call, t.target, p.unit, p.ends, p.name);
+        log(`${what}: ${m.moved ? `moved into ${t.target}, ${m.left} s left` : `kept:${m.end[1]}`}`);
+      }
+    })
+    .catch((e) => log(`bmo: reminders not moved: ${e?.message}`));
+  return moving;
+}
+// A move's calls with no chat (movePending): dms and systemctl run as they are, a DMS answer judged as dms_ipc does
+export const direct: Call = async (tool, a) => {
+  const argv =
+    tool === 'dms_ipc'
+      ? ['dms', 'ipc', 'call', String(a.target), String(a.function), ...((a.args as unknown[]) ?? []).map(String)]
+      : String(a.command).split(' ');
+  if (tool === 'run_shell' && argv[0] !== 'systemctl') return { ok: false, text: 'Not run: only systemctl here.' };
+  const r = await new Promise<{ code: number; out: string }>((done) =>
+    execFile(argv[0], argv.slice(1), { timeout: 15000 }, (e, so, se) =>
+      done({ code: e ? (typeof e.code === 'number' ? e.code : 1) : 0, out: `${so}${se}`.trim() }),
+    ),
+  );
+  if (tool === 'run_shell') return { ok: r.code === 0, text: r.out };
+  const failed = failureOf(guidesNow()?.targets[String(a.target)] ?? null, String(a.function), r.out, r.code);
+  return failed ? { ok: false, text: `FAILED: ${failed}` } : { ok: true, text: r.out };
+};
+
 // No timer plugin (or it is off, or DMS is down): a systemd timer of the user's sends a notification at the end.
 // run_shell shows the card (systemd-run is not a known safe command): the user sees what will run. Then Sands, on its
 // own card (DMS down: neither can work).
@@ -668,8 +738,11 @@ const reminder =
     }[why];
     let end: [string, string] = [" Elle s'affichera si DMS est revenu d'ici là.", ' It shows if DMS is back by then.'];
     const s = why === 'down' ? end : await sands(call, why, t?.plugin ?? t?.target ?? SANDS);
-    if (s !== true) end = s;
-    else {
+    // no Sands yet: the reminder waits for it (movePending), unless it rings first
+    if (s !== true) {
+      end = s;
+      setPending([...pendingNow(), { unit, name, ends }]);
+    } else {
       const m = await moveIn(call, t?.target ?? SANDS, unit, ends, name);
       if (m.moved) {
         // to the minute, as one says it (the bar shows the seconds)

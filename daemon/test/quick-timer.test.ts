@@ -1,9 +1,11 @@
 // Timers without a model: the phrasings in French and English, the call each one makes to the one timer plugin the
 // guides know (Sands), what BMO says from its answer and the state read back, and the reminder when there is none.
 import assert from 'node:assert/strict';
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Guides, TargetGuide } from '../../shared/guides.ts';
-import { type Call, durationOf, matchQuick, numberOf, setGuides } from '../src/quick.ts';
+import { type Call, durationOf, matchQuick, movePending, numberOf, pendingNow, setGuides } from '../src/quick.ts';
 
 const SANDS: TargetGuide = {
   target: 'smartTimer',
@@ -279,7 +281,9 @@ test('no timer plugin, Sands off, DMS down: a reminder from systemd (the card sh
 
 // A PC with no Sands running: the user's systemd timers and Sands as they answer. Sands comes once installed or turned
 // on (`late`: its first answers say no target, a plugin just loaded); the card takes `card` ms of the clock
-function pc(o: { card?: number; late?: number; refuse?: string; hidden?: boolean; stuck?: boolean } = {}) {
+function pc(
+  o: { card?: number; late?: number; refuse?: string; hidden?: boolean; stuck?: boolean; deny?: boolean } = {},
+) {
   const units = new Map<string, number>();
   const timers: T[] = [];
   const calls: string[] = [];
@@ -299,12 +303,15 @@ function pc(o: { card?: number; late?: number; refuse?: string; hidden?: boolean
         units.set(run[1], Number(run[2]));
         return { ok: true, text: `Running timer as unit: ${run[1]}.timer` };
       }
+      const active = c.match(/^systemctl --user is-active (bmo-timer-\w+)\.timer$/);
+      if (active) return units.has(active[1]) ? { ok: true, text: 'active' } : { ok: false, text: 'inactive' };
       const stop = c.match(/^systemctl --user stop (bmo-timer-\w+)\.timer$/);
       return stop && !o.stuck && units.delete(stop[1]) ? { ok: true, text: 'ok' } : { ok: false, text: 'failed' };
     }
     const fn = String(a.function);
     calls.push(`${a.target} ${fn}${fn === 'start' ? ` ${(a.args as string[])[0]}` : ''}`);
     if (a.target === 'plugins') {
+      if (o.deny) return { ok: false, text: 'Denied by the user.' };
       now += o.card ?? 0;
       here = true;
       return { ok: true, text: 'Installed and on.' };
@@ -320,7 +327,11 @@ function pc(o: { card?: number; late?: number; refuse?: string; hidden?: boolean
     if (secs && !o.hidden) timers.push({ label, phase: 'running', remaining: secs, total: secs });
     return { ok: true, text: `Started: ${label}\n\nRead back with status: ${status(timers)}` };
   };
-  return { units, timers, calls, call };
+  // Sands installed by hand, out of any chat
+  const arrive = () => {
+    here = true;
+  };
+  return { units, timers, calls, call, arrive };
 }
 let now = 0;
 async function onPc(text: string, p: ReturnType<typeof pc>) {
@@ -402,6 +413,62 @@ test('Sands installed or turned on while the reminder waits: the timer moves int
     out?.screen,
     'Sands est rallumé et ton minuteur y est passé : il reste 1 h 30 pour le rôti. Le rappel de secours est annulé.',
   );
+});
+
+test('Sands installed later from DMS settings: the waiting reminder moves into it, with no chat; the gone one does not', async () => {
+  setGuides(() => guides());
+  // the reminders the tests before left waiting
+  rmSync(join(String(process.env.XDG_DATA_HOME), 'heybmo', 'reminders.json'), { force: true });
+  const logs: string[] = [];
+  try {
+    // the Sands card said no: the reminder waits for it
+    const p = pc({ deny: true });
+    let out = await onPc('mets un minuteur de 30 minutes pour les lasagnes', p);
+    assert.equal(out?.screen, "Pas de plugin minuteur : je t'envoie une notification dans 30 min pour les lasagnes.");
+    const unit = [...p.units.keys()][0];
+    assert.deepEqual(
+      pendingNow().map((x) => [x.unit, x.name]),
+      [[unit, 'lasagnes']],
+    );
+    // a reminder the model made itself (run_shell systemd-run): never kept, never moved
+    p.units.set('bmo-timer-model1', 600);
+    // no timer plugin yet, or one still off: nothing tried, it still waits
+    await movePending(p.call, (l) => logs.push(l));
+    setGuides(() => guides({ ...SANDS, live: false }));
+    await movePending(p.call, (l) => logs.push(l));
+    assert.equal(pendingNow().length, 1);
+    assert.equal(p.calls.length, 2);
+    // Sands came: the guides see it, the reminder moves with the same checks, the systemd timer stops
+    setGuides(() => guides(SANDS));
+    p.arrive();
+    await movePending(p.call, (l) => logs.push(l));
+    assert.deepEqual(p.calls.slice(2, 3), ['systemctl --user is-active']);
+    assert.match(p.calls[3], /^smartTimer start (29 min 5\d s|30 min) lasagnes$/);
+    assert.deepEqual(p.calls.slice(4), ['systemctl --user stop']);
+    assert.deepEqual([...p.units.keys()], ['bmo-timer-model1']);
+    assert.deepEqual(
+      p.timers.map((t) => t.label),
+      ['Lasagnes'],
+    );
+    assert.equal(pendingNow().length, 0);
+    assert.match(
+      logs.at(-1) ?? '',
+      new RegExp(`^bmo: reminder ${unit} \\(lasagnes\\): moved into smartTimer, 1[78]\\d\\d s left$`),
+    );
+    // one stopped by the user meanwhile: nothing started; one try each, then the file forgets it
+    setGuides(() => guides());
+    const q = pc({ deny: true });
+    out = await onPc('minuteur 10 min', q);
+    q.units.clear();
+    setGuides(() => guides(SANDS));
+    q.arrive();
+    await movePending(q.call, (l) => logs.push(l));
+    assert.deepEqual(q.calls.slice(2), ['systemctl --user is-active']);
+    assert.match(logs.at(-1) ?? '', /: gone, nothing to move$/);
+    assert.equal(pendingNow().length, 0);
+  } finally {
+    setGuides(() => guides(SANDS));
+  }
 });
 
 test("no guides yet (the daemon's first ones are being made): the model reads DMS itself, never a reminder", async () => {
