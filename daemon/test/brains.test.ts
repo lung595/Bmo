@@ -268,9 +268,13 @@ test('local models: a tools probe once, kept; models.dev prices from its cache w
   });
   await new Promise<void>((r) => dev.listen(0, '127.0.0.1', () => r()));
   const devUrl = `http://127.0.0.1:${(dev.address() as any).port}/api.json`;
+  // a rate limit first: nothing is kept, the next message asks again
+  let tinyProbes = 0;
   oa.script((req) =>
     !req.body.stream && req.body.model === 'tiny'
-      ? { status: 400, error: 'tiny does not support tools' }
+      ? tinyProbes++
+        ? { status: 400, error: 'tiny does not support tools' }
+        : { status: 429, error: 'slow down' }
       : { text: ['ok'] },
   );
   const d = await startDaemon({ extra: { BMO_MODELS_DEV_URL: devUrl } });
@@ -285,7 +289,7 @@ test('local models: a tools probe once, kept; models.dev prices from its cache w
     c.send({ type: 'say', text: 'b' });
     await c.next('done');
     const probes = oa.seen.filter((s) => s.body && !s.body.stream && s.body.model === 'tiny');
-    assert.equal(probes.length, 1);
+    assert.equal(probes.length, 2);
     assert.equal(streamed(oa).at(-1)!.body.tools, undefined);
     // the menu learnt it at the first message
     const probedConfig = c.evs.filter((e) => e.type === 'config').at(-1);

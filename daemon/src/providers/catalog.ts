@@ -181,8 +181,9 @@ export class Catalog {
         }),
         signal: AbortSignal.timeout(60000),
       });
-      await r.text().catch(() => '');
-      if (r.status >= 500 || r.status === 401 || r.status === 403 || r.status === 404) return null;
+      const said = await r.text().catch(() => '');
+      // only a refusal of the tools is kept: a 429, a 5xx or a model still loading says nothing about them
+      if (!r.ok && !([400, 422].includes(r.status) && /tool/i.test(said))) return null;
       ok = r.ok;
     } catch {
       return null;
