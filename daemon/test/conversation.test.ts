@@ -290,7 +290,8 @@ test('a reply cut short is kept: the daemon stopped mid-reply, or claude died', 
   c.on().delta('une ');
   c.on().exit('claude quit (1)');
   // written within half a second
-  await new Promise((r) => setTimeout(r, 700));
+  for (let i = 0; i < 200 && (await loadHistory(f))?.history.at(-1)?.text !== 'une'; i++)
+    await new Promise((r) => setTimeout(r, 25));
   const h2 = (await loadHistory(f))!.history;
   assert.deepEqual([h2.at(-1)!.text, h2.at(-1)!.interrupted], ['une', true]);
   assert.deepEqual(c.evs.at(-1), { type: 'error', message: 'claude quit (1)', fix: 'settings' });

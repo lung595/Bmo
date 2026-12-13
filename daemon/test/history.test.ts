@@ -88,7 +88,17 @@ test('migration: a file of format 1 is copied aside, then split into conversatio
   assert.equal((await readdir(dir)).filter((n) => n.startsWith('history.json.v1-')).length, 1);
 });
 
-// streams 'un ' then waits 400 ms before 'deux' and the result; logs its arguments
+// the history file once it holds what ok wants: the daemon writes it after the event that says so
+async function fileUntil(file: string, ok: (s: any) => boolean): Promise<any> {
+  for (let i = 0; i < 200; i++) {
+    const s = await readFile(file, 'utf8').then(JSON.parse, () => null);
+    if (s && ok(s)) return s;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error('history.json never matched');
+}
+
+// streams 'un ' then waits 400 ms (or for the GO file) before 'deux' and the result; logs its arguments
 const FAKE = `#!/usr/bin/env node
 require('fs').appendFileSync(process.env.ARGS_LOG, JSON.stringify(process.argv.slice(2)) + '\\n');
 const out = (o) => console.log(JSON.stringify(o));
@@ -98,10 +108,14 @@ require('readline').createInterface({ input: process.stdin }).on('line', (l) => 
   out({ type: 'stream_event', event: { delta: { type: 'text_delta', text: 'un ' } } });
   // HANG: the reply never ends
   if (process.env.HANG) return;
-  setTimeout(() => {
+  const finish = () => {
     out({ type: 'stream_event', event: { delta: { type: 'text_delta', text: 'deux' } } });
     out({ type: 'result', result: 'un deux', total_cost_usd: 0.01, usage: { input_tokens: 1, output_tokens: 1 } });
-  }, 400);
+  };
+  // GO: the rest waits for that file, else 400 ms
+  const go = () => (require('fs').existsSync(process.env.GO) ? finish() : setTimeout(go, 10));
+  if (process.env.GO) go();
+  else setTimeout(finish, 400);
 });
 `;
 
@@ -119,6 +133,7 @@ test('a surface that reconnects mid-reply gets it; a restarted daemon reloads an
     BMO_MODELS_DEV_URL: 'http://127.0.0.1:9/none',
     BMO_HISTORY: join(dir, 'history.json'),
     ARGS_LOG: join(dir, 'args'),
+    GO: join(dir, 'go'),
   };
   const daemon = async () => {
     const d = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], {
@@ -155,6 +170,7 @@ test('a surface that reconnects mid-reply gets it; a restarted daemon reloads an
     const win = open();
     const h = await win.next('history');
     assert.deepEqual([h.messages.map((m: any) => m.text), h.busy, h.reply], [['compte'], true, 'un ']);
+    await writeFile(join(dir, 'go'), '');
     assert.equal((await win.next('done')).text, 'un deux');
     win.c.end();
     // the daemon quits (idle, a restart, a reboot): the file stays and the next one reloads it
@@ -256,7 +272,8 @@ test('a daemon killed mid-reply: what streamed comes back, marked interrupted; d
     a.say({ type: 'say', text: 'raconte' });
     const at = (await a.next('user')).at;
     await a.next('delta');
-    await new Promise((r) => setTimeout(r, 700));
+    // the reply so far is written (half a second after it changed)
+    await fileUntil(file, (s) => s.reply?.text === 'un ');
     // no time to save anything: SIGKILL
     d.kill('SIGKILL');
     await new Promise((r) => d.on('exit', r));
@@ -275,14 +292,14 @@ test('a daemon killed mid-reply: what streamed comes back, marked interrupted; d
     // the exchange goes, from the file at once
     b.say({ type: 'delete', at });
     assert.deepEqual(await b.next('deleted'), { type: 'deleted', at, busy: false });
-    const s = JSON.parse(await readFile(file, 'utf8'));
+    const s = await fileUntil(file, (s) => !s.history.length);
     assert.deepEqual([s.history, s.forget], [[], true]);
     assert.equal((await stat(file)).mode & 0o777, 0o600);
     b.say({ type: 'say', text: 'encore' });
     await b.next('delta');
     b.say({ type: 'clear' });
     assert.deepEqual((await b.next('history')).messages, []);
-    const s2 = JSON.parse(await readFile(file, 'utf8'));
+    const s2 = await fileUntil(file, (s) => !s.history.length && !s.reply);
     assert.deepEqual([s2.history, s2.reply, s2.turns], [[], undefined, 0]);
     b.c.end();
   } finally {
