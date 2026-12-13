@@ -403,7 +403,13 @@ once; BMO's own `bmo_settings` tool reads and changes the settings `CHOICES` lis
 its values comma-separated) through the plugin's IPC
 (`getSettings`, `setSetting`, which checks the value), after a card; and the model, one of the menu the daemon
 sends a chat that connects (`config`), saved in both stores: DMS's (`setModel`) first, then the daemon's
-`providers.json` (`set`). `Plugin.qml` binds the store's values into the
+`providers.json` (`set`). His shortcut is not in either store but in niri's config: `shared/shortcut.ts` reads every
+bind of `config.kdl` and its includes, and owns `~/.config/niri/heybmo.kdl` (one bind, `toggle`), which
+`config.kdl` includes (`include optional=true "heybmo.kdl"`). A new combo is refused when niri already binds it
+(the answer names that action), noted when an app uses it, then written atomically, checked with `niri validate`
+and put back as it was on a refusal; `config.kdl` only ever gets the include line, after a yes on the page's card.
+The pages reach it through the daemon (`shortcut` messages: `get`, `check`, `set`, `include`), `bmo_settings`
+calls it directly after its card, and the installer's first run writes Ctrl+Shift+B when there is no file yet. `Plugin.qml` binds the store's values into the
 chat (`connectChat()`): Motion into the face (`poseRate`, `comic`), the dictation language into `Client.lang`, the reply language and the
 model into `Client`, which tells the daemon with `set`. When the chat changes one of them (the language
 button, the model menu, BMO switching looks with bmo_act), it emits a request; the store saves it, and the
