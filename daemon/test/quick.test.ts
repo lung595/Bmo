@@ -66,7 +66,7 @@ test('the orders done without a model, in French and English, and the call each 
       'run_shell',
       { command: 'niri msg action focus-workspace 2', why: 'Switch to workspace 2.' },
     ],
-    ['passe le thème en sombre', 'run_shell', { command: 'dms ipc call theme dark', why: 'Switch the theme to dark.' }],
+    ['passe le thème en sombre', 'dms_ipc', { target: 'theme', function: 'dark', why: 'Switch the theme to dark.' }],
     [
       'connecte-toi au wifi Livebox-1234 avec le mot de passe soleil42',
       'wifi',

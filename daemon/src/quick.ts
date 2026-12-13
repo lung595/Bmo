@@ -4,6 +4,7 @@
 // else, or a value that cannot be found (no app by that name, two headsets), goes to the model. When something is
 // missing (which network, a gateway for a fixed address), BMO asks one short question and the model takes the
 // answer. On the brain bench such an order took 2.4 s and ~33k tokens through a model; here ~0.1 s and none.
+import { type Guides, isTimer, readGuides, type TargetGuide } from '../../shared/guides.ts';
 import type { Lang, Move, Widget } from '../../shared/protocol.ts';
 
 export type QuickLang = 'fr' | 'en';
@@ -217,7 +218,8 @@ const act = (move: Move, times: number): Act =>
     ['Ta-da!', 'There you go!', 'Did you see that?'],
     ['Ta-da!', 'Did you see that?', 'BMO is the best!'],
   ]);
-// niri's workspaces and DMS's theme: a fixed command, the gate decides as for any command
+// niri's workspaces: a fixed command, the gate decides as for any command; DMS's theme through dms_ipc (its answer
+// judged, the same gate)
 const workspace = (n: number): Act =>
   one('run_shell', { command: `niri msg action focus-workspace ${n}`, why: `Switch to workspace ${n}.` }, [
     [`Bureau ${n}.`, `Direction bureau ${n} !`, `Hop, bureau ${n} !`],
@@ -226,9 +228,10 @@ const workspace = (n: number): Act =>
   ]);
 const theme = (dark: boolean): Act =>
   one(
-    'run_shell',
+    'dms_ipc',
     {
-      command: `dms ipc call theme ${dark ? 'dark' : 'light'}`,
+      target: 'theme',
+      function: dark ? 'dark' : 'light',
       why: `Switch the theme to ${dark ? 'dark' : 'light'}.`,
     },
     dark
@@ -394,15 +397,452 @@ const widgetOf = (what: string): Act | null => {
   return name ? widget(name) : null;
 };
 
+// ── Timers: the one timer plugin the guides know (Sands' smartTimer), else a reminder from systemd ──
+
+// Numbers said in words, French and English (a timer's minutes and hours)
+const NUMBER_WORDS: Record<string, number> = Object.fromEntries([
+  ...'zero un deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze seize'
+    .split(' ')
+    .map((w, i) => [w, i]),
+  ...ONES.map((w, i) => [w, i]),
+  ['une', 1],
+  ['a', 1],
+  ['an', 1],
+  ['vingt', 20],
+  ['trente', 30],
+  ['quarante', 40],
+  ['cinquante', 50],
+  ['soixante', 60],
+  ...TENS.map((w, i) => [w, 20 + 10 * i]),
+]);
+const WORDS_RE = Object.keys(NUMBER_WORDS)
+  .sort((a, b) => b.length - a.length)
+  .join('|');
+// a number in digits or in words ("25", "vingt-cinq", "twenty five", "vingt et un")
+const NUM = `(?:\\d+(?:[.,]\\d+)?|(?:${WORDS_RE})(?:[- ](?:et[- ])?(?:${WORDS_RE}))?)`;
+export function numberOf(s: string): number | null {
+  const t = s.trim().toLowerCase().replace(',', '.');
+  if (/^\d+(\.\d+)?$/.test(t)) return Number(t);
+  let n = 0;
+  for (const w of t.split(/[- ]+/).filter((x) => x !== 'et' && x !== 'and')) {
+    if (!Object.hasOwn(NUMBER_WORDS, w)) return null;
+    n += NUMBER_WORDS[w];
+  }
+  return n;
+}
+
+// A duration said in an order ("30 min", "1h30", "trente minutes", "une demi-heure", "an hour and a half") and the
+// words around it (the label); null without one
+export function durationOf(text: string): { secs: number; rest: string } | null {
+  const t = text.toLowerCase().replace(/’/g, "'");
+  const H = '(?:h|heures?|hours?|hrs?)';
+  const M = '(?:min(?:ute)?s?|mn|m)';
+  const S = '(?:s|sec(?:onde|ond)?s?)';
+  const forms: [string, (m: string[]) => number][] = [
+    ['(?:une\\s+|1\\s+)?demi[- ]heure|half\\s+an\\s+hour', () => 1800],
+    ["(?:un\\s+|1\\s+)?quart\\s+d'\\s*heure|(?:a\\s+)?quarter\\s+of\\s+an\\s+hour", () => 900],
+    ['(?:an|one)\\s+hour\\s+and\\s+a\\s+half', () => 5400],
+    [`(${NUM})\\s*${H}\\s+(?:et|and)\\s+(?:demie?|a\\s+half)`, (m) => (numberOf(m[1]) ?? 0) * 3600 + 1800],
+    [
+      `(${NUM})\\s*${H}\\s*(\\d{1,2})?(?:\\s*${M})?(?![\\w'])`,
+      (m) => (numberOf(m[1]) ?? 0) * 3600 + Number(m[2] ?? 0) * 60,
+    ],
+    [
+      `(${NUM})\\s*${M}(?:\\s*(?:et\\s+|and\\s+)?(\\d{1,2})\\s*${S})?(?![\\w'])`,
+      (m) => (numberOf(m[1]) ?? 0) * 60 + Number(m[2] ?? 0),
+    ],
+    [`(${NUM})\\s*${S}(?![\\w'])`, (m) => numberOf(m[1]) ?? 0],
+  ];
+  for (const [re, secs] of forms) {
+    const m = t.match(new RegExp(`(?:^|\\s)(?:${re})`));
+    if (!m) continue;
+    const s = Math.round(secs([...m]));
+    if (!(s > 0)) return null;
+    const at = m.index ?? 0;
+    return { secs: s, rest: `${text.slice(0, at)} ${text.slice(at + m[0].length)}`.replace(/\s+/g, ' ').trim() };
+  }
+  return null;
+}
+
+// What is left of "pour les lasagnes de" once the little words around it go
+const label = (s: string) =>
+  s
+    .replace(/^(?:(?:pour|for|de|du|des|les|la|le|the|my|mes|mon|ma|of|on|sur|à|au)\s+|(?:d'|l')\s*)+/i, '')
+    .replace(/\s+(?:de|d'|pour|for|of)$/i, '')
+    .replace(/["«»]/g, '')
+    .trim();
+
+// "30 min", "1 h 30", "45 s"; in words for his voice
+const clock = (secs: number) => {
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = secs % 60;
+  if (h) return `${h} h${m ? ` ${String(m).padStart(2, '0')}` : ''}`;
+  if (m) return `${m} min${s ? ` ${s} s` : ''}`;
+  return `${s} s`;
+};
+const said = (secs: number) => {
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const unit = (n: number, w: string) => `${words(Math.min(n, 99))} ${w}${n === 1 ? '' : 's'}`;
+  return [h ? unit(h, 'hour') : '', m ? unit(m, 'minute') : '', !h && !m ? unit(secs, 'second') : '']
+    .filter(Boolean)
+    .join(' and ');
+};
+// what Sands' start reads, as its launcher does
+const startText = (secs: number) => {
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = secs % 60;
+  if (h) return `${h}h${m ? String(m).padStart(2, '0') : ''}`;
+  return m ? `${m} min${s ? ` ${s} s` : ''}` : `${s} s`;
+};
+// m:ss (or h:mm:ss) of a remaining time
+const left = (secs: number) => {
+  const h = Math.floor(secs / 3600);
+  const mm = String(Math.floor((secs % 3600) / 60)).padStart(h ? 2 : 1, '0');
+  return `${h ? `${h}:` : ''}${mm}:${String(secs % 60).padStart(2, '0')}`;
+};
+
+// the guides the timers read (tests give theirs)
+let guidesNow: () => Guides | null = () => readGuides();
+export const setGuides = (f: () => Guides | null): void => {
+  guidesNow = f;
+};
+// The one timer target of the guides (a running one first); null: none, a reminder instead; undefined: several, the
+// model asks which
+function timerTarget(): TargetGuide | null | undefined {
+  const all = Object.values(guidesNow()?.targets ?? {}).filter(isTimer);
+  const on = all.filter((t) => t.live !== false);
+  const list = on.length ? on : all;
+  return list.length === 1 ? list[0] : list.length ? undefined : null;
+}
+type Timer = { label: string; phase: string; remaining: number; total: number };
+// the timers a status answer shows (dms_ipc adds "Read back with status: {json}" after an action)
+const timersIn = (text: string): Timer[] | null => {
+  const j = text.match(/\{[\s\S]*\}/)?.[0];
+  try {
+    const t = j ? JSON.parse(j).timers : null;
+    return Array.isArray(t) ? t : null;
+  } catch {
+    return null;
+  }
+};
+
+// One call of the timer plugin; no r: no plugin (t null), several (t undefined), or it has no such function
+async function timerCall(
+  call: Call,
+  fn: string,
+  args: unknown[] = [],
+  why = '',
+): Promise<{ t: TargetGuide | null | undefined; r?: { ok: boolean; text: string } }> {
+  const t = timerTarget();
+  if (!t?.fns.some((f) => f.name === fn)) return { t };
+  return { t, r: await call('dms_ipc', { target: t.target, function: fn, args, why }) };
+}
+const plugOff = (text: string) => /is off or was removed|Target not found/i.test(text);
+const dmsDown = (text: string) => /DMS is not running/i.test(text);
+// the plugin's own answer, without the tool's FAILED and its guide
+const answer = (text: string) => text.replace(/^FAILED: /, '').split('\n')[0];
+
+// No timer plugin (or it is off, or DMS is down): a systemd timer of the user's sends a notification at the end.
+// run_shell shows the card (systemd-run is not a known safe command): the user sees what will run.
+const reminder =
+  (secs: number, name: string, shown: string, why: 'none' | 'off' | 'down'): Act =>
+  async (lang, call) => {
+    const title = name || (lang === 'fr' ? 'Minuteur' : 'Timer');
+    const body = lang === 'fr' ? `${clock(secs)} écoulées` : `${clock(secs)} are up`;
+    const q = (s: string) => `'${s.replace(/'/g, "'\\''")}'`;
+    const r = await call('run_shell', {
+      command: `systemd-run --user --unit=bmo-timer-${Date.now().toString(36)} --on-active=${secs}s --timer-property=AccuracySec=1s notify-send -u critical -a BMO ${q(title)} ${q(body)}`,
+      why: `A reminder in ${clock(secs)}: no timer plugin runs.`,
+    });
+    if (!r.ok) return failed(lang, r.text);
+    const fr = shown ? ` pour ${shown}` : '';
+    const en = shown ? ` for ${shown}` : '';
+    const head = {
+      none: ['Pas de plugin minuteur', 'No timer plugin'],
+      off: ['Sands est éteint', 'Sands is off'],
+      down: ['DMS ne tourne pas', 'DMS is not running'],
+    }[why];
+    const end = {
+      none: [' Pour un sablier qui coule, je peux installer Sands.', ' For a visible hourglass, I can install Sands.'],
+      off: [' Je peux le rallumer si tu veux.', ' I can turn it back on if you want.'],
+      down: [" Elle s'affichera si DMS est revenu d'ici là.", ' It shows if DMS is back by then.'],
+    }[why];
+    return pick(lang, [
+      `${head[0]} : je t'envoie une notification dans ${clock(secs)}${fr}.${end[0]}`,
+      `${head[1]}: I will send you a notification in ${clock(secs)}${en}.${end[1]}`,
+      `No hourglass here, so BMO will ping you in ${said(secs)}.`,
+    ]);
+  };
+
+// ordered: a verb said to start one ("mets un minuteur"); without one nor a duration it is not an order
+const timerStart = (what: string, ordered: boolean): Act | null => {
+  // a time of day ("à 18h", "at 6"), more numbers ("2 fois 10 min"): the model reads it
+  if (/(?:^|\s)(?:à|a|at|vers|until|jusqu'à|jusqu'a)\s+\d{1,2}\s*(?:h|:|pm|am|heures?)/i.test(what)) return null;
+  const d = durationOf(what);
+  if (!d && !ordered) return null;
+  const name = d ? label(d.rest) : '';
+  if (d && (/\d/.test(name) || d.secs > 100 * 3600)) return null;
+  return async (lang, call) => {
+    if (!d)
+      return pick(lang, ['Un minuteur de combien de temps ?', 'A timer for how long?', 'For how long? Tell BMO!']);
+    // the user's words around the name ("les lasagnes", "the pasta")
+    const shown = name
+      ? d.rest
+          .replace(/^(?:pour|for)\s+/i, '')
+          .replace(/["«»]/g, '')
+          .trim()
+      : '';
+    const why = `Start a ${clock(d.secs)} timer${name ? ` for ${name}` : ''}.`;
+    const { t, r } = await timerCall(call, 'start', [`${startText(d.secs)}${name ? ` ${name}` : ''}`], why);
+    if (t === undefined) return null;
+    if (!r) return reminder(d.secs, name, shown, 'none')(lang, call);
+    if (!r.ok && dmsDown(r.text)) return reminder(d.secs, name, shown, 'down')(lang, call);
+    if (!r.ok && plugOff(r.text)) return reminder(d.secs, name, shown, 'off')(lang, call);
+    if (!r.ok) return failed(lang, answer(r.text));
+    // started, and the state read back shows it running (Sands capitalises the label)
+    const timers = timersIn(r.text);
+    const mine = (x: Timer) =>
+      x.phase === 'running' && (x.label.toLowerCase() === name.toLowerCase() || Math.abs(x.total - d.secs) <= 1);
+    if (timers && !timers.some(mine))
+      return pick(lang, [
+        `Sands dit qu'il a démarré, mais je ne le vois pas dans ses minuteurs : ${answer(r.text)}`,
+        `Sands says it started, but I do not see it in its timers: ${answer(r.text)}`,
+        'Hmm, BMO cannot see the timer. It is on my screen.',
+      ]);
+    const fr = shown ? ` pour ${shown}` : '';
+    const en = shown ? ` for ${shown}` : '';
+    return pick(lang, [
+      [
+        `C'est parti : ${clock(d.secs)}${fr}.`,
+        `Minuteur lancé : ${clock(d.secs)}${fr}.`,
+        `Et hop, ${clock(d.secs)} au sablier${fr} !`,
+      ],
+      [
+        `Timer set: ${clock(d.secs)}${en}.`,
+        `Started: ${clock(d.secs)}${en}.`,
+        `The sand is falling: ${clock(d.secs)}${en}!`,
+      ],
+      [
+        `Timer set! ${said(d.secs)}.`,
+        `The sand is falling, ${said(d.secs)}!`,
+        `BMO is watching the hourglass, ${said(d.secs)}.`,
+      ],
+    ]);
+  };
+};
+
+// no timer running, or no timer plugin (several: the model asks which)
+const noTimer = (lang: QuickLang, t: TargetGuide | null | undefined): Said | null =>
+  t === undefined
+    ? null
+    : t
+      ? pick(lang, ['Aucun minuteur en cours.', 'No timer running.', 'There is no timer running.'])
+      : pick(lang, ['Pas de plugin minuteur ici.', 'No timer plugin here.', 'BMO has no hourglass here.']);
+
+const timerAdd = (amount: string, unit: string, minus: boolean): Act | null => {
+  const n0 = numberOf(amount);
+  if (n0 === null || !(n0 > 0)) return null;
+  const n = Math.round(n0 * (/^h/i.test(unit) ? 60 : 1)) * (minus ? -1 : 1);
+  return async (lang, call) => {
+    const { t, r } = await timerCall(
+      call,
+      'add',
+      [n],
+      `${n > 0 ? 'Add' : 'Take off'} ${Math.abs(n)} min on the timer.`,
+    );
+    if (!r) return noTimer(lang, t);
+    if (!r.ok && /^FAILED: (No timer|Aucun minuteur)/.test(r.text))
+      return pick(lang, [
+        `Aucun minuteur en cours, rien à ${minus ? 'raccourcir' : 'rallonger'}. Dis « minuteur ${Math.abs(n)} min » pour en lancer un.`,
+        `No timer running, nothing to change. Say "timer ${Math.abs(n)} min" to start one.`,
+        'There is no timer running.',
+      ]);
+    if (!r.ok && /Not changed|Pas changé/i.test(r.text))
+      return pick(lang, [
+        'Pas changé : un minuteur ne descend pas sous 0:10 et dure au plus 100 h.',
+        'Not changed: a timer never goes under 0:10 nor over 100 hours.',
+        'BMO cannot stretch the sand that far.',
+      ]);
+    if (!r.ok) return failed(lang, answer(r.text));
+    const now = timersIn(r.text)?.[0];
+    const sign = n > 0 ? '+' : '−';
+    return pick(lang, [
+      `${sign}${Math.abs(n)} min${now ? ` : il reste ${left(now.remaining)}` : ''}.`,
+      `${sign}${Math.abs(n)} min${now ? `: ${left(now.remaining)} left` : ''}.`,
+      `${words(Math.min(Math.abs(n), 99))} ${n > 0 ? 'more' : 'fewer'} minute${Math.abs(n) === 1 ? '' : 's'}!`,
+    ]);
+  };
+};
+
+// Stop: what rings first, else the next timer (Sands' own order); "stop the alarm" when nothing rings stops nothing
+const timerStop =
+  (alarm: boolean): Act =>
+  async (lang, call) => {
+    if (alarm) {
+      const s = await timerCall(call, 'status');
+      if (!s.r) return noTimer(lang, s.t);
+      if (s.r.ok && /"ringing":\s*false/.test(s.r.text))
+        return pick(lang, ['Rien ne sonne.', 'Nothing is ringing.', 'Nothing is ringing, all quiet.']);
+    }
+    const { t, r } = await timerCall(call, 'stop', [], alarm ? 'Stop the alarm.' : 'Cancel the next timer.');
+    if (!r) return noTimer(lang, t);
+    if (!r.ok && /No timer|Aucun minuteur/.test(r.text)) return noTimer(lang, t);
+    if (!r.ok) return failed(lang, answer(r.text));
+    if (/^Alarm stopped/i.test(r.text))
+      return pick(lang, ['Alarme arrêtée.', 'Alarm stopped.', ['Shh, the alarm is off.', 'Quiet now, alarm off.']]);
+    return pick(lang, [
+      'Minuteur annulé. Dis « remets le minuteur » dans les 5 s pour le récupérer.',
+      'Timer cancelled. Say "undo the timer" within 5 s to bring it back.',
+      'Timer cancelled.',
+    ]);
+  };
+
+// a call whose good answer needs no reading: these words; nothing: the words for "No timer" or "Nothing to undo"
+const timerPlain =
+  (fn: string, why: string, ok: Texts, nothing?: Texts): Act =>
+  async (lang, call) => {
+    const { t, r } = await timerCall(call, fn, [], why);
+    if (!r) return noTimer(lang, t);
+    if (!r.ok && /^FAILED: (No timer|Aucun minuteur|Nothing to undo|Rien à annuler)/.test(r.text))
+      return nothing ? pick(lang, nothing) : noTimer(lang, t);
+    return r.ok ? pick(lang, ok) : failed(lang, answer(r.text));
+  };
+const CLEARED: Texts = [
+  'Tous les minuteurs sont annulés.',
+  'Every timer is cancelled.',
+  'All the hourglasses are empty now.',
+];
+const PAUSED: Texts = ['Minuteur en pause.', 'Timer paused.', 'The sand stopped falling.'];
+const RESUMED: Texts = ['Le minuteur repart.', 'Timer running again.', 'The sand falls again.'];
+const UNDONE: Texts = ['Minuteur rétabli.', 'Timer restored.', 'The timer is back!'];
+const TOO_LATE: Texts = [
+  'Trop tard : un minuteur arrêté ne revient que dans les 5 s.',
+  'Too late: a stopped timer comes back only within 5 s.',
+  'Too late, the sand is gone.',
+];
+
+const timerSnooze = (amount?: string): Act | null => {
+  const n = amount ? numberOf(amount) : 0;
+  if (n === null) return null;
+  return async (lang, call) => {
+    const { t, r } = await timerCall(call, 'snooze', [n], 'Snooze the ringing timer.');
+    if (!r) return noTimer(lang, t);
+    if (!r.ok && /nothing is ringing/i.test(r.text))
+      return pick(lang, ['Rien ne sonne.', 'Nothing is ringing.', 'Nothing is ringing.']);
+    if (!r.ok) return failed(lang, answer(r.text));
+    const m = Number(r.text.match(/"minutes":\s*(\d+)/)?.[1] ?? n) || 5;
+    return pick(lang, [`Alarme repoussée de ${m} min.`, `Snoozed for ${m} min.`, `Snoozed! ${said(m * 60)} more.`]);
+  };
+};
+
+// What is left: named, the order said "timer"; about, what it asked about ("pour les lasagnes"). Without either, or
+// about something no timer is named after, the model answers (a download, the battery)
+const timerStatus =
+  (named: boolean, about = ''): Act =>
+  async (lang, call) => {
+    const { t, r } = await timerCall(call, 'status', [], 'How long the timers have left.');
+    if (!r) return named ? noTimer(lang, t) : null;
+    if (!r.ok) return failed(lang, answer(r.text));
+    const all = timersIn(r.text);
+    if (!all) return null;
+    const asked = label(about).toLowerCase();
+    const list = asked ? all.filter((x) => x.label.toLowerCase().includes(asked)) : all;
+    if (!list.length) return named && !asked ? noTimer(lang, t) : null;
+    const one = (x: Timer, fr: boolean) =>
+      x.phase === 'ringing'
+        ? `${x.label} ${fr ? 'sonne !' : 'is ringing!'}`
+        : `${fr ? 'il reste ' : ''}${left(x.remaining)}${fr ? ' pour' : ' left for'} ${x.label}${x.phase === 'paused' ? (fr ? ' (en pause)' : ' (paused)') : ''}`;
+    const up = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}${/[!?.]$/.test(s) ? '' : '.'}`;
+    const next = list.find((x) => x.phase !== 'ringing') ?? list[0];
+    return pick(lang, [
+      up(list.map((x) => one(x, true)).join(' ; ')),
+      up(list.map((x) => one(x, false)).join('; ')),
+      next.phase === 'ringing'
+        ? 'The timer is ringing!'
+        : `${said(Math.max(60, Math.round(next.remaining / 60) * 60))} left on the timer.`,
+    ]);
+  };
+
+const TIMER = '(?:minuteur|minuterie|timer|chrono|compte\\s+[aà]\\s+rebours)';
+
 // ── The phrasings ──
 
 const IP = '((?:\\d{1,3}\\.){3}\\d{1,3})';
 const OFF_FR = /^(coupe|d[eé]sactive|[eé]teins|arr[eê]te|ferme|enl[eè]ve)/i;
-type Rule = [QuickLang, RegExp, (m: RegExpMatchArray) => Act | null];
-const R = (lang: QuickLang, re: string, make: Rule[2]): Rule => [lang, new RegExp(`^(?:${re})$`, 'iu'), make];
+// ask: a question mark does not send it to the model (how long a timer has left)
+type Rule = [QuickLang, RegExp, (m: RegExpMatchArray) => Act | null, boolean?];
+const R = (lang: QuickLang, re: string, make: Rule[2], ask = false): Rule => [
+  lang,
+  new RegExp(`^(?:${re})$`, 'iu'),
+  make,
+  ask,
+];
 const on = (s?: string) => /^(on|enable)$/i.test(s ?? '');
 
 const RULES: Rule[] = [
+  // Timers (the plugin the guides know, else a reminder): first, as their verbs are the apps' and the media's
+  R(
+    'fr',
+    `(r?ajoute|r?ajouter|enl[eè]ve|enlever|retire|retirer)\\s+(?:encore\\s+)?(${NUM})\\s*(minutes?|mins?|mn|heures?|h)(?:\\s+de\\s+plus)?(?:\\s+(?:au|du|sur\\s+le|[aà]\\s+mon|[aà]\\s+la|de\\s+mon)\\s+${TIMER})?`,
+    (m) => timerAdd(m[2], m[3], !/ajout/i.test(m[1])),
+  ),
+  R(
+    'en',
+    `(add|take\\s+off|remove)\\s+(${NUM})\\s+(?:more\\s+)?(minutes?|mins?|hours?)(?:\\s+(?:to|from|on)\\s+(?:the|my)\\s+timer)?`,
+    (m) => timerAdd(m[2], m[3], !/^add/i.test(m[1])),
+  ),
+  R('en', `(${NUM})\\s+more\\s+(minutes?|mins?|hours?)(?:\\s+on\\s+the\\s+timer)?`, (m) => timerAdd(m[1], m[2], false)),
+  R('fr', `(?:annule|arr[eê]te|supprime|efface|stoppe)\\s+tous\\s+les\\s+${TIMER}s`, () =>
+    timerPlain('clear', 'Cancel every timer.', CLEARED),
+  ),
+  R('en', '(?:cancel|clear|stop)\\s+all\\s+(?:the\\s+|my\\s+)?timers', () =>
+    timerPlain('clear', 'Cancel every timer.', CLEARED),
+  ),
+  R(
+    'fr',
+    `(?:arr[eê]te|stoppe|stop|annule|coupe|supprime|enl[eè]ve)\\s+(?:le\\s+|mon\\s+|ce\\s+|l')(${TIMER}|alarme|sonnerie|r[eé]veil)`,
+    (m) => timerStop(/alarme|sonnerie|r[eé]veil/i.test(m[1])),
+  ),
+  R('en', '(?:stop|cancel|kill|turn\\s+off)\\s+(?:the|my|this)\\s+(timer|countdown|alarm)', (m) =>
+    timerStop(/alarm/i.test(m[1])),
+  ),
+  R(
+    'fr',
+    `(?:mets\\s+(?:le|mon|les)\\s+${TIMER}s?\\s+en\\s+pause|(?:mets\\s+en\\s+)?pause\\s+(?:le|mon|les)\\s+${TIMER}s?)`,
+    () => timerPlain('pause', 'Pause the timers.', PAUSED),
+  ),
+  R('en', '(?:pause|freeze)\\s+(?:the|my)\\s+timers?', () => timerPlain('pause', 'Pause the timers.', PAUSED)),
+  R('fr', `(?:relance|reprends|red[eé]marre)\\s+(?:le|mon|les)\\s+${TIMER}s?`, () =>
+    timerPlain('resume', 'Resume the timers.', RESUMED),
+  ),
+  R('en', '(?:resume|unpause)\\s+(?:the|my)\\s+timers?', () => timerPlain('resume', 'Resume the timers.', RESUMED)),
+  R(
+    'fr',
+    `(?:annule\\s+l'arr[eê]t(?:\\s+du\\s+${TIMER})?|remets\\s+(?:le|mon)\\s+${TIMER}|ram[eè]ne\\s+(?:le|mon)\\s+${TIMER})`,
+    () => timerPlain('undo', 'Bring back the timer just cancelled.', UNDONE, TOO_LATE),
+  ),
+  R('en', '(?:undo\\s+(?:the\\s+)?timer|bring\\s+(?:back\\s+the\\s+timer|the\\s+timer\\s+back))', () =>
+    timerPlain('undo', 'Bring back the timer just cancelled.', UNDONE, TOO_LATE),
+  ),
+  R('fr', `(?:repousse|d[eé]cale)\\s+(?:l'alarme|le\\s+r[eé]veil)(?:\\s+(?:de\\s+)?(${NUM})\\s*min(?:utes?)?)?`, (m) =>
+    timerSnooze(m[1]),
+  ),
+  R('en', `snooze(?:\\s+(?:the\\s+alarm|it))?(?:\\s+(?:for\\s+)?(${NUM})\\s*min(?:utes?)?)?`, (m) => timerSnooze(m[1])),
+  R(
+    'fr',
+    `(?:il\\s+reste\\s+combien(?:\\s+de\\s+temps)?|combien\\s+de\\s+temps\\s+(?:il\\s+)?reste(?:-t-il)?|o[uù]\\s+en\\s+est\\s+(?:le|mon)\\s+${TIMER}|(?:le|mon)\\s+${TIMER}\\s+en\\s+est\\s+o[uù])(?:\\s+(?:au|du|sur\\s+le|pour|[aà]\\s+(?:mon|ton))\\s*(.+))?`,
+    (m) => timerStatus(new RegExp(TIMER, 'i').test(m[0]), m[1]),
+    true,
+  ),
+  R(
+    'en',
+    '(?:how\\s+(?:much\\s+time|long)\\s+(?:is\\s+)?left(?:\\s+on\\s+(?:the|my)\\s+(timer))?(?:\\s+for\\s+(.+))?|(timer)\\s+status)',
+    (m) => timerStatus(!!(m[1] ?? m[3]), m[2]),
+    true,
+  ),
   // Bluetooth and Wi-Fi on or off (off for Wi-Fi asks the user in the tool: it can cut BMO off)
   R(
     'fr',
@@ -492,6 +932,20 @@ const RULES: Rule[] = [
     'show\\s+(?:me\\s+)?(?:the\\s+)?(audio|sound|network|wi-?fi|bluetooth|screen|brightness|battery|power)\\s+(?:card|settings|controls)',
     (m) => widgetOf(m[1]),
   ),
+  // Starting one: last of the timers, as "mets le minuteur en pause" is not a timer named "en pause"
+  R(
+    'en',
+    `(?:(?:set|start|make|put)(?:\\s+me)?\\s+(?:a\\s+|an\\s+|the\\s+)?(?:timer|countdown)\\s+(?:for\\s+|of\\s+|on\\s+)?|(?:a\\s+|an\\s+|the\\s+)?(?:timer|countdown)\\s+(?:for|of)\\s+)(.+)`,
+    (m) => timerStart(m[1], true),
+  ),
+  R('en', '(?:set|start|make|put)(?:\\s+me)?\\s+(?:a|an)\\s+(.+?)\\s+(?:timer|countdown)(?:\\s+for\\s+(.+))?', (m) =>
+    timerStart(`${m[1]} ${m[2] ?? ''}`, true),
+  ),
+  R(
+    'fr',
+    `(?:(mets|met|mettre|lance|lancer|d[eé]marre|d[eé]marrer|programme|programmer|r[eè]gle|r[eé]gler|cr[eé]e|cr[eé]er|fais|faire|ajoute|ajouter)(?:-moi|\\s+moi)?\\s+)?(?:un|une|le|mon)?\\s*${TIMER}\\s+(?:de\\s+|d'|pour\\s+|sur\\s+)?(.+)`,
+    (m) => timerStart(m[2], !!m[1]),
+  ),
   // His moves
   R('fr', '(?:fais|fait)(?:-nous)?\\s+(?:une|un|des|(\\d)|)\\s*(.+?)(?:\\s+(\\d)\\s+fois)?', (m) =>
     moveOf(m[2], m[1] ?? m[3]),
@@ -563,13 +1017,17 @@ export function clean(text: string): string {
     .trim();
 }
 
-// The quick command a message is, or null for the model. A question ("?") is never one. reply: Settings › Reply
+// The quick command a message is, or null for the model. A question ("?") is never one, but how long a timer has
+// left. reply: Settings › Reply
 // language; auto writes in the language of the order. rand picks among a reply's lines.
 export function matchQuick(text: string, reply: Lang = 'auto', rand: () => number = Math.random): Quick | null {
   const t = clean(text);
-  if (!t || t.includes('?') || t.length > 120) return null;
-  for (const [said, re, make] of RULES) {
-    const m = t.match(re);
+  if (!t || t.length > 120) return null;
+  const question = t.includes('?');
+  for (const [said, re, make, ask] of RULES) {
+    // a question goes to the model, but for the few orders that are one (how long a timer has left)
+    if (question && !ask) continue;
+    const m = (ask ? t.replace(/\s*\?+$/, '') : t).match(re);
     const run = m ? make(m) : null;
     if (!run) continue;
     const lang = reply === 'auto' ? said : reply;
