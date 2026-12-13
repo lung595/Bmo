@@ -41,6 +41,8 @@ export type Fake = {
   engine: { ok: boolean };
   // what the next root command does: 0 installs the packages, else its exit code and output
   sys: { code: number; out: string }[];
+  // what dnf's dry run of a removal prints
+  dry: string;
   dl: (
     url: string,
     file: string,
@@ -69,6 +71,7 @@ export async function fake(o: { found?: string[]; hw?: Hardware; data?: string }
     firstRuns: 0,
     engine: { ok: false },
     sys: [] as { code: number; out: string }[],
+    dry: '',
     dl: async (_url: string, file: string) => {
       await mkdir(dirname(file), { recursive: true });
       await writeFile(file, 'x');
@@ -81,6 +84,7 @@ export async function fake(o: { found?: string[]; hw?: Hardware; data?: string }
       await mkdir(dirname(p), { recursive: true });
       await writeFile(p, '');
     };
+    if (argv.includes('--assumeno')) return { code: 1, out: f.dry };
     if (argv[0] === 'pkexec') {
       const r = f.sys.shift() ?? { code: 0, out: '' };
       ro.line?.('Installing…');

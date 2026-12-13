@@ -11,7 +11,16 @@ import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import type { InstallState } from '../../shared/protocol.ts';
-import { copyLine, effective, ITEMS, installArgv, nameFor, removeArgv, sudoLine } from '../src/install/catalog.ts';
+import {
+  copyLine,
+  dependents,
+  effective,
+  ITEMS,
+  installArgv,
+  nameFor,
+  removeArgv,
+  sudoLine,
+} from '../src/install/catalog.ts';
 import { found, net, osName, power, probe } from '../src/install/detect.ts';
 import { type Runner, stepError, sysError } from '../src/install/installer.ts';
 import { closure, plan, things, type View } from '../src/install/plan.ts';
@@ -575,6 +584,41 @@ test('removing: the light voice takes the expressive one; packages only when BMO
   assert.equal(row(s, 'engine').status, 'missing');
   assert.ok(existsSync(join(f.data, 'history.json')), 'his conversations stay');
   assert.ok(existsSync(join(f.data, 'install.json')), 'and his settings');
+});
+
+test('removing: packages that need the ones BMO installed keep him from removing anything', async () => {
+  const f = await fake();
+  await f.inst.start(['build']);
+  await settle(f);
+  f.dry = [
+    'Package   Arch   Version   Repository   Size',
+    'Removing:',
+    ' make     x86_64 1:4.4.1   fedora       1.8 MiB',
+    'Removing dependent packages:',
+    ' akmod-nvidia x86_64 3:620 <unknown> 100 KiB',
+    ' kernel-devel x86_64 0:7.3 updates   250 MiB',
+    ' kernel-devel x86_64 0:7.4 updates   250 MiB',
+    'Removing unused dependencies:',
+    ' akmods   noarch 0:0.6.2   fedora      65 KiB',
+    '',
+  ].join('\n');
+  await f.inst.remove(['build']);
+  const s = await f.inst.state();
+  assert.ok(
+    f.ran.some(
+      (a) => a.join(' ') === 'dnf remove --assumeno cmake make gcc-c++ glslc vulkan-loader-devel vulkan-tools',
+    ),
+  );
+  assert.ok(!roots(f).some((l) => l.includes('remove')), 'no removal as root');
+  assert.match(s.sysErr?.detail ?? '', /akmod-nvidia, kernel-devel,/);
+  assert.doesNotMatch(s.sysErr?.detail ?? '', /akmods/);
+  assert.equal(row(s, 'build').status, 'ok');
+  // apt-get's simulation: every Remv line that is not a named package
+  assert.deepEqual(dependents('apt-get', 'Remv make [4.3]\nRemv dkms [3.0]\nRemv nvidia-dkms:amd64 [5]\n', ['make']), [
+    'dkms',
+    'nvidia-dkms',
+  ]);
+  assert.deepEqual(dependents('dnf', 'Removing:\n playerctl x86_64 2.4\n', ['playerctl']), []);
 });
 
 test('the expressive voice: its venv, its weights, and the takes heyBMO ships', async () => {

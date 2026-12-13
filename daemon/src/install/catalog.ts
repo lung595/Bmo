@@ -245,6 +245,32 @@ const REMOVES: Record<Manager, string[]> = {
 };
 export const installArgv = (mgr: Manager, names: string[]) => ['pkexec', ...HEADS[mgr], ...unique(names)];
 export const removeArgv = (mgr: Manager, names: string[]) => ['pkexec', ...REMOVES[mgr], ...unique(names)];
+// A removal's dry run, as the user: dnf and apt-get also remove every package that needs the named ones, and -y
+// takes that without asking. BMO removes nothing then. pacman -R refuses by itself; zypper is not offered a remove
+const CHECKS: Partial<Record<Manager, string[]>> = {
+  dnf: ['dnf', 'remove', '--assumeno'],
+  'apt-get': ['apt-get', '-s', 'remove'],
+};
+export const removeCheckArgv = (mgr: Manager, names: string[]) => {
+  const c = CHECKS[mgr];
+  return c ? [...c, ...unique(names)] : null;
+};
+// The packages a dry run would remove besides the named ones
+export function dependents(mgr: Manager, out: string, names: string[]): string[] {
+  if (mgr === 'apt-get')
+    return unique([...out.matchAll(/^Remv (\S+)/gm)].map((m) => m[1].replace(/:.*$/, ''))).filter(
+      (n) => !names.includes(n),
+    );
+  const m = /^Removing dependent packages:\n((?:[ \t]+\S.*\n?)*)/m.exec(out);
+  return m
+    ? unique(
+        m[1]
+          .trim()
+          .split('\n')
+          .map((l) => l.trim().split(/\s+/)[0]),
+      )
+    : [];
+}
 // An atomic system (Silverblue, Bazzite…) or no manager BMO knows: the line to copy; BMO runs nothing as root there
 export const copyLine = (mgr: Manager | 'rpm-ostree' | '', names: string[]) =>
   mgr === 'rpm-ostree'

@@ -23,6 +23,7 @@ import type {
 import { download as fetchFile } from '../local/download.ts';
 import {
   CLAUDE_SETUP,
+  dependents,
   type Effective,
   effective,
   FILES,
@@ -31,6 +32,7 @@ import {
   type Manager,
   nameFor,
   removeArgv,
+  removeCheckArgv,
   sudoLine,
 } from './catalog.ts';
 import type { Power, Probe } from './detect.ts';
@@ -343,7 +345,14 @@ export class Installer {
       big: !!i.big,
       version: i.version ?? '',
       pkgs: (i.pkgs ?? []).map((p) => nameFor(mgr, p)),
-      remove: status !== 'ok' ? 'no' : i.kind === 'user' && this.ownFiles(id) ? 'user' : mine ? 'sys' : 'no',
+      remove:
+        status !== 'ok'
+          ? 'no'
+          : i.kind === 'user' && this.ownFiles(id)
+            ? 'user'
+            : mine && mgr !== 'zypper'
+              ? 'sys'
+              : 'no',
       removeCmd:
         mine && pc.manager ? removeArgv(pc.manager, packagesOf([id], pc.manager, this.view(pc))).join(' ') : '',
     };
@@ -672,7 +681,23 @@ export class Installer {
     }
     const mgr = this.manager(pc);
     if (sys.length && mgr) {
-      const argv = removeArgv(mgr, packagesOf(sys, mgr, this.view(pc)));
+      const names = packagesOf(sys, mgr, this.view(pc));
+      const argv = removeArgv(mgr, names);
+      const check = removeCheckArgv(mgr, names);
+      const dry = check ? await this.run(check, { env: { LC_ALL: 'C' } }) : null;
+      const extra = dry ? dependents(mgr, dry.out, names) : [];
+      if (extra.length) {
+        this.sysErr = {
+          kind: 'other',
+          bin: mgr,
+          detail: `${mgr} would also remove ${extra.join(', ')}, which need these packages. BMO leaves them all installed.`,
+          ids: sys,
+          cmd: argv.join(' '),
+          others: [],
+        };
+        await this.probe(true);
+        return;
+      }
       this.job = {
         id: '_sys',
         ids: sys,
