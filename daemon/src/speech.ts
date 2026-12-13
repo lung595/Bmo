@@ -417,16 +417,23 @@ export class Speaker {
     this.broadcast({ type: 'speaking', on: true });
     // the clip's mouth: its phonemes, timed on the recording itself, shipped beside it (<clip>.json,
     // scripts/mouth-marks.py), and its loudness (s16 mono)
-    try {
-      const { marks } = JSON.parse(readFileSync(file.replace(/\.wav$/, '.json'), 'utf8'));
-      const wav = readFileSync(file);
-      const pcm = wav.subarray(wav.indexOf('data') + 8);
-      const sr = wav.readUInt32LE(24);
-      const len = Math.round((pcm.length / 2 / sr) * 1000);
-      this.broadcast({ type: 'mouth', at: Date.now() + this.latency, shapes: visemes(marks, envelope(pcm, sr)), len });
-    } catch {
-      // a clip without marks: his mouth stays as it is
-    }
+    // a song (.flac) has none: sing() sends its own mouth
+    if (file.endsWith('.wav'))
+      try {
+        const { marks } = JSON.parse(readFileSync(file.replace(/\.wav$/, '.json'), 'utf8'));
+        const wav = readFileSync(file);
+        const pcm = wav.subarray(wav.indexOf('data') + 8);
+        const sr = wav.readUInt32LE(24);
+        const len = Math.round((pcm.length / 2 / sr) * 1000);
+        this.broadcast({
+          type: 'mouth',
+          at: Date.now() + this.latency,
+          shapes: visemes(marks, envelope(pcm, sr)),
+          len,
+        });
+      } catch {
+        // a clip without marks: his mouth stays as it is
+      }
     p.on('exit', () => {
       if (this.now !== u) return;
       this.now = null;
