@@ -148,7 +148,8 @@ Item {
         id: trailingBox
         // under the text when tight: in line with it, or from the row's edge when it is wider still
         x: !row.tight ? row.width - width - 16 : row.width - width - 16 >= texts.x ? texts.x : 16
-        y: row.tight ? texts.y + texts.height + 12 : (row.height - height) / 2
+        // centred, or level with the title when something shows under the text (M3's three-line items)
+        y: row.tight ? texts.y + texts.height + 12 : belowBox.height > 0 ? 12 : (row.height - height) / 2
         width: childrenRect.width
         height: childrenRect.height
         enabled: !row.soon

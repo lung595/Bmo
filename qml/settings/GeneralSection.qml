@@ -44,6 +44,9 @@ Column {
     }
     Group {
         title: "Shortcuts"
+        ShortcutKeys {
+            link: section.link
+        }
         SettingRow {
             settingKey: "shortcut"
             below: Choice {

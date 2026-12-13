@@ -35,7 +35,7 @@ test('French words find the English settings through the glossary, and say how',
     ['presse-papiers', 'clipboard', 'presse papiers → clipboard'],
     ['clé api', 'key', 'clé → key'],
     ['hiver', 'winterOutfit', 'hiver → winter'],
-    ['raccourci', 'shortcut', 'raccourci → shortcut'],
+    ['raccourci', 'shortcutKeys', 'raccourci → shortcut'],
     ['journal erreurs', 'logs', 'journal erreurs → logs'],
     ['effacer historique', 'history', 'historique → history'],
   ]) {

@@ -58,6 +58,19 @@ Item {
             }
         })
 
+    // Settings › General › Shortcuts (shared/shortcut.ts): BMO's combo in niri ("": none), whether niri's config
+    // includes his file, the default; the last combo checked ({combo, error, clash: {action, file}, apps}); why the
+    // last change failed; a change on its way
+    property var shortcut: ({
+            "combo": "",
+            "included": true,
+            "def": "Ctrl+Shift+B",
+            "known": false
+        })
+    property var shortcutCheck: null
+    property string shortcutError: ""
+    property bool shortcutBusy: false
+
     function send(message) {
         if (!socket.connected)
             return false;
@@ -150,6 +163,19 @@ Item {
             "type": "dictionary"
         }, change));
     }
+    // {action: "get"}, {action: "check", combo}, {action: "set", combo} or {action: "include"}
+    function shortcutDo(o) {
+        if (o.action === "check")
+            shortcutCheck = null;
+        if (o.action === "set" || o.action === "include") {
+            shortcutError = "";
+            shortcutBusy = true;
+        }
+        if (!send(Object.assign({
+            "type": "shortcut"
+        }, o)))
+            shortcutBusy = false;
+    }
     function toolsOf(provider, model) {
         return overrides[provider + "/" + model] ?? "auto";
     }
@@ -200,6 +226,17 @@ Item {
                 "words": ev.words ?? [],
                 "rules": ev.rules ?? []
             };
+        } else if (ev.type === "shortcut") {
+            shortcut = {
+                "combo": ev.combo ?? "",
+                "included": ev.included !== false,
+                "def": ev.def ?? "Ctrl+Shift+B",
+                "known": true
+            };
+            if (ev.check)
+                shortcutCheck = ev.check;
+            shortcutError = ev.error ?? "";
+            shortcutBusy = false;
         } else if (ev.type === "tested") {
             const t = Object.assign({}, tests);
             t[ev.provider] = {
@@ -209,6 +246,14 @@ Item {
             tests = t;
             mark(ev.provider, false);
         }
+    }
+
+    // a socket already up when the page is made (the tests' stub) says nothing of it
+    Component.onCompleted: {
+        if (socket.connected)
+            shortcutDo({
+                "action": "get"
+            });
     }
 
     readonly property string daemonDir: Qt.resolvedUrl("../../daemon/src").toString().replace(/^file:\/\//, "").replace(/\?.*$/, "")
@@ -226,6 +271,10 @@ Item {
                 retry.stop();
                 retry.tries = 0;
                 link.startTried = false;
+                // what niri has for BMO is read when a page connects, not sent to every chat
+                link.shortcutDo({
+                    "action": "get"
+                });
             } else
                 retry.start();
         }

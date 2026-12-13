@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import Quickshell
 import "../../qml/common"
 import "../../qml/settings"
 
@@ -224,6 +225,134 @@ Item {
             mouseClick(stage);
             verify(!stage.popped);
             service.savePluginData("heybmo", "thinkDance", "busy");
+        }
+
+        function test_11_the_shortcut_keys_change_check_note_and_include() {
+            const r = root.row(wide, "shortcutKeys");
+            verify(r, "the Shortcut row in General");
+            const link = root.find(wide, i => i.shortcutDo !== undefined);
+            const said = ev => link.handle(JSON.stringify(Object.assign({
+                    "type": "shortcut",
+                    "combo": "Mod+Shift+B",
+                    "included": true,
+                    "def": "Ctrl+Shift+B",
+                    "file": "/home/u/.config/niri/heybmo.kdl"
+                }, ev)));
+            // Object(): written is the stubs' own (test/qml/stubs), unknown to the real Quickshell qmllint reads
+            const written = () => Object(Quickshell).written;
+            const last = () => written()[written().length - 1];
+            // a page that connects asks what niri has
+            verify(written().some(m => m.type === "shortcut" && m.action === "get"));
+            said({});
+            for (const k of ["Super", "Shift", "B"])
+                verify(root.find(r, i => i.text === k && i.visible), k + " cap");
+            const change = root.named(r, "change");
+            const capture = root.named(r, "capture");
+            compare(change.label, "Change");
+            // Change takes the next keys; Esc cancels and the page stays open
+            mouseClick(change);
+            verify(capture.visible && capture.activeFocus);
+            compare(change.label, "Cancel");
+            test.shot(wide, "w-shortcut-capture");
+            const sent = written().length;
+            keyClick(Qt.Key_Escape);
+            verify(!r.capturing);
+            verify(!capture.visible);
+            compare(written().length, sent);
+            // a modifier alone waits; a combo goes to the daemon's check
+            mouseClick(change);
+            keyPress(Qt.Key_Control, Qt.ControlModifier);
+            keyRelease(Qt.Key_Control);
+            verify(r.capturing);
+            keyClick(Qt.Key_A, Qt.MetaModifier);
+            compare(JSON.stringify(last()), JSON.stringify({
+                "type": "shortcut",
+                "action": "check",
+                "combo": "Super+A"
+            }));
+            // niri's own: refused, its action named, nothing set
+            said({
+                "check": {
+                    "combo": "Super+A",
+                    "clash": {
+                        "action": "Control Center",
+                        "file": "dms/binds.kdl"
+                    },
+                    "apps": []
+                }
+            });
+            compare(root.named(r, "refused").text, "niri already uses Super+A: Control Center (dms/binds.kdl). Choose another, or change that one first.");
+            compare(last().action, "check");
+            test.shot(wide, "w-shortcut-clash");
+            // Backspace puts back the default: an app's shortcut too, so a note first, then Keep it
+            mouseClick(change);
+            keyClick(Qt.Key_Backspace);
+            compare(last().combo, "Ctrl+Shift+B");
+            said({
+                "check": {
+                    "combo": "Ctrl+Shift+B",
+                    "apps": ["Firefox and LibreWolf's bookmarks toolbar", "Chrome's bookmarks bar", "VS Code's build task"]
+                }
+            });
+            const note = root.named(r, "note");
+            verify(note.visible);
+            verify(root.find(note, i => i.text === "Ctrl+Shift+B is also Firefox and LibreWolf's bookmarks toolbar, Chrome's bookmarks bar and VS Code's build task. niri keeps the keys: there, it would open BMO instead."));
+            compare(root.named(r, "refused").text, "");
+            test.shot(wide, "w-shortcut-note");
+            mouseClick(root.named(r, "keep"));
+            compare(JSON.stringify(last()), JSON.stringify({
+                "type": "shortcut",
+                "action": "set",
+                "combo": "Ctrl+Shift+B"
+            }));
+            compare(change.label, "Saving…");
+            verify(!change.enabled);
+            said({
+                "combo": "Ctrl+Shift+B"
+            });
+            compare(change.label, "Change");
+            verify(!note.visible);
+            for (const k of ["Ctrl", "Shift", "B"])
+                verify(root.find(r, i => i.text === k && i.visible), k + " cap");
+            // a combo nothing uses is set at once; niri's refusal shows
+            mouseClick(change);
+            keyClick(Qt.Key_F9, Qt.MetaModifier | Qt.ShiftModifier);
+            compare(last().combo, "Super+Shift+F9");
+            said({
+                "combo": "Ctrl+Shift+B",
+                "check": {
+                    "combo": "Super+Shift+F9",
+                    "apps": []
+                }
+            });
+            compare(last().action, "set");
+            said({
+                "combo": "Ctrl+Shift+B",
+                "error": "niri refused it, put back as it was: invalid key: F9 (heybmo.kdl)"
+            });
+            compare(root.named(r, "refused").text, "niri refused it, put back as it was: invalid key: F9 (heybmo.kdl)");
+            // niri's config without the include line: the card shows the exact line, added on yes only
+            said({
+                "combo": "Ctrl+Shift+B",
+                "included": false
+            });
+            const card = root.named(r, "includeCard");
+            verify(card.visible);
+            verify(root.find(card, i => i.text === "include optional=true \"heybmo.kdl\""));
+            test.shot(wide, "w-shortcut-include");
+            mouseClick(root.named(r, "addLine"));
+            compare(JSON.stringify(last()), JSON.stringify({
+                "type": "shortcut",
+                "action": "include"
+            }));
+            said({
+                "combo": "Ctrl+Shift+B"
+            });
+            verify(!card.visible);
+            // the search finds it by its words, in French too
+            wide.find("raccourci");
+            compare(wide.results[0].id, "shortcutKeys");
+            wide.find("");
         }
 
         function test_9_the_rail_by_keyboard_one_tab_stop_arrows_and_enter() {

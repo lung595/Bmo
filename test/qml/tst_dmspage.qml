@@ -372,5 +372,57 @@ Item {
             wait(100);
             shot("dms-foot");
         }
+        function test_9_the_shortcut_keys_narrow_by_keyboard() {
+            sized(388);
+            const r = root.row(dms, "shortcutKeys");
+            verify(r, "the Shortcut row in General");
+            const link = root.find(dms, i => i.shortcutDo !== undefined);
+            link.handle(JSON.stringify({
+                "type": "shortcut",
+                "combo": "Mod+Shift+B",
+                "included": true,
+                "def": "Ctrl+Shift+B",
+                "file": "/home/u/.config/niri/heybmo.kdl"
+            }));
+            const change = root.named(r, "change");
+            const at = change.mapToItem(r, 0, 0);
+            verify(r.tight, "the caps and Change go under the text");
+            verify(at.x >= 0 && at.x + change.width <= r.width, "inside the row");
+            // Tab to Change, Space takes the keys, the combo goes to the check, the focus comes back to Change
+            change.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(Qt.Key_Space);
+            verify(r.capturing);
+            verify(root.named(r, "capture").activeFocus);
+            keyClick(Qt.Key_K, Qt.ControlModifier | Qt.AltModifier);
+            verify(!r.capturing);
+            compare(r.pending, "Ctrl+Alt+K");
+            verify(change.activeFocus);
+            link.handle(JSON.stringify({
+                "type": "shortcut",
+                "combo": "Mod+Shift+B",
+                "included": true,
+                "def": "Ctrl+Shift+B",
+                "check": {
+                    "combo": "Ctrl+Alt+K",
+                    "clash": {
+                        "action": "spawn kitty",
+                        "file": "dms/binds.kdl"
+                    },
+                    "apps": []
+                }
+            }));
+            verify(root.named(r, "refused").visible);
+            dms.open("general", "shortcutKeys");
+            wait(200);
+            shot("dms-narrow-shortcut");
+            // Esc while taking the keys cancels and keeps the page
+            keyClick(Qt.Key_Space);
+            verify(r.capturing);
+            keyClick(Qt.Key_Escape);
+            verify(!r.capturing);
+            verify(change.activeFocus);
+            compare(dms.visible, true);
+            sized(880);
+        }
     }
 }
