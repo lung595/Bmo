@@ -63,6 +63,11 @@ const withNow = (text: string, at: number, lang: Lang) => {
 // Tokens guessed from text when a server does not count them: about four characters each
 const guessTokens = (chars: number) => Math.ceil(chars / 4);
 const sameRef = (a: ModelRef, b: ModelRef) => a.provider === b.provider && a.model === b.model;
+// the exchanges whose question keep takes: each question and the replies that follow it
+const exchanges = (history: Message[], keep: (question: Message) => boolean): Message[] => {
+  let on = false;
+  return history.filter((m) => (on = m.role === 'user' ? keep(m) : on));
+};
 // The errors the settings can fix: a button next to the message opens them
 const FIXABLE = ['auth', 'model', 'down'];
 // A tool's failure the model can fix (a wrong call, an answer that did nothing); not the user's no or a category off
@@ -236,18 +241,23 @@ export class Conversation {
     this.stopper?.abort();
   }
 
+  // no turn running any more: what a turn holds is let go
+  private idle(): void {
+    this.stopper = null;
+    this.answering = null;
+    this.busy = false;
+    this.reply = '';
+    this.approvals.cmds = [];
+  }
+
   // The whole timeline goes, and the conversation with it, written at once; then every other copy of them
   // (copies.ts: claude's transcripts, the pictures pasted, the old history files...), once the brains have stopped
   // writing them. A message sent meanwhile waits for it. What BMO knows of the user stays.
   clear(): Promise<void> {
     this.hush();
     this.stopper?.abort();
-    this.stopper = null;
-    this.answering = null;
+    this.idle();
     this.history = [];
-    this.reply = '';
-    this.busy = false;
-    this.approvals.cmds = [];
     const reset = this.fresh();
     this.broadcast({ type: 'history', messages: [] });
     this.settle();
@@ -275,11 +285,7 @@ export class Conversation {
       // the brain forgets it once its turn has ended (turn())
       this.hush();
       this.stopper?.abort();
-      this.stopper = null;
-      this.answering = null;
-      this.busy = false;
-      this.reply = '';
-      this.approvals.cmds = [];
+      this.idle();
     } else if (current && !this.unseen.includes(at)) this.forgetExchange(at);
     this.broadcast({ type: 'deleted', at, busy: this.busy });
     if (running) this.settle();
@@ -463,7 +469,7 @@ export class Conversation {
   }
 
   private async turn(raw: string, images: unknown, look: unknown, dictated: boolean, big: boolean): Promise<void> {
-    let text = raw.trim();
+    const text = raw.trim();
     const { blocks, skipped } = await readImages(images);
     for (const p of skipped) this.broadcast({ type: 'error', message: `Picture skipped: ${p}` });
     if (!text && !blocks.length) return;
@@ -487,7 +493,7 @@ export class Conversation {
     const paths = n ? (images as unknown[]).filter((p): p is string => typeof p === 'string') : [];
     const session = this.session;
     // what another brain starts from: this conversation's exchanges so far
-    const context = this.conversationOf(this.history, session);
+    const context = exchanges(this.history, (u) => u.session === session);
     this.history.push({ role: 'user', text: shown, at, tools: [], session, ...(n ? { images: paths } : {}) });
     this.broadcast({ type: 'user', text: shown, at, session });
     const hey = heyFace(text, look, this.heyed);
@@ -501,14 +507,13 @@ export class Conversation {
       this.touched();
       return;
     }
-    text ||= '';
     this.busy = true;
     this.asked = at;
     this.reply = '';
     this.acted = false;
     this.calls = new Map();
     this.approvals.cmds = [];
-    this.speakTurn = this.voice === 'always' || (this.voice === 'dictation' && dictated);
+    this.speakTurn = this.wouldSpeak(dictated);
     if (this.speakTurn) this.speaker.warm();
     this.block = new SayFilter();
     this.sentences = new Sentences(8, 4);
@@ -540,8 +545,7 @@ export class Conversation {
         : null;
     const f = this.brains.settings.failover;
     const chain: ModelRef[] = routed && smallRef ? [smallRef, first] : [first];
-    if (f.on)
-      for (const r of f.chain) if (!chain.some((c) => c.provider === r.provider && c.model === r.model)) chain.push(r);
+    if (f.on) for (const r of f.chain) if (!chain.some((c) => sameRef(c, r))) chain.push(r);
     const failed: string[] = [];
     let last: BrainError | null = null;
     // the small model's PC call that failed: the turn goes on with the big one, which reads what happened
@@ -676,11 +680,7 @@ export class Conversation {
     // what he was saying ends with the sentences already sent
     if (this.utterance) this.speaker.end(this.utterance);
     this.utterance = '';
-    this.stopper = null;
-    this.busy = false;
-    this.answering = null;
-    this.reply = '';
-    this.approvals.cmds = [];
+    this.idle();
     this.persist();
     this.broadcast({
       type: 'error',
@@ -790,26 +790,10 @@ export class Conversation {
   // The quick commands this brain did not see, as a short note before the message, with what they did
   private quickNote(context: Message[]): string {
     const asked = new Set(this.unseen);
-    const mine: Message[] = [];
-    let keep = false;
-    for (const m of context) {
-      if (m.role === 'user') keep = asked.has(m.at);
-      if (keep) mine.push(m);
-    }
+    const mine = exchanges(context, (u) => asked.has(u.at));
     if (!mine.length) return '';
     const lines = withActions(mine).map((m) => `${m.role === 'user' ? 'User' : 'BMO'}: ${m.text}`);
     return `(Meanwhile BMO did these quick commands himself, without you:\n${lines.join('\n')})\n\n`;
-  }
-
-  // the timeline's messages of a conversation: its questions and the replies that follow them
-  private conversationOf(history: Message[], session: string): Message[] {
-    const out: Message[] = [];
-    let mine = false;
-    for (const m of history) {
-      if (m.role === 'user') mine = m.session === session;
-      if (mine) out.push(m);
-    }
-    return out;
   }
 
   // Every word of every brain's reply passes here, in order: the <say> block is said, the rest shown and saved
@@ -935,12 +919,8 @@ export class Conversation {
       this.history.push({ role: 'bmo', text, at: this.now(), stats, cmds, ...(by ? { by } : {}) });
     this.active = this.now();
     this.persist();
-    this.reply = '';
-    this.busy = false;
-    this.answering = null;
-    this.stopper = null;
+    this.idle();
     this.broadcast({ type: 'done', text, stats, cmds, ...(by ? { by } : {}) });
-    this.approvals.cmds = [];
     this.settle();
     this.touched();
   }
