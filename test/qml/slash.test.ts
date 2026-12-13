@@ -65,6 +65,9 @@ test('Enter runs a command or opens its choices, a choice runs with its setting;
     return [m, m!.items.find((i: any) => (i.name ?? i.value) === name)];
   };
   assert.deepEqual(pick(...at('/n', 'new')), { run: 'new', setting: '', value: '' });
+  // /model has no choices here: Enter opens the model menu (Chat.qml), Tab writes it
+  assert.deepEqual(pick(...at('/mo', 'model')), { run: 'model', setting: '', value: '' });
+  assert.deepEqual(tab(...at('/mo', 'model')), { text: '/model ' });
   assert.deepEqual(tab(...at('/n', 'new')), { text: '/new ' });
   assert.deepEqual(pick(...at('/la', 'lang')), { text: '/lang ' });
   assert.deepEqual(tab(...at('/la', 'lang')), { text: '/lang ' });
