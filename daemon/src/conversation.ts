@@ -9,6 +9,8 @@
 import { randomUUID } from 'node:crypto';
 import {
   type Cmd,
+  EXPRESSIVE_VOICES,
+  type ExpressiveVoice,
   type Lang,
   type Message,
   type ModelRef,
@@ -73,6 +75,7 @@ export class Conversation {
   private chatLang: Lang = 'fr';
   private voice: VoiceMode = 'dictation';
   private voiceEngine: VoiceEngine = 'auto';
+  private expressiveVoice: ExpressiveVoice = 'm3';
   busy = false;
   private reply = '';
   // the question being answered (its at), and the provider answering it
@@ -265,15 +268,19 @@ export class Conversation {
   // a chat that connects and says its settings) it waits for the reply's end; what changes nothing is ignored.
   // The voice changes at once, even during a reply, and the conversation goes on as it was.
   set(m: Record<string, unknown>): void {
-    const { voice, voiceEngine, ...rest } = m;
+    const { voice, voiceEngine, expressiveVoice, ...rest } = m;
     if (VOICE_MODES.includes(voice as VoiceMode) && voice !== this.voice) {
       this.voice = voice as VoiceMode;
       if (this.voice === 'off') this.hush();
       this.broadcast(this.config());
     }
-    if (VOICE_ENGINES.includes(voiceEngine as VoiceEngine) && voiceEngine !== this.voiceEngine) {
-      this.voiceEngine = voiceEngine as VoiceEngine;
-      this.speaker.setEngine(this.voiceEngine);
+    const engine = VOICE_ENGINES.includes(voiceEngine as VoiceEngine) && voiceEngine !== this.voiceEngine;
+    const ex =
+      EXPRESSIVE_VOICES.includes(expressiveVoice as ExpressiveVoice) && expressiveVoice !== this.expressiveVoice;
+    if (engine) this.voiceEngine = voiceEngine as VoiceEngine;
+    if (ex) this.expressiveVoice = expressiveVoice as ExpressiveVoice;
+    if (engine || ex) {
+      this.speaker.setEngine(this.voiceEngine, this.expressiveVoice);
       this.broadcast(this.config());
     }
     if (!['provider', 'model', 'fast', 'chatLang'].some((k) => k in rest)) return;
@@ -370,6 +377,7 @@ export class Conversation {
       speed: this.brains.settings.speed,
       voice: this.voice,
       voiceEngine: this.voiceEngine,
+      expressiveVoice: this.expressiveVoice,
       voiceReady: voiceReady(),
     };
   }

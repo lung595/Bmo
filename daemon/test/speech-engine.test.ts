@@ -6,16 +6,16 @@ import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import type { ServerEvent } from '../../shared/protocol.ts';
+import type { ExpressiveVoice, ServerEvent } from '../../shared/protocol.ts';
 import type { Machine } from '../src/speech.ts';
 
-// a worker: its pid on start, each say it gets (with its mood), one chunk per say; a file "crash": the expressive
-// one dies before it is ready
+// a worker: its pid (and the expressive voice it was given) on start, each say it gets (with its mood), one chunk
+// per say; a file "crash": the expressive one dies before it is ready
 const LETTERS = "[['b', 0, 0.06], ['o', 0.06, 0.1], [' ', 0.16, 0.2], ['m', 0.36, 0.06], ['e', 0.42, 0.08]]";
 const PHONEMES = "[['^', 0, 0.04], ['m', 0.04, 0.06], ['a', 0.1, 0.1], ['.', 0.2, 0.1]]";
 const worker = (name: string, sr: number, marks: string) => `#!/usr/bin/env node
 const fs = require('fs'), log = (s) => fs.appendFileSync(process.env.LOG_DIR + '/worker.log', s + '\\n');
-log('start ${name} ' + process.pid);
+log('start ${name} ' + process.pid + ' ' + (process.env.BMO_VOICE_EXPRESSIVE || ''));
 if ('${name}' === 'expressive' && fs.existsSync(process.env.LOG_DIR + '/crash')) process.exit(1);
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 out({ type: 'ready', sr: ${sr} });
@@ -78,8 +78,9 @@ const desk = (o: Partial<Machine> = {}): Machine => ({
   freeMb: () => 12000,
   ...o,
 });
-const lastPid = async (name: string) =>
-  Number((await lines('worker.log')).findLast((l) => l.startsWith(`start ${name}`))?.split(' ')[2]);
+const lastStart = async (name: string) =>
+  (await lines('worker.log')).findLast((l) => l.startsWith(`start ${name}`))?.split(' ') ?? [];
+const lastPid = async (name: string) => Number((await lastStart(name))[2]);
 
 test('the engine: light when asked, or when files, a CUDA GPU or AC power are missing; Auto wants free VRAM', () => {
   let asked = 0;
@@ -172,6 +173,25 @@ test('Settings › Voice engine and the battery swap the worker while he is quie
     s.add(id, 'On battery now.');
     s.end(id);
     await until(async () => (await lines('worker.log')).includes('light On battery now.'));
+  } finally {
+    s.close();
+  }
+});
+
+test('Settings › Expressive voice: the worker starts again with it, and one whose files are missing is light', async () => {
+  const s = new Speaker(() => {}, { machine: (v: ExpressiveVoice) => desk({ installed: v !== 'fish-bmo' }) });
+  try {
+    const started = (voice: string) => async () => (await lines('worker.log')).filter((l) => l.endsWith(` ${voice}`));
+    const before = (await started('m3')()).length;
+    s.warm();
+    await until(async () => (await started('m3')()).length > before);
+    const pid = await lastPid('expressive');
+    s.setEngine('auto', 'fish');
+    assert.equal(s.loaded, 'expressive');
+    await until(() => !alive(pid));
+    await until(async () => (await lastStart('expressive'))[3] === 'fish');
+    s.setEngine('auto', 'fish-bmo');
+    assert.equal(s.loaded, 'light', 'fish-bmo is not installed here');
   } finally {
     s.close();
   }

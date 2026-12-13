@@ -83,7 +83,7 @@ PluginSettings {
     SelectionSetting {
         settingKey: "voiceEngine"
         label: "Voice engine"
-        description: "Light: Piper, quick everywhere. Expressive: a livelier voice (Chatterbox) that needs a CUDA GPU, AC power and the expressive files (~/.local/share/heybmo/expressive); it loads when BMO shows with his voice on, uses about 4.5 GB of video memory, and lets it go after 10 minutes without a word. Auto: Expressive when the GPU has room, else Light. Without what it needs, he speaks with the light voice."
+        description: "Light: Piper, quick everywhere. Expressive: a livelier voice that needs a CUDA GPU, AC power and the expressive files (~/.local/share/heybmo/expressive); it loads when BMO shows with his voice on, uses 2 to 4 GB of video memory, and lets it go after 10 minutes without a word. Auto: Expressive when the GPU has room, else Light. Without what it needs, he speaks with the light voice."
         options: [
             {
                 "label": "Light",
@@ -99,6 +99,27 @@ PluginSettings {
             }
         ]
         defaultValue: Defaults.DEFAULTS.voiceEngine
+    }
+
+    SelectionSetting {
+        settingKey: "expressiveVoice"
+        label: "Expressive voice"
+        description: "What the expressive engine speaks with. M3: Chatterbox v3, follows the reply's mood. Fish: fish-speech 1.5 with the Fish Audio BMO voice. Fish: bmo.onnx: fish-speech 1.5 with the light voice's own timbre. Fish needs its files in the expressive folder (fish/)."
+        options: [
+            {
+                "label": "M3",
+                "value": "m3"
+            },
+            {
+                "label": "Fish: Fish voice",
+                "value": "fish"
+            },
+            {
+                "label": "Fish: bmo.onnx",
+                "value": "fish-bmo"
+            }
+        ]
+        defaultValue: Defaults.DEFAULTS.expressiveVoice
     }
 
     SelectionSetting {

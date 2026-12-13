@@ -60,6 +60,10 @@ export type VoiceMode = (typeof VOICE_MODES)[number];
 // files, a CUDA GPU, on AC power), or auto (the same, and only with enough free VRAM). Light when it cannot.
 export const VOICE_ENGINES = ['light', 'expressive', 'auto'] as const;
 export type VoiceEngine = (typeof VOICE_ENGINES)[number];
+// Settings › Expressive voice: Chatterbox multilingual v3 (m3), or fish-speech 1.5 cloning the Fish Audio BMO
+// voice's sample (fish) or bmo.onnx's own voice (fish-bmo)
+export const EXPRESSIVE_VOICES = ['m3', 'fish', 'fish-bmo'] as const;
+export type ExpressiveVoice = (typeof EXPRESSIVE_VOICES)[number];
 // His mouth shapes while he speaks: lips shut (m, b, p), open (a), round (o, u, w), wide (e, i and most
 // consonants), lower lip on the teeth (f, v), and at rest between phrases
 export const VISEMES = ['rest', 'closed', 'open', 'round', 'wide', 'fv'] as const;
@@ -261,7 +265,7 @@ export type ClientMessage =
   // the chat's /new: the next message starts a new conversation; the timeline stays
   | { type: 'new' }
   // another brain, speed or reply language: the next message resumes the conversation with it (during a reply,
-  // at its end). voice and voiceEngine apply at once, even during a reply
+  // at its end). voice, voiceEngine and expressiveVoice apply at once, even during a reply
   | {
       type: 'set';
       provider?: ProviderId;
@@ -270,6 +274,7 @@ export type ClientMessage =
       chatLang?: Lang;
       voice?: VoiceMode;
       voiceEngine?: VoiceEngine;
+      expressiveVoice?: ExpressiveVoice;
     }
   // stop the reply that streams (and his voice): what came so far stays
   | { type: 'abort' }
@@ -368,7 +373,8 @@ export type ServerEvent =
   | { type: 'history'; messages: Message[]; busy?: boolean; reply?: string; cmds?: Cmd[] }
   // the brain and its settings; models: the chat's menu (the pinned models and the current one, grouped by
   // provider in PROVIDERS order); pins: the pinned ones; tools: the current model can use the PC tools;
-  // voiceReady: Piper is installed (scripts/install-voice.sh); voiceEngine: Settings › Voice engine
+  // voiceReady: Piper is installed (scripts/install-voice.sh); voiceEngine, expressiveVoice: Settings › Voice engine,
+  // Expressive voice
   | {
       type: 'config';
       provider: ProviderId;
@@ -384,6 +390,7 @@ export type ServerEvent =
       speed: Speed;
       voice: VoiceMode;
       voiceEngine: VoiceEngine;
+      expressiveVoice: ExpressiveVoice;
       voiceReady: boolean;
     }
   // to the client that asked: a provider's models (error: why the list could not be fetched, the cache is shown),

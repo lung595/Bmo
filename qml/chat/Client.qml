@@ -20,8 +20,9 @@ Scope {
     property bool comic: false
     // Settings › Voice (off, dictation, always), passed on to the daemon; Piper is installed; he speaks now
     property string voice: "dictation"
-    // Settings › Voice engine (light, expressive, auto), passed on to the daemon
+    // Settings › Voice engine (light, expressive, auto) and Expressive voice (m3, fish, fish-bmo), passed on
     property string voiceEngine: "auto"
+    property string expressiveVoice: "m3"
     property bool voiceReady: true
     property bool speaking: false
 
@@ -105,6 +106,9 @@ Scope {
     })
     onVoiceEngineChanged: setConfig({
         "voiceEngine": voiceEngine
+    })
+    onExpressiveVoiceChanged: setConfig({
+        "expressiveVoice": expressiveVoice
     })
     onDefaultModelChanged: syncBrain()
     onDefaultProviderChanged: syncBrain()
@@ -430,6 +434,10 @@ Scope {
             if (ev.voiceEngine !== undefined && ev.voiceEngine !== voiceEngine)
                 setConfig({
                     "voiceEngine": voiceEngine
+                });
+            if (ev.expressiveVoice !== undefined && ev.expressiveVoice !== expressiveVoice)
+                setConfig({
+                    "expressiveVoice": expressiveVoice
                 });
             providers = ev.providers ?? [];
             pins = ev.pins ?? [];

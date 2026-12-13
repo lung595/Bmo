@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
-import type { ServerEvent, VoiceEngine } from '../../shared/protocol.ts';
+import type { ExpressiveVoice, ServerEvent, VoiceEngine } from '../../shared/protocol.ts';
 import { type SpokenMood, speakable } from './say-block.ts';
 import { type Phoneme, visemes } from './visemes.ts';
 
@@ -82,9 +82,16 @@ export function onBattery(dir = '/sys/class/power_supply'): boolean {
   }
 }
 
-export function machine(): Machine {
+// the files each expressive voice needs (fish-speech runs in a venv of its own, the checks in the main one)
+const FILES: Record<ExpressiveVoice, string[]> = {
+  m3: ['venv/bin/python', 'hf', 'ref.wav'],
+  fish: ['venv/bin/python', 'hf', 'fish/venv/bin/python', 'fish/checkpoint', 'fish/fish.wav', 'fish/fish.txt'],
+  'fish-bmo': ['venv/bin/python', 'hf', 'fish/venv/bin/python', 'fish/checkpoint', 'fish/bmo.wav', 'fish/bmo.txt'],
+};
+
+export function machine(voice: ExpressiveVoice = 'm3'): Machine {
   return {
-    installed: ['venv/bin/python', 'hf', 'ref.wav'].every((f) => existsSync(join(EXPRESSIVE, f))),
+    installed: FILES[voice].every((f) => existsSync(join(EXPRESSIVE, f))),
     cuda: existsSync('/proc/driver/nvidia/gpus'),
     battery: onBattery(),
     freeMb: () => {
@@ -107,9 +114,10 @@ export class Speaker {
   // setting changes); the idle clock
   private engine: Engine = 'light';
   private setting: VoiceEngine = 'auto';
+  private voice: ExpressiveVoice = 'm3';
   private broken = false;
   private idle: ReturnType<typeof setTimeout> | null = null;
-  private readonly machine: () => Machine;
+  private readonly machine: (voice: ExpressiveVoice) => Machine;
   private readonly idleMs: number;
   private sr = 22050;
   private ready = false;
@@ -120,7 +128,10 @@ export class Speaker {
   private failed = false;
   private readonly broadcast: (ev: ServerEvent) => void;
 
-  constructor(broadcast: (ev: ServerEvent) => void, o: { machine?: () => Machine; idleMs?: number } = {}) {
+  constructor(
+    broadcast: (ev: ServerEvent) => void,
+    o: { machine?: (voice: ExpressiveVoice) => Machine; idleMs?: number } = {},
+  ) {
     this.broadcast = broadcast;
     this.machine = o.machine ?? machine;
     this.idleMs = o.idleMs ?? IDLE_MS;
@@ -132,9 +143,11 @@ export class Speaker {
   }
 
   // Settings › Voice engine: a worker that runs is replaced now if he is quiet, else at his next words
-  setEngine(v: VoiceEngine): void {
-    if (v === this.setting) return;
+  // Settings › Voice engine and Expressive voice
+  setEngine(v: VoiceEngine, voice: ExpressiveVoice = this.voice): void {
+    if (v === this.setting && voice === this.voice) return;
     this.setting = v;
+    this.voice = voice;
     this.broken = false;
     if (this.worker && !this.now) {
       this.kill();
@@ -153,8 +166,8 @@ export class Speaker {
   // is picked when a worker starts; on battery the expressive one makes way at once (never mid-sentence)
   warm(): void {
     if (!voiceReady()) return;
-    if (this.worker && this.engine === 'expressive' && !this.now && this.machine().battery) this.kill();
-    if (!this.worker) this.start(this.broken ? 'light' : pickEngine(this.setting, this.machine()));
+    if (this.worker && this.engine === 'expressive' && !this.now && this.machine(this.voice).battery) this.kill();
+    if (!this.worker) this.start(this.broken ? 'light' : pickEngine(this.setting, this.machine(this.voice)));
     this.touch();
   }
 
@@ -216,7 +229,13 @@ export class Speaker {
     const w =
       engine === 'expressive'
         ? spawn(join(EXPRESSIVE, 'venv/bin/python'), [EXPRESSIVE_WORKER], {
-            env: { ...process.env, BMO_EXPRESSIVE: EXPRESSIVE, BMO_PIPER: PIPER, BMO_VOICE_MODEL: MODEL },
+            env: {
+              ...process.env,
+              BMO_EXPRESSIVE: EXPRESSIVE,
+              BMO_VOICE_EXPRESSIVE: this.voice,
+              BMO_PIPER: PIPER,
+              BMO_VOICE_MODEL: MODEL,
+            },
             stdio: ['pipe', 'pipe', 'inherit'],
           })
         : spawn(PIPER, [WORKER], {

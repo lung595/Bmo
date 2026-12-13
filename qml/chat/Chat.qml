@@ -39,6 +39,7 @@ FocusScope {
     // Settings › Voice; the strip's speaker asks the plugin to turn it off or back on
     property alias voice: daemon.voice
     property alias voiceEngine: daemon.voiceEngine
+    property alias expressiveVoice: daemon.expressiveVoice
     signal voiceToggled
     // the exchange on screen, kept by the plugin while BMO moves between the Island and the window
     property alias selectedAt: daemon.selectedAt

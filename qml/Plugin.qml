@@ -70,6 +70,7 @@ Item {
         item.onAC = Qt.binding(() => !BatteryService.batteryAvailable || BatteryService.isPluggedIn);
         item.voice = Qt.binding(() => settings.voice);
         item.voiceEngine = Qt.binding(() => settings.voiceEngine);
+        item.expressiveVoice = Qt.binding(() => settings.expressiveVoice);
         item.lang = Qt.binding(() => settings.voiceLang);
         item.chatLang = Qt.binding(() => settings.chatLang);
         item.defaultProvider = Qt.binding(() => settings.provider);
