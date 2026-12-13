@@ -255,9 +255,10 @@ const app =
     ])(lang, call);
   };
 
-// a file, a folder, a page or a sentence is not an app's name
+// a file, a folder, a page, a thing (une sauvegarde) or a sentence is not an app's name
 const appName = (s: string) =>
-  /[/\\:]|\b(fichier|dossier|page|site|lien|file|folder|link|et|and|puis|then)\b/i.test(s) || s.split(/\s+/).length > 3
+  /[/\\:]|^(un|une|des|mon|ma|mes)\s|\b(fichier|dossier|page|site|lien|file|folder|link|et|and|puis|then)\b/i.test(s) ||
+  s.split(/\s+/).length > 3
     ? null
     : s.trim();
 
@@ -290,7 +291,7 @@ const widgetOf = (what: string): Act | null => {
 const IP = '((?:\\d{1,3}\\.){3}\\d{1,3})';
 const OFF_FR = /^(coupe|d[eé]sactive|[eé]teins|arr[eê]te|ferme|enl[eè]ve)/i;
 type Rule = [QuickLang, RegExp, (m: RegExpMatchArray) => Act | null];
-const R = (lang: QuickLang, re: string, make: Rule[2]): Rule => [lang, new RegExp(`^${re}$`, 'iu'), make];
+const R = (lang: QuickLang, re: string, make: Rule[2]): Rule => [lang, new RegExp(`^(?:${re})$`, 'iu'), make];
 const on = (s?: string) => /^(on|enable)$/i.test(s ?? '');
 
 const RULES: Rule[] = [
@@ -312,8 +313,10 @@ const RULES: Rule[] = [
     (m) => volume(pct(m[1])),
   ),
   R('en', '(?:set\\s+)?(?:the\\s+)?volume\\s+(?:to\\s+|at\\s+)?(\\d{1,3})\\s*(?:%|percent)?', (m) => volume(pct(m[1]))),
-  R('fr', '(monte|augmente|baisse|diminue)\\s+(?:le\\s+)?(?:son|volume)(?:\\s+un\\s+peu)?|(plus|moins)\\s+fort', (m) =>
-    louder(/^(monte|augmente|plus)/i.test(m[1] ?? m[2])),
+  R(
+    'fr',
+    '(monte|augmente|baisse|diminue)\\s+(?:le\\s+)?(?:son|volume)(?:\\s+un\\s+peu)?|(?:un\\s+peu\\s+)?(plus|moins)\\s+fort',
+    (m) => louder(/^(monte|augmente|plus)/i.test(m[1] ?? m[2])),
   ),
   R('en', '(?:turn\\s+(?:it|the\\s+volume|the\\s+sound)\\s+(up|down)|volume\\s+(up|down)|(louder|quieter))', (m) =>
     louder(/^(up|louder)$/i.test(m[1] ?? m[2] ?? m[3])),
@@ -321,21 +324,24 @@ const RULES: Rule[] = [
   // The music
   R(
     'fr',
-    '(?:mets\\s+(?:la\\s+musique\\s+|le\\s+son\\s+)?en\\s+pause|pause(?:\\s+la\\s+musique)?|(?:stoppe|arr[eê]te)\\s+la\\s+musique)',
+    '(?:mets\\s+(?:la\\s+musique\\s+|le\\s+son\\s+)?en\\s+pause|pause(?:\\s+la\\s+musique)?|(?:stop(?:pe)?|arr[eê]te)\\s+la\\s+musique)',
     () => pause(true),
   ),
-  R('fr', '(?:(?:reprends|relance|remets)\\s+(?:la\\s+)?musique|reprends|lecture)', () => pause(false)),
+  // bare "reprends" or "stop" may be about him, not the music: the model reads those
+  R('fr', '(?:(?:reprends|relance|remets)\\s+(?:la\\s+)?musique|lecture)', () => pause(false)),
   R(
     'fr',
     '(?:(?:passe\\s+(?:[aà]\\s+)?)?(?:la\\s+)?(?:chanson|musique|piste|morceau|titre)\\s+(suivante?|pr[eé]c[eé]dente?)|(suivante?|pr[eé]c[eé]dente?)|zappe)',
     (m) => skip(!/^pr/i.test(m[1] ?? m[2] ?? '')),
   ),
-  R('en', '(pause|play|resume|stop)(?:\\s+(?:the\\s+)?music)?', (m) => pause(/^(pause|stop)$/i.test(m[1]))),
+  R('en', '(pause|play|resume)(?:\\s+(?:the\\s+)?music)?|(stop)\\s+(?:the\\s+)?music', (m) =>
+    pause(/^(pause|stop)$/i.test(m[1] ?? m[2])),
+  ),
   R('en', '(next|previous|skip)(?:\\s+(?:this\\s+)?(?:song|track))?', (m) => skip(!/^previous$/i.test(m[1]))),
   // The screen
   R(
     'fr',
-    "(?:mets|r[eè]gle|passe|baisse|monte)\\s+(?:la\\s+)?luminosit[eé](?:\\s+de\\s+l'[eé]cran)?\\s+(?:[aà]|sur)\\s+(\\d{1,3})\\s*(?:%|pour\\s*cent)?",
+    "(?:(?:mets|r[eè]gle|passe|baisse|monte)\\s+(?:la\\s+)?)?luminosit[eé](?:\\s+de\\s+l'[eé]cran)?\\s+(?:[aà]|sur)\\s+(\\d{1,3})\\s*(?:%|pour\\s*cent)?",
     (m) => brightness(pct(m[1])),
   ),
   R('en', '(?:set\\s+)?(?:the\\s+)?brightness\\s+(?:to\\s+|at\\s+)?(\\d{1,3})\\s*(?:%|percent)?', (m) =>
@@ -364,6 +370,8 @@ const RULES: Rule[] = [
     '(active|mets|allume|d[eé]sactive|coupe|enl[eè]ve|arr[eê]te)\\s+(?:le\\s+)?(?:mode\\s+)?ne\\s+pas\\s+d[eé]ranger',
     (m) => dnd(!OFF_FR.test(m[1])),
   ),
+  // the notifications cut: do not disturb on
+  R('fr', '(?:coupe|d[eé]sactive|bloque)\\s+(?:les\\s+)?notifs?(?:ications)?', () => dnd(true)),
   R('en', '(?:turn\\s+(on|off)|(enable|disable))\\s+do\\s+not\\s+disturb', (m) => dnd(on(m[1] ?? m[2]))),
   // His cards
   R(
@@ -377,7 +385,7 @@ const RULES: Rule[] = [
     (m) => widgetOf(m[1]),
   ),
   // His moves
-  R('fr', '(?:fais|fait)(?:-nous)?\\s+(?:un|une|des|(\\d)|)\\s*(.+?)(?:\\s+(\\d)\\s+fois)?', (m) =>
+  R('fr', '(?:fais|fait)(?:-nous)?\\s+(?:une|un|des|(\\d)|)\\s*(.+?)(?:\\s+(\\d)\\s+fois)?', (m) =>
     moveOf(m[2], m[1] ?? m[3]),
   ),
   R('en', 'do\\s+(?:a\\s+|an\\s+|(\\d)\\s+)?(.+?)(?:\\s+(\\d)\\s+times)?', (m) => moveOf(m[2], m[1] ?? m[3])),

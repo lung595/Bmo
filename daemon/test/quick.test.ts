@@ -53,6 +53,11 @@ test('the orders done without a model, in French and English, and the call each 
     ['montre-moi les réglages audio', 'show_widget', { name: 'audio' }],
     ['fais un backflip', 'bmo_act', { move: 'backflip' }],
     ['fais 3 saltos arrière', 'bmo_act', { move: 'backflip', times: 3 }],
+    ['fais une roue', 'bmo_act', { move: 'cartwheel' }],
+    ['un peu moins fort', 'volume', { action: 'down' }],
+    ['stop la musique', 'media_control', { action: 'pause' }],
+    ['luminosité à 30%', 'screen', { action: 'brightness', value: 30 }],
+    ['coupe les notifications', 'notifications', { action: 'dnd', on: true }],
     [
       'va sur le bureau 2',
       'run_shell',
@@ -113,6 +118,13 @@ test('what stays for the model: questions, two orders, unknown words, an app it 
     'ouvre le fichier ~/notes.txt',
     'fais un gâteau',
     'coupe le son',
+    // an order with more after it is not the plain order
+    'monte le son de spotify',
+    'coupe le bluetooth dans 10 minutes',
+    'ne coupe pas le bluetooth',
+    // bare words that may be about BMO himself
+    'stop',
+    'reprends',
   ])
     assert.equal(matchQuick(text), null, text);
   assert.equal((await run('ouvre studio'))?.out, null);
