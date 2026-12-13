@@ -209,8 +209,11 @@ Item {
         }
         pendingScene = name;
         const r = show();
-        if (r !== "shown")
+        // not now, not at some later opening
+        if (r !== "shown") {
+            pendingScene = "";
             return r;
+        }
         if (chat) {
             chat.play(name);
             pendingScene = "";
@@ -228,8 +231,10 @@ Item {
         }
         pendingAsk = words;
         const r = show();
-        if (r !== "shown")
+        if (r !== "shown") {
+            pendingAsk = "";
             return r;
+        }
         if (chat) {
             chat.askAboutSettings(words);
             pendingAsk = "";
