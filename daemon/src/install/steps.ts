@@ -5,8 +5,8 @@
 // interjection takes heyBMO ships). Every download is pinned to its sha256 (catalog.ts). The engine of the local AI
 // is local/engine.ts's (installer.ts calls it). Each step runs again from where it stopped: a download resumes its
 // .part, a venv or a clone already there is kept.
-import { cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
-import { arch } from 'node:os';
+import { cp, lstat, mkdir, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { arch, homedir } from 'node:os';
 import { join } from 'node:path';
 import type { InstallErrorKind, VoiceDevice } from '../../../shared/protocol.ts';
 import { unpack } from '../local/engine.ts';
@@ -246,4 +246,19 @@ export async function shipTakes(root: string, home: string): Promise<void> {
   await writeFile(join(takes, 'done'), '');
 }
 
-export const STEPS: Record<string, (c: Ctx) => Promise<void>> = { uv, piper, whisper, wmodel, expressive };
+// The bmo command: ~/.local/bin/bmo links scripts/bmo, then his frames are drawn into the cache (daemon/src/term)
+export const bmoLink = (): string => join(homedir(), '.local', 'bin', 'bmo');
+async function bmo(c: Ctx): Promise<void> {
+  const link = bmoLink();
+  // a bmo of the user's own (a file, not a link) is never replaced
+  const was = await lstat(link).catch(() => null);
+  if (was && !was.isSymbolicLink()) throw new StepError('other', `${link} is another program: BMO leaves it`);
+  c.progress(5, 'Linking ~/.local/bin/bmo');
+  await mkdir(join(homedir(), '.local', 'bin'), { recursive: true });
+  await rm(link, { force: true });
+  await symlink(join(c.root, 'scripts', 'bmo'), link);
+  c.progress(10, 'Drawing his frames');
+  await c.run([process.execPath, join(c.root, 'daemon', 'src', 'term', 'main.ts'), '--frames']);
+}
+
+export const STEPS: Record<string, (c: Ctx) => Promise<void>> = { uv, piper, whisper, wmodel, expressive, bmo };

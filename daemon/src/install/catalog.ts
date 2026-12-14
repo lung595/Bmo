@@ -210,6 +210,19 @@ export const ITEMS: Item[] = [
     disk: 0,
     secs: 0,
   },
+  {
+    id: 'bmo',
+    cap: 'core',
+    kind: 'user',
+    name: 'Terminal command',
+    mono: '~/.local/bin/bmo',
+    use: 'bmo "…" in a terminal: BMO animated while he answers, or bmo alone for a small chat. His frames drawn once.',
+    dl: 0,
+    disk: 2,
+    secs: 40,
+    // optional: never in Install all nor in the Basics' count, installed from its own row
+    big: true,
+  },
 ];
 
 function tool(id: string, name: string, mono: string, pkg: string, use: string, lost?: string): Item {

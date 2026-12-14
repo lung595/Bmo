@@ -7,7 +7,7 @@
 // after "Do not ask again"). What lasts goes to install.json in his folder.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type {
@@ -39,7 +39,7 @@ import {
 import type { Power, Probe } from './detect.ts';
 import { packagesOf, plan, things, type View, wants } from './plan.ts';
 import { du } from './prefill.ts';
-import { type Ctx, paths, STEPS, StepError } from './steps.ts';
+import { bmoLink, type Ctx, paths, STEPS, StepError } from './steps.ts';
 
 // Runs a command, its stdout and stderr together, line by line; code 127: not found
 export type Runner = (
@@ -262,6 +262,8 @@ export class Installer {
     switch (id) {
       case 'uv':
         return existsSync(p.uv) || pc.found.has('uv');
+      case 'bmo':
+        return existsSync(bmoLink());
       case 'piper':
         return existsSync(p.piper);
       case 'whisper':
@@ -650,6 +652,10 @@ export class Installer {
         return;
       case 'engine':
         return this.engine.remove();
+      case 'bmo':
+        // the link only when it is BMO's (a file of the user's stays), and his frames
+        if ((await lstat(bmoLink()).catch(() => null))?.isSymbolicLink()) await gone(bmoLink());
+        return gone(join(this.cache, 'term'));
     }
   }
 
