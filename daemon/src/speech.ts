@@ -13,7 +13,7 @@ import type { ExpressiveVoice, ServerEvent, VoiceEngine } from '../../shared/pro
 import { DATA_DIR } from './config.ts';
 import { cudaEnv, gpuNow } from './install/prefill.ts';
 import { measure } from './latency.ts';
-import { type SpokenMood, speakable } from './say-block.ts';
+import { Sentences, type SpokenMood, speakable } from './say-block.ts';
 import { type Song, singEvent, sungShapes } from './sing.ts';
 import { envelope, type Phoneme, visemes } from './visemes.ts';
 
@@ -290,7 +290,8 @@ export class Speaker {
     this.finishIfDone(u);
   }
 
-  // a line of a gag or a fall, unless a reply is being said
+  // a line of a gag or a fall, or a text read aloud (in sentences of 8 words or more, so a long one starts at once),
+  // unless a reply is being said
   line(text: string): void {
     if (this.speakingReply || !voiceReady()) return;
     const clip = CLIPS[text] && join(CLIPS_DIR, CLIPS[text]);
@@ -299,7 +300,9 @@ export class Speaker {
       return;
     }
     const id = this.begin('line');
-    this.add(id, (this.engine === 'light' && PIPER_SAYS[text]) || text);
+    const sentences = new Sentences(8);
+    for (const s of [...sentences.push((this.engine === 'light' && PIPER_SAYS[text]) || text), ...sentences.flush()])
+      this.add(id, s);
     this.end(id);
   }
 

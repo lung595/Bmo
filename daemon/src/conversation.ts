@@ -378,9 +378,9 @@ export class Conversation {
     return true;
   }
 
-  // a line of a gag or a fall, said aloud unless Voice is off
+  // a line of a gag or a fall, or a text the chat reads aloud (its menu's Read aloud), said unless Voice is off
   speakLine(text: string): void {
-    if (this.voice !== 'off' && text.trim()) this.speaker.line(text.trim().slice(0, 200));
+    if (this.voice !== 'off' && text.trim()) this.speaker.line(text.trim().slice(0, 4000));
   }
 
   // show_widget: the card is kept on the current exchange (its user message)

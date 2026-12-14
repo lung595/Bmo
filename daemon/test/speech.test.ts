@@ -235,6 +235,14 @@ test('Off, Dictation, Always; gag and fall lines; the fallback without a block',
     await b.next('speaking', (e) => !e.on);
     assert.equal((await b.lines('piper.log')).at(-1), 'Hey! No pushing Beemo!');
 
+    // a message read aloud from the chat's menu: said whole, sentence by sentence, past a gag line's 200 characters
+    const read = ['one', 'two', 'three', 'four', 'five'].map(
+      (n) => `Part ${n} of the message read aloud goes on for a while.`,
+    );
+    b.send({ type: 'speak', text: read.join(' ') });
+    await b.next('speaking', (e) => !e.on);
+    assert.deepEqual((await b.lines('piper.log')).slice(-5), read);
+
     // no block: a short English first sentence is said alone, French says nothing
     await b.turn({ text: 'en' });
     await b.next('speaking', (e) => !e.on);
