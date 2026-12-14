@@ -527,6 +527,8 @@ const NUM = `(?:\\d+(?:[.,]\\d+)?|(?:${WORDS_RE})(?:[- ](?:et[- ])?(?:${WORDS_RE
 export function numberOf(s: string): number | null {
   const t = s.trim().toLowerCase().replace(',', '.');
   if (/^\d+(\.\d+)?$/.test(t)) return Number(t);
+  // 4 × 20, not a sum
+  if (/quatre[- ]vingt/.test(t)) return null;
   let n = 0;
   for (const w of t.split(/[- ]+/).filter((x) => x !== 'et' && x !== 'and')) {
     if (!Object.hasOwn(NUMBER_WORDS, w)) return null;
@@ -882,6 +884,9 @@ const timerStart = (what: string, ordered: boolean): Act | null => {
   if (!d && !ordered) return null;
   const name = d ? label(d.rest) : '';
   if (d && (/\d/.test(name) || d.secs > 100 * 3600)) return null;
+  // the rest of a duration in two parts ("et quart", "and a quarter"), or one no form reads ("trois quarts d'heure")
+  if (d && /^(?:et|and)\b|\b(?:quarts?|quarters?|demie?|half)\b/i.test(name)) return null;
+  if (!d && /\b(?:heures?|minutes?|secondes?|hours?|mins?|secs?|seconds?)\b/i.test(what)) return null;
   return async (lang, call) => {
     if (!d)
       return pick(

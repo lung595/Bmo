@@ -89,6 +89,8 @@ test('durations in words and digits, French and English, and the words left arou
   assert.equal(numberOf('vingt et un'), 21);
   assert.equal(numberOf('thirty'), 30);
   assert.equal(numberOf('beaucoup'), null);
+  // 4 × 20, not 4 + 20
+  assert.equal(numberOf('quatre-vingt'), null);
 });
 
 test('the lasagnes: start with the label, never add; the reply reads the state Sands shows back', async () => {
@@ -510,6 +512,13 @@ test('what stays for the model: a time of day, more numbers, not about a timer',
     'il reste combien de batterie ?',
     'coupe le bluetooth dans 10 minutes',
     'rajoute du sel',
+    // a duration in two parts, or one it cannot add up: the model reads it right, never a shorter timer
+    'minuteur 2 heures et quart pour le rôti',
+    'set a timer for an hour and a quarter',
+    'set a timer for three quarters of an hour',
+    'minuteur 2 minutes et demie',
+    'mets un minuteur de quatre-vingt minutes',
+    "mets un minuteur de trois quarts d'heure",
   ])
     assert.equal(
       matchQuick(text, 'auto', () => 0),
