@@ -53,7 +53,6 @@ export function unsnappy(b: Buffer): Buffer {
     for (let i = 0; i < len; i++, o++) out[o] = out[o - off];
   }
   if (o !== n) throw new Error('bad snappy length');
-  n = o;
   return out;
 }
 
