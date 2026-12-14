@@ -14,7 +14,7 @@ const LEVELS = [0, 95, 135, 175, 215, 255];
 const level = (v: number): number =>
   LEVELS.reduce((best, l, i) => (Math.abs(l - v) < Math.abs(LEVELS[best] - v) ? i : best), 0);
 // the nearest of the 6 x 6 x 6 cube, or of the grey ramp for a grey
-function xterm(r: number, g: number, b: number): number {
+export function xterm(r: number, g: number, b: number): number {
   if (Math.max(r, g, b) - Math.min(r, g, b) < 12) {
     const v = (r + g + b) / 3;
     return v < 4 ? 16 : v > 246 ? 231 : 232 + Math.min(23, Math.round((v - 8) / 10));
@@ -62,9 +62,11 @@ export function paint(prev: string[] | null, next: string[], width: number, col 
       at = -1;
     }
     if (c !== at) out += `\x1b[${col + c + 1}G`;
+    // the glyph after the SGR: one character, two code units for an octant
     const cell = next[i],
-      glyph = cell.slice(-1),
-      style = cell.slice(0, -1);
+      end = cell.lastIndexOf('m') + 1,
+      glyph = cell.slice(end),
+      style = cell.slice(0, end);
     // a run of cells in the same colours writes them once
     out += style === sgr ? glyph : cell;
     sgr = style;

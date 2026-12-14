@@ -54,6 +54,16 @@
       }
     },
     {
+      "includes": ["daemon/src/term/**", "daemon/test/term*.ts", "daemon/test/vt.ts"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noControlCharactersInRegex": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["qml/face/*.mjs"],
       "linter": {
         "rules": {
