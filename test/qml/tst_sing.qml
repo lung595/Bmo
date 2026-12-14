@@ -155,6 +155,7 @@ Item {
             for (let i = 0; i < res.length; i++)
                 if (res[i].parser !== undefined)
                     socket = res[i];
+            daemon.chatOpen = true;
             listen(true);
             daemon.listenAsked = true;
             daemon.handle(JSON.stringify({
@@ -166,7 +167,14 @@ Item {
             verify(!daemon.listening);
             verify(!daemon.listenAsked);
             compare(daemon.asks.length, 0);
-            socket.connected = true;
+            // the retry starts the daemon once (the stubs' execDetached runs nothing) and finds it back: warmed again
+            // with the voice settings, and started again the next time it quits
+            Object(Quickshell).written = [];
+            tryVerify(() => socket.connected, 1000);
+            const w = sent("warm").pop();
+            compare([w?.on, w?.voice], [true, "off"]);
+            verify(!daemon.startTried);
+            daemon.chatOpen = false;
         }
 
         // a turn through handle(): the history keeps the exchange on screen, a new one is followed as it streams,
