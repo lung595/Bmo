@@ -57,12 +57,13 @@ export async function ask(text: string): Promise<void> {
     else if (ev.type === 'replace') process.stdout.write('\n');
     else if (ev.type === 'error') {
       console.error(`\nbmo: ${ev.message}`);
-      // a turn that failed ends with its error; a warning before the reply does not end it
-      if (!wordsCame) {
-        process.exitCode = 1;
-        c.end();
-      }
+      // a turn that failed ends with its error, as in the chat (a brain that dies mid-reply sends no done); end()
+      // only half-closes, so a warning's done still comes
+      process.exitCode = 1;
+      c.end();
     } else if (ev.type === 'done') {
+      // the reply came whole: a warning after its first words was no failure
+      if (wordsCame) process.exitCode = 0;
       process.stdout.write('\n');
       c.end();
     }
