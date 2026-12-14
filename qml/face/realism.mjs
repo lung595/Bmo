@@ -271,7 +271,8 @@ export function keyPose(o, K, x, base, t) {
                 clamp(0.06 * Math.abs(vt), 0, 0.6);
         o[c] = Object.assign({}, K[c] ? { bend: 0.15 - clamp(0.07 * vel(K[c], x, 0.16), -0.5, 0.5) } : cur, {
             // (up to straight overhead, where it slows to a stop: an arm thrown up comes back down with no snap)
-            a: Math.max(-0.3, a < 2.7 ? a : 2.7 + 0.4 * Math.tanh((a - 2.7) / 0.4)),
+            // (and no further in than his side: an arm swung into the box would be cut by it)
+            a: Math.max(0.1, a < 2.7 ? a : 2.7 + 0.4 * Math.tanh((a - 2.7) / 0.4)),
         });
     });
     Object.assign(o.screen, MOODS[step(K.mood, x)] || {});
@@ -309,7 +310,7 @@ export function keyPose(o, K, x, base, t) {
 // to the other; a pose that lifts the box (a formula's hop, the dance on the spot) takes his feet up with it.
 // A: the lean to listen (attendStep), G: the pointer's hold (grabStep), yaw: the drag's turn, T: the pose while
 // he thinks (attendStep too)
-const CHIN = [0.19, LEG + 0.2, D / 2 + 0.07];
+const CHIN = [0.19, LEG + 0.44, D / 2 + 0.07];
 export function idle(o, t, base, A, G, yaw, T) {
     const aw = A ? A.w : 0,
         top = A ? A.top : 0,
