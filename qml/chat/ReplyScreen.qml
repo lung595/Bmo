@@ -18,6 +18,15 @@ Rectangle {
     property real cardsNeed: 44
     // the battery swap plays
     property bool recharging: false
+
+    // a command he ran, before the reply or after its fold
+    component Cmd: CommandRow {
+        required property int index
+        modelData: screen.rowsView.rows[index]
+        objectName: "row-" + modelData.id
+        width: screenCol.width
+        onStopRequested: id => screen.client.stopCmd(id)
+    }
     property string fontFamily: ""
     // the text's own height, for the Island's
     readonly property real textHeight: screenCol.height
@@ -119,13 +128,7 @@ Rectangle {
             Repeater {
                 // a count, not the rows: an output batch updates each row, never rebuilds them (or undoes a row opened)
                 model: screen.rowsView.first ? 0 : screen.rowsView.rows.length
-                CommandRow {
-                    required property int index
-                    modelData: screen.rowsView.rows[index]
-                    objectName: "row-" + modelData.id
-                    width: screenCol.width
-                    onStopRequested: id => screen.client.stopCmd(id)
-                }
+                delegate: Cmd {}
             }
             AskCard {
                 width: parent.width
@@ -201,13 +204,7 @@ Rectangle {
             }
             Repeater {
                 model: screen.rowsView.first && !screen.live ? screen.rowsView.rows.length : 0
-                CommandRow {
-                    required property int index
-                    modelData: screen.rowsView.rows[index]
-                    objectName: "row-" + modelData.id
-                    width: screenCol.width
-                    onStopRequested: id => screen.client.stopCmd(id)
-                }
+                delegate: Cmd {}
             }
             Text {
                 visible: screen.client.listening
