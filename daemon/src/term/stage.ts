@@ -1,8 +1,10 @@
 // What BMO does in the terminal, frame by frame: a loop for his state (idle, busy while he works, talk while his
 // words come, groove while he dances to music) and, over it, the clips the daemon's events ask for (a move, a mood,
 // a gag, a song) or the chat's commands (a fall, the swap, a poke), one after the other.
-import { type Colors, cellsOf } from './cells.ts';
-import type { Clip, Clips, Frame } from './frames.ts';
+import type { Clip, Clips } from './frames.ts';
+
+// A frame to show: a clip's i-th
+export type Shot = { clip: Clip; i: number };
 
 // How long his mouth goes on after a piece of his reply came
 const TALK_MS = 400;
@@ -14,13 +16,10 @@ export class Stage {
   private queue: string[] = [];
   private once: { clip: Clip; i: number } | null = null;
   private loop = 0;
-  private cells = new WeakMap<Frame, string[]>();
   readonly clips: Clips;
-  private colors: Colors;
 
-  constructor(clips: Clips, colors: Colors) {
+  constructor(clips: Clips) {
     this.clips = clips;
-    this.colors = colors;
   }
 
   // A clip played once (times in a row), after the ones queued; false when it is not drawn
@@ -53,24 +52,41 @@ export class Stage {
     }
   }
 
-  // The cells of the next frame
-  next(now = Date.now()): string[] {
+  // what plays now: talk while his words come, busy while he works, groove to music, else idle
+  get state(): string {
+    return this.once
+      ? 'act'
+      : Date.now() < this.talkUntil
+        ? 'talk'
+        : this.busy
+          ? 'busy'
+          : this.groove
+            ? 'groove'
+            : 'idle';
+  }
+
+  // The next frame
+  next(now = Date.now()): Shot {
     if (!this.once && this.queue.length)
       this.once = { clip: this.clips.get(this.queue.shift() as string) as Clip, i: 0 };
-    let frame: Frame;
     if (this.once) {
-      frame = this.once.clip.frames[this.once.i++];
+      const shot = { clip: this.once.clip, i: this.once.i++ };
       if (this.once.i >= this.once.clip.frames.length) this.once = null;
-    } else {
-      const name = now < this.talkUntil ? 'talk' : this.busy ? 'busy' : this.groove ? 'groove' : 'idle';
-      const clip = this.clips.get(name) ?? (this.clips.get('idle') as Clip);
-      frame = clip.frames[this.loop++ % clip.frames.length];
+      return shot;
     }
-    let cells = this.cells.get(frame);
-    if (!cells) {
-      cells = cellsOf(frame, this.clips.width, this.clips.height, this.colors);
-      this.cells.set(frame, cells);
-    }
-    return cells;
+    const name = now < this.talkUntil ? 'talk' : this.busy ? 'busy' : this.groove ? 'groove' : 'idle';
+    const clip = this.clips.get(name) ?? (this.clips.get('idle') as Clip);
+    return { clip, i: this.loop++ % clip.frames.length };
+  }
+
+  // His still frame: the idle's first (at rest, or while a card waits)
+  still(): Shot {
+    return { clip: this.clips.get('idle') as Clip, i: 0 };
+  }
+
+  // the moves queued and playing are dropped (a card came: he waits with you)
+  stop(): void {
+    this.queue = [];
+    this.once = null;
   }
 }

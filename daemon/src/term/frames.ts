@@ -1,6 +1,8 @@
 // BMO's frames for the terminal: the face's own drawing (qml/face), drawn once headless by Qt (Sequence.qml) at
-// FPS, shrunk to a few dozen pixels and kept in ~/.cache/heybmo/term/<hash of the face>/, one deflated file of
-// RGBA frames per clip. A change to the face's drawing changes the hash, so the frames are drawn again.
+// FPS and twice the sheet's size, kept in ~/.cache/heybmo/term/<hash of the face>/: each frame as a PNG of his
+// crop (png/, a frame that comes back is kept once), the picture a terminal with the kitty graphics protocol
+// shows, and per clip two deflated files of RGBA dots for the cells of the others (octants, 2 x 4 dots a cell): L
+// (9 px of the drawing a dot) and M (12 px). A change to the face's drawing changes the hash: drawn again.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -12,7 +14,7 @@ import { FALL_KINDS } from '../../../qml/face/acts.mjs';
 import { ACT_LENGTHS, KEY_MOVES } from '../../../qml/face/moves.mjs';
 import { REACTIONS } from '../../../qml/face/poses.mjs';
 import { plan } from '../../../qml/face/skate.mjs';
-import { decodePng, type Image } from '../../../shared/png.ts';
+import { decodePng, encodePng, type Image } from '../../../shared/png.ts';
 import { MOODS, MOVES } from '../../../shared/protocol.ts';
 import { CACHE_DIR } from '../config.ts';
 
@@ -20,20 +22,21 @@ const REPO = join(import.meta.dirname, '../../..');
 const FACE = join(REPO, 'qml/face');
 const SEQUENCE = join(REPO, 'test/render/Sequence.qml');
 export const FPS = 12;
-// The part of the face's 320 x 360 sheet he moves in, and one pixel here for SCALE x SCALE there: 28 x 40 pixels,
-// 28 columns and 20 rows of half blocks
-const CROP = { x: 34, y: 0, w: 252, h: 360 };
-const SCALE = 9;
-export const WIDTH = CROP.w / SCALE;
-export const HEIGHT = CROP.h / SCALE;
+// The face's 320 x 360 sheet drawn at twice its size, and the part he moves in
+const DRAW = 2;
+const CROP = { x: 34 * DRAW, y: 0, w: 252 * DRAW, h: 360 * DRAW };
+// The dots of the cells' frames: L is 28 x 20 cells of octants, M 21 x 15
+export const DOTS = { L: { w: 56, h: 80 }, M: { w: 42, h: 60 } };
+export const PICTURE = { w: CROP.w, h: CROP.h };
 // a change to the clips or to the shrinking that the face's files do not show
-const VERSION = 2;
+const VERSION = 3;
 
-// A frame: WIDTH x HEIGHT RGBA pixels
+// A frame: RGBA dots (DOTS.L or DOTS.M)
 export type Frame = Uint8Array;
-export type Clip = { frames: Frame[]; loop: boolean };
+// png: each frame's picture (a path); m: the frames at M
+export type Clip = { frames: Frame[]; m: Frame[]; png: string[]; loop: boolean };
 // What the terminal plays: a clip by name, null while it is not drawn
-export type Clips = { get(name: string): Clip | null; width: number; height: number };
+export type Clips = { get(name: string): Clip | null };
 
 type Spec = { name: string; secs: number; loop?: boolean; props?: object; calls?: unknown[][]; warm?: number };
 const SONG = {
@@ -92,33 +95,37 @@ const cacheRoot = (): string => join(CACHE_DIR, 'term');
 
 // The face's drawing, the sequence and the clips as they are now
 export function faceHash(): string {
-  const h = createHash('sha1').update(JSON.stringify({ VERSION, CROP, SCALE, FPS, SPECS }));
+  const h = createHash('sha1').update(JSON.stringify({ VERSION, CROP, DOTS, FPS, SPECS }));
   for (const f of readdirSync(FACE).sort()) h.update(f).update(readFileSync(join(FACE, f)));
   return h.update(readFileSync(SEQUENCE)).digest('hex').slice(0, 12);
 }
 
 // The frames as drawn for this face, null when they are not (yet)
 export function loadClips(dir = join(cacheRoot(), faceHash())): Clips | null {
-  let index: Record<string, { n: number; loop: boolean }>;
+  let index: Record<string, { n: number; loop: boolean; png: string[] }>;
   try {
     index = JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8'));
   } catch {
     return null;
   }
   const loaded = new Map<string, Clip>();
-  const size = WIDTH * HEIGHT * 4;
+  const split = (file: string, n: number, d: { w: number; h: number }) => {
+    const all = inflateRawSync(readFileSync(file));
+    const size = d.w * d.h * 4;
+    return Array.from({ length: n }, (_, i) => all.subarray(i * size, (i + 1) * size));
+  };
   return {
-    width: WIDTH,
-    height: HEIGHT,
-    // read when first played: the start reads only the idle's file
+    // read when first played: the start reads only the idle's files
     get(name) {
       const c = index[name];
       if (!c) return null;
       if (!loaded.has(name)) {
-        const all = inflateRawSync(readFileSync(join(dir, `${name.replace(':', '-')}.z`)));
+        const base = join(dir, name.replace(':', '-'));
         loaded.set(name, {
           loop: c.loop,
-          frames: Array.from({ length: c.n }, (_, i) => all.subarray(i * size, (i + 1) * size)),
+          frames: split(`${base}.z`, c.n, DOTS.L),
+          m: split(`${base}-m.z`, c.n, DOTS.M),
+          png: c.png.map((p) => join(dir, 'png', `${p}.png`)),
         });
       }
       return loaded.get(name) ?? null;
@@ -126,31 +133,43 @@ export function loadClips(dir = join(cacheRoot(), faceHash())): Clips | null {
   };
 }
 
-// The sheet's crop shrunk to WIDTH x HEIGHT: each pixel the mean of its square, weighed by alpha
-export function shrink(img: Image): Frame {
-  const out = new Uint8Array(WIDTH * HEIGHT * 4);
-  for (let y = 0; y < HEIGHT; y++)
-    for (let x = 0; x < WIDTH; x++) {
+// The sheet's crop shrunk to w x h dots: each dot the mean of its square, weighed by alpha
+export function shrink(img: Image, w: number, h: number): Frame {
+  const out = new Uint8Array(w * h * 4);
+  const sx = CROP.w / w;
+  const sy = CROP.h / h;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
       let r = 0,
         g = 0,
         b = 0,
         a = 0;
-      for (let dy = 0; dy < SCALE; dy++)
-        for (let dx = 0; dx < SCALE; dx++) {
-          const sx = CROP.x + x * SCALE + dx,
-            sy = CROP.y + y * SCALE + dy;
-          if (sx >= img.width || sy >= img.height) continue;
-          const i = (sy * img.width + sx) * 4,
+      for (let dy = 0; dy < sy; dy++)
+        for (let dx = 0; dx < sx; dx++) {
+          const px = CROP.x + Math.floor(x * sx) + dx,
+            py = CROP.y + Math.floor(y * sy) + dy;
+          if (px >= img.width || py >= img.height) continue;
+          const i = (py * img.width + px) * 4,
             al = img.data[i + 3];
           r += img.data[i] * al;
           g += img.data[i + 1] * al;
           b += img.data[i + 2] * al;
           a += al;
         }
-      const o = (y * WIDTH + x) * 4;
-      if (a) out.set([r / a, g / a, b / a, a / (SCALE * SCALE)], o);
+      const o = (y * w + x) * 4;
+      if (a) out.set([r / a, g / a, b / a, a / (Math.ceil(sx) * Math.ceil(sy))], o);
     }
   return out;
+}
+
+// His crop of the sheet, as it is
+export function crop(img: Image): Image {
+  const data = new Uint8Array(CROP.w * CROP.h * 4);
+  for (let y = 0; y < CROP.h && CROP.y + y < img.height; y++) {
+    const from = ((CROP.y + y) * img.width + CROP.x) * 4;
+    data.set(img.data.subarray(from, from + Math.min(CROP.w, img.width - CROP.x) * 4), y * CROP.w * 4);
+  }
+  return { width: CROP.w, height: CROP.h, data };
 }
 
 function qmlBinary(): string | null {
@@ -164,7 +183,15 @@ function drawClip(qml: string, spec: Spec, dir: string): Promise<void> {
   // a loop starts once his eases settled into it; each frame then runs the face's clocks 1/FPS on. No line boil:
   // at this size it would only rewrite his outline's cells every frame
   const frames = Array.from({ length: n }, (_, i) => ({ $run: i ? 1 / FPS : (spec.warm ?? (spec.loop ? 2 : 0)) }));
-  const seq = { out: dir, name: 'f', settle: 40, props: { boil: 0, ...spec.props }, calls: spec.calls ?? [], frames };
+  const seq = {
+    out: dir,
+    name: 'f',
+    settle: 40,
+    size: [320 * DRAW, 360 * DRAW],
+    props: { boil: 0, ...spec.props },
+    calls: spec.calls ?? [],
+    frames,
+  };
   return new Promise((done, fail) => {
     const p = spawn(qml, [SEQUENCE, '--', pathToFileURL(join(FACE, 'Face.qml')).href, JSON.stringify(seq)], {
       env: { ...process.env, QT_QPA_PLATFORM: 'offscreen' },
@@ -193,11 +220,12 @@ export async function buildClips(log: (s: string) => void = () => {}): Promise<b
     return false;
   await rm(part, { recursive: true, force: true });
   await mkdir(part, { recursive: true });
-  const index: Record<string, { n: number; loop: boolean }> = {};
+  const index: Record<string, { n: number; loop: boolean; png: string[] }> = {};
   const todo = [...SPECS];
-  // three Qt processes at a time
+  await mkdir(join(part, 'png'));
+  // two Qt processes at a time (each holds a few hundred MB while it draws)
   await Promise.all(
-    [0, 1, 2].map(async () => {
+    [0, 1].map(async () => {
       for (let s = todo.shift(); s; s = todo.shift()) {
         const tmp = join(part, s.name.replace(':', '-'));
         await mkdir(tmp);
@@ -205,10 +233,23 @@ export async function buildClips(log: (s: string) => void = () => {}): Promise<b
         const pngs = readdirSync(tmp)
           .filter((f) => f.endsWith('.png'))
           .sort();
-        const frames = await Promise.all(pngs.map(async (f) => shrink(decodePng(await readFile(join(tmp, f))))));
-        await writeFile(`${tmp}.z`, deflateRawSync(Buffer.concat(frames)));
+        const L: Frame[] = [];
+        const M: Frame[] = [];
+        const names: string[] = [];
+        for (const f of pngs) {
+          const img = decodePng(await readFile(join(tmp, f)));
+          L.push(shrink(img, DOTS.L.w, DOTS.L.h));
+          M.push(shrink(img, DOTS.M.w, DOTS.M.h));
+          const picture = crop(img);
+          const name = createHash('sha1').update(picture.data).digest('hex').slice(0, 16);
+          const file = join(part, 'png', `${name}.png`);
+          if (!existsSync(file)) await writeFile(file, encodePng(picture));
+          names.push(name);
+        }
+        await writeFile(`${tmp}.z`, deflateRawSync(Buffer.concat(L)));
+        await writeFile(`${tmp}-m.z`, deflateRawSync(Buffer.concat(M)));
         await rm(tmp, { recursive: true });
-        index[s.name] = { n: frames.length, loop: !!s.loop };
+        index[s.name] = { n: L.length, loop: !!s.loop, png: names };
         log(s.name);
       }
     }),

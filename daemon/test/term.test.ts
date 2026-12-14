@@ -1,59 +1,45 @@
-// The terminal's BMO (src/term): frames to cells, the redraw of what changed, plain text when piped, the inline
-// region that leaves only the reply, the card's [y/N], a resize and Ctrl+C. A fake daemon on a temp socket.
+// The terminal's BMO (src/term) against a fake daemon on a temp socket and a fake terminal that answers the
+// start's questions as kitty (pictures) or Alacritty (none) would: the live block, a card answered, the exchange
+// left as text, the pictures deleted at exit, Ctrl+C, a resize, plain text when piped.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { createConnection, createServer, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
 import { test } from 'node:test';
+import { encodePng } from '../../shared/png.ts';
 import { readLines, writeLine } from '../src/json-lines.ts';
-import { askLive, SHOW } from '../src/term/ask.ts';
-import { cellsOf, paint, wrap } from '../src/term/cells.ts';
-import type { Clips, Frame } from '../src/term/frames.ts';
+import type { Options } from '../src/term/app.ts';
+import { askLive } from '../src/term/ask.ts';
+import { chatLive } from '../src/term/chat.ts';
+import type { Clip, Clips, Frame } from '../src/term/frames.ts';
 import { Stage } from '../src/term/stage.ts';
 
-const RED = [255, 0, 0, 255];
-const BLUE = [0, 0, 255, 255];
-const NONE = [0, 0, 0, 0];
-const frame = (...px: number[][]): Frame => Uint8Array.from(px.flat());
+const dir = mkdtempSync(join(tmpdir(), 'bmo-term-'));
+const pngPath = join(dir, 'f.png');
+writeFileSync(pngPath, encodePng({ width: 2, height: 2, data: new Uint8Array(16).fill(200) }));
 
-test('a frame becomes half blocks: top pixel the foreground, bottom one the background, transparent the terminal', () => {
-  // 2 x 2: red over blue, then transparent over red
-  assert.deepEqual(cellsOf(frame(RED, NONE, BLUE, RED), 2, 2, 'truecolor'), [
-    '\x1b[38;2;255;0;0;48;2;0;0;255m▀',
-    '\x1b[0;38;2;255;0;0m▄',
-  ]);
-  assert.deepEqual(cellsOf(frame(NONE, NONE), 1, 2, 'truecolor'), ['\x1b[0m ']);
-  // 256 colours: the cube's pure red and blue
-  assert.deepEqual(cellsOf(frame(RED, BLUE), 1, 2, '256'), ['\x1b[38;5;196;48;5;21m▀']);
+// Two frames a clip, dots of one colour each (L 56 x 80, M 42 x 60): he moves between them
+const fill = (n: number, v: number): Frame => {
+  const f = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) f.set([v, 100, 50, 255], i * 4);
+  return f;
+};
+const clip = (v: number, loop = true): Clip => ({
+  loop,
+  frames: [fill(56 * 80, v), fill(56 * 80, v + 40)],
+  m: [fill(42 * 60, v), fill(42 * 60, v + 40)],
+  png: [pngPath, `${pngPath}`],
 });
-
-test('a redraw writes only the cells that changed, and parks the cursor back at the top left', () => {
-  const a = ['A', 'B', 'C', 'D'].map((g) => `\x1b[0m${g}`);
-  const b = [...a];
-  b[3] = '\x1b[0mX';
-  assert.equal(paint(a, b, 2), '\x1b[1B\x1b[2G\x1b[0mX\x1b[0m\x1b[1A\r');
-  assert.equal(paint(a, a, 2), '');
-  // all of it the first time, the colours of a run written once
-  assert.equal(paint(null, a, 2, 3), '\x1b[4G\x1b[0mAB\x1b[1B\x1b[4GCD\x1b[0m\x1b[1A\r');
-});
-
-test('the reply wraps at spaces, a long word is cut', () => {
-  assert.deepEqual(wrap('le chat dort ici', 7), ['le chat', 'dort', 'ici']);
-  assert.deepEqual(wrap('abcdefghij\nx', 4), ['abcd', 'efgh', 'ij', 'x']);
-});
-
-// Two frames a clip, 2 x 2 pixels: he moves between them
 const fakeClips = (): Clips => {
-  const c = { frames: [frame(RED, RED, BLUE, BLUE), frame(BLUE, BLUE, RED, RED)], loop: true };
-  return { width: 2, height: 2, get: (n) => (['idle', 'busy', 'talk', 'wave'].includes(n) ? c : null) };
+  const c = clip(40);
+  return { get: (n) => (['idle', 'busy', 'talk', 'wave', 'mood:tired'].includes(n) ? c : null) };
 };
 
 test("the daemon's acts play his clips over his state, a move as many times as asked, then he is back", () => {
-  // one frame a clip, each its own colour: the cell says which clip plays
   const named: Record<string, number> = {
     idle: 8,
     busy: 16,
@@ -62,26 +48,26 @@ test("the daemon's acts play his clips over his state, a move as many times as a
     'skate:ollie': 40,
     skate: 48,
   };
-  const clips: Clips = {
-    width: 1,
-    height: 2,
-    get: (n) => (n in named ? { loop: false, frames: [frame([named[n], 0, 0, 255], [0, 0, 0, 255])] } : null),
+  const clips: Clips = { get: (n) => (n in named ? { ...clip(named[n], false), frames: [fill(1, named[n])] } : null) };
+  const stage = new Stage(clips);
+  const playing = () => {
+    const s = stage.next(0);
+    return s.clip.frames[s.i][0];
   };
-  const stage = new Stage(clips, 'truecolor');
-  const playing = () => /38;2;(\d+);/.exec(stage.next(0)[0])?.[1];
-  assert.equal(playing(), '8');
+  assert.equal(playing(), 8);
   stage.busy = true;
-  assert.equal(playing(), '16');
+  assert.equal(playing(), 16);
   stage.hear({ type: 'act', move: 'backflip', mood: '', times: 2 });
   stage.hear({ type: 'act', move: '', mood: 'happy' });
   stage.hear({ type: 'act', move: 'skate', mood: '', tricks: ['ollie'] });
   stage.hear({ type: 'act', move: 'skate', mood: '', tricks: ['kickflip'] });
   // a move not drawn is skipped
   stage.hear({ type: 'act', move: 'moonwalk', mood: '' });
-  assert.deepEqual(
-    [playing(), playing(), playing(), playing(), playing(), playing()],
-    ['24', '24', '32', '40', '48', '16'],
-  );
+  assert.deepEqual([playing(), playing(), playing(), playing(), playing(), playing()], [24, 24, 32, 40, 48, 16]);
+  // a card came: what was queued goes, he waits
+  stage.hear({ type: 'act', move: 'backflip', mood: '' });
+  stage.stop();
+  assert.equal(playing(), 16);
 });
 
 // A fake daemon: each client's messages, and the socket to answer it
@@ -94,9 +80,9 @@ async function fakeDaemon(path: string) {
   });
   server.listen(path);
   await once(server, 'listening');
-  const until = async (ok: () => boolean) => {
-    for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 10));
-    assert.ok(ok(), 'waited too long');
+  const until = async (ok: () => boolean, what = 'waited too long') => {
+    for (let i = 0; i < 300 && !ok(); i++) await new Promise((r) => setTimeout(r, 10));
+    assert.ok(ok(), what);
   };
   return {
     got,
@@ -109,88 +95,254 @@ async function fakeDaemon(path: string) {
   };
 }
 
-function fakeTerm() {
+const KITTY = '\x1b_Gi=31;OK\x1b\\\x1b[6;20;10t\x1b]11;rgb:1010/1313/1414\x1b\\\x1b[5;1R\x1b[?62;22c';
+const ALACRITTY = '\x1b]11;rgb:1d1d/1f1f/2121\x1b\\\x1b[5;1R\x1b[?6c';
+
+// A terminal of cols x rows that answers the start's questions
+function fakeTerm(cols: number, rows: number, answers: string) {
   const input = new PassThrough() as unknown as NodeJS.ReadStream & PassThrough;
   let written = '';
   const output = new Writable({
     write(chunk, _enc, done) {
-      written += chunk.toString();
+      const s = chunk.toString();
+      written += s;
+      if (s.includes('\x1b[c')) setTimeout(() => input.write(answers), 5);
       done();
     },
   }) as unknown as NodeJS.WriteStream;
-  output.columns = 40;
-  output.rows = 10;
+  output.columns = cols;
+  output.rows = rows;
   return { term: { input, output }, written: () => written };
 }
 
-async function setup() {
+async function setup(cols = 120, rows = 36, answers = KITTY) {
   const path = join(mkdtempSync(join(tmpdir(), 'bmo-term-')), 'd.sock');
   const daemon = await fakeDaemon(path);
   const sock = createConnection(path);
   await once(sock, 'connect');
-  const t = fakeTerm();
-  return { daemon, sock, ...t };
+  return { daemon, sock, ...fakeTerm(cols, rows, answers) };
 }
+const opts: Options = { colors: 'truecolor', art: null, still: false, cwd: '/home/me/projet' };
+const CONFIG = {
+  type: 'config',
+  provider: 'claude',
+  model: 'claude-sonnet-5-5',
+  fast: false,
+  chatLang: 'fr',
+  voice: 'off',
+  voiceReady: true,
+  models: [{ provider: 'claude', id: 'claude-sonnet-5-5', name: 'Sonnet 5.5', about: '', tools: true, vision: true }],
+  providers: [{ id: 'claude', name: 'Claude', kind: 'cli', ready: true }],
+};
 
-test('bmo "…" plays him inline while he answers, then erases him: only the reply stays', async () => {
+test('bmo "…": BMO as a picture in a kitty terminal while he answers; at the end the exchange stays as text, the pictures go', async () => {
   const { daemon, sock, term, written } = await setup();
-  const exit = askLive('quelle heure', sock, term, fakeClips(), 'truecolor');
+  const exit = askLive('quelle heure', sock, term, fakeClips(), opts);
   await daemon.until(() => daemon.got.some((m) => m.type === 'say'));
-  assert.deepEqual(daemon.got[0], { type: 'say', text: 'quelle heure' });
+  assert.deepEqual(daemon.got[0], { type: 'say', text: 'quelle heure', cwd: '/home/me/projet' });
   await daemon.send({ type: 'user', text: 'quelle heure', at: 1, session: 's' });
   await daemon.send({ type: 'delta', text: 'Il est ' });
   await daemon.send({ type: 'delta', text: '3 h.' });
   await daemon.until(() => written().includes('Il est 3 h.'));
+  // his frame sent once as a PNG, then placed over 28 x 20 cells
+  await daemon.until(() => written().includes('a=p,'), 'placed');
+  assert.match(written(), /\x1b_Ga=t,f=100,i=\d+,q=2,m=0;iVBOR/);
+  assert.match(written(), /\x1b_Ga=p,i=\d+,p=1,c=28,r=20,C=1,q=2\x1b\\/);
   await daemon.send({ type: 'done', text: 'Il est 3 h.', cmds: [] });
   assert.equal(await exit, 0);
   const out = written();
-  assert.ok(out.includes('▀'), 'he was drawn');
-  // the end: the region erased from its top, the reply, the cursor back
-  assert.ok(out.endsWith(`\x1b[0m\x1b[JIl est 3 h.\n${SHOW}`), JSON.stringify(out.slice(-60)));
+  const end = out.slice(out.lastIndexOf('\x1b[J'));
+  // the pictures deleted for good, then the exchange as text: the time, your words, the reply
+  assert.match(out, /\x1b_Ga=d,d=I,i=\d+,q=2\x1b\\[\s\S]*\x1b\[J/);
+  assert.match(end, /> quelle heure/);
+  assert.match(end, /Il est 3 h\./);
+  assert.ok(end.endsWith('\x1b[0m\x1b[?25h\x1b[?2026l\x1b[<u\x1b[?2004l'), JSON.stringify(end.slice(-80)));
   daemon.close();
 });
 
-test("a tool's card is a [y/N] question in the terminal, its answer goes to the daemon", async () => {
-  const { daemon, sock, term, written } = await setup();
-  const exit = askLive('mets à jour', sock, term, fakeClips(), 'truecolor');
-  await daemon.send({ type: 'user', text: 'mets à jour', at: 1, session: 's' });
-  await daemon.send({ type: 'ask', id: 'c1', title: 'Run a command', detail: 'sudo dnf upgrade', why: 'updates' });
-  await daemon.until(() => written().includes('Allow? [y/N] '));
-  term.input.write('y');
-  await daemon.until(() => daemon.got.some((m) => m.type === 'answer'));
-  assert.deepEqual(daemon.got.at(-1), { type: 'answer', id: 'c1', yes: true });
-  assert.ok(written().includes('sudo dnf upgrade\n'));
-  await daemon.send({ type: 'done', text: 'Fait.', cmds: [] });
-  assert.equal(await exit, 0);
-  daemon.close();
-});
-
-test('a resize erases the region and draws him whole again', async () => {
-  const { daemon, sock, term, written } = await setup();
-  const exit = askLive('salut', sock, term, fakeClips(), 'truecolor');
-  await daemon.until(() => written().includes('▀'));
-  const before = written().length;
-  term.output.emit('resize');
-  const after = written().slice(before);
-  // erased, then every cell drawn (both of the row)
-  assert.ok(after.startsWith('\x1b[0m\x1b[J'));
-  assert.equal((after.match(/▀/g) ?? []).length, 2);
+test('in a terminal without pictures (Alacritty) he is drawn in octants', async () => {
+  const { daemon, sock, term, written } = await setup(120, 36, ALACRITTY);
+  const exit = askLive('salut', sock, term, fakeClips(), opts);
+  await daemon.until(() => written().includes('\u{1fb82}') || /[\u{1cd00}-\u{1cde5}█]/u.test(written()), 'octants');
+  assert.ok(!written().includes('a=p,'));
   await daemon.send({ type: 'user', text: 'salut', at: 1, session: 's' });
   await daemon.send({ type: 'done', text: 'Salut !', cmds: [] });
   assert.equal(await exit, 0);
   daemon.close();
 });
 
+test('a card in bmo "…" is answered with y; its answer goes to the daemon', async () => {
+  const { daemon, sock, term, written } = await setup();
+  const exit = askLive('mets à jour', sock, term, fakeClips(), opts);
+  await daemon.send({ type: 'user', text: 'mets à jour', at: 1, session: 's' });
+  await daemon.send({
+    type: 'ask',
+    id: 'c1',
+    title: 'run a command',
+    detail: 'sudo dnf upgrade',
+    why: 'updates',
+    admin: true,
+    kind: 'shell',
+    rule: '',
+  });
+  await daemon.until(() => written().includes('BMO asks'));
+  await new Promise((r) => setTimeout(r, 450));
+  term.input.write('y');
+  await daemon.until(() => daemon.got.some((m) => m.type === 'answer'));
+  assert.deepEqual(daemon.got.at(-1), { type: 'answer', id: 'c1', yes: true });
+  await daemon.send({ type: 'done', text: 'Fait.', cmds: [] });
+  assert.equal(await exit, 0);
+  daemon.close();
+});
+
 test('Ctrl+C stops the reply, keeps what came and gives the terminal back', async () => {
   const { daemon, sock, term, written } = await setup();
-  const exit = askLive('raconte', sock, term, fakeClips(), 'truecolor');
+  const exit = askLive('raconte', sock, term, fakeClips(), opts);
   await daemon.send({ type: 'user', text: 'raconte', at: 1, session: 's' });
   await daemon.send({ type: 'delta', text: 'Il était' });
   await daemon.until(() => written().includes('Il était'));
   term.input.write('\x03');
   assert.equal(await exit, 130);
   await daemon.until(() => daemon.got.some((m) => m.type === 'abort'));
-  assert.ok(written().endsWith(`Il était\n${SHOW}`));
+  const out = written();
+  assert.match(out.slice(out.lastIndexOf('\x1b[J')), /Il était/);
+  daemon.close();
+});
+
+test('the chat: the last exchange in the panel, a message sent from the folder, the earlier exchange committed above', async () => {
+  const { daemon, sock, term, written } = await setup(120, 36, ALACRITTY);
+  const exit = chatLive(sock, term, fakeClips(), opts);
+  await daemon.send({
+    type: 'history',
+    messages: [
+      {
+        role: 'user',
+        text: 'fais un salto',
+        at: 1000,
+        did: [{ name: 'bmo_act', input: '{"move":"backflip"}', ok: true }],
+      },
+      { role: 'bmo', text: '[BMO did: bmo_act {"move":"backflip"} → ok]\nEt hop !', at: 1001 },
+    ],
+  });
+  await daemon.send(CONFIG);
+  await daemon.send({ type: 'trust', level: 'readonly' });
+  await daemon.until(() => written().includes('FAIS UN SALTO'));
+  const first = written();
+  assert.match(first, /▸ .*bmo_act/);
+  assert.ok(!first.includes('BMO did'));
+  assert.match(first, /Sonnet 5\.5 ▾/);
+  assert.match(first, /reads auto/);
+  assert.match(first, /Write to BMO…/);
+  // a slash menu, then a message
+  term.input.write('/vo');
+  await daemon.until(() => written().includes('When BMO speaks aloud'));
+  term.input.write('\x15');
+  term.input.write('liste les fichiers\r');
+  await daemon.until(() => daemon.got.some((m) => m.type === 'say'));
+  assert.deepEqual(
+    daemon.got.find((m) => m.type === 'say'),
+    { type: 'say', text: 'liste les fichiers', cwd: '/home/me/projet' },
+  );
+  const before = written().length;
+  await daemon.send({ type: 'user', text: 'liste les fichiers', at: 2000, session: 's' });
+  await daemon.send({ type: 'tool', name: 'mcp__bmo-pc__run_shell', input: '{"command":"ls"}', id: 't1' });
+  await daemon.send({
+    type: 'cmd',
+    cmd: { id: 'c1', title: 'Run', command: 'ls', why: '', admin: false, kind: 'shell', state: 'running' },
+  });
+  await daemon.send({ type: 'out', id: 'c1', text: 'a.txt\nb.txt\n' });
+  await daemon.send({
+    type: 'cmd',
+    cmd: {
+      id: 'c1',
+      title: 'Run',
+      command: 'ls',
+      why: '',
+      admin: false,
+      kind: 'shell',
+      state: 'done',
+      code: 0,
+      auto: true,
+    },
+  });
+  await daemon.send({ type: 'delta', text: 'Deux fichiers.' });
+  await daemon.until(() => written().slice(before).includes('Deux fichiers.'));
+  const after = written().slice(before);
+  // the earlier exchange went into the scrollback, as you wrote it
+  assert.match(after, /> fais un salto/);
+  assert.match(after, /▸ .*\$ ls/);
+  await daemon.send({ type: 'done', text: 'Deux fichiers.', cmds: [] });
+  // Ctrl+D on an empty field: he goes, the last exchange stays
+  term.input.write('\x04');
+  assert.equal(await exit, 0);
+  const end = written()
+    .slice(written().lastIndexOf('\x1b[J'))
+    .replace(/\x1b\[[\d;]*m/g, '');
+  assert.match(end, /> liste les fichiers/);
+  assert.match(end, /\$ ls .*auto/);
+  assert.match(end, /BMO · 1 exchange/);
+  daemon.close();
+});
+
+test('a permission card in the chat: keys of the first 400 ms do nothing, Enter allows; Esc denies the next', async () => {
+  const { daemon, sock, term, written } = await setup(80, 24, ALACRITTY);
+  const exit = chatLive(sock, term, fakeClips(), opts);
+  await daemon.send({ type: 'history', messages: [] });
+  await daemon.send({ type: 'user', text: 'lance les tests', at: 1, session: 's' });
+  await daemon.send({
+    type: 'ask',
+    id: 'a1',
+    title: 'run a command',
+    detail: 'npm test',
+    why: '',
+    admin: false,
+    kind: 'shell',
+    rule: 'npm test',
+  });
+  await daemon.send({
+    type: 'ask',
+    id: 'a2',
+    title: 'run a command',
+    detail: 'npm run check',
+    why: '',
+    admin: false,
+    kind: 'shell',
+    rule: '',
+  });
+  await daemon.until(() => written().includes('npm test'));
+  term.input.write('\r');
+  await new Promise((r) => setTimeout(r, 450));
+  assert.ok(!daemon.got.some((m) => m.type === 'answer'));
+  term.input.write('\r');
+  await daemon.until(() => daemon.got.some((m) => m.type === 'answer'));
+  assert.deepEqual(daemon.got.at(-1), { type: 'answer', id: 'a1', yes: true });
+  await daemon.until(() => written().includes('npm run check'));
+  await new Promise((r) => setTimeout(r, 450));
+  term.input.write('\x1b');
+  await daemon.until(() => daemon.got.filter((m) => m.type === 'answer').length === 2);
+  assert.deepEqual(daemon.got.at(-1), { type: 'answer', id: 'a2', yes: false });
+  await daemon.send({ type: 'done', text: 'Fait.', cmds: [] });
+  term.input.write('\x04');
+  assert.equal(await exit, 0);
+  daemon.close();
+});
+
+test('a resize erases the block and draws it whole again at the new size', async () => {
+  const { daemon, sock, term, written } = await setup(120, 36, ALACRITTY);
+  const exit = chatLive(sock, term, fakeClips(), opts);
+  await daemon.send({ type: 'history', messages: [] });
+  await daemon.until(() => written().includes('BEEP!'));
+  const before = written().length;
+  term.output.columns = 80;
+  term.output.rows = 24;
+  term.output.emit('resize');
+  await daemon.until(() => written().slice(before).includes('BEEP!'));
+  const after = written().slice(before);
+  assert.match(after, /\x1b\[\d+;1H\x1b\[J/);
+  // 80 columns: the small face and its words
+  assert.match(after, /BMO.* · idle/);
+  term.input.write('\x04');
+  assert.equal(await exit, 0);
   daemon.close();
 });
 

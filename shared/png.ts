@@ -1,6 +1,6 @@
-// A small PNG reader, for the render tests and the terminal's frames (daemon/src/term/frames.ts): 8-bit, non-interlaced, grey, RGB or RGBA (what Qt writes),
+// A small PNG reader and writer, for the render tests and the terminal's frames (daemon/src/term/frames.ts): 8-bit, non-interlaced, grey, RGB or RGBA (what Qt writes),
 // returned as RGBA pixels.
-import { inflateSync } from 'node:zlib';
+import { crc32, deflateSync, inflateSync } from 'node:zlib';
 
 export type Image = { width: number; height: number; data: Uint8Array };
 
@@ -60,4 +60,34 @@ export function decodePng(file: Buffer): Image {
     );
   }
   return { width, height, data };
+}
+
+// RGBA pixels as a PNG (each row filtered with Up: a still background and flat colours compress well)
+export function encodePng(img: Image): Buffer {
+  const { width, height, data } = img;
+  const row = width * 4;
+  const raw = Buffer.alloc((row + 1) * height);
+  for (let y = 0; y < height; y++) {
+    const o = y * (row + 1);
+    raw[o] = 2;
+    for (let x = 0; x < row; x++) raw[o + 1 + x] = (data[y * row + x] - (y ? data[(y - 1) * row + x] : 0)) & 255;
+  }
+  const chunk = (kind: string, body: Buffer) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(body.length, 0);
+    head.write(kind, 4, 'ascii');
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), body])), 0);
+    return Buffer.concat([head, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr.set([8, 6, 0, 0, 0], 8);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', deflateSync(raw, { level: 9 })),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
 }
