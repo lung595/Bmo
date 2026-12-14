@@ -439,9 +439,9 @@ attributes (DA1). The answers are read until DA1 comes or 300 ms pass; a termina
 gets pictures, whatever its name. `keys.ts` keeps the answers apart from the keys.
 
 **BMO's frames**: `frames.ts` has Qt draw each clip once, headless (`test/render/Sequence.qml` on
-`qml/face/Face.qml`, two processes at a time, about 100 s), at 12 frames a second and twice the sheet's size (504 x
-720 after the crop). Each frame is kept three ways in `~/.cache/heybmo/term/<hash>/`: a PNG (`png/`, one file per
-distinct frame, about 75 MB for all), and dots for octants at L (56 x 80) and M (42 x 60), deflated per clip. The hash
+`qml/face/Face.qml`, two processes at a time, about 80 s), at 12 frames a second and 4/3 of the sheet's size (336 x
+480 after the crop). Each frame is kept three ways in `~/.cache/heybmo/term/<hash>/`: a PNG (`png/`, one file per
+distinct frame, each row with its best PNG filter, about 44 MB for all; 51 MB with the dots), and dots for octants at L (56 x 80) and M (42 x 60), deflated per clip. The hash
 covers `qml/face`, the sequence and the clips' list; the first `bmo` without them starts `bmo --frames` in the
 background and runs without BMO meanwhile. `stage.ts` picks the frame: the clip the daemon's events ask for (`act`,
 `hey`, `rizz`, `sing`), queued, over the loop of his state (`talk`, `busy`, `groove`, `idle`); he rests after 60 s

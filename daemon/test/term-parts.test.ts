@@ -2,12 +2,14 @@
 // keys, the input's editing, the / menu, the picture protocol's answers, the status bar, the cards.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { decodePng, encodePng } from '../../shared/png.ts';
 import { cellsOf, paint } from '../src/term/cells.ts';
 import { folderOf, inputLines, type Status, statusLine } from '../src/term/chrome.ts';
 import { committedLines } from '../src/term/commit.ts';
 import { askLines, diffLines, exchangeLines } from '../src/term/draw.ts';
 import { Editor } from '../src/term/editor.ts';
 import { cardsOf, fromHistory } from '../src/term/exchange.ts';
+import { DOTS, PICTURE } from '../src/term/frames.ts';
 import { fitBox, PROBE, readProbe, transmit } from '../src/term/graphics.ts';
 import { KeyParser } from '../src/term/keys.ts';
 import { heightsOf, innerOf, layoutOf } from '../src/term/layout.ts';
@@ -327,4 +329,15 @@ test('a permission card: the command whole, the buttons with their keys, Always 
   const admin = text(askLines({ ...ask, detail: 'sudo dnf upgrade', why: '', admin: true, rule: '' }, 70, null, '1/2'));
   assert.ok(admin.some((l) => l.includes(' admin   the system asks your password, never BMO')));
   assert.ok(admin.some((l) => /Allow y/.test(l)) && !admin.some((l) => l.includes('›')));
+});
+
+test('his pictures: 336 x 480, a whole number of pixels a dot; a PNG reads back as it was written', () => {
+  assert.deepEqual(PICTURE, { w: 336, h: 480 });
+  for (const d of Object.values(DOTS))
+    assert.ok(Number.isInteger(PICTURE.w / d.w) && Number.isInteger(PICTURE.h / d.h));
+  const width = 13;
+  const height = 7;
+  const data = new Uint8Array(width * height * 4);
+  for (let i = 0; i < data.length; i++) data[i] = (i * 37 + (i >> 5) * 11) & 255;
+  assert.deepEqual(decodePng(encodePng({ width, height, data })), { width, height, data });
 });

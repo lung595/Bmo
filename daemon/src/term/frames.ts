@@ -1,8 +1,8 @@
 // BMO's frames for the terminal: the face's own drawing (qml/face), drawn once headless by Qt (Sequence.qml) at
-// FPS and twice the sheet's size, kept in ~/.cache/heybmo/term/<hash of the face>/: each frame as a PNG of his
+// FPS and 4/3 of the sheet's size, kept in ~/.cache/heybmo/term/<hash of the face>/: each frame as a PNG of his
 // crop (png/, a frame that comes back is kept once), the picture a terminal with the kitty graphics protocol
 // shows, and per clip two deflated files of RGBA dots for the cells of the others (octants, 2 x 4 dots a cell): L
-// (9 px of the drawing a dot) and M (12 px). A change to the face's drawing changes the hash: drawn again.
+// (6 px of the drawing a dot) and M (8 px). A change to the face's drawing changes the hash: drawn again.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -22,14 +22,15 @@ const REPO = join(import.meta.dirname, '../../..');
 const FACE = join(REPO, 'qml/face');
 const SEQUENCE = join(REPO, 'test/render/Sequence.qml');
 export const FPS = 12;
-// The face's 320 x 360 sheet drawn at twice its size, and the part he moves in
-const DRAW = 2;
-const CROP = { x: 34 * DRAW, y: 0, w: 252 * DRAW, h: 360 * DRAW };
+// The face's 320 x 360 sheet drawn at 4/3 of its size (427 x 480), and the part he moves in: 336 x 480, sharp in
+// a picture of 28 x 20 cells and about 35 MB of PNGs for every clip
+const DRAW = 4 / 3;
+const CROP = { x: Math.round(34 * DRAW), y: 0, w: 252 * DRAW, h: 360 * DRAW };
 // The dots of the cells' frames: L is 28 x 20 cells of octants, M 21 x 15
 export const DOTS = { L: { w: 56, h: 80 }, M: { w: 42, h: 60 } };
 export const PICTURE = { w: CROP.w, h: CROP.h };
 // a change to the clips or to the shrinking that the face's files do not show
-const VERSION = 3;
+const VERSION = 4;
 
 // A frame: RGBA dots (DOTS.L or DOTS.M)
 export type Frame = Uint8Array;
@@ -187,7 +188,7 @@ function drawClip(qml: string, spec: Spec, dir: string): Promise<void> {
     out: dir,
     name: 'f',
     settle: 40,
-    size: [320 * DRAW, 360 * DRAW],
+    size: [Math.round(320 * DRAW), 360 * DRAW],
     props: { boil: 0, ...spec.props },
     calls: spec.calls ?? [],
     frames,
