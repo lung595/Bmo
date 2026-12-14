@@ -438,8 +438,8 @@ terminal reads a picture from a file (`a=q,t=f` on a tiny real PNG, `~/.cache/he
 in pixels (`CSI 16 t`), the background colour (OSC 11, for the light palette), the cursor's row (DSR), the terminal's
 name and version (XTVERSION, `CSI > 0 q`) and the device attributes (DA1). The answers are read until DA1 comes or
 300 ms pass. A terminal that answers the graphics query OK gets pictures, whatever its name; one that also reads the
-file gets paths instead of bytes; one that answers both the graphics query and an XTVERSION of kitty or Ghostty
-(herdr, built on Ghostty's libghostty-vt, answers with Ghostty's version) plays the clips itself. `keys.ts` keeps
+file gets paths instead of bytes; one that answers both the graphics query and an XTVERSION of kitty
+plays the clips itself (Ghostty, and herdr, which answers with Ghostty's version, keep the first frame). `keys.ts` keeps
 the answers apart from the keys.
 
 **BMO's frames**: `frames.ts` has Qt draw each clip once, headless (`test/render/Sequence.qml` on

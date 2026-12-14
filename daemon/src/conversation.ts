@@ -378,7 +378,7 @@ export class Conversation {
   sing(asked: string): boolean {
     const s = loadSong(asked, this.rand);
     if (!s) return false;
-    if (this.voice !== 'off' && this.speaker.sing) this.speaker.sing(s.file, s.song);
+    if (this.voice !== 'off' && !this.inTerminal() && this.speaker.sing) this.speaker.sing(s.file, s.song);
     else {
       const at = Date.now();
       this.broadcast(singEvent(s.song, at));
@@ -389,7 +389,12 @@ export class Conversation {
 
   // a line of a gag or a fall, or a text the chat reads aloud (its menu's Read aloud), said unless Voice is off
   speakLine(text: string): void {
-    if (this.voice !== 'off' && text.trim()) this.speaker.line(text.trim().slice(0, 4000));
+    if (this.voice !== 'off' && !this.inTerminal() && text.trim()) this.speaker.line(text.trim().slice(0, 4000));
+  }
+
+  // a reply to a message from the `bmo` terminal is going on: nothing is said aloud
+  private inTerminal(): boolean {
+    return this.busy && !!this.folder;
   }
 
   // show_widget: the card is kept on the current exchange (its user message)
@@ -536,7 +541,8 @@ export class Conversation {
     this.acted = false;
     this.calls = new Map();
     this.approvals.cmds = [];
-    this.speakTurn = this.wouldSpeak(dictated);
+    // the `bmo` terminal is silent: he never speaks a reply written there
+    this.speakTurn = !cwd && this.wouldSpeak(dictated);
     if (this.speakTurn) this.speaker.warm();
     this.block = new SayFilter();
     this.did = new DidFilter();

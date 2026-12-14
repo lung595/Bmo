@@ -215,9 +215,10 @@ test("the picture protocol is detected from the terminal's answers, never its na
     light: false,
     done: true,
   });
-  // Ghostty (and herdr, built on it, which answers with Ghostty's version) plays animations; WezTerm shows
-  // pictures, refuses the file and is not asked to animate
-  assert.equal(readProbe('\x1b_Gi=31;OK\x1b\\\x1bP>|ghostty 1.2.3\x1b\\\x1b[?62c').animate, true);
+  // only kitty plays animations: Ghostty and herdr (which answers with Ghostty's version) keep the first frame;
+  // WezTerm shows pictures, refuses the file and is not asked to animate
+  assert.equal(readProbe('\x1b_Gi=31;OK\x1b\\\x1bP>|kitty(0.42.1)\x1b\\\x1b[?62c').animate, true);
+  assert.equal(readProbe('\x1b_Gi=31;OK\x1b\\\x1bP>|ghostty 1.3.2-dev\x1b\\\x1b[?62c').animate, false);
   const wez = readProbe(
     '\x1b_Gi=31;OK\x1b\\\x1b_Gi=32;ENOENT:no such file\x1b\\\x1bP>|WezTerm 20240203\x1b\\\x1b[?65c',
   );

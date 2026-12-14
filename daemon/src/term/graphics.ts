@@ -12,7 +12,7 @@ export type Probe = {
   files: boolean;
   // its name and version (XTVERSION), '' when it did not say
   version: string;
-  // it plays kitty's animation frames itself (kitty, Ghostty and what is built on it, by XTVERSION)
+  // it plays kitty's animation frames itself (kitty only, by XTVERSION)
   animate: boolean;
   // a cell's size in pixels, the cursor's row (1-based), the background is light; null when not answered
   cell: { w: number; h: number } | null;
@@ -48,7 +48,8 @@ export function readProbe(s: string): Probe {
     kitty,
     files,
     version,
-    animate: kitty && /^(kitty|ghostty)\b/i.test(version),
+    // only kitty plays them: Ghostty and herdr (libghostty) keep the first frame, so BMO stood still there
+    animate: kitty && /^kitty\b/i.test(version),
     cell: c ? { w: Number(c[2]), h: Number(c[1]) } : null,
     row: r ? Number(r[1]) : null,
     light,

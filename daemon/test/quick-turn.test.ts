@@ -71,8 +71,8 @@ async function open(quick: boolean, speaker = silent) {
     now: () => Date.now(),
     brains,
   });
-  const say = async (text: string) => {
-    conv.say(text);
+  const say = async (text: string, cwd = '') => {
+    conv.say(text, [], undefined, false, false, cwd);
     await tick();
   };
   const reply = async (text: string) => {
@@ -169,4 +169,27 @@ test('a quick command that only looked hands over untouched: a brain that then f
   await c.fail();
   assert.ok(c.evs.some((e) => e.type === 'error'));
   assert.equal((c.conv as unknown as { acted: boolean; behind: boolean }).behind, false, 'nothing on the PC changed');
+});
+
+test('a reply to the bmo terminal is never said aloud, whatever Settings › Voice says', async () => {
+  const said: string[] = [];
+  const c = await open(false, {
+    ...silent,
+    warm: () => {
+      said.push('warm');
+    },
+    begin: () => {
+      said.push('begin');
+      return 'u';
+    },
+  });
+  // Settings › Voice: Always (set() also sends the settings, which this test's brains do not list)
+  Object.assign(c.conv, { voice: 'always' });
+  await c.say('quelle heure est-il ?', '/home/me');
+  await c.reply('<say>Il est 14 h.</say> Il est 14 h.');
+  c.conv.speakLine('Ouch!');
+  assert.deepEqual(said, [] as string[]);
+  // the Island's next message is said again
+  await c.say('et demain ?');
+  assert.ok(said.includes('begin') || said.includes('warm'));
 });
