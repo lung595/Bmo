@@ -23,6 +23,7 @@ const DIRS = new Set([
   '.gcloud',
   'keyrings',
   'kwalletd',
+  'TelegramDesktop',
 ]);
 // Under ~/.config: browsers, password managers, tokens, BMO's own keys and approvals
 const CONFIG_DIRS = [
@@ -48,9 +49,9 @@ const CONFIG_DIRS = [
 // Under ~/.cache: what the user copied and the notifications they got, kept by DMS (cliphist's too); they belong to
 // the clipboard and notifications categories of Settings › Approvals, never to a plain read
 const CACHE_PLACES = [/^dms\/clipboard(\/|$)/, /^dms\/notification_history\.json$/, /^cliphist(\/|$)/];
-// Flatpak apps whose data is a browser profile (~/.var/app/<id>)
+// Flatpak apps whose data is a browser profile or holds an account's keys (~/.var/app/<id>)
 const FLATPAK_BROWSERS =
-  /^(org\.mozilla\.|io\.gitlab\.librewolf|com\.google\.Chrome|org\.chromium\.|com\.brave\.|com\.microsoft\.Edge|com\.vivaldi\.|com\.opera\.|org\.torproject\.|one\.ablaze\.floorp|app\.zen_browser|com\.bitwarden\.|com\.discordapp\.)/;
+  /^(org\.mozilla\.|io\.gitlab\.librewolf|com\.google\.Chrome|org\.chromium\.|com\.brave\.|com\.microsoft\.Edge|com\.vivaldi\.|com\.opera\.|org\.torproject\.|one\.ablaze\.floorp|app\.zen_browser|com\.bitwarden\.|com\.discordapp\.|org\.signal\.|im\.riot\.|org\.telegram\.|org\.keepassxc\.)/;
 // File names private wherever they are
 const NAMES = [
   /^\.env(\..*)?$/,
