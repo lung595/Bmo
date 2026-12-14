@@ -14,12 +14,12 @@ export const RUNNER = [
   '/usr/bin/qmltestrunner-qt6',
 ].find((p) => p && existsSync(p));
 
-export function runQmlTest(file: string) {
+export function runQmlTest(file: string, { timeout = 60000, env = {} as Record<string, string> } = {}) {
   mkdirSync(join(here, 'out'), { recursive: true });
   const run = spawnSync(RUNNER!, ['-import', join(here, 'stubs'), '-input', join(here, file)], {
-    env: { ...process.env, QT_QPA_PLATFORM: 'offscreen' },
+    env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', ...env },
     encoding: 'utf8',
-    timeout: 60000,
+    timeout,
   });
   const out = run.stdout + run.stderr;
   assert.equal(run.status, 0, out);

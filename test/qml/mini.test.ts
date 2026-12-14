@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -18,6 +17,7 @@ import {
 } from '../../qml/mini/mini.mjs';
 import { COLS, FACES, ROWS, SIGNS } from '../../qml/mini/pixel.mjs';
 import { DEFAULTS } from '../../qml/settings/defaults.mjs';
+import { RUNNER, runQmlTest } from './qmltest.ts';
 
 test('mini: a notification is sorted by its category, then its app, then its words', () => {
   assert.equal(kindOf({ app: 'Vesktop', summary: 'Léa' }), 'messages');
@@ -156,24 +156,10 @@ test('mini: his settings have defaults the store reads, and he is in the Island 
   assert.equal(DEFAULTS.miniStandby, 10000);
 });
 
-const RUNNER = [
-  process.env.QMLTESTRUNNER,
-  '/usr/lib64/qt6/bin/qmltestrunner',
-  '/usr/lib/qt6/bin/qmltestrunner',
-  '/usr/bin/qmltestrunner-qt6',
-].find((p) => p && existsSync(p));
-
-test('mini: only a deliberate hover wakes him; a pass, a pointer arriving still or leaving early does not', {
-  skip: !RUNNER,
-}, () => {
-  const run = spawnSync(RUNNER!, ['-input', join(import.meta.dirname, 'tst_minihover.qml')], {
-    env: { ...process.env, QT_QPA_PLATFORM: 'offscreen' },
-    encoding: 'utf8',
-    timeout: 60000,
-  });
-  const out = run.stdout + run.stderr;
-  assert.equal(run.status, 0, out);
-  assert.match(out, /Totals: \d+ passed, 0 failed/, out);
-  // a binding that throws draws a wrong page without failing a test
-  assert.doesNotMatch(out, /TypeError|ReferenceError|Binding loop/, out);
-});
+test(
+  'mini: only a deliberate hover wakes him; a pass, a pointer arriving still or leaving early does not',
+  {
+    skip: !RUNNER,
+  },
+  () => runQmlTest('tst_minihover.qml'),
+);

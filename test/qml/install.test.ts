@@ -14,15 +14,9 @@ import { AMD, BASE, fake, settle } from '../../daemon/test/install-fake.ts';
 import * as I from '../../qml/install/install.mjs';
 import { NAMES, PARTS, sweepArgv } from '../../qml/install/sweep.mjs';
 import type { InstallState } from '../../shared/protocol.ts';
+import { RUNNER, runQmlTest } from './qmltest.ts';
 
 const here = import.meta.dirname;
-const RUNNER = [
-  process.env.QMLTESTRUNNER,
-  '/usr/lib64/qt6/bin/qmltestrunner',
-  '/usr/lib/qt6/bin/qmltestrunner',
-  '/usr/bin/qmltestrunner-qt6',
-].find((p) => p && existsSync(p));
-
 // a Fedora desktop with most system tools, as the mockup's: three PC tools missing
 const TOOLS = [
   'bluetoothctl',
@@ -340,14 +334,5 @@ test('the QML side’s modules declare their helpers before using them', async (
 test('the page, the first run and the offer, clicked and pictured', { skip: !RUNNER }, async () => {
   mkdirSync(join(here, 'out'), { recursive: true });
   writeFileSync(join(here, 'out', 'install-states.json'), JSON.stringify(await states()));
-  const run = spawnSync(RUNNER!, ['-import', join(here, 'stubs'), '-input', join(here, 'tst_install.qml')], {
-    env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', QML_XHR_ALLOW_FILE_READ: '1' },
-    encoding: 'utf8',
-    timeout: 120000,
-  });
-  const out = run.stdout + run.stderr;
-  assert.equal(run.status, 0, out);
-  assert.match(out, /Totals: \d+ passed, 0 failed/, out);
-  // a binding that throws draws a wrong page without failing a test
-  assert.doesNotMatch(out, /TypeError|ReferenceError|Binding loop/, out);
+  runQmlTest('tst_install.qml', { timeout: 120000, env: { QML_XHR_ALLOW_FILE_READ: '1' } });
 });
