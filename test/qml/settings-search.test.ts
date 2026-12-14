@@ -140,8 +140,9 @@ test('the entries: one per row, in a section of the rail, every setting of the s
       ENTRIES.some((e: any) => e.section === s.id),
       s.id,
     );
-  // the store's settings have their row (the provider and model are Brain's)
-  for (const key of Object.keys(DEFAULTS)) assert.ok(BY_ID[key] || ['provider', 'model'].includes(key), key);
+  // the store's settings have their row (the provider and model are Brain's; voiceBack is the speaker button's)
+  for (const key of Object.keys(DEFAULTS))
+    assert.ok(BY_ID[key] || ['provider', 'model', 'voiceBack'].includes(key), key);
 });
 
 test('BMO plays every setting the page changes, and the brain and trust from the daemon', () => {

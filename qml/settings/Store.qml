@@ -17,8 +17,8 @@ Item {
     property bool winterOutfit: load("winterOutfit")
     property string thinkDance: load("thinkDance")
     property string voice: load("voice")
-    // the voice the strip's speaker turns back on (this session)
-    property string voiceBack: "dictation"
+    // the voice the strip's speaker turns back on, kept across restarts
+    property string voiceBack: load("voiceBack")
     property string voiceEngine: load("voiceEngine")
     property string expressiveVoice: load("expressiveVoice")
     property string voiceLang: load("voiceLang")
@@ -66,9 +66,9 @@ Item {
     // The strip's speaker: off, or back to what it was
     function toggleVoice() {
         if (voice === "off")
-            save("voice", voiceBack);
+            save("voice", voiceBack !== "off" && Entries.choiceValue("voice", voiceBack) !== undefined ? voiceBack : "dictation");
         else {
-            voiceBack = voice;
+            save("voiceBack", voice);
             save("voice", "off");
         }
     }

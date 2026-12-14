@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import Quickshell.Io
 import qs.Common
 import qs.DCommon.Widgets
@@ -33,6 +34,8 @@ Column {
     property var spaceTap: null
     // the command menu "/" opens: while it shows, Up, Down, Enter, Tab and Esc are its own
     property SlashMenu slash: null
+    // the unsent text and pictures come back when the chat opens again, after a restart too (draft.json)
+    property bool draftLoaded: false
     readonly property alias card: card
     readonly property alias text: input.text
     signal modelMenuToggled
@@ -91,8 +94,42 @@ Column {
         input.forceActiveFocus();
     }
 
+    function saveDraft() {
+        if (draftLoaded)
+            draftSave.restart();
+    }
+    onImagesChanged: saveDraft()
+    Component.onCompleted: {
+        try {
+            const d = JSON.parse(draftFile.text());
+            if (typeof d.text === "string" && !input.text)
+                input.text = d.text;
+            if (Array.isArray(d.images))
+                attach(d.images.filter(p => typeof p === "string"));
+            input.cursorPosition = input.text.length;
+        } catch (e) {}
+        draftLoaded = true;
+    }
+
     // the strip tucks under the card
     spacing: -14
+
+    FileView {
+        id: draftFile
+        path: (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/heybmo/draft.json"
+        blockLoading: true
+        printErrors: false
+        atomicWrites: true
+    }
+    // written a moment after the last key, not on every one
+    Timer {
+        id: draftSave
+        interval: 400
+        onTriggered: draftFile.setText(JSON.stringify({
+            "text": input.text,
+            "images": composer.images
+        }) + "\n")
+    }
 
     Rectangle {
         id: card
@@ -199,6 +236,9 @@ Column {
                         // typing silences him, but not a song (sending or holding Space stops it); an emptied
                         // field is no longer dictated
                         onTextChanged: {
+                            composer.saveDraft();
+                            if (!composer.draftLoaded)
+                                return;
                             if (!text) {
                                 composer.dictated = false;
                                 composer.heard = "";
@@ -442,10 +482,11 @@ Column {
         onVoiceToggled: composer.voiceToggled()
     }
 
-    // Ctrl+V: a copied picture is saved and attached, copied picture files are attached, else the text pastes
+    // Ctrl+V: a copied picture is saved and attached, copied picture files are attached, else the text pastes; the
+    // saved pictures stay 30 days in heybmo/paste, so a draft keeps them across a restart
     Process {
         id: paste
-        command: ["sh", "-c", "t=$(wl-paste -l 2>/dev/null); if printf '%s\\n' \"$t\" | grep -q '^image/png'; then f=\"$XDG_RUNTIME_DIR/heybmo-paste-$(date +%s%N).png\"; wl-paste -t image/png > \"$f\" && echo \"$f\"; elif printf '%s\\n' \"$t\" | grep -q '^text/uri-list'; then wl-paste -t text/uri-list | tr -d '\\r' | sed -n 's#^file://##p'; fi"]
+        command: ["sh", "-c", "t=$(wl-paste -l 2>/dev/null); if printf '%s\\n' \"$t\" | grep -q '^image/png'; then d=\"${XDG_DATA_HOME:-$HOME/.local/share}/heybmo/paste\"; mkdir -p \"$d\" && find \"$d\" -name '*.png' -mtime +30 -delete; f=\"$d/$(date +%s%N).png\"; wl-paste -t image/png > \"$f\" && echo \"$f\"; elif printf '%s\\n' \"$t\" | grep -q '^text/uri-list'; then wl-paste -t text/uri-list | tr -d '\\r' | sed -n 's#^file://##p'; fi"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const files = text.split("\n").map(s => decodeURIComponent(s.trim())).filter(s => s);

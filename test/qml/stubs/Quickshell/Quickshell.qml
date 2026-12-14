@@ -8,6 +8,8 @@ QtObject {
     property var written: []
     // what a copy button put there (the real clipboard is never touched)
     property string clipboardText: ""
+    // the files FileView wrote, by path (nothing touches the disk)
+    property var files: ({})
     function env(name) {
         return "";
     }

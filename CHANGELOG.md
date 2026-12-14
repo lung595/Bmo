@@ -118,6 +118,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- What you write to BMO and have not sent yet stays: closing the Island or his window, reloading the plugin or restarting the PC brings the text and its pictures back in the field (`~/.local/share/heybmo/draft.json`, written a moment after the last key; sending empties it). A pasted picture is now saved in `~/.local/share/heybmo/paste` instead of the runtime folder, so it survives a restart too, and is deleted after 30 days.
+- The chat's speaker button turns his voice back on in the mode it had: switched off from Always, it comes back to Always, not Dictation, after a restart too.
 - After the battery swap, BMO dances back on the music's beat right away. He no longer dances off the beat for up to 5 s and then snaps onto it.
 - A sentence the expressive voice fails to say (out of VRAM, a CUDA error, odd audio) is said by the light voice. The rest of the reply goes on, and the expressive voice stays in use.
 - A reply stopped while the expressive voice is still loading no longer holds up the next line: a fall's 'Ouch!' is said at once, not up to 40 s later.

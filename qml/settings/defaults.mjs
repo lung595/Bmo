@@ -17,6 +17,8 @@ export const DEFAULTS = {
     thinkDance: "busy",
     // "off", "dictation" (says the reply to a dictated message) or "always"; gags and falls speak unless off
     voice: "dictation",
+    // what the chat's speaker button turns back on after switching the voice off
+    voiceBack: "dictation",
     // "light" (Piper), "expressive" (Chatterbox, when the PC can run it) or "auto" (expressive with free VRAM)
     voiceEngine: "auto",
     // the expressive voice: "hybrid-bmo" (M3's sentences, fish-speech's interjections, bmo.onnx's timbre),

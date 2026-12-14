@@ -20,8 +20,10 @@ Window {
         function loadPluginData(id, key, fallback) {
             return key in data ? data[key] : fallback;
         }
+        // as DMS does: a save tells the plugin its data changed
         function savePluginData(id, key, value) {
             data[key] = value;
+            pluginDataChanged(id);
         }
     }
 
@@ -45,6 +47,15 @@ Window {
             console.info("SAVED " + JSON.stringify({
                 "chatLang": service.data.chatLang,
                 "voice": service.data.voice
+            }));
+            // the speaker button: off, then back to Always, after a restart (the store read again) too
+            probe.store.toggleVoice();
+            const off = service.data.voice;
+            service.pluginDataChanged("heybmo");
+            probe.store.toggleVoice();
+            console.info("TOGGLE " + JSON.stringify({
+                "off": off,
+                "back": service.data.voice
             }));
             Qt.callLater(Qt.quit);
         }

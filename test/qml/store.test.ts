@@ -29,4 +29,5 @@ test('an old saved Sounds setting breaks nothing; /lang and /voice save only kno
   const got = JSON.parse(run.stderr.match(/STORE (.*)/)?.[1] ?? 'null');
   assert.deepEqual(got, { motion: 'spiderverse', comic: true, voice: 'dictation', fartSound: false });
   assert.deepEqual(JSON.parse(run.stderr.match(/SAVED (.*)/)?.[1] ?? 'null'), { chatLang: 'en', voice: 'always' });
+  assert.deepEqual(JSON.parse(run.stderr.match(/TOGGLE (.*)/)?.[1] ?? 'null'), { off: 'off', back: 'always' });
 });
