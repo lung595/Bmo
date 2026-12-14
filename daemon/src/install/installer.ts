@@ -89,8 +89,11 @@ const NET =
   /fetch failed|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNREFUSED|socket hang up|terminated|Could not resolve|Temporary failure resolving|Failed to download|Cannot download|Curl error|failed retrieving file|error sending request|Failed to fetch|the server answered 5\d\d/i;
 const DISK = /ENOSPC|No space left|not enough free space|Disk Requirements|Insufficient space/i;
 
+// the end of a failure's output: as much as the page shows
+const last12 = (s: string) => s.trim().split('\n').slice(-12).join('\n');
+
 export function sysError(code: number, out: string, mgr: string): InstallError {
-  const tail = out.trim().split('\n').slice(-12).join('\n');
+  const tail = last12(out);
   if (/No authentication agent|spawn pkexec ENOENT/i.test(out)) return { kind: 'noagent', detail: tail };
   if (code === 126 || (code === 127 && /Not authorized|dismissed|Error executing command as another user/i.test(out)))
     return { kind: 'auth' };
@@ -108,7 +111,7 @@ export function sysError(code: number, out: string, mgr: string): InstallError {
 export function stepError(e: unknown, signal: AbortSignal): InstallError | null {
   if (signal.aborted) return null;
   const message = (e as Error)?.message ?? String(e);
-  const detail = message.trim().split('\n').slice(-12).join('\n');
+  const detail = last12(message);
   if (e instanceof StepError) return { kind: e.kind, detail };
   if (/does not match its published checksum/.test(message)) return { kind: 'sum', detail };
   if (DISK.test(message) || (e as NodeJS.ErrnoException)?.code === 'ENOSPC') return { kind: 'disk', detail };
@@ -553,8 +556,7 @@ export class Installer {
           },
         });
         if (signal.aborted) throw new Error('stopped');
-        if (r.code !== 0)
-          throw new Error(r.out.trim().split('\n').slice(-12).join('\n') || `${argv[0]} failed (${r.code})`);
+        if (r.code !== 0) throw new Error(last12(r.out) || `${argv[0]} failed (${r.code})`);
         return r.out;
       },
       download: (f, file, [a, b]) =>
@@ -722,7 +724,7 @@ export class Installer {
     for (const f of await partials(this.data)) await rm(f, { force: true });
     await rm(join(this.data, 'downloads'), { recursive: true, force: true });
     await rm(join(this.cache, 'uv'), { recursive: true, force: true });
-    for (const id of [...this.pcts.keys()]) this.pcts.delete(id);
+    this.pcts.clear();
     for (const [id, e] of this.errs) if (e.kind === 'net') this.errs.delete(id);
   }
 
