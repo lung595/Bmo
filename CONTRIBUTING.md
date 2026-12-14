@@ -58,8 +58,9 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
   text; `bmo --still` keeps him on one frame; `BMO_ART=octant|half` forces his drawing; `bmo --frames` draws his
   frames into `~/.cache/heybmo/term` (a change to `qml/face` draws them again).
 - `node daemon/test/term-shot.ts 120 36 kitty <dir> live` runs `bmo` in a pty against a fake daemon (nothing paid)
-  and writes the page a terminal would show; `firefox --headless --screenshot` draws it. `none` in place of `kitty`
-  answers as Alacritty does (octants), `idle` prints his CPU over 20 s.
+  and writes the page a terminal would show; `firefox --headless --screenshot` draws it. `wezterm` answers as a
+  terminal with pictures but no files nor animations, `none` as Alacritty (octants); `idle` and `dance` print his
+  CPU and the bytes he writes a second over 20 s. `BMO_FRAMES=off` stops the daemon drawing his frames ahead.
 - The daemon logs to `~/.local/state/heybmo/daemon.log`; the shell's log is under
   `$XDG_RUNTIME_DIR/quickshell/by-pid/<pid>/log.log` (or `qs log`).
 

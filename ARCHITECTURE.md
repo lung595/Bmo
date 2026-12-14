@@ -433,28 +433,41 @@ ordinary text (`commit.ts`: the time, your words as typed, one row a card, the r
 prompt first, then the screen scrolls: the terminal's own scrollback, selection and search keep it, and it stays after
 exit. A resize erases what the terminal reflowed of the block and draws it again.
 
-**The start's questions** (`graphics.ts`): one write asks for the kitty graphics protocol (`a=q`), the cell's size in
-pixels (`CSI 16 t`), the background colour (OSC 11, for the light palette), the cursor's row (DSR) and the device
-attributes (DA1). The answers are read until DA1 comes or 300 ms pass; a terminal that answers the graphics query OK
-gets pictures, whatever its name. `keys.ts` keeps the answers apart from the keys.
+**The start's questions** (`graphics.ts`): one write asks for the kitty graphics protocol (`a=q`), whether the
+terminal reads a picture from a file (`a=q,t=f` on a tiny real PNG, `~/.cache/heybmo/term-probe.png`), the cell's size
+in pixels (`CSI 16 t`), the background colour (OSC 11, for the light palette), the cursor's row (DSR), the terminal's
+name and version (XTVERSION, `CSI > 0 q`) and the device attributes (DA1). The answers are read until DA1 comes or
+300 ms pass. A terminal that answers the graphics query OK gets pictures, whatever its name; one that also reads the
+file gets paths instead of bytes; one that answers both the graphics query and an XTVERSION of kitty or Ghostty
+(herdr, built on Ghostty's libghostty-vt, answers with Ghostty's version) plays the clips itself. `keys.ts` keeps
+the answers apart from the keys.
 
 **BMO's frames**: `frames.ts` has Qt draw each clip once, headless (`test/render/Sequence.qml` on
-`qml/face/Face.qml`, two processes at a time, about 80 s), at 12 frames a second and 4/3 of the sheet's size (336 x
-480 after the crop). Each frame is kept three ways in `~/.cache/heybmo/term/<hash>/`: a PNG (`png/`, one file per
-distinct frame, each row with its best PNG filter, about 44 MB for all; 51 MB with the dots), and dots for octants at L (56 x 80) and M (42 x 60), deflated per clip. The hash
-covers `qml/face`, the sequence and the clips' list; the first `bmo` without them starts `bmo --frames` in the
-background and runs without BMO meanwhile. `stage.ts` picks the frame: the clip the daemon's events ask for (`act`,
-`hey`, `rizz`, `sing`), queued, over the loop of his state (`talk`, `busy`, `groove`, `idle`); he rests after 60 s
-without news.
+`qml/face/Face.qml`, two processes at a time, about 80 s), at 4/3 of the sheet's size (336 x 480 after the crop): the
+idle at 8 frames a second, every move (busy, talk, groove, the acts, the falls, the song, the pokes) at 12. Each
+frame is kept three ways in `~/.cache/heybmo/term/<hash>/`: a PNG (`png/`, one file per distinct frame, each row
+with its best PNG filter, about 44 MB for all; 51 MB with the dots), and dots for octants at L (56 x 80) and M (42 x
+60), deflated per clip. The hash covers `qml/face`, the sequence and the clips' list. When the daemon starts and the
+frames of the face as it is are missing, it starts `bmo --frames` once at `nice 19` and the idle I/O class
+(`term/preload.ts`); a `bmo` that still finds none starts it too and runs without BMO meanwhile. A finished build
+keeps the two newest faces (this one and one more, so the main checkout and a worktree keep theirs) and never deletes
+a folder being drawn (`.part`); a drawing left for an hour goes. `stage.ts` picks the frame: the clip the daemon's
+events ask for (`act`, `hey`, `rizz`, `sing`), queued, over the loop of his state (`talk`, `busy`, `groove`,
+`idle`); the clock steps at the rate of the clip on screen, and he rests after 60 s without news.
 
-**Drawing him** (`art.ts`): with kitty graphics, each PNG is sent once (`a=t`, ids from a random base) and placed
-over his cells (`a=p`, `C=1` so the cursor does not move); a new frame places its picture and removes the last
-placement, the data stays for the next loop. Pictures live in the block only: their placements are removed before any
-scroll or erase, so none reaches the scrollback, and every picture is freed (`a=d,d=I`) at exit. Without it, octants
-(`octant.ts`, Unicode 16's 2 x 4 dots a cell, U+1CD00 and the block characters it reuses; two colours a cell, the
-farthest pair of its dots), `BMO_ART=half` for half blocks (`cells.ts`). The small face is his screen (eyes and
-mouth per state): a picture where pictures are (`face-picture.ts`: drawn with signed distances in the face's colours,
-640 x 400, made once per state), else half blocks. `--still` or `BMO_STILL=1` keeps him on one frame.
+**Drawing him** (`art.ts`): with kitty graphics, three ways, by what the terminal answered. Where it plays kitty's
+animations, each clip goes once as one animation (`a=t` its first frame, `a=f` the others with their gap, `a=a` to
+play it: a loop for ever, a move once from its start), placed over his cells; `bmo` writes nothing while it plays and
+places another clip's animation when the stage changes clip (four kept, the oldest freed). Elsewhere each frame's
+PNG is sent once and placed (`a=p`, `C=1` so the cursor does not move), a new frame placing its picture and removing
+the last placement. Where the terminal reads files, a picture goes as its path (`t=f`; the terminal reads it, the
+cache keeps it), else as its bytes in base64. Pictures live in the block only: their placements are removed before
+any scroll or erase, so none reaches the scrollback, and every picture is freed (`a=d,d=I`) at exit. Without
+pictures, octants (`octant.ts`, Unicode 16's 2 x 4 dots a cell, U+1CD00 and the block characters it reuses; two
+colours a cell, the farthest pair of its dots), `BMO_ART=half` for half blocks (`cells.ts`). The small face is his
+screen (eyes and mouth per state): a picture where pictures are (`face-picture.ts`: drawn with signed distances in
+the face's colours, 640 x 400, made once per state), else half blocks. `--still` or `BMO_STILL=1` keeps him on one
+frame.
 
 **The rest**: `editor.ts` the multi-line input with its history, `menus.ts` the / menu (the Island's commands and
 choices), @ files from the folder, Ctrl+R, the model picker; `exchange.ts` an exchange from the history or the live
