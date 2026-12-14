@@ -1,0 +1,5 @@
+#!/bin/sh
+# BMO in the terminal: bmo "text" asks him (animated inline), bmo alone opens a small chat with him.
+# Link it onto your PATH: ln -s "$PWD/scripts/bmo" ~/.local/bin/bmo
+here=$(dirname "$(readlink -f "$0")")
+exec node "$here/../daemon/src/term/main.ts" "$@"
