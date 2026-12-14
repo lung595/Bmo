@@ -391,5 +391,18 @@ Item {
             compare([w.on, w.voice, w.chatLang, w.voiceEngine], [true, "dictation", "fr", "auto"]);
             daemon.chatOpen = false;
         }
+        // what the mic heard, sent with Enter: dictated (Voice › Dictation speaks the reply), the dictionary
+        // learns from what it heard, not from what was typed after it
+        function test_17_dictation_is_sent_dictated() {
+            composer.focusInput();
+            composer.addHeard("bimo");
+            composer.addHeard("is here");
+            type("!");
+            keyClick(Qt.Key_Return);
+            const say = Object(Quickshell).written.filter(m => m.type === "say").pop();
+            compare([say.text, say.dictated, say.heard], ["bimo is here!", true, "bimo is here"]);
+            verify(!composer.dictated);
+            compare(composer.heard, "");
+        }
     }
 }
