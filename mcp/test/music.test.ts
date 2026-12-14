@@ -96,6 +96,25 @@ test("Feishin's settings: the newest value of a localStorage key", async () => {
   assert.equal(localStorageItem(db, 'store_authentication'), null);
 });
 
+test('a torn .log (Feishin still writing it, or a crash) neither hangs nor loses its whole records', async () => {
+  const db = await feishinConfig(await mkdtemp(join(tmpdir(), 'bmo-fs-')), { enabled: true, port: 4333 });
+  const log = join(db, '000003.log');
+  // a batch that ends inside a key's length (its continuation bit set)
+  const head = Buffer.alloc(12);
+  head.writeUInt32LE(1, 8);
+  const cut = Buffer.concat([head, Buffer.from([1, 0x85])]);
+  const rec = Buffer.alloc(7);
+  rec[6] = 1;
+  // the record's header says more than the file has: the whole records before it count
+  rec.writeUInt16LE(cut.length + 50, 4);
+  await writeFile(log, Buffer.concat([await readFile(log), rec, cut]));
+  assert.equal(JSON.parse(localStorageItem(db, 'store_settings') ?? '').state.remote.port, 4333);
+  // a whole record whose batch is cut: the file does not parse, so it is skipped
+  rec.writeUInt16LE(cut.length, 4);
+  await writeFile(log, Buffer.concat([rec, cut]));
+  assert.equal(localStorageItem(db, 'store_settings'), null);
+});
+
 // A fake Feishin remote: logs in with u:p, answers searches from its library, acks plays
 const LIBRARY: Record<string, object[]> = {
   albums: [

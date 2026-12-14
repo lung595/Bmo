@@ -8,6 +8,7 @@ function varint(b: Buffer, p: number): [number, number] {
   let v = 0,
     m = 1;
   for (;;) {
+    if (p >= b.length) throw new Error('truncated');
     const x = b[p++];
     v += (x & 0x7f) * m;
     if (x < 0x80) return [v, p];
@@ -112,6 +113,7 @@ function logEntries(f: Buffer): Entry[] {
     }
     const len = f.readUInt16LE(p + 4),
       type = f[p + 6];
+    if (p + 7 + len > f.length) break; // a record still being written, or torn by a crash
     const data = f.subarray(p + 7, p + 7 + len);
     p += 7 + len;
     if (type === 0) continue;
