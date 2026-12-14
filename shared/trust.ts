@@ -36,7 +36,7 @@ export const trustFile = (): string =>
 
 // Programs a card never offers to always allow: admin, shells and interpreters (they run anything), wrappers that
 // run another command, and the ones that destroy data
-export const NEVER_ALWAYS = new Set([
+const NEVER_ALWAYS = new Set([
   'sudo',
   'su',
   'doas',
