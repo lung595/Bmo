@@ -273,8 +273,8 @@ test('through the daemon: the words go to whisper, what it heard comes back fixe
     send({ type: 'dictionary', addWord: 'Fedora' });
     assert.deepEqual((await next('dictionary')).words, ['Fedora', 'BMO', 'niri', 'DMS', 'Quickshell']);
     send({ type: 'listen', on: true, lang: 'fr' });
-    await next('level');
-    await new Promise((r) => setTimeout(r, 400));
+    // past the 0.3 s a transcription needs: each level is one 1280-byte frame, counted, not timed
+    for (let i = 0; i < 10; i++) await next('level');
     send({ type: 'listen', on: false });
     const h = await next('heard');
     assert.equal(h.text, 'salut BMO, ouvre quick shell [Quickshell, DMS, niri, BMO, Fedora]');

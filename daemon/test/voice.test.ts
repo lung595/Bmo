@@ -103,7 +103,8 @@ test('listen: level, warn, heard', async () => {
     assert.equal((await next('listen')).on, true);
     const lv = await next('level');
     assert.ok(lv.rms > 0.3, JSON.stringify(lv));
-    await new Promise((r) => setTimeout(r, 600));
+    // each level is one 1280-byte frame: counted, not timed, so a busy machine records as much
+    for (let i = 0; i < 14; i++) await next('level');
     c.write(JSON.stringify({ type: 'listen', on: false }) + '\n');
     const h = await next('heard');
     assert.match(h.text, /^bonjour Bmo \(en, \d+ o\)$/);
@@ -126,10 +127,10 @@ test('listen: level, warn, heard', async () => {
 
     // a start while recording (the chat lost track of it) starts over: the first part is not transcribed
     c.write(JSON.stringify({ type: 'listen', on: true }) + '\n');
-    await next('level');
-    await new Promise((r) => setTimeout(r, 600));
+    for (let i = 0; i < 15; i++) await next('level');
     c.write(JSON.stringify({ type: 'listen', on: true }) + '\n');
-    await new Promise((r) => setTimeout(r, 400));
+    // past the 0.3 s a transcription needs (7.5 frames)
+    for (let i = 0; i < 9; i++) await next('level');
     c.write(JSON.stringify({ type: 'listen', on: false }) + '\n');
     const again = Number((await next('heard')).text.match(/(\d+) o/)[1]);
     assert.ok(again < 24000, `only the new recording: ${again} o`);
