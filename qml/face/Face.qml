@@ -706,10 +706,8 @@ Item {
         const moving = scene !== "" || grab.dragging || Math.abs(yawVel) + Math.abs(pitchVel) > 0.05 || (act !== "" && clock - actFrom < actLen + holdLen() + 0.6) || tubeRunning() || (tvW > 0.001 && tvW < 0.999) || Realism.busy(attendS, grabS) || Realism.busy(thinkS, grabS);
         if (moving)
             return maxFps;
-        if (singing())
-            return comic ? 12 : Math.min(maxFps, danceFps);
         // Spider-Verse draws on twos anyway; sitting in front of a video he hardly moves
-        if (grooveW > 0.001)
+        if (singing() || grooveW > 0.001)
             return comic ? 12 : Math.min(maxFps, danceFps);
         return comic || (tv && tvW > 0.999 && Math.abs(artK - (art ? 1 : 0)) < 0.001) ? 12 : 30;
     }
