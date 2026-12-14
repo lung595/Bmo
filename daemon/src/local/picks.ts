@@ -49,6 +49,9 @@ const REF_GBS = 960;
 // fast enough: words at least at a reading pace, and the first word of a cold prompt (as the Island opens) soon
 export const MIN_TPS = 10;
 export const MAX_COLD_MS = 8000;
+// a PC's own measure varies by a quarter from run to run on a laptop (busy, warm: Qwen 3.5 4B's first word took 5.1 to
+// 8.5 s on the Arc B390): a model measured here keeps that margin, so its fit does not flip on one warm run
+const SLACK = 1.25;
 
 // Memory bandwidth in GB/s of desktop graphics cards, matched by name: llmfit's table (github.com/AlexsJones/llmfit,
 // MIT, llmfit-core/src/hardware.rs), with Intel's cards from their spec sheets. A laptop's card has a narrower bus
@@ -84,8 +87,10 @@ export function cardGBs(name: string, vramMiB: number): number {
 export type Device = { kind: 'cuda' | 'gpu' | 'shared' | 'cpu'; name: string; gbs: number; budgetMiB: number };
 
 // How each kind keeps up with the RTX 5080's CUDA for the bandwidth it has: words (tg) and the prompt (pp, which
-// needs compute more than bandwidth). shared: the Arc B390 laptop (Vulkan) measured against its LPDDR5X; cpu: llama.cpp's
-// own boards and an 8-core Zen 5.
+// needs compute more than bandwidth). shared: the Arc B390 laptop (Vulkan, LPDDR5X-7467, 119 GB/s), measured on 14
+// December 2026 with BMO's 6500-token prompt: Qwen 3.5 4B kept up at 0.85-1.1 (words) and 0.6-0.9 (prompt), Gemma 4 12B
+// at 0.75-0.9 and 0.6-0.7; llama.cpp's PR #24406 has the B390's Qwen 3.5 4B at 27.8 words a second. gpu: llama.cpp's
+// Vulkan boards; cpu: its CPU boards and an 8-core Zen 5.
 const KEEP_UP: Record<Device['kind'], { tg: number; pp: number }> = {
   cuda: { tg: 1, pp: 1 },
   gpu: { tg: 0.9, pp: 0.5 },
@@ -135,7 +140,9 @@ export function picks(hw: Hardware, entries: Entry[], measured: Record<string, S
     const need = needMiB(full, d);
     const own = measured[e.id];
     const s = own ?? estimate(full, d);
-    const why: Pick['why'] = need > d.budgetMiB ? 'memory' : s.tps < MIN_TPS || s.coldMs > MAX_COLD_MS ? 'slow' : '';
+    const k = own ? SLACK : 1;
+    const why: Pick['why'] =
+      need > d.budgetMiB ? 'memory' : s.tps * k < MIN_TPS || s.coldMs > MAX_COLD_MS * k ? 'slow' : '';
     return { ...e, tps: s.tps, coldMs: s.coldMs, needMiB: need, measured: !!own, fits: !why, why, best: false };
   });
   const score = (p: Pick) => p.tools * 2 + p.french;

@@ -1,6 +1,8 @@
-// This PC's own speed for a model, measured once it is installed: a few seconds of llama.cpp's llama-bench (a 1024-token
-// prompt, 64 words, twice) give its words a second and how fast it reads a prompt, from which the first word of BMO's
-// cold 6-7k-token prompt follows. Kept per model and engine build in bench.json; the page shows it in place of the
+// This PC's own speed for a model, measured once it is installed: llama.cpp's llama-bench reads a prompt as long as
+// BMO's (6500 tokens) and writes 32 words, once, which gives the first word of his cold prompt and the words a second.
+// A shorter prompt would be quicker but wrong: reading a 1024-token one, Gemma 4 12B on an Arc B390 looked 1.6 times
+// faster than it reads BMO's (its attention's cost grows with the prompt). It takes 3 s on an RTX 5080, 18 s (Qwen 3.5
+// 4B) to 46 s (Gemma 4 12B) on the Arc B390. Kept per model and engine build in bench.json; the page shows it in place of the
 // estimate. Never while a reply streams (local.ts waits), and llama-server is stopped first: one model in memory.
 import { execFile } from 'node:child_process';
 import { readdir, readFile, rename, writeFile } from 'node:fs/promises';
@@ -35,7 +37,7 @@ export async function weightsOf(folder: string): Promise<string | null> {
 }
 
 export function bench(engineDir: string, weights: string, signal?: AbortSignal): Promise<Speed> {
-  const args = ['-m', weights, '-p', '1024', '-n', '64', '-r', '2', '-o', 'json'];
+  const args = ['-m', weights, '-p', String(PROMPT_TOKENS), '-n', '32', '-r', '1', '-o', 'json'];
   return new Promise((done, fail) =>
     execFile(
       join(engineDir, 'llama-bench'),

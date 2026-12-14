@@ -104,6 +104,15 @@ test('the best pick per PC: Gemma 4 12B on 12-16 GB cards, Qwen 3.5 4B on the la
   assert.equal(best(LAPTOP), 'Qwen 3.5 4B');
   assert.ok(lap.every((p) => p.why !== 'memory'));
   assert.equal(lap.find((p) => p.name === 'Gemma 4 12B')?.why, 'slow');
+  // the laptop's own check of Qwen 3.5 4B keeps it; a warmer run within a quarter too
+  assert.equal(best(LAPTOP, { 'Qwen3.5-4B-Q4_K_M': { tps: 20.2, coldMs: 7503 } }), 'Qwen 3.5 4B');
+  assert.equal(best(LAPTOP, { 'Qwen3.5-4B-Q4_K_M': { tps: 18.7, coldMs: 8534 } }), 'Qwen 3.5 4B');
+  assert.equal(
+    picks(LAPTOP, ENTRIES, { 'gemma-4-12b-it-qat-q4_0': { tps: 8, coldMs: 18100 } }).find((p) =>
+      p.id.startsWith('gemma-4-12b'),
+    )?.why,
+    'slow',
+  );
   // its own check moves it: measured fast enough, Gemma 4 12B wins there
   assert.equal(best(LAPTOP, { 'gemma-4-12b-it-qat-q4_0': { tps: 14, coldMs: 6000 } }), 'Gemma 4 12B');
   assert.equal(picks(LAPTOP, ENTRIES, { 'Qwen3.5-4B-Q4_K_M': { tps: 30, coldMs: 3000 } })[3].measured, true);
@@ -201,13 +210,14 @@ test("GitHub's catalogue is fetched once a day and kept; offline or wrong, the s
   }
 });
 
+// the Arc B390 laptop's own check of Qwen 3.5 4B (llama-bench b12977, Vulkan, 2026-12-14), cut to the fields read
 test("llama-bench's JSON gives the words a second and the cold prompt's first word", () => {
   const out = `ggml_vulkan: Found 1 Vulkan devices
 [
-  {"model_type": "qwen35 4B Q4_K - Medium", "n_prompt": 1024, "n_gen": 0, "avg_ts": 812.5},
-  {"model_type": "qwen35 4B Q4_K - Medium", "n_prompt": 0, "n_gen": 64, "avg_ts": 27.84}
+  {"gpu_info": "Intel(R) Arc(tm) B390 (PTL)", "model_type": "qwen35 4B Q4_K - Medium", "n_prompt": 6500, "n_gen": 0, "n_depth": 0, "avg_ts": 866.334097},
+  {"gpu_info": "Intel(R) Arc(tm) B390 (PTL)", "model_type": "qwen35 4B Q4_K - Medium", "n_prompt": 0, "n_gen": 32, "n_depth": 0, "avg_ts": 20.170778}
 ]`;
-  assert.deepEqual(parseBench(out), { tps: 27.8, coldMs: 8000 });
+  assert.deepEqual(parseBench(out), { tps: 20.2, coldMs: 7503 });
   assert.equal(parseBench('error: failed to load model'), null);
   assert.equal(parseBench('[{"n_prompt": 1024, "n_gen": 0, "avg_ts": 0}]'), null);
 });
@@ -219,7 +229,7 @@ test("an installed model's own check runs llama-bench once no reply runs, and it
   // a fake llama-bench: it logs its arguments and answers as the real one does
   await writeFile(
     join(engineDir, 'llama-bench'),
-    `#!/bin/sh\necho "$@" >> "$(dirname "$0")/bench.log"\necho '[{"n_prompt":1024,"n_gen":0,"avg_ts":1300},{"n_prompt":0,"n_gen":64,"avg_ts":31.2}]'\n`,
+    `#!/bin/sh\necho "$@" >> "$(dirname "$0")/bench.log"\necho '[{"n_prompt":6500,"n_gen":0,"avg_ts":1300},{"n_prompt":0,"n_gen":32,"avg_ts":31.2}]'\n`,
   );
   await chmod(join(engineDir, 'llama-bench'), 0o755);
   await writeFile(
@@ -247,7 +257,7 @@ test("an installed model's own check runs llama-bench once no reply runs, and it
     busy = false;
     await check;
     const args = (await readFile(join(engineDir, 'bench.log'), 'utf8')).trim();
-    assert.match(args, new RegExp(`-m ${join(dir, 'models', id, id)}\\.gguf -p 1024 -n 64`));
+    assert.match(args, new RegExp(`-m ${join(dir, 'models', id, id)}\\.gguf -p 6500 -n 32 -r 1`));
     assert.ok(kinds.includes('check'));
     const st = await l.state();
     const pick = st.picks.find((p) => p.id === id);

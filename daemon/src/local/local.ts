@@ -318,7 +318,12 @@ export class LocalAI {
         if (signal.aborted) return;
       }
       this.runner.stop();
-      const s = await bench(engine.dir, weights, signal);
+      // a check that fails (a slow processor past its time) leaves the estimate: nothing to fix for the user
+      const s = await bench(engine.dir, weights, signal).catch((e) => {
+        if (!signal.aborted) console.error(`bmo: the speed check of ${id} failed: ${e.message}`);
+        return null;
+      });
+      if (!s) return;
       this.measured = {
         ...(await readMeasured(join(this.dir, 'bench.json'))),
         [id]: { ...s, build: engine.build, at: Date.now() },
