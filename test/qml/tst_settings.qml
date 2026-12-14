@@ -507,5 +507,38 @@ Item {
             service.savePluginData("heybmo", "miniStandby", 10000);
             service.savePluginData("heybmo", "miniIsland", false);
         }
+        // round-1 fixes on the page's line to the daemon: the approvals are placeholders until its trust comes, and a
+        // key saved while the link is down is refused (false, nothing sent), so ProviderPanel keeps it in its field
+        function test_12_the_link_waits_for_trust_and_refuses_a_key_while_down() {
+            const link = root.find(wide, i => i.setKey !== undefined);
+            const socket = link.data.find(o => o.path !== undefined);
+            const written = () => Object(Quickshell).written;
+            verify(!link.trustKnown);
+            link.handle(JSON.stringify({
+                "type": "trust",
+                "level": "all",
+                "clipboard": "allowed"
+            }));
+            verify(link.trustKnown);
+            compare(link.trustLevel, "all");
+            compare(link.access.clipboard, "allowed");
+            verify(link.setKey("openai", "sk-one"));
+            compare(JSON.stringify(written()[written().length - 1]), JSON.stringify({
+                "type": "setKey",
+                "provider": "openai",
+                "key": "sk-one"
+            }));
+            socket.connected = false;
+            const sent = written().length;
+            verify(!link.setKey("openai", "sk-two"));
+            compare(written().length, sent);
+            socket.connected = true;
+            link.trustKnown = false;
+            link.trustLevel = "readonly";
+            link.access = Object.assign({}, link.access, {
+                "clipboard": "ask"
+            });
+            link.waiting = ({});
+        }
     }
 }
