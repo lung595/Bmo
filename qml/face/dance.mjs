@@ -5,6 +5,7 @@
 // A move gives a pose's numbers (P, below); moves, sets and the idle blend in that space, then apply() puts them
 // on the drawing's pose and finish() plants his feet in the world, so they never slide while they stand.
 import { ARM_Y, LEG, W } from "./dimensions.mjs";
+import { sstep as smooth } from "./geometry.mjs";
 import { HOME } from "./swap.mjs";
 
 // P: view (the stance's turn from his rest, the three-quarter view; FRONT faces the viewer), tw (the body's own
@@ -43,10 +44,6 @@ function neutral(view) {
 
 function clamp01(x) {
     return x < 0 ? 0 : x > 1 ? 1 : x;
-}
-function smooth(u) {
-    u = clamp01(u);
-    return u * u * (3 - 2 * u);
 }
 function frac(x) {
     return x - Math.floor(x);

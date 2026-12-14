@@ -1,5 +1,6 @@
 // In front of a video his screen is a TV: what it shows (the video's picture or his own face), whether he
 // sits, and the old TV's switch between the two. Pure, so node can test it; Face.qml runs it on its clocks.
+import { sstep as smooth } from "./geometry.mjs";
 
 // Seconds the switch lasts: the picture off then his face on, and his face off then the picture on
 export const OFF_LEN = 0.22;
@@ -22,11 +23,6 @@ export function screenWant(s) {
 // He sits facing the video only while it plays and he does nothing else; paused, he stands up
 export function seatWant(s) {
     return !!(s.tv && s.playing && !s.acting && !s.scene);
-}
-
-function smooth(k) {
-    k = Math.max(0, Math.min(1, k));
-    return k * k * (3 - 2 * k);
 }
 
 // The switch dir ("off": picture to face, "on": face to picture) s seconds in: what shows ("art", "face" or

@@ -6,8 +6,10 @@
 // fall that speeds up, a squash at the hit, a bounce, a settle.
 // idle() plants the idle the same way (and the lean to listen, the pose while he thinks, the pick-up by the
 // pointer). The dance (dance.mjs) and the skateboard (skate.mjs) have their own weight.
+
+import { near } from "./blend.mjs";
 import { D, H, LEG, W } from "./dimensions.mjs";
-import { mix3, n3 } from "./geometry.mjs";
+import { clamp, mix3, n3, sstep as s01 } from "./geometry.mjs";
 import { EASE, idleArm, legK, lowest, smooth, step, track } from "./motion.mjs";
 import { keysOf, MOODS, tracksOf as plainTracks } from "./poses.mjs";
 import { bodyXf } from "./projection.mjs";
@@ -23,20 +25,10 @@ const BALANCE = 0.75,
 // a turn under this is a twist over planted feet; over it his feet step round
 const STEP_MIN = 0.25;
 
-function clamp(x, a, b) {
-    return x < a ? a : x > b ? b : x;
-}
-function s01(u) {
-    return smooth(clamp(u, 0, 1));
-}
 function rotY(t, v) {
     const c = Math.cos(t),
         s = Math.sin(t);
     return [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c];
-}
-// the angle's distance from a whole number of turns
-function near(a) {
-    return a - TAU * Math.round(a / TAU);
 }
 
 // A damped spring's answer to a track, with no state: the track's last moments weighed by the spring's
