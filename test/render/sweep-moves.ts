@@ -216,8 +216,9 @@ function qml(file: string, args: string[], env: Record<string, string> = {}): Pr
   });
 }
 
-// Runs the scenarios through the face at faceFile, a few processes at once; the frames of each by name
-export async function sweep(list: Scenario[], faceFile = FACE, jobs = 8): Promise<Map<string, Frame[]>> {
+// Runs the scenarios through the face at faceFile, two processes at once (the machine is shared); the frames of each
+// by name
+export async function sweep(list: Scenario[], faceFile = FACE, jobs = 2): Promise<Map<string, Frame[]>> {
   const dir = mkdtempSync(join(tmpdir(), 'bmo-sweep-'));
   try {
     const chunks: Scenario[][] = Array.from({ length: Math.min(jobs, list.length) }, () => []);
