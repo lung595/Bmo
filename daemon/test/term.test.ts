@@ -17,6 +17,7 @@ import { askLive } from '../src/term/ask.ts';
 import { chatLive } from '../src/term/chat.ts';
 import type { Clip, Clips, Frame } from '../src/term/frames.ts';
 import { Stage } from '../src/term/stage.ts';
+import { Vt } from './vt.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'bmo-term-'));
 const pngPath = join(dir, 'f.png');
@@ -324,6 +325,40 @@ test('a permission card in the chat: keys of the first 400 ms do nothing, Enter 
   await daemon.send({ type: 'done', text: 'Fait.', cmds: [] });
   term.input.write('\x04');
   assert.equal(await exit, 0);
+  daemon.close();
+});
+
+test('at 80 x 24 a card under a long reply shows from its top; at exit no picture stays, the exchange is text', async () => {
+  const { daemon, sock, term, written } = await setup(80, 24, KITTY);
+  const exit = chatLive(sock, term, fakeClips(), opts);
+  await daemon.send({ type: 'history', messages: [] });
+  await daemon.send({ type: 'user', text: 'lance les tests', at: 1, session: 's' });
+  await daemon.send({ type: 'delta', text: Array.from({ length: 30 }, (_, i) => `ligne ${i}`).join('\n\n') });
+  await daemon.send({
+    type: 'ask',
+    id: 'a1',
+    title: 'run a command',
+    detail: 'npm test',
+    why: '',
+    admin: false,
+    kind: 'shell',
+    rule: '',
+  });
+  await daemon.until(() => written().includes('npm test'));
+  const vt = new Vt(80, 24);
+  vt.write(written());
+  assert.ok(
+    vt.text().some((l) => l.includes('BMO asks · run a command')),
+    vt.text().join('\n'),
+  );
+  await new Promise((r) => setTimeout(r, 450));
+  term.input.write('n');
+  await daemon.send({ type: 'done', text: '', cmds: [] });
+  term.input.write('\x04');
+  assert.equal(await exit, 0);
+  vt.write(written().slice(vt.length));
+  assert.equal(vt.placements.length, 0);
+  assert.ok([...vt.scrolled(), ...vt.text()].some((l) => l.includes('> lance les tests')));
   daemon.close();
 });
 
