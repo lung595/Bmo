@@ -538,17 +538,28 @@ Item {
         // in Spider-Verse he is up later by the freeze frame's hold
         fell(reaction, keys[keys.length - 1].t + holdLen(), board ? "skate" : "", 0.4);
     }
-    // Seconds into the act, stopped while one of its moments is held
-    function actX() {
+    // The held moment now (h, or null) and the act's seconds with the holds before it taken out (x)
+    function holdAt() {
         let x = clock - actFrom;
         for (const h of actHolds) {
             if (x < h.at)
-                return x;
+                break;
             if (x < h.at + holdLen(h))
-                return h.at;
+                return {
+                    "h": h,
+                    "x": x
+                };
             x -= addedLen(h);
         }
-        return x;
+        return {
+            "h": null,
+            "x": x
+        };
+    }
+    // Seconds into the act, stopped while one of its moments is held
+    function actX() {
+        const n = holdAt();
+        return n.h ? n.h.at : n.x;
     }
     // How long a moment holds on screen (SwapComic.holdTime); with none, the time all of them add to the act
     function holdLen(h) {
@@ -561,27 +572,12 @@ Item {
     }
     // The moment held now, or null
     function holdNow() {
-        let x = clock - actFrom;
-        for (const h of actHolds) {
-            if (x < h.at)
-                return null;
-            if (x < h.at + holdLen(h))
-                return h;
-            x -= addedLen(h);
-        }
-        return null;
+        return holdAt().h;
     }
     // Seconds into the held moment at the comic pace, or -1
     function holdU() {
-        let x = clock - actFrom;
-        for (const h of actHolds) {
-            if (x < h.at)
-                return -1;
-            if (x < h.at + holdLen(h))
-                return (x - h.at) * SwapComic.COMIC_PACE;
-            x -= addedLen(h);
-        }
-        return -1;
+        const n = holdAt();
+        return n.h ? (n.x - n.h.at) * SwapComic.COMIC_PACE : -1;
     }
     // Seconds on the clock from the act's start to a moment a of the act, the held moments before it included
     function realAt(a) {
