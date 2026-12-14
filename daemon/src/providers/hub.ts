@@ -1,7 +1,7 @@
 // The brains and everything around them, in one place for the conversation and the settings: which brain is in
 // use, a brain per provider (made when first needed, resumed from the history), their keys and URLs, their
 // models (lists, prices, tools, pictures), the pins and the failover chain.
-import { spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import {
   type Failover,
   type ModelInfo,
@@ -313,20 +313,16 @@ export class Brains {
   }
 }
 
-function claudeVersion(): Promise<{ ok: boolean; message: string }> {
-  return new Promise((done) => {
-    const p = spawn('claude', ['--version'], { stdio: ['ignore', 'pipe', 'ignore'] });
-    let out = '';
-    p.stdout.on('data', (d) => {
-      out += d;
-    });
-    p.on('error', () => done({ ok: false, message: 'The claude command is not installed or not on PATH.' }));
-    p.on('close', (code) =>
+// a claude that hangs (an update prompt, a broken install) fails after 10 s instead of keeping Test waiting
+const claudeVersion = () =>
+  new Promise<{ ok: boolean; message: string }>((done) =>
+    execFile('claude', ['--version'], { timeout: 10000 }, (e, out) =>
       done(
-        code === 0
+        !e
           ? { ok: true, message: `The claude command answers (${out.trim().split('\n')[0]}).` }
-          : { ok: false, message: `The claude command failed (${code}).` },
+          : e.code === 'ENOENT'
+            ? { ok: false, message: 'The claude command is not installed or not on PATH.' }
+            : { ok: false, message: `The claude command failed (${e.code ?? 'timeout'}).` },
       ),
-    );
-  });
-}
+    ),
+  );
