@@ -60,6 +60,10 @@ const withNow = (text: string, at: number, lang: Lang) => {
   return text ? `${head}\n${text}` : head;
 };
 
+// A message written in the `bmo` terminal: its folder is where commands run and relative paths start
+const folderNote = (dir: string) =>
+  `(Written in a terminal in ${dir}: run commands there (run_shell's cwd) and read relative paths from there.)\n`;
+
 // Tokens guessed from text when a server does not count them: about four characters each
 const guessTokens = (chars: number) => Math.ceil(chars / 4);
 const sameRef = (a: ModelRef, b: ModelRef) => a.provider === b.provider && a.model === b.model;
@@ -114,6 +118,8 @@ export class Conversation {
   private block = new SayFilter();
   // the [BMO did: …] lines a brain writes itself (action-log.ts): never shown nor kept
   private did = new DidFilter();
+  // the folder of the terminal this turn's message came from ('' for the Island)
+  private folder = '';
   private sentences = new Sentences(8, 4);
   private utterance = '';
   // the tools used this turn: a turn that acted is not given to another brain
@@ -226,11 +232,12 @@ export class Conversation {
   // text and the pictures' absolute paths; look is the chat's Motion (the hey gag needs Spider-Verse); dictated:
   // the message came from the mic
   // big: the model the user picked answers, whatever the speed settings (the reply's "ask the big model")
-  say(text: string, images: unknown = [], look?: unknown, dictated = false, big = false): Promise<void> {
+  // cwd: the folder of the `bmo` terminal it was written in
+  say(text: string, images: unknown = [], look?: unknown, dictated = false, big = false, cwd = ''): Promise<void> {
     // a new message: he stops talking at once
     this.hush();
     this.queue = this.queue
-      .then(() => this.turn(text, images, look, dictated, big))
+      .then(() => this.turn(text, images, look, dictated, big, cwd))
       .catch((e) => {
         this.busy = false;
         console.error(`bmo: turn failed: ${logged(e)}`);
@@ -476,7 +483,14 @@ export class Conversation {
     if (!provider || !isProvider(provider) || !this.brains.brain(provider).forget(at)) this.forget = true;
   }
 
-  private async turn(raw: string, images: unknown, look: unknown, dictated: boolean, big: boolean): Promise<void> {
+  private async turn(
+    raw: string,
+    images: unknown,
+    look: unknown,
+    dictated: boolean,
+    big: boolean,
+    cwd: string,
+  ): Promise<void> {
     const text = raw.trim();
     const read = await readImages(images);
     for (const p of read.skipped) this.broadcast({ type: 'error', message: `Picture skipped: ${p}` });
@@ -517,6 +531,7 @@ export class Conversation {
     }
     this.busy = true;
     this.asked = at;
+    this.folder = cwd;
     this.reply = '';
     this.acted = false;
     this.calls = new Map();
@@ -599,6 +614,7 @@ export class Conversation {
             text: withNow(
               (tookOver ? takeOver(tookOver) : '') +
                 (carry ? '' : this.quickNote(context)) +
+                (this.folder ? folderNote(this.folder) : '') +
                 (this.ownRizz ? `${RIZZ_NOTE}\n${text}` : text),
               at,
               this.chatLang,
@@ -622,6 +638,7 @@ export class Conversation {
               if (!call) return;
               call.ok = ok;
               if (output) call.result = output;
+              this.broadcast({ type: 'toolDone', id, ok });
               this.persist();
               if (small && !ok && !failedCall && fixable(output)) {
                 // the tool's own words (its FAILED and the guide to retry with), cut to a guide's size
@@ -786,6 +803,7 @@ export class Conversation {
         c.ok = r.ok;
         if (r.text) c.result = resultText(r.text);
       }
+      this.broadcast({ type: 'toolDone', id, ok: r.ok });
       return r;
     };
     let out: Outcome | null = null;
@@ -853,14 +871,14 @@ export class Conversation {
     this.acted = true;
     const u = this.history.findLast((x) => x.role === 'user');
     u?.tools?.push(name);
+    const shown = inputOf(input);
     if (u) {
-      const shown = inputOf(input);
       const call: ToolUse = { name, ...(shown ? { input: shown } : {}) };
       u.did ??= [];
       u.did.push(call);
       if (id) this.calls.set(id, call);
     }
-    this.broadcast({ type: 'tool', name });
+    this.broadcast({ type: 'tool', name, ...(shown ? { input: shown } : {}), ...(id ? { id } : {}) });
   }
 
   // the turn's end: its numbers, the reply kept with its commands. by: who answered, when failover picked it.

@@ -70,6 +70,7 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
 function open(file: string, clock: { t: number }, saved: Awaited<ReturnType<typeof loadHistory>> = null) {
   const evs: ServerEvent[] = [];
   const starts: string[][] = [];
+  const writes: unknown[] = [];
   let on!: SessionHandlers;
   let running = false;
   const conv = new Conversation(saved, {
@@ -82,7 +83,8 @@ function open(file: string, clock: { t: number }, saved: Awaited<ReturnType<type
     brains: fakeBrains(Conversation.savedBrains(saved), (args, h) => {
       on = h;
       return {
-        write: () => {
+        write: (m: unknown) => {
+          writes.push(m);
           if (running) return;
           running = true;
           const a = args();
@@ -119,7 +121,7 @@ function open(file: string, clock: { t: number }, saved: Awaited<ReturnType<type
     await conv.flush();
     return JSON.parse(await readFile(file, 'utf8'));
   };
-  return { conv, evs, starts, reply, say, saved: saved_, on: () => on };
+  return { conv, evs, starts, writes, reply, say, saved: saved_, on: () => on };
 }
 
 const tmp = async () => join(await mkdtemp(join(tmpdir(), 'bmo-c-')), 'history.json');
@@ -364,4 +366,17 @@ test('a [BMO did: …] line the brain writes itself is never shown nor kept, eve
   assert.equal(done.text, 'Voilà, un regard.\n[1] reste');
   const kept = (await c.saved()).history.find((m: { role: string }) => m.role === 'bmo');
   assert.equal(kept.text, 'Voilà, un regard.\n[1] reste');
+});
+
+test('a message from the bmo terminal tells the brain its folder; the history keeps only the words', async () => {
+  const f = await tmp();
+  const c = open(f, { t: 1_000_000 });
+  c.conv.say('liste les fichiers', [], undefined, false, false, '/home/me/projet');
+  await tick();
+  assert.match(JSON.stringify(c.writes.at(-1)), /Written in a terminal in \/home\/me\/projet: run commands there/);
+  await c.reply('ok');
+  await c.say('et maintenant');
+  assert.doesNotMatch(JSON.stringify(c.writes.at(-1)), /Written in a terminal/);
+  const users = (await c.saved()).history.filter((m: { role: string }) => m.role === 'user');
+  assert.equal(users[0].text, 'liste les fichiers');
 });

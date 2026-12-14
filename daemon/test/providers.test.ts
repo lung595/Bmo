@@ -78,7 +78,10 @@ test('tools: a call goes through bmo-pc, the result goes back to the model', asy
   const { d, c } = await onOpenAI();
   try {
     c.send({ type: 'say', text: 'wave' });
-    assert.equal((await c.next('tool', 20000)).name, 'bmo_act');
+    const tool = await c.next('tool', 20000);
+    assert.equal(tool.name, 'bmo_act');
+    assert.equal(tool.input, '{"move":"wave","mood":"happy"}');
+    assert.deepEqual(await c.next('toolDone', 20000), { type: 'toolDone', id: tool.id, ok: true });
     const act = await c.next('act');
     assert.deepEqual([act.move, act.mood], ['wave', 'happy']);
     const done = await c.next('done', 20000);

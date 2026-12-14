@@ -438,7 +438,17 @@ export type ClientMessage =
   // from the mic (Voice › Dictation speaks the reply); heard: what the mic put in the field, which the dictionary
   // compares with the text to learn the user's corrections; big: the model the user picked answers, no quick
   // command, no automatic model (the reply's "ask the big model")
-  | { type: 'say'; text: string; images?: string[]; look?: Look; dictated?: boolean; heard?: string; big?: boolean }
+  | {
+      type: 'say';
+      text: string;
+      images?: string[];
+      look?: Look;
+      dictated?: boolean;
+      heard?: string;
+      big?: boolean;
+      // the folder the `bmo` terminal runs in: the brain runs commands and reads relative paths from there
+      cwd?: string;
+    }
   // erase the whole timeline (reset: the same, its old name), or one exchange by its question's at
   | { type: 'clear' }
   | { type: 'reset' }
@@ -637,7 +647,9 @@ export type ServerEvent =
   | { type: 'delta'; text: string }
   // the reply so far is replaced (the big model took the turn after the small one's PC call failed)
   | { type: 'replace'; text: string }
-  | { type: 'tool'; name: string }
+  | { type: 'tool'; name: string; input?: string; id?: string }
+  // a tool's call ended (id: the tool event's): the terminal's card shows its outcome
+  | { type: 'toolDone'; id: string; ok: boolean }
   | { type: 'done'; text: string; stats?: Stats; cmds: Cmd[]; by?: string }
   // fix: what would solve it (the brain's settings), for a button next to the message
   | { type: 'error'; message: string; fix?: 'settings' }

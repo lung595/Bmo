@@ -117,6 +117,12 @@ test('a plain order is done without the model; the next model turn reads what it
   assert.equal(done.stats?.cost, 0);
   const tool = c.evs.find((e) => e.type === 'tool') as Extract<ServerEvent, { type: 'tool' }>;
   assert.equal(tool.name, 'bluetooth');
+  // the terminal's card: what the tool was given, and its outcome under the same id
+  assert.equal(tool.input, '{"action":"off"}');
+  assert.deepEqual(
+    c.evs.find((e) => e.type === 'toolDone'),
+    { type: 'toolDone', id: tool.id, ok: true },
+  );
   // the model's turn: its message starts with the quick command and its outcome
   await c.say('merci, et quelle heure est-il ?');
   assert.equal(c.lines.length, 1);

@@ -221,7 +221,8 @@ export async function serve(): Promise<void> {
           if (m.dictated === true && typeof m.heard === 'string') dictionary.learn(m.heard, m.text);
           // a reply Settings › Voice would say aloud, and no voice to say it: his voice is offered
           if (conversation.wouldSpeak(m.dictated === true) && !voiceReady()) offer('voice');
-          conversation.say(m.text, m.images, m.look, m.dictated === true, m.big === true);
+          const cwd = typeof m.cwd === 'string' && m.cwd.startsWith('/') ? m.cwd : '';
+          conversation.say(m.text, m.images, m.look, m.dictated === true, m.big === true, cwd);
         }
         break;
       case 'speak':
