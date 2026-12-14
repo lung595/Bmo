@@ -71,7 +71,8 @@ const exchanges = (history: Message[], keep: (question: Message) => boolean): Me
 // The errors the settings can fix: a button next to the message opens them
 const FIXABLE = ['auth', 'model', 'down'];
 // A tool's failure the model can fix (a wrong call, an answer that did nothing); not the user's no or a category off
-const fixable = (output: string) => !/Denied by the user|turned [\w ]+ off \(Settings/.test(output);
+const fixable = (output: string) =>
+  !/Denied by the user|Nobody answered the card|turned [\w ]+ off \(Settings/.test(output);
 // What the big model reads when it takes over from the small one, before the user's message
 const takeOver = (what: string) =>
   `(The quick model started on this message and a PC call failed: ${what}\nYou take over: do what the user asked, right this time (the guide above gives the right call), check it worked, then answer. Its words are gone from the chat: your reply is the whole answer.)\n`;

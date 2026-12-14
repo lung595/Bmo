@@ -60,7 +60,7 @@ const choose = (l: Line, rand: () => number) =>
 
 // The tool's own answer when it did not do it: refused on the card, the user kept their value, or an error
 function failed(lang: QuickLang, text: string): Said {
-  if (/^Denied by the user/.test(text))
+  if (/^(Denied by the user|Nobody answered the card)/.test(text))
     return pick(
       lang,
       [
@@ -672,7 +672,7 @@ async function sands(call: Call, why: 'none' | 'off', plugin: string): Promise<t
           why: 'Turn Sands back on: timers you can see in the bar.',
         },
   );
-  if (/^Denied by the user/.test(r.text)) return ['', ''];
+  if (/^(Denied by the user|Nobody answered the card)/.test(r.text)) return ['', ''];
   if (r.ok) return true;
   // its first sentence, without what the tool tells the model
   const said = r.text.replace(/^FAILED: /, '').split(/\.\s|\n/)[0];

@@ -111,6 +111,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- A sentence the expressive voice fails to say (out of VRAM, a CUDA error, odd audio) is said by the light voice. The rest of the reply goes on, and the expressive voice stays in use.
+- A reply stopped while the expressive voice is still loading no longer holds up the next line: a fall's 'Ouch!' is said at once, not up to 40 s later.
+- When nobody answers a card in time (or the daemon goes away, or a notification gets neither Allow nor Deny), BMO no longer says 'you said no': the tool reports that nobody answered.
+- bmo-pc no longer hangs when Feishin's settings log has a half-written record.
+- Flatpak Signal, Element and KeePassXC, and Telegram Desktop, are private places: reading them always shows a card.
+- What you asked BMO to remember (prefs.md) can be read only by you (0600).
+- Settings › Provider › Test no longer fails with a raw file error when the Model browser fetches the same list at the same time.
+- Settings › Provider › Test fails after 10 s instead of waiting forever when the claude command hangs.
+- Timer: '2 heures et quart', 'an hour and a quarter', '2 minutes et demie', 'three quarters of an hour', 'quatre-vingt minutes' and 'trois quarts d'heure' go to the model instead of starting a shorter timer or asking how long.
+- Automatic model: a message that starts with ok, non, merci or yes but asks why, to write or to fix something goes to the big model; 'écris…' with its accent counts as writing too.
+- heybmo "…" in a terminal ends, with code 1, when the brain dies after its first words, instead of waiting forever.
+- Closing the Island no longer cools the brain while the chat window is still open, and a failed warm-up no longer stops the daemon.
+- The PC profile (pc.md, pc-detail.md) is written readable by the user only.
+- An approval that comes while the first-run Setup shows now shows its card in place of the guide. Enter no longer allows a command the user never saw.
+- A warning with nothing on the chat screen yet (the first message, or right after /clear) now shows as its own entry and is no longer lost. A warning on an empty reply no longer starts with an empty line.
+- The 'what changed' chips and the 'answered by' line now show a Wi-Fi, Bluetooth or audio device name exactly as typed. Markup in a name no longer loads a remote picture.
+- A card nobody answered in time is no longer told as refused: BMO says nothing was done, and the daemon neither retries it on the big model nor calls the quick command done.
 - A Voice engine or Expressive voice picked in Settings while BMO speaks now takes effect at his next words. Before, the old voice stayed until he had been quiet for 10 minutes.
 - Pulling a local AI model from a Hugging Face repo whose file is named "...gguf" or "..gguf" is now refused. Before, it could delete the whole local AI folder or every downloaded model.
 - Approvals: "Always allow" is no longer offered for programs that run a command they are given (strace, ssh, socat, nc, make, vim/nvim, tar, rsync, gdb, parallel, docker/podman run and exec...). Rules already saved for them are dropped on load.

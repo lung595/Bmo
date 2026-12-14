@@ -170,6 +170,11 @@ test('asked to sing: the song named, or one at random; other things to sing stay
 test('a refused or failed tool is said as it is, never as done', async () => {
   assert.equal((await run('coupe le bluetooth', 'Denied by the user.'))?.out?.screen, "D'accord, je n'y touche pas.");
   assert.equal((await run('turn off bluetooth', 'Denied by the user.'))?.out?.screen, 'Okay, I left it alone.');
+  // a card nobody answered in time: nothing was done, said the same way, never as done
+  assert.equal(
+    (await run('turn off bluetooth', 'Nobody answered the card in time: nothing was done.'))?.out?.screen,
+    'Okay, I left it alone.',
+  );
   assert.equal(
     (await run('mets le son à 80', 'The user was adjusting this control and kept it at 40: they override you.', true))
       ?.out?.screen,
