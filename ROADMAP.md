@@ -41,6 +41,9 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] PC control as a separate MCP server in TypeScript that any AI can use: stdio and HTTP on localhost. Cloud AIs come later, behind a tunnel with authentication.
 - [x] A new conversation after 10 minutes idle, across restarts too, for every brain; the history erased whole or one exchange at a time.
 - [x] A built-in local AI: llama.cpp run by BMO, installed without root, the build for the PC's graphics card.
+  - [x] Settings › Local AI: the engine, the catalogue (online, with a shipped copy), what is on disk, the memory setting.
+  - [x] A recommendation for any PC: quality measured with BMO's own prompt and tools, memory computed, speed from the memory bandwidth, then measured on the PC once installed.
+  - [ ] More measuring points for the speed: an AMD card and an AMD iGPU (Vulkan), a CPU-only PC.
 - [x] Faster replies: simple requests go to a smaller model, quick commands (timers…) run without one.
 - [ ] Long chats are compacted.
 - [ ] Memory in local files, shown and erased from the settings.
