@@ -12,7 +12,7 @@ import type { Machine } from '../src/speech.ts';
 
 // a worker: its pid (and the expressive voice it was given) on start, each say it gets (with its mood, and [now] for
 // a line that must not wait for the voice to load), one chunk
-// per say; a file "crash": the expressive one dies before it is ready
+// per say; a file "crash": the expressive one dies before it is ready; "die": at its first say, after it
 const PHONEMES = "[['^', 0, 0.04], ['m', 0.04, 0.06], ['a', 0.1, 0.1], ['.', 0.2, 0.1]]";
 const worker = (name: string, sr: number) => `#!/usr/bin/env node
 const fs = require('fs'), log = (s) => fs.appendFileSync(process.env.LOG_DIR + '/worker.log', s + '\\n');
@@ -24,6 +24,7 @@ out({ type: 'ready', sr: ${sr} });
 require('readline').createInterface({ input: process.stdin }).on('line', (l) => {
   const m = JSON.parse(l);
   if (m.type !== 'say') return;
+  if ('${name}' === 'expressive' && fs.existsSync(process.env.LOG_DIR + '/die')) process.exit(1);
   log('${name} ' + m.text + (m.mood ? ' [' + m.mood + ']' : '') + (m.now ? ' [now]' : ''));
   out({ type: 'chunk', id: m.id, pcm: Buffer.alloc(${sr} * 2 * 0.2).toString('base64'), phonemes: ${PHONEMES}, mood: m.mood });
   out({ type: 'done', id: m.id });
@@ -273,6 +274,24 @@ test('a song asked for during a spoken reply waits for its end', async () => {
     await until(() => evs.some((e) => e.type === 'sing'));
   } finally {
     s.close();
+  }
+});
+
+test('an expressive voice that dies mid-reply: he stops speaking, and his next words take the light one', async () => {
+  await writeFile(join(dir, 'die'), '');
+  const evs: ServerEvent[] = [];
+  const s = new Speaker((e) => evs.push(e), { machine: () => desk() });
+  try {
+    const id = s.begin('reply');
+    s.add(id, 'Hello there, my friend.', 'happy');
+    s.end(id);
+    await until(() => evs.some((e) => e.type === 'speaking' && !e.on));
+    assert.equal(s.loaded, null);
+    s.begin('reply');
+    assert.equal(s.loaded, 'light');
+  } finally {
+    s.close();
+    await rm(join(dir, 'die'), { force: true });
   }
 });
 
