@@ -55,7 +55,11 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
 - `heybmo "texte"` talks to the daemon from a terminal; `heybmo --serve` runs it in the foreground;
   `heybmo --clear` erases the whole history.
 - `bmo "texte"` is the same with BMO animated inline; `bmo` alone is the terminal chat; `bmo --plain` prints plain
-  text; `bmo --frames` draws his frames into `~/.cache/heybmo/term` (a change to `qml/face` draws them again).
+  text; `bmo --still` keeps him on one frame; `BMO_ART=octant|half` forces his drawing; `bmo --frames` draws his
+  frames into `~/.cache/heybmo/term` (a change to `qml/face` draws them again).
+- `node daemon/test/term-shot.ts 120 36 kitty <dir> live` runs `bmo` in a pty against a fake daemon (nothing paid)
+  and writes the page a terminal would show; `firefox --headless --screenshot` draws it. `none` in place of `kitty`
+  answers as Alacritty does (octants), `idle` prints his CPU over 20 s.
 - The daemon logs to `~/.local/state/heybmo/daemon.log`; the shell's log is under
   `$XDG_RUNTIME_DIR/quickshell/by-pid/<pid>/log.log` (or `qs log`).
 

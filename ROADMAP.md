@@ -54,6 +54,8 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] A voice dictionary: a word list given to whisper, replacements, and learning from your corrections.
 - [x] `heybmo "..."` from a terminal.
 - [x] `bmo` in a terminal: BMO animated in half blocks while he answers, and a small chat with him.
+- [x] `bmo` rebuilt as a terminal UI like Claude Code's: BMO as a real picture (kitty graphics) or in octants, the conversation in a panel, rich input, / menu, tool and permission cards, status bar; finished exchanges stay in the scrollback.
+- [ ] `bmo`: kitty's animation frames instead of switching placements, mouse as an option, a per-folder conversation, sextants where a font lacks octants.
 - [x] Typing in the open Island; ↑ / ↓ walk back through what you asked.
 
 ## Tools and permissions

@@ -53,7 +53,7 @@ scripts/install-voice.sh     # his voice: Piper in its own venv (about 210 MB); 
 # 4. The terminal commands (optional; Settings › System › Dependencies › Terminal command does the first one):
 # bmo "text" asks BMO, animated in the terminal; bmo alone is a small chat with him
 ln -s "$PWD/scripts/bmo" ~/.local/bin/bmo
-bmo --frames                 # draws his frames once (about 40 s; the first bmo does it on its own otherwise)
+bmo --frames                 # draws his frames once (about 100 s; the first bmo does it on its own otherwise)
 # heybmo "text" asks him in plain text, for scripts
 ln -s "$PWD/scripts/heybmo" ~/.local/bin/heybmo
 ```
