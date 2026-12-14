@@ -67,8 +67,9 @@ export const wants = (r) => WANTS.includes(r.status);
 export function counts(r, rows) {
     return !r.big && r.status !== "na" && r.kind !== "ext" && !spare(r, rows);
 }
-// rows that are only there for others: the build tools (whisper.cpp) and uv (the voices)
-const HELPERS = ["build", "uv"];
+// rows that are only there for others: the build tools (whisper.cpp), uv (the voices) and Intel's GPU runtime (the
+// expressive voice, which brings it when asked for: never in Install all on its own)
+const HELPERS = ["build", "uv", "levelzero"];
 // a helper whose items are all there (whisper.cpp built, the voice in its venv): missing, it misses nothing
 function spare(r, rows) {
     return HELPERS.includes(r.id) && !rows.some((o) => o.needs?.includes(r.id) && o.status !== "ok" && counts(o, rows));

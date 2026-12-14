@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { NAMES as PROCESS_NAMES } from '../../daemon/src/names.ts';
-import { AMD, BASE, fake, settle } from '../../daemon/test/install-fake.ts';
+import { AMD, BASE, fake, INTEL, settle } from '../../daemon/test/install-fake.ts';
 import * as I from '../../qml/install/install.mjs';
 import { NAMES, PARTS, sweepArgv } from '../../qml/install/sweep.mjs';
 import type { InstallState } from '../../shared/protocol.ts';
@@ -103,6 +103,9 @@ async function states() {
   await touch(ready.data, ...VOICE, ...EARS, ...EXPRESSIVE);
   ready.engine.ok = true;
   out.ready = await ready.inst.state();
+  const intel = await fake({ found: DESK, hw: INTEL });
+  await touch(intel.data, ...VOICE, ...EARS);
+  out.intel = await intel.inst.state();
   return out;
 }
 
@@ -124,6 +127,10 @@ test('the summary counts the cards ready, Install all leaves the expressive voic
   assert.equal(half.things, 2);
   assert.ok(half.password);
   assert.ok(!half.ids.includes('expressive'), 'never in Install all');
+  // nor Intel's GPU runtime, there only for the expressive voice (it comes with it)
+  assert.equal(s.intel.rows.find((r) => r.id === 'levelzero')?.status, 'missing');
+  assert.ok(!I.summary(s.intel).ids.includes('levelzero'));
+  assert.ok(I.capOf(s.intel.rows, 'voice').ready, 'the voice card is ready without it');
   // Music is optional: missing, it is neither in the count nor in Install all, and its card says what it lacks
   assert.ok(!half.ids.includes('mpv') && !half.ids.includes('ytdlp'));
   assert.equal(I.capOf(s.half.rows, 'music').sentence, '0 of 2 music tools are here.');
