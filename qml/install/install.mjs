@@ -579,7 +579,7 @@ export function planLines(plan, rows, asked) {
             dl: x.dl,
             disk: x.disk,
             secs: x.secs,
-            parts: "Moods, laughs and his recorded “Ta-da!”, on the NVIDIA GPU",
+            parts: "Moods, laughs and his recorded “Ta-da!”, on the graphics card",
             tight: false,
             on: false,
             optional: true,
@@ -613,7 +613,12 @@ export function found(env) {
             text: env.nvidia
                 ? "NVIDIA: dictation and the local AI run on it, and the expressive voice when its memory has room."
                 : env.vulkan
-                  ? "Vulkan: dictation and the local AI run on it. No NVIDIA card: the expressive voice is not offered."
+                  ? "Vulkan: dictation and the local AI run on it" +
+                    (env.voice
+                        ? ", and the expressive voice (" +
+                          (env.voice === "xpu" ? "PyTorch XPU" : "ROCm") +
+                          ") when you pick it."
+                        : ". No graphics card PyTorch runs on: the expressive voice is not offered.")
                   : "Dictation and the local AI run on the processor, slower, with smaller models.",
         },
         {

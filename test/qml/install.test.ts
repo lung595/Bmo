@@ -257,6 +257,7 @@ test('what BMO found: each chip says what it changes', async () => {
   const laptop = I.found(s.laptop.env);
   assert.equal(laptop[2].title, 'On battery · 64 %');
   assert.match(laptop[1].text, /expressive voice is not offered/);
+  assert.match(I.found({ ...s.laptop.env, voice: 'xpu' })[1].text, /expressive voice \(PyTorch XPU\) when you pick it/);
   assert.match(I.found(s.nix.env)[0].text, /line to copy/);
   assert.equal(I.found(s.offline.env)[3].title, 'Offline');
 });
