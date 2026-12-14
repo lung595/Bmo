@@ -445,8 +445,9 @@ the answers apart from the keys.
 **BMO's frames**: `frames.ts` has Qt draw each clip once, headless (`test/render/Sequence.qml` on
 `qml/face/Face.qml`, two processes at a time, about 80 s), at 4/3 of the sheet's size (336 x 480 after the crop): the
 idle at 8 frames a second, every move (busy, talk, groove, the acts, the falls, the song, the pokes) at 12. Each
-frame is kept three ways in `~/.cache/heybmo/term/<hash>/`: a PNG (`png/`, one file per distinct frame, each row
-with its best PNG filter, about 44 MB for all; 51 MB with the dots), and dots for octants at L (56 x 80) and M (42 x
+frame is kept three ways in `~/.cache/heybmo/term/<hash>/`: a 256-colour palette PNG (`png/`, one file per
+distinct frame, `quantize.ts`: median cut and k-means over the frame's own 2 000 to 3 700 colours, no dithering,
+about 17 MB for all; 25 MB with the dots), and dots for octants at L (56 x 80) and M (42 x
 60), deflated per clip. The hash covers `qml/face`, the sequence and the clips' list. When the daemon starts and the
 frames of the face as it is are missing, it starts `bmo --frames` once at `nice 19` and the idle I/O class
 (`term/preload.ts`); a `bmo` that still finds none starts it too and runs without BMO meanwhile. A finished build

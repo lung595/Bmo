@@ -25,7 +25,7 @@ const SEQUENCE = join(REPO, 'test/render/Sequence.qml');
 export const FPS = 12;
 export const IDLE_FPS = 8;
 // The face's 320 x 360 sheet drawn at 4/3 of its size (427 x 480), and the part he moves in: 336 x 480, sharp in
-// a picture of 28 x 20 cells and about 35 MB of PNGs for every clip
+// a picture of 28 x 20 cells and about 17 MB of PNGs for every clip
 const DRAW = 4 / 3;
 const CROP = { x: Math.round(34 * DRAW), y: 0, w: 252 * DRAW, h: 360 * DRAW };
 // The dots of the cells' frames: L is 28 x 20 cells of octants, M 21 x 15

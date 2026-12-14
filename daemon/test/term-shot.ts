@@ -138,8 +138,11 @@ await sleep(300);
 // idle, dance: what bmo costs while he stands there or dances (busy) over 20 s: his CPU time (from /proc) and
 // the bytes he writes a second
 if (moment === 'idle' || moment === 'dance') {
-  if (moment === 'dance') send({ type: 'user', text: 'danse', at: t0 + 60000, session: 's' });
+  if (moment === 'dance') send({ type: 'user', text: 'danse', at: Date.now(), session: 's' });
   await sleep(1500);
+  // the screen as he stands or dances, then the measure
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(join(outDir, `${name}.html`), vt.html(`bmo ${cols} x ${rows} ${kind}`, 0));
   const { readFileSync } = await import('node:fs');
   const kid = Number(readFileSync(`/proc/${p.pid}/task/${p.pid}/children`, 'utf8').trim());
   const ticks = () => {
