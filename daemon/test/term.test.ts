@@ -98,6 +98,9 @@ async function fakeDaemon(path: string) {
 }
 
 const KITTY = '\x1b_Gi=31;OK\x1b\\\x1b[6;20;10t\x1b]11;rgb:1010/1313/1414\x1b\\\x1b[5;1R\x1b[?62;22c';
+// kitty itself: pictures read from files, its name (it plays animations)
+const KITTY_FULL =
+  '\x1b_Gi=31;OK\x1b\\\x1b_Gi=32;OK\x1b\\\x1b[6;20;10t\x1b]11;rgb:1010/1313/1414\x1b\\\x1b[5;1R\x1bP>|kitty(0.39.1)\x1b\\\x1b[?62;22c';
 const ALACRITTY = '\x1b]11;rgb:1d1d/1f1f/2121\x1b\\\x1b[5;1R\x1b[?6c';
 
 // A terminal of cols x rows that answers the start's questions
@@ -159,6 +162,27 @@ test('bmo "…": BMO as a picture in a kitty terminal while he answers; at the e
   assert.match(end, /> quelle heure/);
   assert.match(end, /Il est 3 h\./);
   assert.ok(end.endsWith('\x1b[0m\x1b[?25h\x1b[?2026l\x1b[<u\x1b[?2004l'), JSON.stringify(end.slice(-80)));
+  daemon.close();
+});
+
+test("in kitty each clip goes once as an animation, by its files' paths, and the terminal plays it: nothing more is written", async () => {
+  const { daemon, sock, term, written } = await setup(120, 36, KITTY_FULL);
+  const exit = askLive('danse', sock, term, fakeClips(), opts);
+  await daemon.until(() => written().includes('a=p,'), 'placed');
+  const out = written();
+  const path = Buffer.from(pngPath).toString('base64');
+  assert.ok(out.includes(`q=2,t=f;${path}`), 'the first frame by its path');
+  assert.match(out, /\x1b_Ga=f,f=100,i=\d+,z=83,q=2,t=f;/);
+  assert.match(out, /\x1b_Ga=a,i=\d+,c=1,s=3,v=1,q=2/);
+  assert.ok(!out.includes('iVBOR'), 'no PNG bytes through the pty');
+  // while the same clip plays, no frame is written
+  const placed = (written().match(/a=p,/g) ?? []).length;
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal((written().match(/a=p,/g) ?? []).length, placed);
+  await daemon.send({ type: 'user', text: 'danse', at: 1, session: 's' });
+  await daemon.send({ type: 'done', text: 'Voilà.', cmds: [] });
+  assert.equal(await exit, 0);
+  assert.match(written(), /\x1b_Ga=d,d=I,i=\d+,q=2/);
   daemon.close();
 });
 

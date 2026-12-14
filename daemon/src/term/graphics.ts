@@ -2,10 +2,18 @@
 // built on it, WezTerm, Konsole). Support is asked at start, never guessed from the terminal's name: a graphics
 // query and a device attributes request, the terminal's answers read for a short while (a terminal without the
 // protocol answers only the second). The same round asks the cell's size in pixels, the cursor's row and the
-// background colour. Each frame is sent once (PNG) and shown by moving one placement; they are all deleted at exit.
+// background colour, whether it reads pictures from files and its name (XTVERSION). Each frame is sent once (PNG,
+// or its path) and shown by moving one placement, or, where the terminal plays kitty's animations, each clip is
+// sent once as an animation the terminal plays itself; they are all deleted at exit.
 
 export type Probe = {
   kitty: boolean;
+  // it reads a picture from a file path we give (t=f): almost nothing goes through the pty
+  files: boolean;
+  // its name and version (XTVERSION), '' when it did not say
+  version: string;
+  // it plays kitty's animation frames itself (kitty, Ghostty and what is built on it, by XTVERSION)
+  animate: boolean;
   // a cell's size in pixels, the cursor's row (1-based), the background is light; null when not answered
   cell: { w: number; h: number } | null;
   row: number | null;
@@ -15,11 +23,19 @@ export type Probe = {
 };
 
 const QUERY_ID = 31;
-export const PROBE = `\x1b_Gi=${QUERY_ID},s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[16t\x1b]11;?\x1b\\\x1b[6n\x1b[c`;
+const FILE_ID = 32;
+// The questions: pictures, pictures read from a file (a tiny real PNG: file, when there is one to try), the cell's
+// size, the background, the cursor's row, the terminal's name, then the device attributes every terminal answers
+export const probeQuery = (file: string | null = null): string =>
+  `\x1b_Gi=${QUERY_ID},s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\` +
+  (file ? `\x1b_Gi=${FILE_ID},a=q,t=f,f=100;${Buffer.from(file).toString('base64')}\x1b\\` : '') +
+  '\x1b[16t\x1b]11;?\x1b\\\x1b[6n\x1b[>0q\x1b[c';
 
 // What the terminal's answers so far say
 export function readProbe(s: string): Probe {
   const kitty = new RegExp(`\x1b_Gi=${QUERY_ID};OK\x1b\\\\`).test(s);
+  const files = kitty && new RegExp(`\x1b_Gi=${FILE_ID};OK\x1b\\\\`).test(s);
+  const version = /\x1bP>\|([^\x1b]*)\x1b\\/.exec(s)?.[1] ?? '';
   const c = /\x1b\[6;(\d+);(\d+)t/.exec(s);
   const r = /\x1b\[(\d+);\d+R/.exec(s);
   const bg = /\x1b\]11;rgb:([0-9a-f]+)\/([0-9a-f]+)\/([0-9a-f]+)/i.exec(s);
@@ -30,6 +46,9 @@ export function readProbe(s: string): Probe {
   }
   return {
     kitty,
+    files,
+    version,
+    animate: kitty && /^(kitty|ghostty)\b/i.test(version),
     cell: c ? { w: Number(c[2]), h: Number(c[1]) } : null,
     row: r ? Number(r[1]) : null,
     light,
@@ -38,8 +57,13 @@ export function readProbe(s: string): Probe {
 }
 
 // Asks and waits for the device attributes, at most ms; replies: the answers as they come (the key parser's)
-export async function probe(write: (s: string) => void, replies: () => Promise<string>, ms = 300): Promise<Probe> {
-  write(PROBE);
+export async function probe(
+  write: (s: string) => void,
+  replies: () => Promise<string>,
+  ms = 300,
+  file: string | null = null,
+): Promise<Probe> {
+  write(probeQuery(file));
   let got = '';
   const until = Date.now() + ms;
   while (Date.now() < until) {
@@ -49,18 +73,27 @@ export async function probe(write: (s: string) => void, replies: () => Promise<s
   return readProbe(got);
 }
 
-// The protocol's commands (q=2: the terminal answers nothing)
-export function transmit(id: number, png: Buffer): string {
+// The protocol's commands (q=2: the terminal answers nothing). A picture goes as its PNG's bytes, or, where the
+// terminal reads files (Probe.files), as its path: the terminal reads it, the cache keeps it (t=f deletes nothing)
+export function transmit(id: number, png: Buffer | string, control = 'a=t', extra = ''): string {
+  const head = `${control},f=100,i=${id}${extra},q=2`;
+  if (typeof png === 'string') return `\x1b_G${head},t=f;${Buffer.from(png).toString('base64')}\x1b\\`;
   const b64 = png.toString('base64');
   let out = '';
   for (let i = 0; i < b64.length; i += 4096) {
     const more = i + 4096 < b64.length ? 1 : 0;
     out += i
       ? `\x1b_Gm=${more};${b64.slice(i, i + 4096)}\x1b\\`
-      : `\x1b_Ga=t,f=100,i=${id},q=2,m=${more};${b64.slice(0, 4096)}\x1b\\`;
+      : `\x1b_G${head},m=${more};${b64.slice(0, 4096)}\x1b\\`;
   }
   return out;
 }
+// An animation (kitty's frames): a frame added after the first, shown gap ms; the first frame's gap; play it from
+// its first frame, loops times (1: for ever)
+export const addFrame = (id: number, png: Buffer | string, gap: number): string =>
+  transmit(id, png, 'a=f', `,z=${gap}`);
+export const play = (id: number, gap: number, loops: number): string =>
+  `\x1b_Ga=a,i=${id},r=1,z=${gap},q=2\x1b\\\x1b_Ga=a,i=${id},c=1,s=3,v=${loops},q=2\x1b\\`;
 // shown at the cursor over cols x rows cells, the cursor left where it is
 export const place = (id: number, cols: number, rows: number): string =>
   `\x1b_Ga=p,i=${id},p=1,c=${cols},r=${rows},C=1,q=2\x1b\\`;

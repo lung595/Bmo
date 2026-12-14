@@ -5,7 +5,7 @@
 // (6 px of the drawing a dot) and M (8 px). A change to the face's drawing changes the hash: drawn again.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -110,6 +110,21 @@ export function faceHash(): string {
   const h = createHash('sha1').update(JSON.stringify({ VERSION, CROP, DOTS, FPS, SPECS }));
   for (const f of readdirSync(FACE).sort()) h.update(f).update(readFileSync(join(FACE, f)));
   return h.update(readFileSync(SEQUENCE)).digest('hex').slice(0, 12);
+}
+
+// A tiny real PNG for the start's question "do you read pictures from files?" (graphics.ts), next to the cache;
+// null when it cannot be written
+export function probeFile(): string | null {
+  const file = join(CACHE_DIR, 'term-probe.png');
+  try {
+    if (!existsSync(file)) {
+      mkdirSync(CACHE_DIR, { recursive: true });
+      writeFileSync(file, encodePng({ width: 1, height: 1, data: new Uint8Array([0, 0, 0, 0]) }));
+    }
+    return file;
+  } catch {
+    return null;
+  }
 }
 
 // The frames of this face are drawn

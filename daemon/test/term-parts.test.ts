@@ -12,7 +12,7 @@ import { Editor } from '../src/term/editor.ts';
 import { cardsOf, fromHistory } from '../src/term/exchange.ts';
 import { FACE_PICTURE, facePicture, PICTURED_FACES } from '../src/term/face-picture.ts';
 import { DOTS, FPS, IDLE_FPS, PICTURE, SPECS, staleCaches } from '../src/term/frames.ts';
-import { fitBox, PROBE, readProbe, transmit } from '../src/term/graphics.ts';
+import { addFrame, fitBox, play, probeQuery, readProbe, transmit } from '../src/term/graphics.ts';
 import { KeyParser } from '../src/term/keys.ts';
 import { heightsOf, innerOf, layoutOf } from '../src/term/layout.ts';
 import { matchFiles, slashMenu, slashTab } from '../src/term/menus.ts';
@@ -197,12 +197,35 @@ test('@ files: every part typed starts a part of the path', () => {
 });
 
 test("the picture protocol is detected from the terminal's answers, never its name", () => {
-  assert.ok(PROBE.includes('a=q') && PROBE.endsWith('\x1b[c'));
-  const kitty = readProbe('\x1b_Gi=31;OK\x1b\\\x1b[6;21;10t\x1b]11;rgb:1010/1313/1414\x1b\\\x1b[14;1R\x1b[?62;22c');
-  assert.deepEqual(kitty, { kitty: true, cell: { w: 10, h: 21 }, row: 14, light: false, done: true });
+  const q = probeQuery('/tmp/p.png');
+  assert.ok(q.includes('a=q') && q.endsWith('\x1b[>0q\x1b[c'));
+  assert.ok(q.includes(`i=32,a=q,t=f,f=100;${Buffer.from('/tmp/p.png').toString('base64')}`));
+  assert.ok(!probeQuery().includes('t=f'));
+  const kitty = readProbe(
+    '\x1b_Gi=31;OK\x1b\\\x1b_Gi=32;OK\x1b\\\x1b[6;21;10t\x1b]11;rgb:1010/1313/1414\x1b\\\x1b[14;1R\x1bP>|kitty(0.39.1)\x1b\\\x1b[?62;22c',
+  );
+  assert.deepEqual(kitty, {
+    kitty: true,
+    files: true,
+    version: 'kitty(0.39.1)',
+    animate: true,
+    cell: { w: 10, h: 21 },
+    row: 14,
+    light: false,
+    done: true,
+  });
+  // Ghostty (and herdr, built on it, which answers with Ghostty's version) plays animations; WezTerm shows
+  // pictures, refuses the file and is not asked to animate
+  assert.equal(readProbe('\x1b_Gi=31;OK\x1b\\\x1bP>|ghostty 1.2.3\x1b\\\x1b[?62c').animate, true);
+  const wez = readProbe(
+    '\x1b_Gi=31;OK\x1b\\\x1b_Gi=32;ENOENT:no such file\x1b\\\x1bP>|WezTerm 20240203\x1b\\\x1b[?65c',
+  );
+  assert.deepEqual([wez.kitty, wez.files, wez.animate], [true, false, false]);
+  // a name without the picture answer is nothing: no animation where there are no pictures
+  assert.equal(readProbe('\x1bP>|kitty(0.39.1)\x1b\\\x1b[?62c').animate, false);
   // Alacritty: no picture, only the attributes
   const noPicture = readProbe('\x1b[3;1R\x1b[?6c');
-  assert.deepEqual([noPicture.kitty, noPicture.row, noPicture.done], [false, 3, true]);
+  assert.deepEqual([noPicture.kitty, noPicture.files, noPicture.row, noPicture.done], [false, false, 3, true]);
   assert.equal(readProbe('\x1b]11;rgb:ffff/ffff/ffff\x07').light, true);
   // the device attributes not come yet
   assert.equal(readProbe('\x1b_Gi=31;OK\x1b\\').done, false);
@@ -210,10 +233,20 @@ test("the picture protocol is detected from the terminal's answers, never its na
   assert.deepEqual(fitBox(504, 720, 28, 20, { w: 10, h: 20 }), { cols: 28, rows: 20, dx: 0, dy: 0 });
   assert.deepEqual(fitBox(504, 720, 28, 20, { w: 10, h: 25 }), { cols: 28, rows: 16, dx: 0, dy: 4 });
   assert.deepEqual(fitBox(504, 720, 28, 20, { w: 12, h: 20 }), { cols: 23, rows: 20, dx: 2, dy: 0 });
-  // a picture is sent in pieces of 4096 base64 characters
+  // a picture is sent in pieces of 4096 base64 characters, or as its path
   const sent = transmit(7, Buffer.alloc(4000));
   assert.match(sent, /^\x1b_Ga=t,f=100,i=7,q=2,m=1;/);
   assert.match(sent, /\x1b_Gm=0;[A-Za-z0-9+/=]+\x1b\\$/);
+  assert.equal(
+    transmit(7, '/c/f.png'),
+    `\x1b_Ga=t,f=100,i=7,q=2,t=f;${Buffer.from('/c/f.png').toString('base64')}\x1b\\`,
+  );
+  // an animation: a frame added with its gap, played from its first frame
+  assert.equal(
+    addFrame(7, '/c/g.png', 83),
+    `\x1b_Ga=f,f=100,i=7,z=83,q=2,t=f;${Buffer.from('/c/g.png').toString('base64')}\x1b\\`,
+  );
+  assert.equal(play(7, 125, 1), '\x1b_Ga=a,i=7,r=1,z=125,q=2\x1b\\\x1b_Ga=a,i=7,c=1,s=3,v=1,q=2\x1b\\');
 });
 
 const status: Status = {

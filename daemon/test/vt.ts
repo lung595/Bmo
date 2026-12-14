@@ -1,6 +1,7 @@
 // A small terminal for the bmo terminal's tests and screenshots: it plays what bmo wrote (cursor moves, erases,
 // colours, scrolling into a scrollback, synchronized output, kitty graphics pictures and their placements) into a
 // grid of cells, and draws the grid as an HTML page (test/term-shot.ts turns it into a PNG). Only what bmo writes.
+import { readFileSync } from 'node:fs';
 import { charWidth } from '../src/term/style.ts';
 
 type Cell = { ch: string; fg: string; bg: string; bold: boolean; under: boolean };
@@ -118,6 +119,15 @@ export class Vt {
       k[a] = b;
     }
     const id = Number(k.i ?? this.chunkFor);
+    // an animation's frames and its play: the page shows its first frame
+    if (k.a === 'f' || k.a === 'a') return;
+    // a picture read from a file: the file's bytes, as the terminal reads them
+    if (k.t === 'f' && (k.a === 't' || k.a === 'T')) {
+      try {
+        this.images.set(id, readFileSync(Buffer.from(data, 'base64').toString()).toString('base64'));
+      } catch {}
+      return;
+    }
     if (k.a === 't' || k.a === 'T' || (!k.a && this.chunkFor)) {
       const at = k.i ? id : this.chunkFor;
       this.pending.set(at, (this.pending.get(at) ?? '') + data);

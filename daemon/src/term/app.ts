@@ -17,7 +17,7 @@ import { type Ask, type Choice, exchangeLines, hhmm, hints, type PanelView } fro
 import { Editor } from './editor.ts';
 import { asked, cardsOf, type Ex, fromHistory, newEx, topicOf, withCmd, withOutput } from './exchange.ts';
 import { FACE_PICTURE } from './face-picture.ts';
-import { type Clips, FPS } from './frames.ts';
+import { type Clips, FPS, PICTURE, probeFile } from './frames.ts';
 import { type Probe, probe } from './graphics.ts';
 import { type Key, KeyParser } from './keys.ts';
 import { heightsOf, innerOf, type Layout, layoutOf, SIZES, STRIP } from './layout.ts';
@@ -85,7 +85,16 @@ export class App {
   private artFor = '';
   private faceShown: string[] | null = null;
   private faceName = '';
-  private probe: Probe = { kitty: false, cell: null, row: null, light: null, done: false };
+  private probe: Probe = {
+    kitty: false,
+    files: false,
+    version: '',
+    animate: false,
+    cell: null,
+    row: null,
+    light: null,
+    done: false,
+  };
   private replies: string[] = [];
   private replyWait: ((s: string) => void) | null = null;
 
@@ -167,6 +176,7 @@ export class App {
       (s) => output.write(s),
       () => this.nextReply(),
       300,
+      probeFile(),
     );
     if (this.probe.light) setLight(true);
     // bracketed paste, and the kitty keyboard protocol's first level (Shift+Enter, Esc told from Alt)
@@ -267,9 +277,12 @@ export class App {
     if (key !== this.artFor) {
       if (this.art) this.term.output.write(this.art.free());
       this.art = small
-        ? new ImageArt(SIZES.S.w, SIZES.S.h, this.probe.cell, FACE_PICTURE)
+        ? new ImageArt(SIZES.S.w, SIZES.S.h, this.probe.cell, FACE_PICTURE, { files: false, animate: false })
         : kind === 'image'
-          ? new ImageArt(l.bmoW, l.bmoH, this.probe.cell)
+          ? new ImageArt(l.bmoW, l.bmoH, this.probe.cell, PICTURE, {
+              files: this.probe.files,
+              animate: this.probe.animate && !this.opts.still,
+            })
           : new CellArt(kind, l.size as 'L' | 'M', this.opts.colors);
       this.artFor = key;
       this.screen.art = this.art;
@@ -318,9 +331,13 @@ export class App {
     this.animate();
   }
 
+  // his still frame shows: asked to stand still, a card waits, at rest
+  private get still(): boolean {
+    return !!(this.opts.still || this.asks.length || this.resting);
+  }
   private shot(advance: boolean) {
     if (!this.stage) return null;
-    if (this.opts.still || this.asks.length || this.resting) return this.stage.still();
+    if (this.still) return this.stage.still();
     return advance ? this.stage.next() : null;
   }
   private lastShot: ReturnType<Stage['next']> | null = null;
@@ -328,7 +345,7 @@ export class App {
     const art = this.artOf(l);
     if (!art || !this.stage) return;
     this.lastShot = this.shot(advance) ?? this.lastShot ?? this.stage.still();
-    this.screen.drawArt(this.artRow(l), art.draw(this.lastShot, 1));
+    this.screen.drawArt(this.artRow(l), art.draw(this.lastShot, 1, this.still));
   }
   private artRow(l: Layout): number {
     return Math.max(0, this.screen.height - this.inputHeight - 1 - l.bmoH);
@@ -717,7 +734,7 @@ export class App {
             col: 1,
             seq: () => {
               this.lastShot ??= this.stage?.still() ?? null;
-              return this.lastShot && this.art ? this.art.draw(this.lastShot, 1) : '';
+              return this.lastShot && this.art ? this.art.draw(this.lastShot, 1, this.still) : '';
             },
           }
         : undefined;

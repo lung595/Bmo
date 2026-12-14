@@ -4,8 +4,8 @@
 import { readFileSync } from 'node:fs';
 import { cellsOf, paint } from './cells.ts';
 import { facePicture } from './face-picture.ts';
-import { DOTS, type Frame, PICTURE } from './frames.ts';
-import { fitBox, forget, place, transmit, unplace } from './graphics.ts';
+import { type Clip, DOTS, type Frame, PICTURE } from './frames.ts';
+import { addFrame, fitBox, forget, place, play, transmit, unplace } from './graphics.ts';
 import { octantCells } from './octant.ts';
 import type { Shot } from './stage.ts';
 import type { Colors } from './style.ts';
@@ -14,7 +14,8 @@ export type ArtKind = 'image' | 'octant' | 'half';
 
 export interface Art {
   // what shows the shot, the cursor at his top-left cell (col: that cell's 0-based column)
-  draw(shot: Shot, col: number): string;
+  // still: his still frame (at rest, a card waits), not a clip playing
+  draw(shot: Shot, col: number, still?: boolean): string;
   // the next draw is on a cleared area: everything again
   reset(): string;
   // he goes: nothing of him left on the screen nor in the terminal's memory
@@ -90,25 +91,46 @@ export class CellArt implements Art {
 }
 
 // The picture: each frame sent once under an id of its own, then shown by placing it and taking the last one away
+// How pictures reach the terminal: files, by path (Probe.files); animate, each clip as one of kitty's animations the
+// terminal plays itself (Probe.animate)
+export type ImageMode = { files: boolean; animate: boolean };
+// the clips kept in the terminal as animations (each is all its frames decoded: about 30 MB for the idle)
+const ANIMATED = 4;
+
 export class ImageArt implements Art {
   private ids = new Map<string, number>();
   private sent = new Set<number>();
   private shown = 0;
   private base = 0x4d4f0000 + Math.floor(Math.random() * 0xffff) * 16;
   private box: { cols: number; rows: number; dx: number; dy: number };
+  private mode: ImageMode;
+  // the clips sent as animations, the last played last
+  private clips = new Map<Clip, number>();
+  private made = 0;
   // size: the pictures' (his frames', or the small face's)
-  constructor(cols: number, rows: number, cell: { w: number; h: number } | null, size = PICTURE) {
+  constructor(
+    cols: number,
+    rows: number,
+    cell: { w: number; h: number } | null,
+    size = PICTURE,
+    mode: ImageMode = { files: false, animate: false },
+  ) {
     this.box = fitBox(size.w, size.h, cols, rows, cell);
+    this.mode = mode;
   }
-  draw(shot: Shot, col: number): string {
+  draw(shot: Shot, col: number, still = false): string {
+    if (this.mode.animate && !still) return this.animation(shot, col);
     const path = shot.clip.png[shot.i];
-    return this.show(path, () => readFileSync(path), col);
+    return this.show(path, () => this.source(path), col);
   }
   // the stacked layout's small face (face-picture.ts)
   face(name: string, col: number): string {
     return this.show(`face:${name}`, () => facePicture(name), col);
   }
-  private show(key: string, load: () => Buffer, col: number): string {
+  private source(path: string): Buffer | string {
+    return this.mode.files ? path : readFileSync(path);
+  }
+  private show(key: string, load: () => Buffer | string, col: number): string {
     let id = this.ids.get(key);
     if (id === undefined) {
       id = this.base + this.ids.size + 1;
@@ -124,9 +146,43 @@ export class ImageArt implements Art {
         return '';
       }
     }
+    return out + this.put(id, col);
+  }
+  // A clip as one animation: sent once (its frames, by path where the terminal reads files), then played by the
+  // terminal; a move plays from its start each time, a loop goes on. Nothing is written while it plays.
+  private animation(shot: Shot, col: number): string {
+    const { clip } = shot;
+    let id = this.clips.get(clip);
+    const restart = !clip.loop && shot.i === 0;
+    if (id !== undefined && id === this.shown && !restart) return '';
+    const gap = Math.round(1000 / clip.fps);
+    let out = '';
+    if (id === undefined) {
+      id = this.base + 0x100000 + ++this.made;
+      try {
+        out += transmit(id, this.source(clip.png[0]));
+        for (const p of clip.png.slice(1)) out += addFrame(id, this.source(p), gap);
+      } catch {
+        return '';
+      }
+      this.sent.add(id);
+      // the oldest clip goes when too many are kept
+      if (this.clips.size >= ANIMATED) {
+        const [old, oldId] = this.clips.entries().next().value as [Clip, number];
+        this.clips.delete(old);
+        this.sent.delete(oldId);
+        if (oldId === this.shown) this.shown = 0;
+        out += forget(oldId);
+      }
+    } else this.clips.delete(clip);
+    this.clips.set(clip, id);
+    return out + play(id, gap, clip.loop ? 1 : 2) + this.put(id, col);
+  }
+  // id shown over his cells, the last one shown removed
+  private put(id: number, col: number): string {
     const { dx, dy } = this.box;
-    out += `${dy ? `\x1b[${dy}B` : ''}\x1b[${col + dx + 1}G${place(id, this.box.cols, this.box.rows)}${dy ? `\x1b[${dy}A` : ''}`;
-    if (this.shown) out += unplace(this.shown);
+    let out = `${dy ? `\x1b[${dy}B` : ''}\x1b[${col + dx + 1}G${place(id, this.box.cols, this.box.rows)}${dy ? `\x1b[${dy}A` : ''}`;
+    if (this.shown && this.shown !== id) out += unplace(this.shown);
     this.shown = id;
     return out;
   }
@@ -138,6 +194,7 @@ export class ImageArt implements Art {
   free(): string {
     const out = [...this.sent].map(forget).join('');
     this.sent.clear();
+    this.clips.clear();
     this.shown = 0;
     return out;
   }

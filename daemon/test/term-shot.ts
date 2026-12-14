@@ -1,8 +1,8 @@
 // Screenshots of the bmo terminal as a real terminal shows it: bmo runs in a pty (Python's pty) against a fake
 // daemon on a temp socket, the fake terminal answers his start's questions as kitty (pictures) or Alacritty (none)
 // would, a scripted exchange plays, test/vt.ts replays what bmo wrote and Firefox draws it as a PNG.
-//   node daemon/test/term-shot.ts <cols> <rows> <kitty|none> <out dir> [live|end|idle]
-// idle prints his CPU over 20 s instead of a page.
+//   node daemon/test/term-shot.ts <cols> <rows> <kitty|wezterm|none> <out dir> [live|end|idle|dance]
+// idle and dance print his CPU and bytes a second over 20 s instead of a page.
 // Nothing paid: the replies are written here. His frames must be drawn first (bmo --frames).
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -18,12 +18,17 @@ const [cols, rows] = [Number(process.argv[2] ?? 120), Number(process.argv[3] ?? 
 const kind = process.argv[4] ?? 'kitty';
 const outDir = process.argv[5] ?? '.';
 const moment = process.argv[6] ?? 'live';
-const name = `${moment}-${cols}-${kind === 'kitty' ? 'image' : 'octants'}`;
+const name = `${moment}-${cols}-${kind === 'none' ? 'octants' : kind}`;
 
-const ANSWERS =
-  kind === 'kitty'
-    ? '\x1b_Gi=31;OK\x1b\\\x1b[6;20;10t\x1b]11;rgb:1010/1313/1414\x1b\\\x1b[1;1R\x1b[?62;22c'
-    : '\x1b]11;rgb:1010/1313/1414\x1b\\\x1b[1;1R\x1b[?6c';
+// what each terminal answers at start: kitty (pictures, read from files, animations), wezterm (pictures sent as
+// bytes, one placement a frame), none (Alacritty: octants)
+const ANSWERS: Record<string, string> = {
+  kitty:
+    '\x1b_Gi=31;OK\x1b\\\x1b_Gi=32;OK\x1b\\\x1b[6;20;10t\x1b]11;rgb:1010/1313/1414\x1b\\\x1b[1;1R\x1bP>|kitty(0.39.1)\x1b\\\x1b[?62;22c',
+  wezterm:
+    '\x1b_Gi=31;OK\x1b\\\x1b_Gi=32;EBADF\x1b\\\x1b[6;20;10t\x1b]11;rgb:1010/1313/1414\x1b\\\x1b[1;1R\x1bP>|WezTerm 20240203\x1b\\\x1b[?65c',
+  none: '\x1b]11;rgb:1010/1313/1414\x1b\\\x1b[1;1R\x1b[?6c',
+};
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const run = mkdtempSync(join(tmpdir(), 'bmo-shot-'));
@@ -72,13 +77,15 @@ const exited = once(p, 'exit');
 let answered = false;
 // a character cut between two reads is kept for the next
 const utf8 = new StringDecoder('utf8');
+let bytes = 0;
 p.stdout.on('data', (d: Buffer) => {
+  bytes += d.length;
   const s = utf8.write(d);
   raw += s;
   vt.write(s);
   if (!answered && raw.includes('\x1b[c')) {
     answered = true;
-    setTimeout(() => p.stdin.write(ANSWERS), 20);
+    setTimeout(() => p.stdin.write(ANSWERS[kind] ?? ANSWERS.none), 20);
   }
 });
 const until = async (ok: () => boolean, what: string) => {
@@ -128,8 +135,11 @@ send({
 send({ type: 'trust', level: 'readonly' });
 await until(() => vt.text().some((l) => l.includes('Write to BMO')), 'the input');
 await sleep(300);
-// idle: what bmo costs while he stands there (his CPU time over 20 s, from /proc)
-if (moment === 'idle') {
+// idle, dance: what bmo costs while he stands there or dances (busy) over 20 s: his CPU time (from /proc) and
+// the bytes he writes a second
+if (moment === 'idle' || moment === 'dance') {
+  if (moment === 'dance') send({ type: 'user', text: 'danse', at: t0 + 60000, session: 's' });
+  await sleep(1500);
   const { readFileSync } = await import('node:fs');
   const kid = Number(readFileSync(`/proc/${p.pid}/task/${p.pid}/children`, 'utf8').trim());
   const ticks = () => {
@@ -137,8 +147,10 @@ if (moment === 'idle') {
     return Number(f[11]) + Number(f[12]);
   };
   const before = ticks();
+  const from = bytes;
   await sleep(20000);
-  console.log(`${name}: ${(((ticks() - before) / 100 / 20) * 100).toFixed(1)}% of a core over 20 s`);
+  const cpu = (((ticks() - before) / 100 / 20) * 100).toFixed(1);
+  console.log(`${name}: ${cpu}% of a core, ${Math.round((bytes - from) / 20)} bytes/s over 20 s`);
   p.kill();
   process.exit(0);
 }
