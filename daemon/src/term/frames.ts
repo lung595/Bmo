@@ -112,6 +112,9 @@ export function faceHash(): string {
   return h.update(readFileSync(SEQUENCE)).digest('hex').slice(0, 12);
 }
 
+// The frames of this face are drawn
+export const framesReady = (): boolean => existsSync(join(cacheRoot(), faceHash(), 'index.json'));
+
 // The frames as drawn for this face, null when they are not (yet)
 export function loadClips(dir = join(cacheRoot(), faceHash())): Clips | null {
   let index: Record<string, { n: number; loop: boolean; png: string[]; fps?: number }>;

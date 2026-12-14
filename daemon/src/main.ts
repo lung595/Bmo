@@ -11,6 +11,8 @@ if (args[0] === '--serve') {
   // the server only here: the client runs (--start, --clear, a question) skip loading the whole daemon
   const { serve } = await import('./server.ts');
   await serve();
+  // his frames for the terminal, drawn ahead when they are missing (term/preload.ts)
+  (await import('./term/preload.ts')).preloadFrames();
 } else if (args[0] === '--start') (await connect()).end();
 else if (args[0] === '--clear') await clear();
 else if (args.length) await ask(args.join(' '));

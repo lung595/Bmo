@@ -17,6 +17,7 @@ import { KeyParser } from '../src/term/keys.ts';
 import { heightsOf, innerOf, layoutOf } from '../src/term/layout.ts';
 import { matchFiles, slashMenu, slashTab } from '../src/term/menus.ts';
 import { OCTANTS, octantCells } from '../src/term/octant.ts';
+import { preloadCommand } from '../src/term/preload.ts';
 import { cut, plain, seg, textWidth, width, wrapLine, wrapText } from '../src/term/style.ts';
 
 const text = (lines: { t: string }[][]) => lines.map((l) => l.map((s) => s.t).join(''));
@@ -381,4 +382,39 @@ test('the cache keeps the two newest faces drawn and never a drawing under way: 
   // this face is ccc: aaa (the newest other) stays, bbb and ddd go, the running drawing stays, the abandoned one goes
   assert.deepEqual(staleCaches(entries, 'ccc', now), ['bbb', 'ddd', 'fff.part']);
   assert.deepEqual(staleCaches([{ name: 'ccc', at: now }], 'ccc', now), []);
+});
+
+test('the daemon draws his frames ahead, at the lowest priority, only when they are missing', () => {
+  const cmd = preloadCommand(
+    {},
+    () => false,
+    () => true,
+  );
+  assert.ok(cmd);
+  assert.deepEqual(cmd.slice(0, 3), ['nice', '-n', '19']);
+  assert.deepEqual(cmd.slice(-1), ['--frames']);
+  assert.equal(
+    preloadCommand(
+      {},
+      () => true,
+      () => true,
+    ),
+    null,
+  );
+  assert.equal(
+    preloadCommand(
+      {},
+      () => false,
+      () => false,
+    ),
+    null,
+  );
+  assert.equal(
+    preloadCommand(
+      { BMO_FRAMES: 'off' },
+      () => false,
+      () => true,
+    ),
+    null,
+  );
 });
