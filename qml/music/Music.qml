@@ -42,8 +42,6 @@ Item {
     // the picture for his screen, once loaded: its size is the new picture's, never the last one's (the
     // bindings may see the new URL while the Image still holds the old picture)
     property var artInfo: null
-    // the URL the Image was given, as the player wrote it (a QUrl may write it another way)
-    property string artFor: artUrl
     readonly property var picture: artUrl && artInfo?.url === artUrl ? {
         "url": artUrl,
         "w": artInfo.w,
@@ -51,7 +49,7 @@ Item {
     } : null
     function artCheck() {
         artInfo = art.status === Image.Ready ? {
-            "url": artFor,
+            "url": artUrl,
             "w": art.implicitWidth,
             "h": art.implicitHeight
         } : null;
@@ -237,7 +235,6 @@ Item {
         source: music.artUrl
         onSourceChanged: {
             music.artInfo = null;
-            music.artFor = music.artUrl;
             Qt.callLater(music.artCheck);
         }
         onStatusChanged: music.artCheck()
