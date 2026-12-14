@@ -1,5 +1,5 @@
 // Weight, balance and a living body for BMO's moves, with no state so a drawing can be made at any time.
-// keyPose() plays a move's keys (moves.mjs, acts.mjs's falls, bmo_act's own) like poses.mjs does, but standing
+// keyPose() plays a move's keys (moves.mjs, acts.mjs's falls, bmo_act's own), but standing
 // he keeps his feet where they are and his hips go the other way from his top (his weight stays over his feet,
 // the lean starts from the hips and the box follows on a spring), his feet step when he turns, his arms trail
 // and swing with what the body does; in the air or lying he is free. The keys bring the rest: a wind-up, a

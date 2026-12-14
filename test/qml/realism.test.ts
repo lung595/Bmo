@@ -10,7 +10,7 @@ import * as Dance from '../../qml/face/dance.mjs';
 import { D, H, LEG, W } from '../../qml/face/dimensions.mjs';
 import { track } from '../../qml/face/motion.mjs';
 import { KEY_MOVES } from '../../qml/face/moves.mjs';
-import { idleAt, keyPose as plainPose, tracksOf as plainTracks, rise, sit } from '../../qml/face/poses.mjs';
+import { idleAt, rise, sit } from '../../qml/face/poses.mjs';
 import { bodyXf } from '../../qml/face/projection.mjs';
 import * as Realism from '../../qml/face/realism.mjs';
 import * as Skate from '../../qml/face/skate.mjs';
@@ -60,16 +60,8 @@ test('a lean keeps his weight over his feet, and starts from the hips', () => {
   const o = poseOf(K, 1.3);
   const feet = [0, 2].map((i) => (o.footL.p[i] + o.footR.p[i]) / 2);
   const off = (q: any) => Math.hypot(middle(q)[0] - feet[0], middle(q)[2] - feet[1]);
-  // as before: the whole block pivots, his middle far from over his feet
-  const plain: any = idleAt(1.8);
-  plainPose(plain, plainTracks(keys), 1.3);
-  plain.turn += BASE;
-  const plainMiddle = bodyXf(plain).pt([0, LEG + H / 2, 0]),
-    plainFeet = bodyXf(plain).pt([0, 0, 0]);
-  const before = Math.hypot(plainMiddle[0] - plainFeet[0], plainMiddle[2] - plainFeet[2]);
   // within a foot's length of the middle of his feet
   assert.ok(off(o) < 0.08, 'his middle is ' + off(o).toFixed(3) + ' from over his feet');
-  assert.ok(off(o) < before / 2);
   // early in the lean the hips have gone further than the box has leaned
   const early = poseOf(K, 0.12),
     hips = (q: any) => Math.hypot(q.pos[0] - HOME[0], q.pos[2] - HOME[2]);

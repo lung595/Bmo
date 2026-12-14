@@ -1,7 +1,7 @@
 // BMO's poses outside a scene: the idle (breathing, blinking, a wave every 8 s), the dance and the talk the chat
 // asks for, his faces (moods, his answers to a click), and moves made of keyframes applied on the idle.
 import { D, H, LEG } from "./dimensions.mjs";
-import { backOut, lowest, smooth, step, track } from "./motion.mjs";
+import { backOut, lowest, smooth } from "./motion.mjs";
 import { HOME } from "./swap.mjs";
 
 // The faces a mood names: eyes open, wide, half (tired), closed (content), happy; mouth smile, open, o, flat
@@ -171,28 +171,4 @@ export function tracksOf(keys, own) {
         tr[c] = (pts[0][0] > 0 ? [[0, rest]] : []).concat(pts, [[len, end]]);
     }
     return tr;
-}
-
-// A move made of keyframes (bmo_act's keys, or one of moves.mjs): t in seconds from the start, turn, flip
-// (forward > 0), roll (his top to his left > 0) and lean in radians, lift (the gap under his lowest point, in
-// body heights), armL/armR (raise angles), mood; each optional. Spinning, flipping and rolling go through his
-// middle; the drawing blends the keys and he comes back to rest (the nearest full turn) half a second after
-// the last one. This puts the move's tracks K at x seconds on the idle pose o.
-export function keyPose(o, K, x) {
-    const at = (c, d) => (K[c] ? track(K[c], x) : d);
-    o.turn += at("turn", 0);
-    o.flip = at("flip", 0);
-    o.roll = at("roll", 0);
-    o.lean = at("lean", 0);
-    o.sq = at("sq", 1);
-    o.legs = at("legs", 0);
-    o.fc = CENTRE;
-    o.pv = [CENTRE - 0.5, 0];
-    if (K.armL) o.armL = { a: at("armL"), bend: 0.15 };
-    if (K.armR) o.armR = { a: at("armR"), bend: 0.15 };
-    Object.assign(o.screen, MOODS[step(K.mood, x)] || {});
-    o.pos = [o.pos[0], 0, o.pos[2]];
-    o.pos[1] = at("lift", 0) - lowest(o);
-    // his shadow comes in and goes with the move
-    o.shadow = smooth(Math.min(1, x / 0.25, (K.len - x) / 0.25));
 }
