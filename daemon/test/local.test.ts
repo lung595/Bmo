@@ -3,8 +3,9 @@
 // models fetched from a fake Hugging Face (quant, projector, shards), llama-server run and stopped, the picks per
 // tier, and the `llama` brain answering through a fake llama-server in a sandboxed daemon.
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmod, mkdir, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { arch, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,7 +19,8 @@ import { picks } from '../src/local/picks.ts';
 
 const ROUTER = 'Qwen3.5-4B-Q4_K_M';
 
-import { Runner, serverArgs } from '../src/local/runner.ts';
+import { LocalAI } from '../src/local/local.ts';
+import { Runner, reap, serverArgs } from '../src/local/runner.ts';
 import { startDaemon } from './fakes.ts';
 
 const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
@@ -448,6 +450,63 @@ test('llama-server starts on use with the idle time, serves the models and stops
   // no engine: a clear error
   const none = new Runner({ engine: () => null, models: dir, memory: () => memory, log: join(dir, 'l') });
   await assert.rejects(none.url(), /not installed/);
+});
+
+test('a llama-server a dead daemon left is stopped at the next start, another program on its PID is not', async () => {
+  const dir = await realpath(await tmp());
+  const exe = join(dir, 'llama-server');
+  await copyFile('/bin/sleep', exe);
+  const left = spawn(exe, ['1000']);
+  const other = spawn('sleep', ['1000']);
+  try {
+    const pidFile = join(dir, 'server.pid');
+    await writeFile(pidFile, String(other.pid));
+    reap(pidFile, exe);
+    await writeFile(pidFile, String(left.pid));
+    reap(pidFile, exe);
+    await stopped(left.pid ?? 0);
+    assert.equal(other.exitCode ?? other.signalCode, null);
+  } finally {
+    left.kill('SIGKILL');
+    other.kill('SIGKILL');
+  }
+});
+
+test('island: the chat closing while a reply runs leaves llama-server up until the reply ends', async () => {
+  const dir = await tmp();
+  const engineDir = join(dir, 'engine', 'b100-cpu');
+  await mkdir(engineDir, { recursive: true });
+  await writeFile(join(engineDir, 'llama-server'), fakeServer(''));
+  await chmod(join(engineDir, 'llama-server'), 0o755);
+  await writeFile(
+    join(dir, 'engine.json'),
+    JSON.stringify({ build: 'b100', version: 'v1', backend: 'cpu', dir: engineDir, devices: [], at: 0 }),
+  );
+  await mkdir(join(dir, 'models', 'tiny-q4'), { recursive: true });
+  await writeFile(join(dir, 'models', 'tiny-q4', 'tiny-q4.gguf'), 'GGUF');
+  await writeFile(join(dir, 'models', 'tiny-q4', 'model.json'), '{"repo":"a/tiny-GGUF"}');
+  const l = new LocalAI({
+    dir,
+    memory: () => ({ keep: 'island', idleMin: 5 }),
+    setMemory: () => {},
+    inUse: () => [],
+  });
+  try {
+    await l.load();
+    let busy = true;
+    l.busy = () => busy;
+    l.open(true);
+    await l.url();
+    const pid = Number(await readFile(join(dir, 'server.pid'), 'utf8'));
+    l.open(false);
+    await new Promise((done) => setTimeout(done, 300));
+    process.kill(pid, 0); // throws if it was stopped
+    busy = false;
+    l.open(false);
+    await stopped(pid);
+  } finally {
+    l.close();
+  }
 });
 
 // ── The picks ──

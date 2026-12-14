@@ -19,7 +19,7 @@ export const CONTEXT = 16384;
 
 // A server left by a daemon that died without stopping it (its PID in server.pid): stopped if that PID still runs
 // this engine's llama-server, and only then
-function reap(pidFile: string, exe: string): void {
+export function reap(pidFile: string, exe: string): void {
   try {
     const pid = Number(readFileSync(pidFile, 'utf8'));
     if (pid > 1 && readlinkSync(`/proc/${pid}/exe`) === exe) process.kill(pid, 'SIGTERM');
