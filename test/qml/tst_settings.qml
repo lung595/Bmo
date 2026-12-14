@@ -3,6 +3,7 @@ import QtTest
 import Quickshell
 import "../../qml/common"
 import "../../qml/settings"
+import "localStates.mjs" as States
 
 // The settings page (qml/settings/SettingsPage.qml) with the real store, rail, search, sections and BMO, on stubs of
 // DMS and Quickshell (test/qml/stubs): run by qmltestrunner (settings.test.ts), which also saves the page's pictures
@@ -539,6 +540,112 @@ Item {
                 "clipboard": "ask"
             });
             link.waiting = ({});
+        }
+
+        // Settings › Local AI from the daemon's state (localStates.mjs, made by the picks code): the engine, the pick for
+        // this PC, the catalogue's filters, a download with its progress, the disk and the memory setting, sent as the
+        // daemon reads them; the whole section is saved as a picture at each state (settings-local-*.png)
+        function test_13_local_ai_from_the_daemon_state() {
+            const links = [wide, island].map(p => root.find(p, i => i.localDo !== undefined));
+            const written = () => Object(Quickshell).written;
+            const last = () => written()[written().length - 1];
+            const set = st => links.forEach(l => l.local = st);
+            const full = name => {
+                const s = root.find(wide, i => i.inUse !== undefined && i.st !== undefined && i.use !== undefined);
+                wait(80);
+                s.grabToImage(r => r.saveToFile(Qt.resolvedUrl("out/settings-local-" + name + ".png").toString().replace("file://", "")));
+                wait(80);
+            };
+            wide.open("local");
+            island.open("local");
+            wait(300);
+            // the section asks for the state as it opens
+            verify(written().some(m => m.type === "local" && m.action === "status"));
+            verify(root.text(wide, "Asking BMO's daemon…"));
+            set(States.DESKTOP);
+            // Gemma 4 12B is the brain in use
+            const was = [links[0].provider, links[0].model];
+            links.forEach(l => {
+                l.provider = "llama";
+                l.model = "gemma-4-12b-it-qat-q4_0";
+            });
+            wait(300);
+            verify(root.text(wide, "In use"));
+            verify(root.text(wide, "Gemma 4 12B"));
+            verify(root.text(wide, "Best for this PC"));
+            verify(root.text(wide, "llama.cpp v1.1.1  ·  build b12977"));
+            verify(root.text(wide, "CUDA 13 · RTX 5080 16 GB · 873 MB"));
+            test.shot(wide, "w-local");
+            test.shot(island, "i-local");
+            full("desktop");
+            // the catalogue: the models that fit, a size bucket, a download asked
+            const card = root.find(wide, i => i.settingKey === "localCatalogue" && i.light !== undefined);
+            const count = () => root.find(card, i => i.text !== undefined && /^\d+ models?$/.test(i.text) && i.visible).text;
+            compare(count(), "6 models");
+            // below the fold: their signals, as a click sends them
+            const sizes = root.find(card, i => i.options !== undefined && i.picked !== undefined && i.options.length === 4);
+            sizes.picked("l");
+            compare(count(), "2 models");
+            sizes.picked("all");
+            root.find(card, i => i.label === "Fits this PC").toggled();
+            compare(count(), "6 models");
+            const qwen = root.find(card, i => i.modelData?.name === "Qwen 3.5 9B" && i.has !== undefined);
+            root.find(qwen, i => i.icon === "download" && i.clicked !== undefined).clicked();
+            compare(JSON.stringify(last()), JSON.stringify({
+                "type": "local",
+                "action": "pull",
+                "ref": "unsloth/Qwen3.5-9B-GGUF:Q4_K_M"
+            }));
+            // its progress, as the daemon sends it
+            set(Object.assign({}, States.DESKTOP, {
+                "job": {
+                    "kind": "pull",
+                    "ref": "unsloth/Qwen3.5-9B-GGUF:Q4_K_M",
+                    "done": 2100000000,
+                    "total": 6598688544
+                }
+            }));
+            wait(200);
+            verify(root.find(card, i => i.text === "Qwen 3.5 9B" && i.visible && i.role === M3E.type.titleSmall));
+            verify(root.find(card, i => i.text?.startsWith?.("2.1 of 6.6 GB") && i.visible));
+            full("pulling");
+            root.find(card, i => i.icon === "close" && i.clicked !== undefined && i.visible).clicked();
+            compare(last().action, "cancel");
+            // the memory setting goes to the daemon; the delay only for On use
+            set(States.DESKTOP);
+            const mem = root.find(wide, i => i.settingKey === "localMemory" && i.light !== undefined);
+            root.find(mem, i => i.options !== undefined && i.picked !== undefined).picked("onUse");
+            compare(JSON.stringify(last()), JSON.stringify({
+                "type": "local",
+                "action": "memory",
+                "keep": "onUse"
+            }));
+            // an update asked for, never on its own
+            mouseClick(root.find(wide, i => i.label === "Check for update" && i.visible));
+            compare(last().action, "latest");
+            // the laptop: a shared GPU, its own measured speed
+            set(States.LAPTOP);
+            wait(300);
+            verify(root.text(wide, "Best for this PC"));
+            full("laptop");
+            test.shot(island, "i-local-laptop");
+            // nothing installed yet, with a failure in words
+            set(Object.assign({}, States.LAPTOP, {
+                "engine": null,
+                "models": [],
+                "error": "a/model-GGUF changed since BMO's catalogue measured it: not downloaded."
+            }));
+            wait(300);
+            verify(root.text(wide, "Not installed"));
+            verify(root.text(wide, "a/model-GGUF changed since BMO's catalogue measured it: not downloaded."));
+            mouseClick(root.find(wide, i => i.label === "Install" && i.visible));
+            compare(last().action, "install");
+            full("none");
+            set(null);
+            links.forEach(l => {
+                l.provider = was[0];
+                l.model = was[1];
+            });
         }
     }
 }

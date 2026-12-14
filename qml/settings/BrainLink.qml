@@ -72,6 +72,9 @@ Item {
             "known": false
         })
     property var shortcutCheck: null
+    // Settings › Local AI (shared/protocol.ts LocalState): llama.cpp, the models, the picks for this PC; null until the
+    // daemon answers a status
+    property var local: null
     property string shortcutError: ""
     property bool shortcutBusy: false
 
@@ -183,6 +186,13 @@ Item {
         }, o)))
             shortcutBusy = false;
     }
+    // {action: "status" | "install" | "remove" | "pull" | "delete" | "cancel" | "memory" | "check" | "latest", …}
+    function localDo(action, o) {
+        send(Object.assign({
+            "type": "local",
+            "action": action
+        }, o ?? {}));
+    }
     function toolsOf(provider, model) {
         return overrides[provider + "/" + model] ?? "auto";
     }
@@ -245,6 +255,8 @@ Item {
                 shortcutCheck = ev.check;
             shortcutError = ev.error ?? "";
             shortcutBusy = false;
+        } else if (ev.type === "local") {
+            local = ev.local;
         } else if (ev.type === "tested") {
             const t = Object.assign({}, tests);
             t[ev.provider] = {
