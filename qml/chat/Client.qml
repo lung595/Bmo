@@ -472,8 +472,19 @@ Scope {
             asks = asks.filter(a => a.id !== ev.id);
         } else if (ev.type === "error") {
             // fix: the brain's settings would solve it, a button on the screen opens them
+            if (!exchanges.length)
+                replace([
+                    {
+                        "at": Date.now(),
+                        "ask": "",
+                        "reply": "",
+                        "tools": [],
+                        "widgets": [],
+                        "changes": []
+                    }
+                ]);
             updateLast(e => Object.assign({}, e, {
-                    "reply": e.reply + "\n⚠ " + ev.message
+                    "reply": (e.reply ? e.reply + "\n" : "") + "⚠ " + ev.message
                 }, ev.fix ? {
                     "fix": ev.fix
                 } : {}));

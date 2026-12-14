@@ -205,6 +205,18 @@ Item {
             daemon.selected = daemon.exchanges.length - 1;
         }
 
+        // a warning with no exchange yet (the first message, or after /clear) shows on one of its own
+        function test_warning_on_an_empty_timeline() {
+            const w = Object(window.createObject(root));
+            w.handle(JSON.stringify({
+                "type": "error",
+                "message": "nothing was sent"
+            }));
+            compare(w.exchanges.length, 1);
+            compare(w.shown.reply, "⚠ nothing was sent");
+            w.destroy();
+        }
+
         function test_typing_keeps_the_song() {
             daemon.handle(event(5000));
             composer.setText("what time is it");
