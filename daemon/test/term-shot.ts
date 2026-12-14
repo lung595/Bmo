@@ -1,7 +1,8 @@
 // Screenshots of the bmo terminal as a real terminal shows it: bmo runs in a pty (Python's pty) against a fake
 // daemon on a temp socket, the fake terminal answers his start's questions as kitty (pictures) or Alacritty (none)
 // would, a scripted exchange plays, test/vt.ts replays what bmo wrote and Firefox draws it as a PNG.
-//   node daemon/test/term-shot.ts <cols> <rows> <kitty|none> <out dir> [live|end]
+//   node daemon/test/term-shot.ts <cols> <rows> <kitty|none> <out dir> [live|end|idle]
+// idle prints his CPU over 20 s instead of a page.
 // Nothing paid: the replies are written here. His frames must be drawn first (bmo --frames).
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -127,6 +128,20 @@ send({
 send({ type: 'trust', level: 'readonly' });
 await until(() => vt.text().some((l) => l.includes('Write to BMO')), 'the input');
 await sleep(300);
+// idle: what bmo costs while he stands there (his CPU time over 20 s, from /proc)
+if (moment === 'idle') {
+  const { readFileSync } = await import('node:fs');
+  const kid = Number(readFileSync(`/proc/${p.pid}/task/${p.pid}/children`, 'utf8').trim());
+  const ticks = () => {
+    const f = readFileSync(`/proc/${kid}/stat`, 'utf8').split(') ')[1].split(' ');
+    return Number(f[11]) + Number(f[12]);
+  };
+  const before = ticks();
+  await sleep(20000);
+  console.log(`${name}: ${(((ticks() - before) / 100 / 20) * 100).toFixed(1)}% of a core over 20 s`);
+  p.kill();
+  process.exit(0);
+}
 await key('corrige la faute dans le README et lance les tests');
 await key('\r', 200);
 send({ type: 'user', text: 'corrige la faute dans le README et lance les tests', at: t0 + 60000, session: 's' });
