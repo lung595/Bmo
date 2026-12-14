@@ -4,8 +4,8 @@ import "../common"
 
 // Text of the chat the mouse selects (a drag, a double click a word, a triple click a paragraph), in M3E's selection
 // colours: Ctrl+C copies the selection, Ctrl+A selects it all, Esc lets go; a right click opens TextMenu (ReplyScreen
-// finds the text under the pointer). It takes the keyboard only while it holds a selection, so after a plain click
-// Space still talks; a click action on it (open a row, copy a code) goes in a TapHandler's singleTapped, which a
+// finds the text under the pointer). A press takes the keyboard and a plain click gives it back, so Space still
+// talks; a click action on it (open a row, copy a code) goes in a TapHandler's singleTapped, which a
 // drag, a double or a triple click never fires.
 TextEdit {
     id: chatText
@@ -27,19 +27,12 @@ TextEdit {
     readOnly: true
     selectByMouse: true
     persistentSelection: true
-    activeFocusOnPress: false
     selectionColor: M3E.bmo.primary
     selectedTextColor: M3E.bmo.onPrimary
     wrapMode: TextEdit.Wrap
     // VT323's "fi" ligature turns "firefox" into "ﬁrefox"
     font.features: {
         "liga": 0
-    }
-    onSelectedTextChanged: {
-        if (selectedText)
-            forceActiveFocus();
-        else if (activeFocus && !held)
-            focus = false;
     }
     onActiveFocusChanged: if (!activeFocus && !held)
         deselect()
@@ -50,8 +43,12 @@ TextEdit {
         onTapped: point => {
             const now = Date.now();
             taps = taps.filter(t => now - t < 2 * Application.styleHints.mouseDoubleClickInterval).concat(now);
-            if (taps.length < 3)
+            // a plain click gives the keyboard back (Space talks again); a selection keeps it
+            if (taps.length < 3) {
+                if (!chatText.selectedText)
+                    chatText.focus = false;
                 return;
+            }
             taps = [];
             const t = chatText.getText(0, chatText.length), at = chatText.positionAt(point.position.x, point.position.y);
             const end = t.indexOf("\n", at);
@@ -64,7 +61,7 @@ TextEdit {
         else if (event.matches(StandardKey.SelectAll))
             selectAll();
         else if (event.key === Qt.Key_Escape)
-            deselect();
+            focus = false;
         else
             return;
         event.accepted = true;

@@ -104,12 +104,13 @@ Item {
         function spoken() {
             return Object(Quickshell).written.filter(m => m.type === "speak").map(m => m.text);
         }
-        // a drag over the first words of a text, from x0 to x1 on its first line
-        function drag(item, x0, x1) {
-            mousePress(item, x0, 10);
+        // a drag over a text, from x0 to x1 on its first line (or at y)
+        function drag(item, x0, x1, y) {
+            const at = y ?? 10;
+            mousePress(item, x0, at);
             for (let x = x0; x <= x1; x += 10)
-                mouseMove(item, x, 10);
-            mouseRelease(item, x1, 10);
+                mouseMove(item, x, at);
+            mouseRelease(item, x1, at);
         }
         // the point of a text's first link (a code), where a click copies it
         function linkPoint(item) {
@@ -240,6 +241,28 @@ Item {
             rightClick(ask(), ask().width - 2, 8);
             verify(menu.x + menu.width <= root.width - 8);
             verify(menu.y >= 8 && menu.y + menu.height <= root.height);
+        }
+
+        // the review's pictures: a selection and its menu on a reply, a command and a code
+        function test_pictures() {
+            wait(1500);
+            drag(reply(), 4, 300);
+            rightClick(reply(), 150, 12);
+            shot("pick-reply");
+            keyClick(Qt.Key_Escape);
+            tryCompare(menu, "visible", false);
+            drag(line(), 20, 120);
+            rightClick(line(), 80, 8);
+            shot("pick-command");
+            keyClick(Qt.Key_Escape);
+            tryCompare(menu, "visible", false);
+            const p = linkPoint(reply());
+            drag(reply(), p.x - 60, p.x + 90, p.y);
+            rightClick(reply(), p.x - 50, p.y);
+            shot("pick-code");
+            keyClick(Qt.Key_Escape);
+            tryCompare(menu, "visible", false);
+            verify(reply().selectedText.length > 0);
         }
 
         function test_read_aloud() {
