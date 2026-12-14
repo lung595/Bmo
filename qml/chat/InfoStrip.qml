@@ -21,6 +21,7 @@ Item {
 
     height: 34 + 14
     Row {
+        id: stats
         anchors.left: parent.left
         anchors.leftMargin: 16
         anchors.bottom: parent.bottom
@@ -112,19 +113,27 @@ Item {
             }
         }
     }
+    // the mic's warning, between the numbers and the buttons: cut short rather than over the numbers
+    M3Text {
+        anchors.left: stats.right
+        anchors.leftMargin: 12
+        anchors.right: buttons.left
+        anchors.rightMargin: 4
+        anchors.verticalCenter: buttons.verticalCenter
+        role: M3E.type.labelMedium
+        visible: strip.client.warn !== "" && width > 24
+        horizontalAlignment: Text.AlignRight
+        elide: Text.ElideRight
+        text: strip.client.warn === "clip" ? "clipping: turn the mic down" : "mic too quiet: turn it up"
+        color: M3E.color.error
+    }
     Row {
+        id: buttons
         anchors.right: parent.right
         anchors.rightMargin: 4
         anchors.bottom: parent.bottom
         height: 34
         spacing: 4
-        M3Text {
-            anchors.verticalCenter: parent.verticalCenter
-            role: M3E.type.labelMedium
-            visible: strip.client.warn !== ""
-            text: strip.client.warn === "clip" ? "clipping: turn the mic down" : "mic too quiet: turn it up"
-            color: M3E.color.error
-        }
         // his voice: on (Settings › Voice, Dictation or Always) or off; a click switches
         M3Button {
             id: voiceBtn
