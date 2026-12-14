@@ -813,6 +813,14 @@ Item {
                 const last = poseNow();
                 scene = "";
                 startPose = null;
+                // the music's anchor moves with the idle clock: the dance stays on the beat the track is on now
+                if (groove) {
+                    groove = Object.assign({}, groove, {
+                        "t0": groove.t0 - t - sceneT
+                    });
+                    grooveLast = groove;
+                    grooveFrom = null;
+                }
                 t = 0;
                 // the scene ends facing front: he turns back to the chat on the spring
                 yawOff = -restTurn;
