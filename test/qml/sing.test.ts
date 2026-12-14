@@ -1,12 +1,10 @@
 // BMO sings (qml/face/sing.mjs): his pose eases in and out, sways on the beat, shuts his eyes on a long note, music
 // notes float up; in Spider-Verse a page at the song's big moments
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { test } from 'node:test';
 import { noteAt } from '../../qml/face/lipsync.mjs';
 import { moment, pose, weight } from '../../qml/face/sing.mjs';
+import { RUNNER, runQmlTest } from './qmltest.ts';
 
 // four beats at 120 bpm after half a second, then a note of two beats
 const SONG = {
@@ -76,22 +74,7 @@ test('a page lives on the beat at its moment, nothing else', () => {
   assert.equal(moment(SONG, 1), null);
 });
 
-const RUNNER = [
-  process.env.QMLTESTRUNNER,
-  '/usr/lib64/qt6/bin/qmltestrunner',
-  '/usr/lib/qt6/bin/qmltestrunner',
-  '/usr/bin/qmltestrunner-qt6',
-].find((p) => p && existsSync(p));
-
 // The chat's side (tst_sing.qml): singing till the song's end or a hush, with Voice Off too
 test('the chat knows he sings till the end or a hush', { skip: !RUNNER }, () => {
-  const here = import.meta.dirname;
-  const run = spawnSync(RUNNER!, ['-import', join(here, 'stubs'), '-input', join(here, 'tst_sing.qml')], {
-    env: { ...process.env, QT_QPA_PLATFORM: 'offscreen' },
-    encoding: 'utf8',
-    timeout: 60000,
-  });
-  const out = run.stdout + run.stderr;
-  assert.equal(run.status, 0, out);
-  assert.match(out, /Totals: \d+ passed, 0 failed/, out);
+  runQmlTest('tst_sing.qml');
 });

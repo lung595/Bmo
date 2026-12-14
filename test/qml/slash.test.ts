@@ -1,19 +1,9 @@
 // The composer's slash commands (qml/chat/slash.mjs): what the field's text lists, and what Enter and Tab do;
 // then the real menu and composer with the keyboard (tst_slash.qml, Qt's qmltestrunner, skipped without it).
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { test } from 'node:test';
 import { CHOICES, COMMANDS, menuOf, pick, startOf, tab } from '../../qml/chat/slash.mjs';
-
-const here = import.meta.dirname;
-const RUNNER = [
-  process.env.QMLTESTRUNNER,
-  '/usr/lib64/qt6/bin/qmltestrunner',
-  '/usr/lib/qt6/bin/qmltestrunner',
-  '/usr/bin/qmltestrunner-qt6',
-].find((p) => p && existsSync(p));
+import { RUNNER, runQmlTest } from './qmltest.ts';
 
 const all = COMMANDS.map((c: any) => c.name);
 const names = (text: string) => menuOf(text)?.items.map((i: any) => i.name ?? i.setting + ':' + i.value);
@@ -103,13 +93,5 @@ test('the menu starts on the choice in use, else on the first row', () => {
 test('the menu with the keyboard: filter, Up and Down, Tab, Enter, Esc, a click; Space still talks', {
   skip: !RUNNER,
 }, () => {
-  mkdirSync(join(here, 'out'), { recursive: true });
-  const run = spawnSync(RUNNER!, ['-import', join(here, 'stubs'), '-input', join(here, 'tst_slash.qml')], {
-    env: { ...process.env, QT_QPA_PLATFORM: 'offscreen' },
-    encoding: 'utf8',
-    timeout: 60000,
-  });
-  const out = run.stdout + run.stderr;
-  assert.equal(run.status, 0, out);
-  assert.match(out, /Totals: \d+ passed, 0 failed/, out);
+  runQmlTest('tst_slash.qml');
 });
