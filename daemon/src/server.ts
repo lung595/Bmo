@@ -240,7 +240,9 @@ export async function serve(): Promise<void> {
           dictation.drop(from);
         }
         brains.local.open(chats.size > 0);
-        void conversation.warm(m.on === true);
+        // cools only when the last chat closes; a throw here must not end the daemon
+        if (m.on === true || !chats.size)
+          conversation.warm(m.on === true).catch((e) => console.error(`bmo: warm failed: ${logged(e)}`));
         break;
       case 'hush':
         conversation.hush();
