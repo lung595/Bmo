@@ -124,7 +124,7 @@ export class App {
   private armedC = 0;
   private armedEsc = 0;
   private active = Date.now();
-  private timer: ReturnType<typeof setInterval> | undefined;
+  private timer: ReturnType<typeof setTimeout> | undefined;
   private pending: ReturnType<typeof setTimeout> | undefined;
   private leaving = false;
   private left = false;
@@ -221,7 +221,7 @@ export class App {
   private leave(code: number) {
     if (this.left) return;
     this.left = true;
-    clearInterval(this.timer);
+    clearTimeout(this.timer);
     clearTimeout(this.pending);
     const { input, output } = this.term;
     input.off('data', this.onData);
@@ -285,23 +285,33 @@ export class App {
     return this.busy && !!e?.live && !e.reply && !this.asks.length;
   }
 
-  // the clock: his frames at 12 a second, the thinking dots and seconds; stopped at rest
+  // the clock: his frames at the clip's rate (8 a second standing, 12 moving), the thinking dots (3 a second) and
+  // the speed (2 a second); stopped at rest
   private animate() {
     if (this.timer || this.left) return;
-    let tick = 0;
-    this.timer = setInterval(() => {
-      tick++;
+    let dots = 0;
+    let speed = 0;
+    const step = () => {
       const l = this.layout();
       if (l.mode === 'wide') this.frame(l, true);
-      else if (l.mode === 'stacked' && tick % 2 === 0) this.face(l);
-      if (this.thinking && tick % 4 === 0) this.dirty();
-      if (this.busy && this.last?.reply && tick % 6 === 0) this.dirty();
+      else if (l.mode === 'stacked') this.face(l);
+      const now = Date.now();
+      if (this.thinking && Math.floor(now / 333) !== dots) {
+        dots = Math.floor(now / 333);
+        this.dirty();
+      }
+      if (this.busy && this.last?.reply && Math.floor(now / 500) !== speed) {
+        speed = Math.floor(now / 500);
+        this.dirty();
+      }
       if (this.resting) {
-        clearInterval(this.timer);
         this.timer = undefined;
         if (l.mode === 'wide') this.frame(l, false);
+        return;
       }
-    }, 1000 / FPS);
+      this.timer = setTimeout(step, 1000 / (this.lastShot?.clip.fps ?? FPS));
+    };
+    this.timer = setTimeout(step, 1000 / FPS);
   }
   private wake() {
     this.active = Date.now();

@@ -31,6 +31,7 @@ const fill = (n: number, v: number): Frame => {
 };
 const clip = (v: number, loop = true): Clip => ({
   loop,
+  fps: 12,
   frames: [fill(56 * 80, v), fill(56 * 80, v + 40)],
   m: [fill(42 * 60, v), fill(42 * 60, v + 40)],
   png: [pngPath, `${pngPath}`],

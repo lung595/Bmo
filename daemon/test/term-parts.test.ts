@@ -11,7 +11,7 @@ import { askLines, diffLines, exchangeLines } from '../src/term/draw.ts';
 import { Editor } from '../src/term/editor.ts';
 import { cardsOf, fromHistory } from '../src/term/exchange.ts';
 import { FACE_PICTURE, facePicture, PICTURED_FACES } from '../src/term/face-picture.ts';
-import { DOTS, PICTURE } from '../src/term/frames.ts';
+import { DOTS, FPS, IDLE_FPS, PICTURE, SPECS, staleCaches } from '../src/term/frames.ts';
 import { fitBox, PROBE, readProbe, transmit } from '../src/term/graphics.ts';
 import { KeyParser } from '../src/term/keys.ts';
 import { heightsOf, innerOf, layoutOf } from '../src/term/layout.ts';
@@ -360,4 +360,25 @@ test('the small face as a picture: his screen per state, sharp, the same states 
   assert.equal(at('idle', 0, 0)[3], 0);
   assert.equal(new Set(PICTURED_FACES.map((f) => facePicture(f).toString('base64'))).size, PICTURED_FACES.length);
   assert.equal(facePicture('idle'), facePicture('idle'));
+});
+
+test('standing still is drawn at 8 frames a second, every move at 12', () => {
+  assert.equal(SPECS.find((s) => s.name === 'idle')?.fps, IDLE_FPS);
+  assert.equal(IDLE_FPS, 8);
+  assert.ok(SPECS.filter((s) => s.name !== 'idle').every((s) => (s.fps ?? FPS) === 12));
+});
+
+test('the cache keeps the two newest faces drawn and never a drawing under way: two checkouts do not wipe each other', () => {
+  const now = 10_000_000;
+  const entries = [
+    { name: 'aaa', at: now - 50 },
+    { name: 'bbb', at: now - 100 },
+    { name: 'ccc', at: now - 200 },
+    { name: 'ddd', at: now - 300 },
+    { name: 'eee.part', at: now - 10 },
+    { name: 'fff.part', at: now - 7_200_000 },
+  ];
+  // this face is ccc: aaa (the newest other) stays, bbb and ddd go, the running drawing stays, the abandoned one goes
+  assert.deepEqual(staleCaches(entries, 'ccc', now), ['bbb', 'ddd', 'fff.part']);
+  assert.deepEqual(staleCaches([{ name: 'ccc', at: now }], 'ccc', now), []);
 });

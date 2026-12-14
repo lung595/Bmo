@@ -5,7 +5,7 @@
 // (6 px of the drawing a dot) and M (8 px). A change to the face's drawing changes the hash: drawn again.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -22,6 +22,7 @@ const REPO = join(import.meta.dirname, '../../..');
 const FACE = join(REPO, 'qml/face');
 const SEQUENCE = join(REPO, 'test/render/Sequence.qml');
 export const FPS = 12;
+export const IDLE_FPS = 8;
 // The face's 320 x 360 sheet drawn at 4/3 of its size (427 x 480), and the part he moves in: 336 x 480, sharp in
 // a picture of 28 x 20 cells and about 35 MB of PNGs for every clip
 const DRAW = 4 / 3;
@@ -30,16 +31,25 @@ const CROP = { x: Math.round(34 * DRAW), y: 0, w: 252 * DRAW, h: 360 * DRAW };
 export const DOTS = { L: { w: 56, h: 80 }, M: { w: 42, h: 60 } };
 export const PICTURE = { w: CROP.w, h: CROP.h };
 // a change to the clips or to the shrinking that the face's files do not show
-const VERSION = 4;
+const VERSION = 5;
 
 // A frame: RGBA dots (DOTS.L or DOTS.M)
 export type Frame = Uint8Array;
-// png: each frame's picture (a path); m: the frames at M
-export type Clip = { frames: Frame[]; m: Frame[]; png: string[]; loop: boolean };
+// png: each frame's picture (a path); m: the frames at M; fps: its frames a second
+export type Clip = { frames: Frame[]; m: Frame[]; png: string[]; loop: boolean; fps: number };
 // What the terminal plays: a clip by name, null while it is not drawn
 export type Clips = { get(name: string): Clip | null };
 
-type Spec = { name: string; secs: number; loop?: boolean; props?: object; calls?: unknown[][]; warm?: number };
+// fps: the frames a second it is drawn and played at (FPS when not said)
+type Spec = {
+  name: string;
+  secs: number;
+  loop?: boolean;
+  fps?: number;
+  props?: object;
+  calls?: unknown[][];
+  warm?: number;
+};
 const SONG = {
   id: 'term',
   title: '',
@@ -67,7 +77,8 @@ const SKATES: [string, string[], number][] = [
 // going), the dance to music, the moves bmo_act names, the hey and rizz gags, his moods, the falls, the battery
 // swap, a song, the faces a poke on his buttons gets
 export const SPECS: Spec[] = [
-  { name: 'idle', secs: 6, loop: true },
+  // standing still needs fewer frames: 8 a second, the moving ones 12
+  { name: 'idle', secs: 6, loop: true, fps: IDLE_FPS },
   { name: 'busy', secs: 4, loop: true, props: { dancing: true } },
   { name: 'talk', secs: 4, loop: true, props: { dancing: true, talking: true } },
   { name: 'groove', secs: 4, loop: true, props: { groove: GROOVE } },
@@ -103,7 +114,7 @@ export function faceHash(): string {
 
 // The frames as drawn for this face, null when they are not (yet)
 export function loadClips(dir = join(cacheRoot(), faceHash())): Clips | null {
-  let index: Record<string, { n: number; loop: boolean; png: string[] }>;
+  let index: Record<string, { n: number; loop: boolean; png: string[]; fps?: number }>;
   try {
     index = JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8'));
   } catch {
@@ -124,6 +135,7 @@ export function loadClips(dir = join(cacheRoot(), faceHash())): Clips | null {
         const base = join(dir, name.replace(':', '-'));
         loaded.set(name, {
           loop: c.loop,
+          fps: c.fps ?? FPS,
           frames: split(`${base}.z`, c.n, DOTS.L),
           m: split(`${base}-m.z`, c.n, DOTS.M),
           png: c.png.map((p) => join(dir, 'png', `${p}.png`)),
@@ -180,10 +192,11 @@ function qmlBinary(): string | null {
 export const canDraw = (): boolean => qmlBinary() !== null;
 
 function drawClip(qml: string, spec: Spec, dir: string): Promise<void> {
-  const n = Math.max(1, Math.round(spec.secs * FPS));
-  // a loop starts once his eases settled into it; each frame then runs the face's clocks 1/FPS on. No line boil:
+  const fps = spec.fps ?? FPS;
+  const n = Math.max(1, Math.round(spec.secs * fps));
+  // a loop starts once his eases settled into it; each frame then runs the face's clocks 1/fps on. No line boil:
   // at this size it would only rewrite his outline's cells every frame
-  const frames = Array.from({ length: n }, (_, i) => ({ $run: i ? 1 / FPS : (spec.warm ?? (spec.loop ? 2 : 0)) }));
+  const frames = Array.from({ length: n }, (_, i) => ({ $run: i ? 1 / fps : (spec.warm ?? (spec.loop ? 2 : 0)) }));
   const seq = {
     out: dir,
     name: 'f',
@@ -221,7 +234,7 @@ export async function buildClips(log: (s: string) => void = () => {}): Promise<b
     return false;
   await rm(part, { recursive: true, force: true });
   await mkdir(part, { recursive: true });
-  const index: Record<string, { n: number; loop: boolean; png: string[] }> = {};
+  const index: Record<string, { n: number; loop: boolean; png: string[]; fps: number }> = {};
   const todo = [...SPECS];
   await mkdir(join(part, 'png'));
   // two Qt processes at a time (each holds a few hundred MB while it draws)
@@ -250,7 +263,7 @@ export async function buildClips(log: (s: string) => void = () => {}): Promise<b
         await writeFile(`${tmp}.z`, deflateRawSync(Buffer.concat(L)));
         await writeFile(`${tmp}-m.z`, deflateRawSync(Buffer.concat(M)));
         await rm(tmp, { recursive: true });
-        index[s.name] = { n: L.length, loop: !!s.loop, png: names };
+        index[s.name] = { n: L.length, loop: !!s.loop, png: names, fps: s.fps ?? FPS };
         log(s.name);
       }
     }),
@@ -258,8 +271,17 @@ export async function buildClips(log: (s: string) => void = () => {}): Promise<b
   await writeFile(join(part, 'index.json'), JSON.stringify(index));
   await rm(dir, { recursive: true, force: true });
   await rename(part, dir);
-  // the frames of an older face go
-  for (const old of readdirSync(cacheRoot()))
-    if (old !== faceHash()) await rm(join(cacheRoot(), old), { recursive: true, force: true });
+  const root = cacheRoot();
+  const entries = readdirSync(root).map((name) => ({ name, at: statSync(join(root, name)).mtimeMs }));
+  for (const old of staleCaches(entries, faceHash())) await rm(join(root, old), { recursive: true, force: true });
   return true;
+}
+
+// The cache folders to delete once a face is drawn: finished ones older than the two newest (this face's and one
+// more: another checkout's, so two bmo of two branches do not wipe each other), and drawings left for an hour. A
+// folder being drawn (.part) is never one.
+export function staleCaches(entries: { name: string; at: number }[], current: string, now = Date.now()): string[] {
+  const done = entries.filter((e) => !e.name.endsWith('.part') && e.name !== current).sort((a, b) => b.at - a.at);
+  const left = entries.filter((e) => e.name.endsWith('.part') && now - e.at > 3600000);
+  return [...done.slice(1), ...left].map((e) => e.name);
 }
