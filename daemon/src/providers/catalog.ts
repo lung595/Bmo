@@ -1,6 +1,7 @@
 // Every provider's models: asked to the provider (its /models), kept on disk a day, and completed with what
 // models.dev knows (price, context, tools, pictures). For a local model nobody knows whether it takes tools:
 // a tiny request with one tool tells, and the answer is kept.
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ModelInfo, ProviderId } from '../../../shared/protocol.ts';
@@ -242,7 +243,9 @@ export class Catalog {
   private async write(name: string, data: unknown): Promise<void> {
     const file = join(CACHE_DIR, name);
     await mkdir(join(file, '..'), { recursive: true });
-    await writeFile(`${file}.tmp`, JSON.stringify(data));
-    await rename(`${file}.tmp`, file);
+    // its own tmp file: two fetches of one list at once would rename the same one twice
+    const tmp = `${file}.${randomUUID()}.tmp`;
+    await writeFile(tmp, JSON.stringify(data));
+    await rename(tmp, file);
   }
 }

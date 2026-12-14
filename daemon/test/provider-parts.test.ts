@@ -8,9 +8,10 @@ import { test } from 'node:test';
 import { actionLog, withActions } from '../src/action-log.ts';
 import { systemPrompt } from '../src/prompt.ts';
 import { AiSdkBrain, plainMessages } from '../src/providers/ai-sdk.ts';
+import { Catalog } from '../src/providers/catalog.ts';
 import { transcript } from '../src/providers/claude-cli.ts';
 import { explain, scrub } from '../src/providers/errors.ts';
-import { priceOf } from '../src/providers/models-dev.ts';
+import { type ModelsDev, priceOf } from '../src/providers/models-dev.ts';
 import { PROVIDER_DEFS } from '../src/providers/registry.ts';
 import { defaults, loadSettings } from '../src/providers/settings.ts';
 import { BrainError } from '../src/providers/types.ts';
@@ -211,4 +212,14 @@ test('the prompt: hands asleep without tools, the skills index with them', () =>
     assert.match(p, /```bars then lines like "niri: 1241 MB"/);
     assert.match(p, /```gauge then lines like "Disk \/: 120\/500 GB"/);
   }
+});
+
+test("two fetches of one provider's list at once both keep it on disk, neither fails on the other's file", async () => {
+  const dev = { all: () => [], find: () => undefined } as unknown as ModelsDev;
+  const c = new Catalog(dev);
+  const got = await Promise.all(Array.from({ length: 6 }, () => c.list('claude', '', '', true)));
+  assert.deepEqual(
+    got.map((g) => g.error),
+    got.map(() => undefined),
+  );
 });
