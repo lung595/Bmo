@@ -56,8 +56,6 @@ Item {
     property var grabS: Realism.grabInit()
     // the pose while he works with no dance (thinkDance "off")
     property var thinkS: Realism.attendInit()
-    // held with no pointer (the review clips)
-    property bool holdTest: false
     // false freezes the clocks (previews and video frames set t or sceneT themselves)
     property bool playing: true
     // Milliseconds the last paint took
@@ -626,7 +624,7 @@ Item {
 
     // A damped spring to rest: 12 rad/s, damping ratio 0.6, so it overshoots by about a tenth
     function settle(dt) {
-        if (grab.dragging || holdTest || Realism.grabHolds(grabS))
+        if (grab.dragging || Realism.grabHolds(grabS))
             return;
         yawVel += (-144 * yawOff - 14.4 * yawVel) * dt;
         yawOff += yawVel * dt;
@@ -833,7 +831,7 @@ Item {
             settle(dt);
             Realism.attendStep(attendS, dt, listening);
             Realism.attendStep(thinkS, dt, dancing && thinkDance === "off");
-            Realism.grabStep(grabS, dt, grab.dragging || holdTest, yawOff, yawVel);
+            Realism.grabStep(grabS, dt, grab.dragging, yawOff, yawVel);
         }
         ease(dt);
         // (the dizzy end after many in a row starts from the last one's pose too)
