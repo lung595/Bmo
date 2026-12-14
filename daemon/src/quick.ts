@@ -6,11 +6,11 @@
 // answer. On the brain bench such an order took 2.4 s and ~33k tokens through a model; here ~0.1 s and none.
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { failureOf, type Guides, isTimer, readGuides, type TargetGuide } from '../../shared/guides.ts';
 import type { Lang, Move, Widget } from '../../shared/protocol.ts';
 import { savePrivate } from '../../shared/trust.ts';
+import { DATA_HOME } from './config.ts';
 import { ONES, pair, type SpokenMood, TENS, inWords as words } from './say-block.ts';
 
 export type QuickLang = 'fr' | 'en';
@@ -751,8 +751,7 @@ async function moveIn(call: Call, target: string, unit: string, ends: number, na
 // daemon started again still knows them. Only the quick command's: the model's own systemd-run reminders stay as
 // they are
 type Pending = { unit: string; name: string; ends: number };
-const pendingFile = () =>
-  join(process.env.XDG_DATA_HOME || join(homedir(), '.local/share'), 'heybmo', 'reminders.json');
+const pendingFile = () => join(DATA_HOME, 'heybmo', 'reminders.json');
 export function pendingNow(): Pending[] {
   try {
     const j = JSON.parse(readFileSync(pendingFile(), 'utf8'));

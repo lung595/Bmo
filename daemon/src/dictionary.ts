@@ -8,11 +8,11 @@
 //   seen:  swaps seen once in a correction (a dictated text edited before it was sent); the second time, learned
 //   blocked: learned replacements the user removed; the same corrections never learn them again
 import { readFileSync, renameSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { maskSecrets } from '../../mcp/src/safety/mask.ts';
 import type { DictRule, ServerEvent } from '../../shared/protocol.ts';
 import { savePrivate } from '../../shared/trust.ts';
+import { CONFIG_DIR } from './config.ts';
 
 export type Word = { word: string; uses: number; at: number };
 export type Rule = DictRule & { at: number };
@@ -31,8 +31,7 @@ export const PROMPT_BUDGET = 200;
 // a learned swap: at most this many words on each side
 const MAX_PHRASE = 3;
 
-export const dictionaryFile = (): string =>
-  join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'heybmo', 'dictionary.json');
+export const dictionaryFile = (): string => join(CONFIG_DIR, 'dictionary.json');
 
 export const defaultDict = (): Dict => ({
   words: ['BMO', 'niri', 'DMS', 'Quickshell'].map((word) => ({ word, uses: 0, at: 0 })),
