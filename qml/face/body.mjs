@@ -1010,10 +1010,14 @@ function draw(ctx, o) {
                 k,
                 rz = id === o.press ? KEY_RAISE * 0.15 : KEY_RAISE,
                 kz = seen(f.n);
-            for (k = 0; k <= n; k++) poly(ctx, F(pts, (kz * rz * k) / n, (rz * k) / n), null, true, ink * 1.6);
-            for (k = 0; k < n; k++) poly(ctx, F(pts, (kz * rz * k) / n, (rz * k) / n), shade(col, 0.6), false);
-            poly(ctx, F(pts, kz * rz, rz), id === o.press ? shade(col, 0.8) : col, true, ink * 0.8);
-            TOUCH.buttons.push({ id: id, pts: F(pts, kz * rz, rz) });
+            // each ring projected once: the outlines, the wall and the top share them
+            var ring = [],
+                wall = shade(col, 0.6);
+            for (k = 0; k <= n; k++) ring.push(F(pts, (kz * rz * k) / n, (rz * k) / n));
+            for (k = 0; k <= n; k++) poly(ctx, ring[k], null, true, ink * 1.6);
+            for (k = 0; k < n; k++) poly(ctx, ring[k], wall, false);
+            poly(ctx, ring[n], id === o.press ? shade(col, 0.8) : col, true, ink * 0.8);
+            TOUCH.buttons.push({ id: id, pts: ring[n] });
         };
         fringe(function () {
             poly(ctx, F(rrect(0, 0.24, 0.46, 0.38, 0.05)), null, true, ink);
