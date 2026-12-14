@@ -3,12 +3,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decodePng, encodePng } from '../../shared/png.ts';
+import { FACES } from '../src/term/art.ts';
 import { cellsOf, paint } from '../src/term/cells.ts';
 import { folderOf, inputLines, type Status, statusLine } from '../src/term/chrome.ts';
 import { committedLines } from '../src/term/commit.ts';
 import { askLines, diffLines, exchangeLines } from '../src/term/draw.ts';
 import { Editor } from '../src/term/editor.ts';
 import { cardsOf, fromHistory } from '../src/term/exchange.ts';
+import { FACE_PICTURE, facePicture, PICTURED_FACES } from '../src/term/face-picture.ts';
 import { DOTS, PICTURE } from '../src/term/frames.ts';
 import { fitBox, PROBE, readProbe, transmit } from '../src/term/graphics.ts';
 import { KeyParser } from '../src/term/keys.ts';
@@ -340,4 +342,22 @@ test('his pictures: 336 x 480, a whole number of pixels a dot; a PNG reads back 
   const data = new Uint8Array(width * height * 4);
   for (let i = 0; i < data.length; i++) data[i] = (i * 37 + (i >> 5) * 11) & 255;
   assert.deepEqual(decodePng(encodePng({ width, height, data })), { width, height, data });
+});
+
+test('the small face as a picture: his screen per state, sharp, the same states as the half-block face', () => {
+  assert.deepEqual(PICTURED_FACES, FACES);
+  const at = (face: string, x: number, y: number) => {
+    const { width, height, data } = decodePng(facePicture(face));
+    assert.deepEqual([width, height], [FACE_PICTURE.w, FACE_PICTURE.h]);
+    const i = (Math.round(y * 40) * width + Math.round(x * 40)) * 4;
+    return [...data.subarray(i, i + 4)];
+  };
+  // the screen's colour, an open eye in ink, a closed one is screen, the open mouth's green, the corners transparent
+  assert.deepEqual(at('idle', 8, 2), [0xd3, 0xf6, 0xd8, 255]);
+  assert.deepEqual(at('idle', 5.4, 3.7), [0x1c, 0x1c, 0x1c, 255]);
+  assert.deepEqual(at('blink', 5.4, 3.2), [0xd3, 0xf6, 0xd8, 255]);
+  assert.deepEqual(at('talk', 8, 6.2), [0x1f, 0x7a, 0x52, 255]);
+  assert.equal(at('idle', 0, 0)[3], 0);
+  assert.equal(new Set(PICTURED_FACES.map((f) => facePicture(f).toString('base64'))).size, PICTURED_FACES.length);
+  assert.equal(facePicture('idle'), facePicture('idle'));
 });

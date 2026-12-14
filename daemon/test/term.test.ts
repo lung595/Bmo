@@ -311,6 +311,8 @@ test('a permission card in the chat: keys of the first 400 ms do nothing, Enter 
     rule: '',
   });
   await daemon.until(() => written().includes('npm test'));
+  // no pictures here: the small face in half blocks
+  assert.ok(written().includes('▀') && !written().includes('a=p,'));
   term.input.write('\r');
   await new Promise((r) => setTimeout(r, 450));
   assert.ok(!daemon.got.some((m) => m.type === 'answer'));
@@ -345,6 +347,10 @@ test('at 80 x 24 a card under a long reply shows from its top; at exit no pictur
     rule: '',
   });
   await daemon.until(() => written().includes('npm test'));
+  // the small face is a picture over its 16 x 5 cells, no half block
+  await daemon.until(() => written().includes(',c=16,r=5,'), 'the face placed');
+  assert.match(written(), /\x1b_Ga=t,f=100,i=\d+,q=2,m=[01];iVBOR/);
+  assert.ok(!written().includes('▀'));
   const vt = new Vt(80, 24);
   vt.write(written());
   assert.ok(

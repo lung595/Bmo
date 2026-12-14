@@ -452,8 +452,9 @@ over his cells (`a=p`, `C=1` so the cursor does not move); a new frame places it
 placement, the data stays for the next loop. Pictures live in the block only: their placements are removed before any
 scroll or erase, so none reaches the scrollback, and every picture is freed (`a=d,d=I`) at exit. Without it, octants
 (`octant.ts`, Unicode 16's 2 x 4 dots a cell, U+1CD00 and the block characters it reuses; two colours a cell, the
-farthest pair of its dots), `BMO_ART=half` for half blocks (`cells.ts`). The small face is a drawn screen (eyes and
-mouth per state) in half blocks. `--still` or `BMO_STILL=1` keeps him on one frame.
+farthest pair of its dots), `BMO_ART=half` for half blocks (`cells.ts`). The small face is his screen (eyes and
+mouth per state): a picture where pictures are (`face-picture.ts`: drawn with signed distances in the face's colours,
+640 x 400, made once per state), else half blocks. `--still` or `BMO_STILL=1` keeps him on one frame.
 
 **The rest**: `editor.ts` the multi-line input with its history, `menus.ts` the / menu (the Island's commands and
 choices), @ files from the folder, Ctrl+R, the model picker; `exchange.ts` an exchange from the history or the live

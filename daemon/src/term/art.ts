@@ -3,6 +3,7 @@
 // the cursor at his top-left cell; the screen places the cursor and wraps it in synchronized output.
 import { readFileSync } from 'node:fs';
 import { cellsOf, paint } from './cells.ts';
+import { facePicture } from './face-picture.ts';
 import { DOTS, type Frame, PICTURE } from './frames.ts';
 import { fitBox, forget, place, transmit, unplace } from './graphics.ts';
 import { octantCells } from './octant.ts';
@@ -95,21 +96,29 @@ export class ImageArt implements Art {
   private shown = 0;
   private base = 0x4d4f0000 + Math.floor(Math.random() * 0xffff) * 16;
   private box: { cols: number; rows: number; dx: number; dy: number };
-  constructor(cols: number, rows: number, cell: { w: number; h: number } | null) {
-    this.box = fitBox(PICTURE.w, PICTURE.h, cols, rows, cell);
+  // size: the pictures' (his frames', or the small face's)
+  constructor(cols: number, rows: number, cell: { w: number; h: number } | null, size = PICTURE) {
+    this.box = fitBox(size.w, size.h, cols, rows, cell);
   }
   draw(shot: Shot, col: number): string {
     const path = shot.clip.png[shot.i];
-    let id = this.ids.get(path);
+    return this.show(path, () => readFileSync(path), col);
+  }
+  // the stacked layout's small face (face-picture.ts)
+  face(name: string, col: number): string {
+    return this.show(`face:${name}`, () => facePicture(name), col);
+  }
+  private show(key: string, load: () => Buffer, col: number): string {
+    let id = this.ids.get(key);
     if (id === undefined) {
       id = this.base + this.ids.size + 1;
-      this.ids.set(path, id);
+      this.ids.set(key, id);
     }
     if (id === this.shown) return '';
     let out = '';
     if (!this.sent.has(id)) {
       try {
-        out += transmit(id, readFileSync(path));
+        out += transmit(id, load());
         this.sent.add(id);
       } catch {
         return '';

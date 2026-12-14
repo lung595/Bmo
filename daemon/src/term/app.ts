@@ -16,10 +16,11 @@ import { committedLines } from './commit.ts';
 import { type Ask, type Choice, exchangeLines, hhmm, hints, type PanelView } from './draw.ts';
 import { Editor } from './editor.ts';
 import { asked, cardsOf, type Ex, fromHistory, newEx, topicOf, withCmd, withOutput } from './exchange.ts';
+import { FACE_PICTURE } from './face-picture.ts';
 import { type Clips, FPS } from './frames.ts';
 import { type Probe, probe } from './graphics.ts';
 import { type Key, KeyParser } from './keys.ts';
-import { heightsOf, innerOf, type Layout, layoutOf, STRIP } from './layout.ts';
+import { heightsOf, innerOf, type Layout, layoutOf, SIZES, STRIP } from './layout.ts';
 import {
   CHOICES,
   type Command,
@@ -258,13 +259,18 @@ export class App {
 
   // The drawing for the layout: made again when the size or the kind changes
   private artOf(l: Layout): Art | null {
-    if (!this.stage || l.mode !== 'wide' || !l.size || l.size === 'S') return null;
     const kind: ArtKind = this.opts.art ?? (this.probe.kitty ? 'image' : 'octant');
-    const key = `${kind}:${l.size}`;
+    // the small face is a picture too where pictures are, half blocks (faceCells) elsewhere
+    const small = l.mode === 'stacked' && kind === 'image';
+    if (!small && (!this.stage || l.mode !== 'wide' || !l.size || l.size === 'S')) return null;
+    const key = small ? 'image:S' : `${kind}:${l.size}`;
     if (key !== this.artFor) {
       if (this.art) this.term.output.write(this.art.free());
-      this.art =
-        kind === 'image' ? new ImageArt(l.bmoW, l.bmoH, this.probe.cell) : new CellArt(kind, l.size, this.opts.colors);
+      this.art = small
+        ? new ImageArt(SIZES.S.w, SIZES.S.h, this.probe.cell, FACE_PICTURE)
+        : kind === 'image'
+          ? new ImageArt(l.bmoW, l.bmoH, this.probe.cell)
+          : new CellArt(kind, l.size as 'L' | 'M', this.opts.colors);
       this.artFor = key;
       this.screen.art = this.art;
     }
@@ -334,6 +340,12 @@ export class App {
     const name = this.faceNow();
     if (name === this.faceName && !force) return;
     this.faceName = name;
+    const art = this.artOf(l);
+    if (art instanceof ImageArt) {
+      this.faceShown = [];
+      this.screen.drawArt(0, art.face(name, 0));
+      return;
+    }
     const cells = faceCells(name, this.opts.colors);
     const s = paint(force ? null : this.faceShown, cells, 16, 0);
     this.faceShown = cells;
