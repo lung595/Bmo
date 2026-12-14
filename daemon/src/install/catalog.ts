@@ -35,6 +35,8 @@ export type Item = {
   secs: number;
   // never in "Install all": asked for on its own (the expressive voice, ~11.5 GB)
   big?: boolean;
+  // not listed on a PC it cannot be on (na): a part of another item, for some GPUs only
+  hidden?: boolean;
   version?: string;
 };
 
@@ -73,6 +75,7 @@ export const ITEMS: Item[] = [
     cap: 'voice',
     kind: 'sys',
     name: 'Intel GPU runtime',
+    hidden: true,
     mono: 'level-zero',
     use: 'Lets the expressive voice use your Intel graphics.',
     pkgs: ['oneapi-level-zero', 'intel-level-zero'],

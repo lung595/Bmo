@@ -652,6 +652,7 @@ test('the expressive voice: its venv, its weights, and the takes heyBMO ships', 
   await f.inst.start(['expressive']);
   const s = await settle(f);
   assert.equal(row(s, 'expressive').status, 'ok');
+  assert.ok(!s.rows.some((r) => r.id === 'levelzero'), "Intel's GPU runtime is not listed on an NVIDIA PC");
   const pip = f.ran.find((a) => a[1] === 'pip' && a.some((x) => x.includes('chatterbox')));
   assert.ok(pip?.includes('torch==2.11.0+cu128'));
   assert.ok(pip?.includes('--override'));
@@ -678,6 +679,7 @@ test("the expressive voice on Intel graphics: torch's XPU build, and no CUDA cac
   const pip = f.ran.find((a) => a[1] === 'pip' && a.some((x) => x.includes('chatterbox')));
   assert.ok(pip?.includes('torch==2.11.0+xpu'));
   assert.ok(pip?.includes('https://download.pytorch.org/whl/xpu'));
+  assert.equal(row(await settle(f), 'levelzero').status, 'ok');
   // Level Zero first, as root: PyTorch's XPU build sees no GPU without it
   assert.ok(roots(f).some((r) => r.includes('oneapi-level-zero intel-level-zero')));
   assert.equal(
@@ -764,7 +766,8 @@ test('in the daemon: Space without whisper.cpp offers dictation, once; a plan go
     assert.equal(p.plan.cmd, '');
     c.send({ type: 'install', action: 'status' });
     const s = await c.next('install');
-    assert.equal(s.install.rows.length, ITEMS.length);
+    // all but Intel's GPU runtime, listed only on a PC with an Intel GPU
+    assert.ok(s.install.rows.length >= ITEMS.length - 1);
     assert.equal(c.evs.filter((e) => e.type === 'offer').length, 1);
     c.end();
   } finally {

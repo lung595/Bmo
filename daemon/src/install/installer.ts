@@ -367,7 +367,7 @@ export class Installer {
     const missing = ITEMS.filter((i) => i.kind === 'sys' && wants(v.status(i.id))).map((i) => i.id);
     const card = [...pc.hw.gpus].sort((a, b) => Number(a.shared) - Number(b.shared) || b.vramMiB - a.vramMiB)[0];
     return {
-      rows: ITEMS.map((i) => this.row(i.id, pc)),
+      rows: ITEMS.filter((i) => !(i.hidden && this.item(i.id, pc).na)).map((i) => this.row(i.id, pc)),
       env: {
         os: pc.os,
         manager: pc.atomic ? 'rpm-ostree' : pc.manager,
