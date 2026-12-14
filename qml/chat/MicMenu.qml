@@ -16,16 +16,9 @@ MenuSurface {
     signal dictionaryRequested
 
     // title and mute
-    Item {
-        width: parent.width
+    MenuTitle {
+        text: "Microphone"
         height: 48
-        M3Text {
-            role: M3E.type.titleSmall
-            anchors.left: parent.left
-            anchors.leftMargin: 12
-            anchors.verticalCenter: parent.verticalCenter
-            text: "Microphone"
-        }
         M3Button {
             anchors.right: parent.right
             anchors.rightMargin: 8
