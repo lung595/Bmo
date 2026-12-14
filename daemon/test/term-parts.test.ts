@@ -2,7 +2,7 @@
 // keys, the input's editing, the / menu, the picture protocol's answers, the status bar, the cards.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decodePng, encodePng } from '../../shared/png.ts';
+import { decodePng, encodeIndexed, encodePng } from '../../shared/png.ts';
 import { FACES } from '../src/term/art.ts';
 import { cellsOf, paint } from '../src/term/cells.ts';
 import { folderOf, inputLines, type Status, statusLine } from '../src/term/chrome.ts';
@@ -18,6 +18,7 @@ import { heightsOf, innerOf, layoutOf } from '../src/term/layout.ts';
 import { matchFiles, slashMenu, slashTab } from '../src/term/menus.ts';
 import { OCTANTS, octantCells } from '../src/term/octant.ts';
 import { preloadCommand } from '../src/term/preload.ts';
+import { quantize } from '../src/term/quantize.ts';
 import { cut, plain, seg, textWidth, width, wrapLine, wrapText } from '../src/term/style.ts';
 
 const text = (lines: { t: string }[][]) => lines.map((l) => l.map((s) => s.t).join(''));
@@ -450,4 +451,25 @@ test('the daemon draws his frames ahead, at the lowest priority, only when they 
     ),
     null,
   );
+});
+
+test('his pictures are kept in 256 colours: exact under 256, close over', () => {
+  // a few colours and see-through: kept exactly
+  const few = {
+    width: 4,
+    height: 1,
+    data: new Uint8Array([255, 0, 0, 255, 0, 255, 0, 128, 0, 0, 0, 0, 255, 0, 0, 255]),
+  };
+  const q = quantize(few);
+  assert.deepEqual([...decodePng(encodeIndexed(4, 1, q.index, q.palette)).data], [...few.data]);
+  // a gradient of 4 096 colours: 256, each pixel near its own
+  const w = 64;
+  const data = new Uint8Array(w * w * 4);
+  for (let i = 0; i < w * w; i++) data.set([(i % w) * 4, Math.floor(i / w) * 4, 128, 255], i * 4);
+  const g = quantize({ width: w, height: w, data });
+  assert.ok(g.palette.length <= 256 * 4);
+  const back = decodePng(encodeIndexed(w, w, g.index, g.palette)).data;
+  let worst = 0;
+  for (let i = 0; i < data.length; i++) worst = Math.max(worst, Math.abs(back[i] - data[i]));
+  assert.ok(worst <= 12, `worst ${worst}`);
 });

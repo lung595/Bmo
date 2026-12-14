@@ -1,6 +1,6 @@
 // BMO's frames for the terminal: the face's own drawing (qml/face), drawn once headless by Qt (Sequence.qml) at
-// FPS and 4/3 of the sheet's size, kept in ~/.cache/heybmo/term/<hash of the face>/: each frame as a PNG of his
-// crop (png/, a frame that comes back is kept once), the picture a terminal with the kitty graphics protocol
+// FPS and 4/3 of the sheet's size, kept in ~/.cache/heybmo/term/<hash of the face>/: each frame as a 256-colour PNG
+// of his crop (png/, quantize.ts; a frame that comes back is kept once), the picture a terminal with the kitty graphics protocol
 // shows, and per clip two deflated files of RGBA dots for the cells of the others (octants, 2 x 4 dots a cell): L
 // (6 px of the drawing a dot) and M (8 px). A change to the face's drawing changes the hash: drawn again.
 import { spawn } from 'node:child_process';
@@ -14,9 +14,10 @@ import { FALL_KINDS } from '../../../qml/face/acts.mjs';
 import { ACT_LENGTHS, KEY_MOVES } from '../../../qml/face/moves.mjs';
 import { REACTIONS } from '../../../qml/face/poses.mjs';
 import { plan } from '../../../qml/face/skate.mjs';
-import { decodePng, encodePng, type Image } from '../../../shared/png.ts';
+import { decodePng, encodeIndexed, encodePng, type Image } from '../../../shared/png.ts';
 import { MOODS, MOVES } from '../../../shared/protocol.ts';
 import { CACHE_DIR } from '../config.ts';
+import { quantize } from './quantize.ts';
 
 const REPO = join(import.meta.dirname, '../../..');
 const FACE = join(REPO, 'qml/face');
@@ -31,7 +32,7 @@ const CROP = { x: Math.round(34 * DRAW), y: 0, w: 252 * DRAW, h: 360 * DRAW };
 export const DOTS = { L: { w: 56, h: 80 }, M: { w: 42, h: 60 } };
 export const PICTURE = { w: CROP.w, h: CROP.h };
 // a change to the clips or to the shrinking that the face's files do not show
-const VERSION = 5;
+const VERSION = 6;
 
 // A frame: RGBA dots (DOTS.L or DOTS.M)
 export type Frame = Uint8Array;
@@ -275,7 +276,10 @@ export async function buildClips(log: (s: string) => void = () => {}): Promise<b
           const picture = crop(img);
           const name = createHash('sha1').update(picture.data).digest('hex').slice(0, 16);
           const file = join(part, 'png', `${name}.png`);
-          if (!existsSync(file)) await writeFile(file, encodePng(picture));
+          if (!existsSync(file)) {
+            const { index, palette } = quantize(picture);
+            await writeFile(file, encodeIndexed(picture.width, picture.height, index, palette));
+          }
           names.push(name);
         }
         await writeFile(`${tmp}.z`, deflateRawSync(Buffer.concat(L)));
