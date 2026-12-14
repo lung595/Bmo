@@ -8,7 +8,8 @@ import "../common"
 // Bmo's green screen: the chosen exchange (what you asked, the commands he ran, the reply, what he touched),
 // what you are saying, or a question from Bmo with Allow and Deny. As tall as its text, within `room`; an open
 // card takes its height from the screen, down to the title and two lines, and gives it back closed. Its text
-// selects with the mouse (ChatText), a right click on it asks for its menu (textMenuAsked: Chat.qml's TextMenu).
+// selects with the mouse (ChatText), a right click on it asks for its menu (textMenuAsked: Chat.qml's TextMenu). The
+// newest exchange follows its reply as it grows while its end is in sight; scrolled up, it stays where it is.
 Rectangle {
     id: screen
 
@@ -44,9 +45,16 @@ Rectangle {
     property string copied: ""
     // the top line is your message (in capitals on the screen, as you wrote it when copied)
     readonly property bool asked: !recharging && !ask && !client.listening && !copied && !!client.shown
+    readonly property bool streaming: client.busy && client.selected === client.exchanges.length - 1
+    // the end of the text is out of sight (the scroll-down button shows)
+    readonly property bool scrolledUp: replyView.contentHeight - replyView.height - replyView.contentY > 2
+    // the end stays in sight as the text grows: the newest exchange's, until the user scrolls up, again once back down
+    property bool following: true
+    // the screen scrolls itself: not the user's scroll
+    property bool steering: false
     // many rows: the reply first, the auto ones folded under a line (rowsOpen: unfolded)
     property bool rowsOpen: false
-    readonly property var rowsView: Exchanges.rowsOf(ask ? [] : client.shown?.cmds ?? [], client.busy && client.selected === client.exchanges.length - 1, rowsOpen)
+    readonly property var rowsView: Exchanges.rowsOf(ask ? [] : client.shown?.cmds ?? [], streaming, rowsOpen)
     readonly property string label: recharging ? "> RECHARGING…" : ask ? "> " + ask.title.toUpperCase() : client.listening ? "> LISTENING…" : copied ? "> COPIED ✓  " + copied : asked ? "> " + client.shown.ask : "> BEEP!"
 
     function copy(code) {
@@ -66,6 +74,21 @@ Rectangle {
                 return c;
         }
         return null;
+    }
+    // to the end of the text, gliding (the button) or at once (the text grew, a message sent), and follow it
+    function toBottom(glides) {
+        replyView.cancelFlick();
+        glide.stop();
+        following = true;
+        const end = Math.max(0, replyView.contentHeight - replyView.height);
+        if (glides) {
+            glide.to = end;
+            glide.start();
+            return;
+        }
+        steering = true;
+        replyView.contentY = end;
+        steering = false;
     }
 
     height: Math.min(room - (cardsShown ? Math.max(44, Math.min(cardsNeed, room - 104)) : 0), screenCol.height + 36)
@@ -96,6 +119,15 @@ Rectangle {
                 screen.textMenuAsked(t, t.wholeAt(p.x, p.y), point.position);
         }
     }
+    NumberAnimation {
+        id: glide
+        target: replyView
+        property: "contentY"
+        // an effects curve: a spatial one would overshoot the end
+        duration: M3E.motion.defaultEffects.duration
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: M3E.motion.defaultEffects.curve
+    }
 
     Flickable {
         id: replyView
@@ -104,6 +136,19 @@ Rectangle {
         contentHeight: screenCol.height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        objectName: "replyView"
+        onContentHeightChanged: if (screen.following)
+            screen.toBottom(false)
+        onHeightChanged: if (screen.following)
+            screen.toBottom(false)
+        onContentYChanged: if (!screen.steering && !glide.running)
+            screen.following = !screen.scrolledUp
+        // the user's flick or wheel wins over the glide and the follow
+        onMovementStarted: {
+            glide.stop();
+            screen.following = false;
+        }
+        onMovementEnded: screen.following = !screen.scrolledUp
         Column {
             id: screenCol
             width: replyView.width
@@ -112,7 +157,13 @@ Rectangle {
             Connections {
                 target: screen.client
                 function onSelectedChanged() {
+                    // an older exchange from its top, the newest at its end
+                    screen.steering = true;
                     replyView.contentY = 0;
+                    screen.steering = false;
+                    screen.following = screen.client.selected === screen.client.exchanges.length - 1;
+                    if (screen.following)
+                        Qt.callLater(screen.toBottom, false);
                     screen.rowsOpen = false;
                     swap.restart();
                 }
@@ -170,7 +221,7 @@ Rectangle {
                 width: parent.width
                 visible: !screen.live && !screen.ask
                 reply: screen.client.shown ? (screen.client.shown.reply || "") : "Write to me below, or hold Space and talk."
-                streaming: screen.client.busy && screen.client.selected === screen.client.exchanges.length - 1
+                streaming: screen.streaming
                 fontFamily: screen.fontFamily
                 onCopyRequested: code => screen.copy(code)
             }

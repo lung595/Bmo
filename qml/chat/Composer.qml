@@ -40,6 +40,9 @@ Column {
     signal closeMenus
     signal langRequested(string lang)
     signal voiceToggled
+    // a message went (the screen goes to its end); Ctrl+End asked for the end
+    signal sent
+    signal bottomAsked
 
     function focusInput() {
         input.forceActiveFocus();
@@ -69,6 +72,7 @@ Column {
             recall = -1;
             dictated = false;
             heard = "";
+            composer.sent();
         }
     }
     function listen(on) {
@@ -246,6 +250,9 @@ Column {
                                 event.accepted = true;
                             } else if (composer.slash?.open && (event.key === Qt.Key_Tab || ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)))) {
                                 composer.slash.choose(event.key === Qt.Key_Tab);
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_End && (event.modifiers & Qt.ControlModifier)) {
+                                composer.bottomAsked();
                                 event.accepted = true;
                             } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
                                 // types nothing (a tab would fill the field, and Space would no longer talk) and keeps the keyboard here

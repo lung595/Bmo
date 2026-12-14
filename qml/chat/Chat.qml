@@ -476,6 +476,14 @@ FocusScope {
             onCloseMenus: modelMenu.open = micMenu.open = exchangeMenu.open = dictMenu.open = textMenu.open = false
             onLangRequested: lang => chat.langRequested(lang)
             onVoiceToggled: chat.voiceToggled()
+            onSent: screen.toBottom(false)
+            onBottomAsked: screen.toBottom(true)
+        }
+        // down to the end of the screen's text, above the composer, centred on the screen
+        ScrollDown {
+            replyScreen: screen
+            x: rightColumn.x + (rightColumn.width - width) / 2
+            y: composer.y - height - 8
         }
     }
 
