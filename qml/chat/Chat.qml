@@ -383,7 +383,8 @@ FocusScope {
             y: 20
             width: parent.width - x - 22
             height: composer.y - y - 18
-            visible: !guide.shows
+            // a pending ask takes the screen back from the guide: Enter on the empty field allows it
+            visible: !guide.shows || daemon.asks.length > 0
             spacing: cards.visible ? 10 : 16
 
             Header {
@@ -435,7 +436,7 @@ FocusScope {
             y: 14
             width: rightColumn.width
             height: composer.y - y - 12
-            visible: shows
+            visible: shows && !daemon.asks.length
             link: installs
             onSettingsAsked: chat.openSettings("brain")
             onClosed: guide.preview = false
