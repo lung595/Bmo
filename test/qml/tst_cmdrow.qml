@@ -95,6 +95,19 @@ Item {
                 out: ""
             })
     }
+    CommandRow {
+        id: longOut
+        visible: false
+        width: 536
+        modelData: ({
+                id: "l",
+                command: "flatpak update",
+                why: "",
+                kind: "shell",
+                state: "running",
+                out: Array(40).fill("Updating…").join("\n")
+            })
+    }
     AskCard {
         id: markupAsk
         visible: false
@@ -144,6 +157,27 @@ Item {
             };
             compare(flick.contentY, 0);
             verify(flick.atYBeginning);
+        }
+
+        function test_long_output_scrolls() {
+            const flick = findChild(longOut, "outView");
+            verify(flick.interactive);
+            verify(flick.atYEnd);
+            // scrolled up: new output leaves it where it is
+            flick.contentY = 0;
+            flick.movementEnded();
+            verify(!flick.following);
+            longOut.modelData = Object.assign({}, longOut.modelData, {
+                out: longOut.modelData.out + "\n50%"
+            });
+            compare(flick.contentY, 0);
+            // back at the end: it follows again
+            flick.contentY = flick.contentHeight - flick.height;
+            flick.movementEnded();
+            longOut.modelData = Object.assign({}, longOut.modelData, {
+                out: longOut.modelData.out + "\n60%"
+            });
+            verify(flick.atYEnd);
         }
 
         function test_failed_row() {

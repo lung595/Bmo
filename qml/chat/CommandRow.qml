@@ -89,7 +89,7 @@ Column {
         color: "#7fbf9a"
         wrapMode: Text.Wrap
     }
-    // the output, newest at the bottom
+    // the output, newest at the bottom; a long one scrolls, and follows its end until scrolled up
     Rectangle {
         width: parent.width
         visible: cmdItem.open && cmdItem.modelData.out !== ""
@@ -97,17 +97,35 @@ Column {
         radius: M3E.shape.small
         color: "#101b16"
         clip: true
-        ChatText {
-            id: outText
-            x: 8
-            width: parent.width - 16
-            y: Math.min(8, parent.height - implicitHeight - 8)
-            text: cmdItem.modelData.out.slice(-6000)
-            textFormat: TextEdit.PlainText
-            color: "#cfe9da"
-            font.family: M3E.mono
-            font.pixelSize: M3E.type.bodySmall.size
-            wrapMode: TextEdit.WrapAnywhere
+        Flickable {
+            id: outView
+            objectName: "outView"
+            property bool following: true
+            function toEnd() {
+                if (following)
+                    contentY = Math.max(0, contentHeight - height);
+            }
+            anchors.fill: parent
+            contentHeight: outText.implicitHeight + 16
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height
+            onContentHeightChanged: toEnd()
+            onHeightChanged: toEnd()
+            Component.onCompleted: toEnd()
+            onMovementStarted: following = false
+            onMovementEnded: following = atYEnd
+            ChatText {
+                id: outText
+                x: 8
+                y: 8
+                width: outView.width - 16
+                text: cmdItem.modelData.out.slice(-6000)
+                textFormat: TextEdit.PlainText
+                color: "#cfe9da"
+                font.family: M3E.mono
+                font.pixelSize: M3E.type.bodySmall.size
+                wrapMode: TextEdit.WrapAnywhere
+            }
         }
     }
 }
