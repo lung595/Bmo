@@ -115,6 +115,9 @@ export class Conversation {
   // this turn's reply is said aloud; its <say> block as it streams, cut into sentences (the first from 4 words, so
   // the voice starts sooner); the utterance saying it
   private speakTurn = false;
+  // a song asked for during a turn said aloud starts at the turn's end: the model may call bmo_sing before its <say>
+  // block, whose first words would cut the song 0.5 s in (the speaker holds it until the reply is said)
+  private song: (() => void) | null = null;
   private block = new SayFilter();
   // the [BMO did: …] lines a brain writes itself (action-log.ts): never shown nor kept
   private did = new DidFilter();
@@ -365,6 +368,7 @@ export class Conversation {
   hush(): void {
     this.speakTurn = false;
     this.utterance = '';
+    this.song = null;
     this.speaker.stop();
   }
 
@@ -378,8 +382,11 @@ export class Conversation {
   sing(asked: string): boolean {
     const s = loadSong(asked, this.rand);
     if (!s) return false;
-    if (this.voice !== 'off' && !this.inTerminal() && this.speaker.sing) this.speaker.sing(s.file, s.song);
-    else {
+    if (this.voice !== 'off' && !this.inTerminal() && this.speaker.sing) {
+      const sing = () => this.speaker.sing?.(s.file, s.song);
+      if (this.busy && this.speakTurn) this.song = sing;
+      else sing();
+    } else {
       const at = Date.now();
       this.broadcast(singEvent(s.song, at));
       this.broadcast({ type: 'mouth', at, shapes: sungShapes(s.song), len: s.song.len });
@@ -459,6 +466,9 @@ export class Conversation {
 
   // the turn is over: a set that waited applies
   private settle(): void {
+    const song = this.song;
+    this.song = null;
+    song?.();
     const d = this.deferred;
     this.deferred = null;
     if (d) this.set(d);

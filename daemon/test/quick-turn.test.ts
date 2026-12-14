@@ -171,6 +171,37 @@ test('a quick command that only looked hands over untouched: a brain that then f
   assert.equal((c.conv as unknown as { acted: boolean; behind: boolean }).behind, false, 'nothing on the PC changed');
 });
 
+test("a song asked for before the reply's <say> block waits for the reply to be said, and a hush drops it", async () => {
+  const log: string[] = [];
+  const c = await open(false, {
+    ...silent,
+    begin: () => {
+      log.push('begin');
+      return 'u';
+    },
+    end: () => void log.push('end'),
+    stop: () => void log.push('stop'),
+    sing: (file: string) => void log.push(`sing ${file.split('/').pop()}`),
+  } as typeof silent);
+  Object.assign(c.conv, { voice: 'always' });
+  await c.say('chante-moi une chanson de Noël stp');
+  log.length = 0;
+  // the model calls bmo_sing first, then writes its words
+  assert.ok(c.conv.sing('jingle-bells'));
+  assert.equal(log.length, 0, 'not sung yet');
+  await c.reply('<say>Ho ho ho! Here we go!</say> Et voilà !');
+  assert.deepEqual(log, ['begin', 'end', 'sing jingle-bells.flac']);
+  // asked during a turn the user then stops: never sung
+  await c.say('chante encore');
+  c.conv.sing('jingle-bells');
+  c.conv.abort();
+  await c.reply('<say>Okay!</say>');
+  assert.ok(!log.slice(3).some((l) => l.startsWith('sing')));
+  // no turn running: at once
+  c.conv.sing('we-wish-you');
+  assert.equal(log.at(-1), 'sing we-wish-you.flac');
+});
+
 test('a reply to the bmo terminal is never said aloud, whatever Settings › Voice says', async () => {
   const said: string[] = [];
   const c = await open(false, {

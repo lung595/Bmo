@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## Unreleased
 
+### Fixed
+
+- Asked to sing, BMO no longer stops after half a second to say something else: when the model starts the song before its spoken words, the song now waits until he has said them.
+
 ## 0.1.0 - 2026-12-14
 
 ### Added

@@ -368,7 +368,7 @@ export class Speaker {
   }
 
   // a song (sing.ts): its take played as a recorded line is (stop() cuts it), its mouth and the face's act sent as it
-  // starts. bmo_sing comes after the reply's <say> block: a reply being said ends first
+  // starts. It comes at the turn's end (conversation.ts), whenever the model called bmo_sing: a reply being said ends first
   sing(file: string, song: Song): void {
     if (this.speakingReply) {
       this.queued = () => this.sing(file, song);
