@@ -236,6 +236,19 @@ test('in the air his middle flies a parabola: the same height gained and lost in
   assert.ok(Math.abs(middle(poseOf(R, 1.2))[1] - W / 2) < 0.03);
 });
 
+test('in every move and fall his arms stop at his side, never swung into the box', () => {
+  const all: [string, any][] = [
+    ...Object.keys(MOVES).map((m): [string, any] => [m, Realism.tracksOf(MOVES[m])]),
+    ...FALL_KINDS.map((k: string): [string, any] => ['fall ' + k, fallTracks(k)]),
+  ];
+  for (const [name, K] of all)
+    for (let x = 0; x <= K.len; x += 1 / 60) {
+      const o = poseOf(K, x);
+      for (const c of ['armL', 'armR'])
+        if (o[c] && !o[c].wr) assert.ok(o[c].a >= 0.1, name + ' ' + c + ' at ' + x.toFixed(2) + ': ' + o[c].a);
+    }
+});
+
 test('thinking: a hand at his chin, his weight on one leg over planted feet, his free foot tapping', () => {
   const T: any = Realism.attendInit();
   for (let i = 0; i < 120; i++) Realism.attendStep(T, 1 / 60, true);
@@ -246,6 +259,8 @@ test('thinking: a hand at his chin, his weight on one leg over planted feet, his
   };
   const o = at(3.0);
   assert.ok(o.armR.wr && Math.abs(o.armR.wr[2] - (D / 2 + 0.07)) < 0.01);
+  // under his screen, not at his belly
+  assert.ok(Math.abs(o.armR.wr[1] - (LEG + 0.44)) < 0.02, 'his hand is at ' + o.armR.wr[1].toFixed(3));
   assert.ok(Math.hypot(o.pos[0] - HOME[0], o.pos[2] - HOME[2]) > 0.03);
   assert.ok(o.roll > 0.07 && o.lean < -0.05 && o.screen.look);
   // his right foot never moves; his left one taps, then rests
