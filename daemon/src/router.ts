@@ -17,11 +17,14 @@ const LONG = 160;
 export function route(text: string, pictures: number, lastSmall: boolean | null): Route {
   const t = text.trim();
   if (pictures) return { small: false, why: 'a picture' };
-  if (lastSmall !== null && (FOLLOW.test(t) || t.split(/\s+/).length <= 2))
+  // HARD has no u flag, so its \b never stands before an accent ("écris"): it reads the text without them
+  const hard = t.normalize('NFD').replace(/\p{M}/gu, '').match(HARD);
+  const long = t.length > LONG || t.split('\n').length > 2;
+  // a yes or a thanks that asks for nothing more (not "ok, pourquoi…")
+  if (lastSmall !== null && ((FOLLOW.test(t) && !hard && !STEPS.test(t) && !long) || t.split(/\s+/).length <= 2))
     return { small: lastSmall, why: 'a follow-up' };
-  if (t.length > LONG || t.split('\n').length > 2) return { small: false, why: 'long' };
+  if (long) return { small: false, why: 'long' };
   if (STEPS.test(t)) return { small: false, why: 'several steps' };
-  const hard = t.match(HARD);
   if (hard) return { small: false, why: hard[0].toLowerCase() };
   return { small: true, why: 'plain' };
 }

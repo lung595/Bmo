@@ -39,6 +39,15 @@ test('the small model takes plain requests; why, fixing, installing, pictures, l
   // a follow-up stays with the model of the turn before
   assert.deepEqual(route('oui vas-y', 0, false), { small: false, why: 'a follow-up' });
   assert.deepEqual(route('ok', 0, true), { small: true, why: 'a follow-up' });
+  // a yes or a thanks that asks for more is not a follow-up
+  for (const t of [
+    'ok, pourquoi le wifi plante après la mise en veille ?',
+    'non, écris plutôt une lettre de motivation pour ce poste',
+    'merci, now explain why my GPU crashes when I play games',
+  ])
+    assert.equal(route(t, 0, true).small, false, t);
+  // a word that starts with an accent still counts
+  assert.deepEqual(route('écris un poème sur la mer', 0, true), { small: false, why: 'ecris' });
 });
 
 const silent = { warm() {}, begin: () => 'u', add() {}, end() {}, line() {}, stop() {}, close() {}, setEngine() {} };
