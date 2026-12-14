@@ -5,7 +5,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { actionLog, withActions } from '../src/action-log.ts';
+import { actionLog, DidFilter, dropDid, withActions } from '../src/action-log.ts';
 import { systemPrompt } from '../src/prompt.ts';
 import { AiSdkBrain, plainMessages } from '../src/providers/ai-sdk.ts';
 import { Catalog } from '../src/providers/catalog.ts';
@@ -222,4 +222,17 @@ test("two fetches of one provider's list at once both keep it on disk, neither f
     got.map((g) => g.error),
     got.map(() => undefined),
   );
+});
+
+test('the [BMO did: …] filter drops only whole lines of that shape, and holds a line only while it may be one', () => {
+  assert.equal(dropDid('[BMO did: rizz]\n\nVoilà'), 'Voilà');
+  assert.equal(dropDid('Flip!\n[BMO did: bmo_act {"move":"frontflip"} → ok]'), 'Flip!\n');
+  assert.equal(dropDid('[BMO did: x] puis du texte'), '[BMO did: x] puis du texte');
+  assert.equal(dropDid('[lien](x)\n[BMO a dit]'), '[lien](x)\n[BMO a dit]');
+  const f = new DidFilter();
+  // held while it may become one, let through the moment it cannot
+  assert.equal(f.push('[BMO'), '');
+  assert.equal(f.push(' a'), '[BMO a');
+  assert.equal(f.push(' fini\nok'), ' fini\nok');
+  assert.equal(f.end(), '');
 });

@@ -26,7 +26,7 @@ import {
   type Widget,
 } from '../../shared/protocol.ts';
 import { loadSkills } from '../../shared/skills.ts';
-import { inputOf, resultText, withActions } from './action-log.ts';
+import { DidFilter, dropDid, inputOf, resultText, withActions } from './action-log.ts';
 import type { Approvals } from './approvals.ts';
 import { SESSION_GAP_MS } from './config.ts';
 import { eraseCopies, places } from './copies.ts';
@@ -112,6 +112,8 @@ export class Conversation {
   // the voice starts sooner); the utterance saying it
   private speakTurn = false;
   private block = new SayFilter();
+  // the [BMO did: …] lines a brain writes itself (action-log.ts): never shown nor kept
+  private did = new DidFilter();
   private sentences = new Sentences(8, 4);
   private utterance = '';
   // the tools used this turn: a turn that acted is not given to another brain
@@ -522,6 +524,7 @@ export class Conversation {
     this.speakTurn = this.wouldSpeak(dictated);
     if (this.speakTurn) this.speaker.warm();
     this.block = new SayFilter();
+    this.did = new DidFilter();
     this.sentences = new Sentences(8, 4);
     this.utterance = '';
     this.sentAt = Date.now();
@@ -755,6 +758,7 @@ export class Conversation {
   // the small one's, on the screen, in the history and in his voice
   private handOver(small: string): void {
     this.block = new SayFilter();
+    this.did = new DidFilter();
     this.sentences = new Sentences(8);
     // what he was saying of the small one's words stops at once; the big one's are said from the start
     if (this.utterance) {
@@ -810,6 +814,11 @@ export class Conversation {
   // as it comes, so a daemon killed mid-reply loses none of it
   private onDelta(text: string): void {
     this.firstDelta ||= Date.now();
+    const kept = this.did.push(text);
+    if (kept) this.onShown(kept);
+  }
+
+  private onShown(text: string): void {
     const { shown, said } = this.block.push(text);
     this.speak(said, !this.block.inside);
     if (!shown) return;
@@ -875,6 +884,8 @@ export class Conversation {
       this.unseen = [];
     } else this.unseen.push(this.asked);
     if (end.warning) this.broadcast({ type: 'error', message: end.warning });
+    const held = this.did.end();
+    if (held) this.onShown(held);
     const rest = this.block.end();
     this.speak(rest.said, true);
     this.reply += rest.shown;
@@ -884,7 +895,7 @@ export class Conversation {
     // a reply that came in one piece, not streamed: its block is taken out the same way
     if (!this.block.found && !text && end.text) {
       const whole = splitSay(end.text);
-      text = whole.shown;
+      text = dropDid(whole.shown).trim();
       said = whole.said;
       this.speak(whole.said ? `${whole.said} ` : '', true);
     }

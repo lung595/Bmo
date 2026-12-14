@@ -104,6 +104,59 @@ export function actionLog(user: Message, reply?: Message): string {
   return items.length ? `[BMO did: ${items.join('; ')}]` : '';
 }
 
+// A brain that read those lines in earlier replies may write one itself: it is never shown nor kept. The stream's
+// filter holds a line back while it could still become one, and drops it whole with the blank lines after it.
+const DID = /^\[BMO did:[^\n]*\]\s*$/;
+const HEAD = '[BMO did:';
+
+export class DidFilter {
+  // the current line's start, held while it may be a [BMO did: …] line
+  private held = '';
+  private holding = true;
+  // a line was just dropped: the newlines after it go too
+  private dropped = false;
+
+  push(text: string): string {
+    let shown = '';
+    for (const ch of text) {
+      if (this.dropped && ch === '\n') continue;
+      this.dropped = false;
+      if (!this.holding) {
+        shown += ch;
+        if (ch === '\n') this.holding = true;
+        continue;
+      }
+      if (ch === '\n') {
+        if (DID.test(this.held)) this.dropped = true;
+        else shown += `${this.held}\n`;
+        this.held = '';
+        continue;
+      }
+      this.held += ch;
+      // no longer a [BMO did: line: let it through
+      if (!(this.held.startsWith(HEAD) || HEAD.startsWith(this.held))) {
+        shown += this.held;
+        this.held = '';
+        this.holding = false;
+      }
+    }
+    return shown;
+  }
+
+  // the reply ended: a held line goes out unless it is one
+  end(): string {
+    const rest = DID.test(this.held) ? '' : this.held;
+    this.held = '';
+    return rest;
+  }
+}
+
+// A whole text without the [BMO did: …] lines a brain wrote
+export function dropDid(text: string): string {
+  const f = new DidFilter();
+  return f.push(text) + f.end();
+}
+
 // The conversation for a brain that did not see it: each reply's text followed by its exchange's action log (a
 // reply that never came, only actions, becomes the log alone)
 export function withActions(carry: Message[]): Message[] {

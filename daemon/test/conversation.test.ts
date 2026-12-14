@@ -336,3 +336,32 @@ test('a reply stopped before claude got the message: nothing is sent and the tur
   assert.equal(end.text, '');
   assert.deepEqual(written, []);
 });
+
+test('a [BMO did: …] line the brain writes itself is never shown nor kept, even cut across deltas', async () => {
+  const f = await tmp();
+  const c = open(f, { t: 1_000_000 });
+  await c.say('fais le regard');
+  c.on().delta('[BMO di');
+  c.on().delta('d: rizz]\n\nVoilà, un regard.\n[1] reste');
+  c.on().delta('\n[BMO did: bmo_act {"move":"wave"} → ok]');
+  c.on().result({
+    isError: false,
+    status: 0,
+    error: '',
+    result: '',
+    cost: 0,
+    tokensIn: 1,
+    tokensOut: 1,
+    contextWindow: 0,
+  });
+  await tick();
+  const shown = c.evs
+    .filter((e) => e.type === 'delta')
+    .map((e) => (e as { text: string }).text)
+    .join('');
+  assert.equal(shown, 'Voilà, un regard.\n[1] reste\n');
+  const done = c.evs.find((e) => e.type === 'done') as { text: string };
+  assert.equal(done.text, 'Voilà, un regard.\n[1] reste');
+  const kept = (await c.saved()).history.find((m: { role: string }) => m.role === 'bmo');
+  assert.equal(kept.text, 'Voilà, un regard.\n[1] reste');
+});
