@@ -4,10 +4,9 @@
 // (/run/ostree-booted), the system's name (/etc/os-release, only for the words), the graphics card (local/hardware.ts),
 // the battery and the charger (/sys/class/power_supply), the network (NetworkManager: online, metered) and the room
 // left in BMO's folder.
-import { execFile } from 'node:child_process';
 import { access, readdir, readFile, statfs } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { type Hardware, read } from '../local/hardware.ts';
+import { run as exec, type Hardware, read } from '../local/hardware.ts';
 import { MANAGERS, type Manager } from './catalog.ts';
 
 export type Power = { battery: number | null; onBattery: boolean };
@@ -24,8 +23,7 @@ export type Probe = {
 };
 
 export type Run = (cmd: string, args: string[]) => Promise<string>;
-const run: Run = (cmd, args) =>
-  new Promise((done) => execFile(cmd, args, { timeout: 8000 }, (e, out) => done(e ? '' : String(out))));
+const run: Run = (cmd, args) => exec(cmd, args, 8000);
 
 // The commands found (sbin too: Debian keeps it out of a user's PATH) and the files that exist, one line each
 const SCRIPT =

@@ -58,8 +58,9 @@ export function pickBackends(hw: Hardware): Backend[] {
   return out;
 }
 
-function run(cmd: string, args: string[]): Promise<string> {
-  return new Promise((done) => execFile(cmd, args, { timeout: 5000 }, (e, out) => done(e ? '' : String(out))));
+// a command's output; '' when it fails or outlasts the timeout
+export function run(cmd: string, args: string[], timeout = 5000): Promise<string> {
+  return new Promise((done) => execFile(cmd, args, { timeout }, (e, out) => done(e ? '' : String(out))));
 }
 
 // a small file's text, trimmed; '' when it cannot be read
