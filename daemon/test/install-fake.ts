@@ -15,6 +15,7 @@ export const tmp = () => mkdtemp(join(tmpdir(), 'bmo-install-'));
 export const GPU: Hardware = {
   gpus: [{ vendor: 'nvidia', name: 'NVIDIA GeForce RTX 5080', vramMiB: 16303, shared: false }],
   ramMiB: 64000,
+  ramGBs: 96,
   cores: 16,
   glibc: '2.42',
   vulkan: true,

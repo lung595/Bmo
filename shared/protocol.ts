@@ -172,11 +172,20 @@ export type Speed = {
 // the window) and released when it closes (island, the default); or it leaves the memory idleMin minutes after its
 // last use (onUse); or it stays loaded, and the daemon with it (always)
 export type LocalKeep = 'island' | 'onUse' | 'always';
-// a model on disk (bytes: its folder)
-export type LocalModel = { id: string; repo: string; bytes: number; vision: boolean; complete: boolean };
-// a suggested model, measured with BMO's prompt and tools (tools: right out of 16; french: 1 to 5; coldMs: first word
-// with nothing cached; tps: words a second; all on an RTX 5080); router: suggested as the automatic model's small one
-// with a local brain, on a card with room for both; fits: this PC can hold it; best: the one to take
+// a model on disk (bytes: its folder); speed: measured on this PC (daemon/src/local/bench.ts), null before
+export type LocalModel = {
+  id: string;
+  repo: string;
+  bytes: number;
+  vision: boolean;
+  complete: boolean;
+  speed?: { tps: number; coldMs: number } | null;
+};
+// a suggested model from the catalogue (data/local-models.json), its quality measured with BMO's prompt and tools
+// (tools: right out of 16; french: 1 to 5); on this PC: needMiB, what it takes in (V)RAM; coldMs, the first word with
+// nothing cached; tps, words a second (measured: this PC's own check, else estimated from the memory bandwidth);
+// router: suggested as the automatic model's small one with a local brain; fits: this PC holds it fast enough, else why
+// ('memory' or 'slow'); best: the one to take
 export type LocalPick = {
   id: string;
   ref: string;
@@ -191,21 +200,45 @@ export type LocalPick = {
   tps: number;
   license: string;
   router?: boolean;
+  measured: boolean;
   fits: boolean;
+  why: '' | 'memory' | 'slow';
   best: boolean;
 };
 export type LocalState = {
   // llama.cpp as installed: its build, its version, the backend (cuda-13, cuda-12, vulkan, cpu), the devices it sees;
-  // notice: why an NVIDIA card runs without CUDA and what to do ('' when none)
-  engine: { build: string; version: string; backend: string; devices: string[]; notice: string } | null;
-  hardware: { gpu: string; vramMiB: number; shared: boolean; ramMiB: number; cores: number; backends: string[] };
+  // notice: why an NVIDIA card runs without CUDA and what to do ('' when none); latest: the newest build once asked
+  engine: {
+    build: string;
+    version: string;
+    backend: string;
+    devices: string[];
+    notice: string;
+    latest?: string;
+  } | null;
+  // device: what runs the models (a card on CUDA or Vulkan, a shared GPU, the processor), gbs its memory bandwidth,
+  // budgetMiB the memory a model may take there
+  hardware: {
+    gpu: string;
+    vramMiB: number;
+    shared: boolean;
+    ramMiB: number;
+    cores: number;
+    backends: string[];
+    device?: 'cuda' | 'gpu' | 'shared' | 'cpu';
+    gbs?: number;
+    budgetMiB?: number;
+  };
   models: LocalModel[];
   picks: LocalPick[];
-  // bytes on disk: the engine, the models (downloads included)
-  disk: { engine: number; models: number };
+  // the catalogue's date, and whether it came from GitHub (online, kept a day) or with the plugin (bundled)
+  catalogue?: { date: string; source: 'online' | 'bundled' };
+  // bytes on disk: the engine, the models (downloads included), free where they go
+  disk: { engine: number; models: number; free?: number };
   memory: { keep: LocalKeep; idleMin: number };
   // the install or the download going on (one at a time); total 0 while unknown
-  job: { kind: 'install' | 'pull'; ref: string; done: number; total: number } | null;
+  // check: this PC's speed for a model (ref: its id)
+  job: { kind: 'install' | 'pull' | 'check'; ref: string; done: number; total: number } | null;
   // the server runs (a model may be loaded or asleep)
   running: boolean;
   // the last failure, in words ('' when none)
@@ -459,10 +492,10 @@ export type ClientMessage =
     }
   // Settings › Local AI: its state (answered with `local`, which also comes to every chat after each change), install or
   // update llama.cpp (only from its Install button, never on its own), remove it, fetch a model by repo or URL (ref),
-  // delete one, stop the job, the memory setting
+  // delete one, stop the job, the memory setting, measure a model's speed here (check), ask for the newest build (latest)
   | {
       type: 'local';
-      action: 'status' | 'install' | 'remove' | 'pull' | 'delete' | 'cancel' | 'memory';
+      action: 'status' | 'install' | 'remove' | 'pull' | 'delete' | 'cancel' | 'memory' | 'check' | 'latest';
       ref?: string;
       model?: string;
       keep?: LocalKeep;

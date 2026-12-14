@@ -1,18 +1,21 @@
 // Settings › Local AI in the daemon: llama.cpp's engine (install, update, remove), the models (fetch, delete, disk
-// use), the memory setting, this PC's hardware and the picks that fit it, and the router that serves the models to the
-// `llama` brain (runner.ts). One job at a time (an install or a download), which can be stopped; its state goes to the
-// chats as a `local` event after each change, a few times a second while a download runs.
-import { rm } from 'node:fs/promises';
+// use), the memory setting, this PC's hardware and the picks that fit it (the catalogue, catalogue.ts), each model's
+// own speed here (bench.ts), and the router that serves the models to the `llama` brain (runner.ts). One job at a time
+// (an install, a download or a check), which can be stopped; its state goes to the chats as a `local` event after
+// each change, a few times a second while a download runs.
+import { rm, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { LocalState, ModelInfo, ServerEvent } from '../../../shared/protocol.ts';
 import { LLAMA_DIR } from '../config.ts';
 import type { EngineHooks } from '../install/installer.ts';
 import { du } from '../install/prefill.ts';
 import { BrainError } from '../providers/types.ts';
-import { type Engine, install, installed, uninstall } from './engine.ts';
+import { bench, type Measured, readMeasured, saveMeasured, weightsOf } from './bench.ts';
+import { Catalogues } from './catalogue.ts';
+import { type Engine, install, installed, latestBuild, uninstall } from './engine.ts';
 import { detect, type Hardware, pickBackends } from './hardware.ts';
 import { type Local, list, parseRef, pull, remove } from './models.ts';
-import { ENTRIES, picks } from './picks.ts';
+import { device, type Entry, picks, type Speed } from './picks.ts';
 import { CONTEXT, type Memory, Runner } from './runner.ts';
 
 export class LocalAI {
@@ -33,6 +36,11 @@ export class LocalAI {
   private hw: Promise<Hardware> | null = null;
   private engine: Engine | null = null;
   private list: Local[] = [];
+  private readonly catalogue: Catalogues;
+  private entries: Entry[] = [];
+  private measured: Record<string, Measured> = {};
+  // the newest llama.cpp build, once asked ('' before)
+  private latest = '';
   private job: LocalState['job'] = null;
   private stopJob: AbortController | null = null;
   private error = '';
@@ -48,6 +56,7 @@ export class LocalAI {
     this.memory = o.memory;
     this.setMemory = o.setMemory;
     this.inUse = o.inUse;
+    this.catalogue = new Catalogues(join(this.dir, 'catalogue.json'));
     this.runner = new Runner({
       engine: () => this.engine,
       models: join(this.dir, 'models'),
@@ -60,6 +69,16 @@ export class LocalAI {
     if (hw) this.hw = Promise.resolve(hw);
     this.engine = await installed(this.dir);
     this.list = await list(join(this.dir, 'models'));
+    this.entries = (await this.catalogue.get()).entries;
+    this.measured = await readMeasured(join(this.dir, 'bench.json'));
+  }
+
+  // each model's speed measured here with the engine installed now
+  private speeds(): Record<string, Speed> {
+    const out: Record<string, Speed> = {};
+    for (const [id, m] of Object.entries(this.measured))
+      if (m.build === this.engine?.build) out[id] = { tps: m.tps, coldMs: m.coldMs };
+    return out;
   }
 
   // installed, with a model to answer
@@ -95,6 +114,8 @@ export class LocalAI {
     if (!this.engine) throw new BrainError('down', 'The local AI is not installed yet: Settings › Local AI.');
     if (!this.ready())
       throw new BrainError('model', 'The local AI has no model yet: fetch one in Settings › Local AI.');
+    // a reply wins over a speed check: one model in memory at a time
+    if (this.job?.kind === 'check') this.stopJob?.abort();
     return this.runner.url();
   }
 
@@ -107,7 +128,7 @@ export class LocalAI {
   }
 
   info(id: string): ModelInfo {
-    const e = ENTRIES.find((x) => x.id === id);
+    const e = this.entries.find((x) => x.id === id);
     return {
       provider: 'llama',
       id,
@@ -169,9 +190,34 @@ export class LocalAI {
     const hw = await this.hardware();
     const card = [...hw.gpus].filter((g) => !g.shared).sort((a, b) => b.vramMiB - a.vramMiB)[0] ?? hw.gpus[0];
     const e = this.engine;
+    const cat = await this.catalogue.get();
+    // GitHub's list once a day, in the background: the page gets it with the next state
+    if (Date.now() - cat.checked > 24 * 3600 * 1000)
+      this.catalogue.refresh().then(async () => {
+        const now = await this.catalogue.get();
+        if (now.date !== cat.date || now.source !== cat.source) {
+          this.entries = now.entries;
+          await this.changed(true);
+        }
+      });
+    const d = device(hw);
+    const speeds = this.speeds();
+    const free = await statfs(this.dir)
+      .catch(() => statfs(join(this.dir, '..')))
+      .then(
+        (s) => s.bavail * s.bsize,
+        () => 0,
+      );
     return {
       engine: e
-        ? { build: e.build, version: e.version, backend: e.backend, devices: e.devices, notice: e.notice }
+        ? {
+            build: e.build,
+            version: e.version,
+            backend: e.backend,
+            devices: e.devices,
+            notice: e.notice,
+            latest: this.latest,
+          }
         : null,
       hardware: {
         gpu: card?.name ?? '',
@@ -180,12 +226,17 @@ export class LocalAI {
         ramMiB: hw.ramMiB,
         cores: hw.cores,
         backends: pickBackends(hw),
+        device: d.kind,
+        gbs: d.gbs,
+        budgetMiB: d.budgetMiB,
       },
-      models: this.list,
-      picks: picks(hw),
+      models: this.list.map((m) => ({ ...m, speed: speeds[m.id] ?? null })),
+      picks: picks(hw, cat.entries, speeds),
+      catalogue: { date: cat.date, source: cat.source },
       disk: {
         engine: (await du(join(this.dir, 'engine'))) + (await du(join(this.dir, 'downloads', 'engine'))),
         models: (await du(join(this.dir, 'models'))) + (await du(join(this.dir, 'downloads', 'models'))),
+        free,
       },
       memory: this.memory(),
       job: this.job,
@@ -210,13 +261,29 @@ export class LocalAI {
       case 'pull': {
         const ref = parseRef(String(m.ref ?? ''));
         if (!ref) return this.fail('A model is named owner/name (":Q4_K_M" for a quant) or by its Hugging Face URL.');
-        return this.run('pull', String(m.ref).trim(), async (signal, progress) => {
+        // one of the catalogue's: its pinned weights only
+        const sha256 = this.entries.find((x) => x.ref === String(m.ref).trim())?.sha256;
+        let id = '';
+        await this.run('pull', String(m.ref).trim(), async (signal, progress) => {
           const dirs = { models: join(this.dir, 'models'), staging: join(this.dir, 'downloads', 'models') };
-          await pull(dirs, ref, { progress, signal });
+          id = await pull(dirs, ref, { progress, signal, sha256 });
           // the router reads the folder when it starts
           this.runner.stop();
         });
+        if (id) await this.check(id);
+        return;
       }
+      case 'check':
+        return this.check(String(m.model ?? ''));
+      case 'latest':
+        this.latest = await latestBuild().then(
+          (r) => r.tag,
+          (e) => {
+            this.error = `GitHub did not answer: ${e.message}`;
+            return '';
+          },
+        );
+        break;
       case 'delete':
         this.runner.stop();
         await remove(join(this.dir, 'models'), String(m.model ?? '')).catch((e) => this.fail(e.message));
@@ -239,6 +306,28 @@ export class LocalAI {
     await this.changed(true);
   }
 
+  // This PC's speed for a model (bench.ts): not while a reply runs (it waits for it), with llama-server stopped so a
+  // single model takes the memory; the models in use load again after
+  async check(id: string): Promise<void> {
+    const engine = this.engine;
+    const weights = await weightsOf(join(this.dir, 'models', id));
+    if (!engine || !weights || !this.list.some((m) => m.id === id && m.complete)) return;
+    await this.run('check', id, async (signal) => {
+      while (this.busy()) {
+        await new Promise((r) => setTimeout(r, 2000));
+        if (signal.aborted) return;
+      }
+      this.runner.stop();
+      const s = await bench(engine.dir, weights, signal);
+      this.measured = {
+        ...(await readMeasured(join(this.dir, 'bench.json'))),
+        [id]: { ...s, build: engine.build, at: Date.now() },
+      };
+      await saveMeasured(join(this.dir, 'bench.json'), this.measured);
+    });
+    this.warm();
+  }
+
   close(): void {
     clearTimeout(this.release);
     this.stopJob?.abort();
@@ -257,7 +346,7 @@ export class LocalAI {
   }
 
   private async run(
-    kind: 'install' | 'pull',
+    kind: 'install' | 'pull' | 'check',
     ref: string,
     work: (signal: AbortSignal, progress: (done: number, total: number) => void) => Promise<void>,
   ): Promise<void> {

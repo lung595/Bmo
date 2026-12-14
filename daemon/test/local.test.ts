@@ -1,7 +1,7 @@
 // The built-in local AI with no network: the hardware read and the builds it picks, a download resumed and checked,
 // llama.cpp installed from a fake GitHub (a build that sees no GPU, a bad checksum and an unsafe archive refused),
-// models fetched from a fake Hugging Face (quant, projector, shards), llama-server run and stopped, the picks per
-// tier, and the `llama` brain answering through a fake llama-server in a sandboxed daemon.
+// models fetched from a fake Hugging Face (quant, projector, shards), llama-server run and stopped, and the `llama`
+// brain answering through a fake llama-server in a sandboxed daemon. The picks and the catalogue: picks.test.ts.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -14,15 +14,12 @@ import { gzipSync } from 'node:zlib';
 import { download } from '../src/local/download.ts';
 import { cudaNotice, install, installed, listDevices, unpack } from '../src/local/engine.ts';
 import { detect, type Hardware, parseNvidia, pickBackends } from '../src/local/hardware.ts';
-import { choose, type HfFile, list, parseRef, pull, remove } from '../src/local/models.ts';
-import { picks } from '../src/local/picks.ts';
-
-const ROUTER = 'Qwen3.5-4B-Q4_K_M';
-
 import { LocalAI } from '../src/local/local.ts';
+import { choose, type HfFile, list, parseRef, pull, remove } from '../src/local/models.ts';
 import { Runner, reap, serverArgs } from '../src/local/runner.ts';
 import { startDaemon } from './fakes.ts';
 
+const ROUTER = 'Qwen3.5-4B-Q4_K_M';
 const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
 const tmp = () => mkdtemp(join(tmpdir(), 'bmo-llama-'));
 const cpu = arch() === 'arm64' ? 'arm64' : 'x64';
@@ -122,6 +119,7 @@ http.createServer((req, res) => {
 const NVIDIA: Hardware = {
   gpus: [{ vendor: 'nvidia', name: 'RTX 5080', vramMiB: 16303, shared: false }],
   ramMiB: 30000,
+  ramGBs: 96,
   cores: 16,
   glibc: '2.44',
   vulkan: true,
@@ -404,6 +402,13 @@ test('a model downloads checked into its own folder, lists with its disk use and
       [id],
     );
   }
+  // a catalogue's model whose repo changed since it was measured: refused before any download
+  const asked = web.asked.length;
+  await assert.rejects(
+    pull(dirs, { repo: 'google/gemma-test-GGUF' }, { sha256: sha('older weights') }),
+    /changed since/,
+  );
+  assert.ok(!web.asked.slice(asked).some((a) => a.includes('/resolve/')));
   await assert.rejects(pull(dirs, { repo: 'a/missing' }), /no public repo/);
   await assert.rejects(remove(dirs.models, '../models'), /No such model/);
   await remove(dirs.models, id);
@@ -507,33 +512,6 @@ test('island: the chat closing while a reply runs leaves llama-server up until t
   } finally {
     l.close();
   }
-});
-
-// ── The picks ──
-
-test('the picks fit the PC: Gemma 4 12B on 12-16 GB cards, Qwen 3.5 4B on a laptop or 8 GB, 2B on a small CPU', () => {
-  const best = (hw: Hardware) => picks(hw).find((p) => p.best)?.name;
-  assert.equal(best(NVIDIA), 'Gemma 4 12B');
-  const card = (vramMiB: number): Hardware => ({ ...NVIDIA, gpus: [{ ...NVIDIA.gpus[0], vramMiB }] });
-  assert.equal(best(card(12282)), 'Gemma 4 12B');
-  assert.equal(best(card(8188)), 'Qwen 3.5 4B');
-  const laptop: Hardware = {
-    gpus: [{ vendor: 'intel', name: 'Intel GPU', vramMiB: 16000, shared: true }],
-    ramMiB: 32000,
-    cores: 4,
-    glibc: '2.42',
-    vulkan: true,
-    nvidia: null,
-  };
-  assert.equal(best(laptop), 'Qwen 3.5 4B');
-  assert.equal(best({ ...laptop, gpus: [], ramMiB: 8000 }), 'Qwen 3.5 2B');
-  // suggested as the small model with a local brain, never downloaded on its own
-  assert.deepEqual(
-    picks(NVIDIA)
-      .filter((p) => p.router)
-      .map((p) => p.id),
-    [ROUTER],
-  );
 });
 
 // ── The brain, end to end ──

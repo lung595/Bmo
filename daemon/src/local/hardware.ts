@@ -11,6 +11,8 @@ export type Gpu = { vendor: 'nvidia' | 'amd' | 'intel' | 'other'; name: string; 
 export type Hardware = {
   gpus: Gpu[];
   ramMiB: number;
+  // the RAM's bandwidth in GB/s from its modules (0: unknown), what a shared GPU or the processor reads weights at
+  ramGBs: number;
   cores: number;
   // "2.44", '' without glibc
   glibc: string;
@@ -67,6 +69,24 @@ export function voiceDevice(hw: Hardware): VoiceDevice | '' {
   return hw.gpus.some((g) => g.vendor === 'intel') ? 'xpu' : '';
 }
 
+// The RAM's peak bandwidth from the modules the firmware lists (udev reads them without root, systemd's 70-memory
+// rules): each one's data width times its configured speed. "DDR5-6000, 2 x 64 bits" is 96 GB/s; 0 when unknown.
+export function ramBandwidth(props: string): number {
+  const dev = new Map<string, Record<string, string>>();
+  for (const m of props.matchAll(/^MEMORY_DEVICE_(\d+)_(\w+)=(.*)$/gm)) {
+    const d = dev.get(m[1]) ?? {};
+    d[m[2]] = m[3];
+    dev.set(m[1], d);
+  }
+  let gbs = 0;
+  for (const d of dev.values()) {
+    const width = Number(d.DATA_WIDTH) || 0;
+    const mts = Number(d.CONFIGURED_SPEED_MTS) || Number(d.SPEED_MTS) || 0;
+    if (d.PRESENT !== '0' && width <= 1024 && mts <= 20000) gbs += (width / 8) * mts;
+  }
+  return Math.round(gbs / 1000);
+}
+
 // a command's output; '' when it fails or outlasts the timeout
 export function run(cmd: string, args: string[], timeout = 5000): Promise<string> {
   return new Promise((done) => execFile(cmd, args, { timeout }, (e, out) => done(e ? '' : String(out))));
@@ -112,10 +132,12 @@ export async function detect(sys = '/sys/class/drm'): Promise<Hardware> {
       ),
     )
   ).some(Boolean);
+  const ramGBs = ramBandwidth(await run('udevadm', ['info', '-q', 'property', '-p', '/sys/devices/virtual/dmi/id']));
   const header = (process.report?.getReport() as { header?: { glibcVersionRuntime?: string } } | undefined)?.header;
   return {
     gpus,
     ramMiB,
+    ramGBs,
     cores: availableParallelism(),
     glibc: header?.glibcVersionRuntime ?? '',
     vulkan,

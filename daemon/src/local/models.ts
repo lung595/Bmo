@@ -86,10 +86,13 @@ export async function listRepo(repo: string, signal?: AbortSignal): Promise<HfFi
 export async function pull(
   dirs: { models: string; staging: string },
   ref: Ref,
-  o: { progress?: Progress; signal?: AbortSignal } = {},
+  o: { progress?: Progress; signal?: AbortSignal; sha256?: string } = {},
 ): Promise<string> {
   const pick = choose(await listRepo(ref.repo, o.signal), ref);
   if (!pick) throw new Error(`No GGUF model${ref.quant ? ` in ${ref.quant}` : ''} in ${ref.repo}.`);
+  // a catalogue's model: the weights it was measured with, not whatever the repo holds now
+  if (o.sha256 && pick.model[0].sha256 !== o.sha256)
+    throw new Error(`${ref.repo} changed since BMO's catalogue measured it: not downloaded.`);
   const id = idOf(pick.model[0].path);
   if (!ID.test(id)) throw new Error('That model has a name BMO cannot use.');
   const folder = join(dirs.staging, id);
