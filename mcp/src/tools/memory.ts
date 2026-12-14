@@ -32,7 +32,7 @@ export function registerMemory(s: McpServer): void {
         const yes = await confirm('Bmo wants to remember this', line, 'memory');
         if (!yes) return refusal(yes);
         await mkdir(knowledgeDir(), { recursive: true });
-        await appendFile(prefsFile(), `- ${line}\n`);
+        await appendFile(prefsFile(), `- ${line}\n`, { mode: 0o600 });
         return text('Kept: it is in your prompt from the next conversation.');
       }
       const all = await lines();
@@ -40,7 +40,7 @@ export function registerMemory(s: McpServer): void {
       if (rest.length === all.length) return text(`No such line. The lines are:\n${all.join('\n') || '(none)'}`, true);
       const yes = await confirm('Bmo wants to forget this', line, 'memory');
       if (!yes) return refusal(yes);
-      await writeFile(`${prefsFile()}.tmp`, rest.map((l) => `${l}\n`).join(''));
+      await writeFile(`${prefsFile()}.tmp`, rest.map((l) => `${l}\n`).join(''), { mode: 0o600 });
       await rename(`${prefsFile()}.tmp`, prefsFile());
       return text('Forgotten.');
     },

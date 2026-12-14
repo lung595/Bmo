@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -392,9 +392,12 @@ test('memory: a line kept after the card, never twice, never a secret; forget ta
       await readFile(prefs, 'utf8'),
       '- Likes the volume at 30 in the evening\n- Calls the Sony headset "le casque"\n',
     );
+    // personal facts: the user's only
+    assert.equal((await stat(prefs)).mode & 0o777, 0o600);
     assert.equal((await call('forget', '- Likes the volume at 30 in the evening')).text, 'Forgotten.');
     assert.equal((await call('forget', 'nothing like this')).error, true);
     assert.equal(await readFile(prefs, 'utf8'), '- Calls the Sony headset "le casque"\n');
+    assert.equal((await stat(prefs)).mode & 0o777, 0o600);
   } finally {
     await c.close();
   }
