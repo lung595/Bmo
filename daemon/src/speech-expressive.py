@@ -899,10 +899,15 @@ def main():
         for text in pieces(job["text"]):
             if job["gen"] != generation:
                 break
-            if engine and job["id"] != opened:
-                text = opening(job, text)
-            opened = job["id"]
-            y, marks, tries = engine.say(text, job.get("mood")) if engine else (None, None, 0)
+            y, marks, tries = None, None, 0
+            try:  # out of VRAM, a CUDA error, odd audio: the light voice says this sentence, the worker goes on
+                if engine and job["id"] != opened:
+                    text = opening(job, text)
+                opened = job["id"]
+                if engine:
+                    y, marks, tries = engine.say(text, job.get("mood"))
+            except Exception as e:
+                print(f"bmo voice: {e}", file=sys.stderr)
             if job["gen"] != generation:
                 break
             if y is None:
