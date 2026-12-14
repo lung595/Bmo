@@ -149,6 +149,7 @@ Rectangle {
                 width: parent.width
                 visible: !screen.live && !screen.ask && !!screen.client.shown?.by
                 text: screen.client.shown?.by === "quick command" ? "⚡ done without a model" : "↪ answered by " + (screen.client.shown?.by ?? "")
+                textFormat: Text.PlainText
                 color: "#7fbf9a"
                 font.family: screen.fontFamily
                 font.features: {
@@ -250,6 +251,8 @@ Rectangle {
                             id: chipText
                             anchors.centerIn: parent
                             text: chip.modelData
+                            // a Wi-Fi or a headset named like markup is drawn as typed, it loads no picture
+                            textFormat: Text.PlainText
                             color: M3E.bmo.onSecondaryContainer
                             font.family: screen.fontFamily
                             font.features: {
