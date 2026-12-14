@@ -192,11 +192,12 @@ Column {
             return fit.map(l => l * chart.cw + 12 + extra * l / sum);
         }
         Repeater {
-            model: table.visible ? [table.head].concat(table.rows) : []
+            // a count: a streamed token updates the last row's cells, no rebuild of every row
+            model: table.visible ? table.rows.length + 1 : 0
             Rectangle {
                 id: tableRow
-                required property var modelData
                 required property int index
+                readonly property var modelData: index === 0 ? table.head : table.rows[index - 1] ?? []
                 width: table.width
                 height: cellRow.height + 6
                 color: index > 0 && index % 2 === 0 ? Qt.alpha("#ffffff", 0.04) : "transparent"
