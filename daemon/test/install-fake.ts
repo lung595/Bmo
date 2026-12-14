@@ -25,6 +25,11 @@ export const AMD: Hardware = {
   gpus: [{ vendor: 'amd', name: 'Radeon 780M', vramMiB: 4096, shared: true }],
   nvidia: null,
 };
+export const INTEL: Hardware = {
+  ...GPU,
+  gpus: [{ vendor: 'intel', name: 'Intel GPU', vramMiB: 31000, shared: true }],
+  nvidia: null,
+};
 export const NONE: Hardware = { ...GPU, gpus: [], vulkan: false, nvidia: null };
 
 // ── The installer, with fakes ──

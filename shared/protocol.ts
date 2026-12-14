@@ -58,9 +58,14 @@ export type Mood = (typeof MOODS)[number];
 export const VOICE_MODES = ['off', 'dictation', 'always'] as const;
 export type VoiceMode = (typeof VOICE_MODES)[number];
 // Settings › Voice engine: Piper always (light), the expressive voice (Chatterbox) whenever the PC can run it (its
-// files, a CUDA GPU, on AC power), or auto (the same, and only with enough free VRAM). Light when it cannot.
+// files, a GPU it runs on, on AC power), or auto (the same, and only with enough free memory on that GPU). Light when
+// it cannot.
 export const VOICE_ENGINES = ['light', 'expressive', 'auto'] as const;
 export type VoiceEngine = (typeof VOICE_ENGINES)[number];
+// The GPUs the expressive voice runs on, each through its own PyTorch build: NVIDIA (CUDA), Intel Arc and Intel's
+// integrated GPUs (XPU), an AMD card (ROCm)
+export const VOICE_DEVICES = ['cuda', 'xpu', 'rocm'] as const;
+export type VoiceDevice = (typeof VOICE_DEVICES)[number];
 // Settings › Expressive voice: Chatterbox multilingual v3 (M3) says the sentences and fish-speech 1.5 made the
 // interjection takes once, in bmo.onnx's timbre (hybrid-bmo, M3 cloning bmo.onnx, the takes through RVC) or in the
 // Fish Audio BMO voice's (hybrid-fish, M3 cloning its sample); or M3 alone (m3), or fish-speech alone (fish); or
@@ -287,6 +292,8 @@ export type InstallState = {
     gpu: string;
     vulkan: boolean;
     nvidia: boolean;
+    // the GPU the expressive voice runs on through PyTorch (VoiceDevice), '' when this PC has none it can use
+    voice: VoiceDevice | '';
     battery: number | null;
     onBattery: boolean;
     online: boolean;

@@ -55,7 +55,9 @@ process.env.LOG_DIR = dir;
 process.env.BMO_VOICE_LATENCY_MS = '30'; // not this machine's output, whatever it is
 process.env.BMO_PIPER = join(dir, 'piper');
 process.env.BMO_EXPRESSIVE = exp;
-const { AUTO_FREE_MB, Speaker, pickEngine, onBattery } = await import('../src/speech.ts');
+const { AUTO_FREE_MB, AUTO_ON, Speaker, pickEngine, onBattery, voiceDeviceNow, freeMbOn, expressiveEnv } = await import(
+  '../src/speech.ts'
+);
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const lines = async (f: string) => (await readFile(join(dir, f), 'utf8').catch(() => '')).split('\n').filter((s) => s);
@@ -76,7 +78,7 @@ const until = async (ok: () => Promise<boolean> | boolean, ms = 3000) => {
 };
 const desk = (o: Partial<Machine> = {}): Machine => ({
   installed: true,
-  cuda: true,
+  device: 'cuda',
   battery: false,
   freeMb: () => 12000,
   ...o,
@@ -85,7 +87,7 @@ const lastStart = async (name: string) =>
   (await lines('worker.log')).findLast((l) => l.startsWith(`start ${name}`))?.split(' ') ?? [];
 const lastPid = async (name: string) => Number((await lastStart(name))[2]);
 
-test('the engine: light when asked, or when files, a CUDA GPU or AC power are missing; Auto wants free VRAM', () => {
+test('the engine: light when asked, or when files, a GPU or AC power are missing; Auto wants free VRAM', () => {
   let asked = 0;
   const vram = (mb: number) => () => {
     asked++;
@@ -94,7 +96,7 @@ test('the engine: light when asked, or when files, a CUDA GPU or AC power are mi
   assert.equal(pickEngine('light', desk()), 'light');
   assert.equal(pickEngine('expressive', desk({ freeMb: vram(100) })), 'expressive', 'asked for: VRAM is not checked');
   assert.equal(asked, 0);
-  for (const o of [{ installed: false }, { cuda: false }, { battery: true }]) {
+  for (const o of [{ installed: false }, { device: '' as const }, { battery: true }]) {
     assert.equal(pickEngine('expressive', desk(o)), 'light', JSON.stringify(o));
     assert.equal(pickEngine('auto', desk({ ...o, freeMb: vram(99999) })), 'light', JSON.stringify(o));
   }
@@ -107,6 +109,53 @@ test('the engine: light when asked, or when files, a CUDA GPU or AC power are mi
   assert.equal(pickEngine('auto', desk({ freeMb: vram(AUTO_FREE_MB.fish) }), 'fish'), 'expressive');
   assert.equal(pickEngine('auto', desk({ freeMb: vram(AUTO_FREE_MB.fish) }), 'm3'), 'light');
   assert.ok(AUTO_FREE_MB.fast < AUTO_FREE_MB['hybrid-fish']);
+});
+
+test('on an Intel or AMD GPU: Expressive runs there, Auto only where AUTO_ON says it is quick enough', () => {
+  for (const device of ['xpu', 'rocm'] as const) {
+    assert.equal(pickEngine('expressive', desk({ device })), 'expressive', device);
+    assert.equal(pickEngine('auto', desk({ device, freeMb: () => 99999 })), AUTO_ON[device] ? 'expressive' : 'light');
+  }
+});
+
+test('the GPU the voice was installed for, when it is here, and the memory it may take there', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bmo-gpu-'));
+  const home = join(root, 'voice');
+  const put = async (f: string, s = '') => {
+    await mkdir(join(root, f, '..'), { recursive: true });
+    await writeFile(join(root, f), s);
+  };
+  await mkdir(home);
+  // a voice installed before the device file: CUDA's, here only with NVIDIA's driver
+  assert.equal(voiceDeviceNow(home, root), '');
+  await put('proc/driver/nvidia/gpus/0000:01:00.0/information');
+  assert.equal(voiceDeviceNow(home, root), 'cuda');
+  // XPU needs an Intel card, ROCm an AMD card and /dev/kfd
+  await writeFile(join(home, 'device'), 'xpu\n');
+  assert.equal(voiceDeviceNow(home, root), '');
+  await put('sys/class/drm/card1/device/vendor', '0x8086\n');
+  assert.equal(voiceDeviceNow(home, root), 'xpu');
+  await writeFile(join(home, 'device'), 'rocm');
+  await put('sys/class/drm/card0/device/vendor', '0x1002');
+  assert.equal(voiceDeviceNow(home, root), '');
+  await put('dev/kfd');
+  assert.equal(voiceDeviceNow(home, root), 'rocm');
+  // Intel's iGPU uses the RAM: half of what is free; an AMD card: its free VRAM, the biggest card's
+  await put('proc/meminfo', 'MemTotal:       65000000 kB\nMemAvailable:   20480000 kB\n');
+  assert.equal(freeMbOn('xpu', root), 10000);
+  await put('sys/class/drm/card0/device/mem_info_vram_total', String(16 * 2 ** 30));
+  await put('sys/class/drm/card0/device/mem_info_vram_used', String(10 * 2 ** 30));
+  assert.equal(freeMbOn('rocm', root), 6144);
+  assert.equal(freeMbOn('', root), 0);
+  await rm(root, { recursive: true });
+});
+
+test("the worker is told its GPU; CUDA's cache only on CUDA", () => {
+  assert.equal(expressiveEnv('hybrid-fish', 'xpu').BMO_VOICE_DEVICE, 'xpu');
+  assert.equal(expressiveEnv('hybrid-fish', 'xpu').CUDA_CACHE_PATH, process.env.CUDA_CACHE_PATH);
+  assert.match(expressiveEnv('hybrid-fish', 'xpu').NEO_CACHE_DIR ?? '', /heybmo\/neo$/);
+  assert.equal(expressiveEnv('hybrid-fish', 'rocm').NEO_CACHE_DIR, process.env.NEO_CACHE_DIR);
+  assert.match(expressiveEnv('hybrid-fish', 'cuda').CUDA_CACHE_PATH ?? '', /heybmo\/cuda$/);
 });
 
 test('on battery: only a discharging battery of the PC itself, not a mouse, and a desktop has none', async () => {

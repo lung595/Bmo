@@ -9,9 +9,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
-import type { ExpressiveVoice, ServerEvent, VoiceEngine } from '../../shared/protocol.ts';
+import type { ExpressiveVoice, ServerEvent, VoiceDevice, VoiceEngine } from '../../shared/protocol.ts';
 import { DATA_DIR } from './config.ts';
-import { cudaEnv, gpuNow } from './install/prefill.ts';
+import { cudaEnv, gpuNow, neoEnv } from './install/prefill.ts';
 import { measure } from './latency.ts';
 import { Sentences, type SpokenMood, speakable } from './say-block.ts';
 import { type Song, singEvent, sungShapes } from './sing.ts';
@@ -37,6 +37,10 @@ export const AUTO_FREE_MB: Record<ExpressiveVoice, number> = {
   fish: 3000,
   fast: 3500,
 };
+// Auto takes the expressive voice on these GPUs only: quick enough that his first words come in time (RTX 5080: a
+// sentence's first sound in ~0.7 s). Elsewhere Expressive still turns it on. An Arc B390 (XPU, 2026-12-14) takes ~5 s
+// a sentence (1.1 to 1.3x real time): too slow for Auto. ROCm is not measured yet
+export const AUTO_ON: Record<VoiceDevice, boolean> = { cuda: true, xpu: false, rocm: false };
 // From a write to pw-play to the sound being heard: pw-play's own part (its 20 ms buffer; started on a recorded line,
 // it takes as long to play its first sound), then what the output holds, asked of PipeWire (latency.ts): 10 ms on
 // a wired output, which makes the 30 ms measured there (a second of silence written is played within 10 ms of a
@@ -91,13 +95,68 @@ export function voiceReady(): boolean {
 
 export type Engine = 'light' | 'expressive';
 // What the engine choice knows of the PC; freeMb asks the GPU (slow: only when it matters)
-export type Machine = { installed: boolean; cuda: boolean; battery: boolean; freeMb: () => number };
+export type Machine = { installed: boolean; device: VoiceDevice | ''; battery: boolean; freeMb: () => number };
 
-// Settings › Voice engine to the engine a worker starts with: the expressive voice needs its files, a CUDA GPU and
-// AC power, and Auto also enough free VRAM; anything missing gives the light voice, silently
+// Settings › Voice engine to the engine a worker starts with: the expressive voice needs its files, the GPU it was
+// installed for and AC power, and Auto also a GPU quick enough (AUTO_ON) with enough free memory; anything missing
+// gives the light voice, silently
 export function pickEngine(setting: VoiceEngine, m: Machine, voice: ExpressiveVoice = 'hybrid-fish'): Engine {
-  if (setting === 'light' || !m.installed || !m.cuda || m.battery) return 'light';
-  return setting === 'expressive' || m.freeMb() >= AUTO_FREE_MB[voice] ? 'expressive' : 'light';
+  if (setting === 'light' || !m.installed || !m.device || m.battery) return 'light';
+  if (setting === 'expressive') return 'expressive';
+  return AUTO_ON[m.device] && m.freeMb() >= AUTO_FREE_MB[voice] ? 'expressive' : 'light';
+}
+
+// The GPU the voice was installed for (its torch build: the installer's device file; a voice installed before it
+// has none, and was CUDA's), '' when that GPU is not here. root: '/', a fake system in the tests
+export function voiceDeviceNow(home = EXPRESSIVE, root = '/'): VoiceDevice | '' {
+  let device = 'cuda';
+  try {
+    device = readFileSync(join(home, 'device'), 'utf8').trim();
+  } catch {}
+  if (device === 'cuda') return existsSync(join(root, 'proc/driver/nvidia/gpus')) ? 'cuda' : '';
+  const card = device === 'xpu' ? '0x8086' : '0x1002';
+  const drm = join(root, 'sys/class/drm');
+  const cards = () => {
+    try {
+      return readdirSync(drm).filter((c) => /^card\d+$/.test(c));
+    } catch {
+      return [];
+    }
+  };
+  const here = cards().some((c) => read(join(drm, c, 'device/vendor')) === card);
+  if (device === 'xpu') return here ? 'xpu' : '';
+  return device === 'rocm' && here && existsSync(join(root, 'dev/kfd')) ? 'rocm' : '';
+}
+
+// The memory (MB) the voice may take on its GPU now: NVIDIA's free VRAM (nvidia-smi), an AMD card's (amdgpu's
+// sysfs). Intel's driver tells no free VRAM, and its integrated GPU uses the RAM: half of the RAM free now, the rest
+// left to the apps. shortcut: an Intel Arc card counts by the RAM too, upgrade if one runs out of VRAM
+export function freeMbOn(device: VoiceDevice | '', root = '/'): number {
+  if (device === 'cuda') return gpuNow().freeMb;
+  if (device === 'xpu') {
+    const kb = Number(read(join(root, 'proc/meminfo')).match(/^MemAvailable:\s+(\d+)/m)?.[1]);
+    return Math.round((kb || 0) / 1024 / 2);
+  }
+  if (device !== 'rocm') return 0;
+  const drm = join(root, 'sys/class/drm');
+  let best = 0;
+  try {
+    for (const c of readdirSync(drm).filter((c) => /^card\d+$/.test(c))) {
+      const d = join(drm, c, 'device');
+      const free = Number(read(join(d, 'mem_info_vram_total'))) - Number(read(join(d, 'mem_info_vram_used')));
+      if (free > best) best = free;
+    }
+  } catch {}
+  return Math.round(best / 2 ** 20);
+}
+
+// a small file's text, trimmed; '' when it cannot be read
+function read(f: string): string {
+  try {
+    return readFileSync(f, 'utf8').trim();
+  } catch {
+    return '';
+  }
 }
 
 // On battery: a battery of the PC's own is discharging (a mouse's battery has scope Device; a desktop has none)
@@ -136,12 +195,13 @@ const has = (fs: string[]) => fs.every((f) => existsSync(join(EXPRESSIVE, f)));
 
 export function machine(voice: ExpressiveVoice = 'hybrid-fish'): Machine {
   const [run, make] = FILES[voice];
+  const device = voiceDeviceNow();
   return {
     // the fast voice replays the Fish hybrid's takes
     installed: has(run) && (has([`cache/${voice === 'fast' ? 'hybrid-fish' : voice}/done`]) || has(make)),
-    cuda: existsSync('/proc/driver/nvidia/gpus'),
+    device,
     battery: onBattery(),
-    freeMb: () => gpuNow().freeMb,
+    freeMb: () => freeMbOn(device),
   };
 }
 
@@ -149,14 +209,15 @@ export function machine(voice: ExpressiveVoice = 'hybrid-fish'): Machine {
 // prepares for M3 (~0.5 GB, ~15 s of a load) goes to the voice's own cache: in the shared ~/.nv one (1 GiB) every CUDA
 // program pushes some of it out. A load writes only a third to half of what it prepares (whatever the size, the lock,
 // lazy or eager loading), hence the prefill
-export function expressiveEnv(voice: ExpressiveVoice): NodeJS.ProcessEnv {
+export function expressiveEnv(voice: ExpressiveVoice, device = voiceDeviceNow() || 'cuda'): NodeJS.ProcessEnv {
   return {
     ...process.env,
     BMO_EXPRESSIVE: EXPRESSIVE,
     BMO_VOICE_EXPRESSIVE: voice,
     BMO_PIPER: PIPER,
     BMO_VOICE_MODEL: MODEL,
-    ...cudaEnv(),
+    BMO_VOICE_DEVICE: device,
+    ...(device === 'cuda' ? cudaEnv() : device === 'xpu' ? neoEnv() : {}),
   };
 }
 
@@ -257,7 +318,7 @@ export class Speaker {
   private pick(): [Engine, ExpressiveVoice] {
     const m = this.machine(this.voice);
     const engine = pickEngine(this.setting, m, this.voice);
-    const vram = engine === 'light' && this.setting === 'auto' && m.installed && m.cuda && !m.battery;
+    const vram = engine === 'light' && this.setting === 'auto' && m.installed && !!m.device && !m.battery;
     if (vram && this.voice !== 'fast' && pickEngine('auto', this.machine('fast'), 'fast') === 'expressive')
       return ['expressive', 'fast'];
     return [engine, this.voice];

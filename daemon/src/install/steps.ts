@@ -8,11 +8,11 @@
 import { cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { arch } from 'node:os';
 import { join } from 'node:path';
-import type { InstallErrorKind } from '../../../shared/protocol.ts';
+import type { InstallErrorKind, VoiceDevice } from '../../../shared/protocol.ts';
 import { unpack } from '../local/engine.ts';
-import type { Hardware } from '../local/hardware.ts';
+import { type Hardware, voiceDevice } from '../local/hardware.ts';
 import { FILES, type Pinned } from './catalog.ts';
-import { cudaEnv, prefill } from './prefill.ts';
+import { cudaEnv, neoEnv, prefill } from './prefill.ts';
 
 export type Ctx = {
   data: string;
@@ -132,12 +132,20 @@ async function wmodel(c: Ctx): Promise<void> {
   await c.download(FILES.vad, join(dir, FILES.vad.name), [split, 100]);
 }
 
-// The expressive voice: Python 3.11 with torch for CUDA 12.8, Chatterbox at the voice lab's commit and what its checks
+// The expressive voice: Python 3.11 with torch built for the PC's GPU (voiceDevice: CUDA 12.8, XPU or ROCm 7.1),
+// recorded in the voice's folder (device) for the daemon, Chatterbox at the voice lab's commit and what its checks
 // use, Chatterbox multilingual v3's weights and wav2vec2 (for the transcript check), then the Fish voice hybrid's
 // takes and voice sample, shipped in assets/voice/expressive (CC-BY-NC-SA-4.0), so fish-speech never runs here.
 // shortcut: the venv's pins are the voice lab's (2026-12, an RTX 5080); not installed from scratch on a second PC yet.
-export const TORCH = ['torch==2.11.0+cu128', 'torchaudio==2.11.0+cu128'];
-export const TORCH_INDEX = 'https://download.pytorch.org/whl/cu128';
+// one torch version for every GPU: each build's pins and the index that has them
+export const TORCH: Record<VoiceDevice, { pins: string[]; index: string }> = {
+  cuda: { pins: ['torch==2.11.0+cu128', 'torchaudio==2.11.0+cu128'], index: 'https://download.pytorch.org/whl/cu128' },
+  xpu: { pins: ['torch==2.11.0+xpu', 'torchaudio==2.11.0+xpu'], index: 'https://download.pytorch.org/whl/xpu' },
+  rocm: {
+    pins: ['torch==2.11.0+rocm7.1', 'torchaudio==2.11.0+rocm7.1'],
+    index: 'https://download.pytorch.org/whl/rocm7.1',
+  },
+};
 export const CHATTERBOX_FILES = [
   've.pt',
   't3_mtl23ls_v3.safetensors',
@@ -162,12 +170,14 @@ async function expressive(c: Ctx): Promise<void> {
   const home = join(c.data, 'expressive');
   const py = join(home, 'venv', 'bin', 'python');
   const env = { ...uvEnv(c), HF_HOME: join(home, 'hf') };
+  const device = voiceDevice(c.hw) || 'cuda'; // the catalog offers the voice only with one (Effective.na)
+  const torch = TORCH[device];
   c.progress(2, 'Getting Python 3.11');
   await c.run([c.uv, 'venv', '--python', '3.11', '--allow-existing', join(home, 'venv')], { env });
   // Chatterbox asks for torch 2.6, which does not run on the newest cards: the override keeps 2.11
   const overrides = join(home, 'overrides.txt');
   await mkdir(home, { recursive: true });
-  await writeFile(overrides, `${TORCH.join('\n')}\n`);
+  await writeFile(overrides, `${torch.pins.join('\n')}\n`);
   c.progress(5, 'Installing PyTorch and Chatterbox (the big part)');
   await c.run(
     [
@@ -179,16 +189,17 @@ async function expressive(c: Ctx): Promise<void> {
       '--index-strategy',
       'unsafe-best-match',
       '--extra-index-url',
-      TORCH_INDEX,
+      torch.index,
       '--override',
       overrides,
-      ...TORCH,
+      ...torch.pins,
       `chatterbox-tts @ ${FILES.chatterbox}`,
       'praat-parselmouth==0.4.7',
       'jiwer==4.0.0',
     ],
     { env },
   );
+  await writeFile(join(home, 'device'), device);
   c.progress(60, 'Downloading his voice’s weights');
   const hf = join(home, 'venv', 'bin', 'hf');
   await c.run([hf, 'download', 'ResembleAI/chatterbox', ...CHATTERBOX_FILES], { env });
@@ -197,10 +208,18 @@ async function expressive(c: Ctx): Promise<void> {
   await c.run([hf, 'download', 'facebook/wav2vec2-base-960h'], { env });
   c.progress(93, 'Unpacking his interjections');
   await shipTakes(c.root, home);
-  // the GPU code CUDA prepares for the voice, made now (~2 min): his first replies do not wait ~25 s for it
-  if (!c.hw.nvidia) return;
-  const cuda = join(c.cache, 'cuda');
   const worker = join(c.root, 'daemon', 'src', 'speech-expressive.py');
+  // Intel's GPU code for the voice, compiled now by one load (minutes): his first words do not wait for it
+  if (device === 'xpu') {
+    c.progress(94, 'Preparing his voice for your graphics card');
+    const env = { ...neoEnv(join(c.cache, 'neo')), BMO_EXPRESSIVE: home, BMO_VOICE_DEVICE: device };
+    await c.run([py, worker, '--load'], { env }).catch((e) => {
+      if (c.signal.aborted) throw e; // else the first load compiles it
+    });
+  }
+  // the GPU code CUDA prepares for the voice, made now (~2 min): his first replies do not wait ~25 s for it
+  if (device !== 'cuda') return;
+  const cuda = join(c.cache, 'cuda');
   await prefill(async (n) => {
     c.progress(93 + n, 'Preparing his voice for your graphics card');
     try {

@@ -28,26 +28,27 @@ logger.remove()  # fish-speech logs five lines per sentence: only its warnings r
 logger.add(sys.stderr, level="WARNING")
 D, REF = sys.argv[1], sys.argv[2]
 CK = os.path.join(D, "checkpoint")
-model, decode_one_token = load_model(CK, "cuda", torch.bfloat16)
-with torch.device("cuda"):
+DEV = "xpu" if os.environ.get("BMO_VOICE_DEVICE") == "xpu" else "cuda"  # the expressive worker's GPU (ROCm's is "cuda")
+model, decode_one_token = load_model(CK, DEV, torch.bfloat16)
+with torch.device(DEV):
     model.setup_caches(max_batch_size=1, max_seq_len=model.config.max_seq_len, dtype=next(model.parameters()).dtype)
-vq = load_vq("firefly_gan_vq", os.path.join(CK, "firefly-gan-vq-fsq-8x1024-21hz-generator.pth"), device="cuda")
+vq = load_vq("firefly_gan_vq", os.path.join(CK, "firefly-gan-vq-fsq-8x1024-21hz-generator.pth"), device=DEV)
 SR = vq.spec_transform.sample_rate
 REF_TEXT = open(os.path.join(D, REF + ".txt")).read().strip()
 with torch.inference_mode():
-    a = torch.from_numpy(librosa.load(os.path.join(D, REF + ".wav"), sr=SR, mono=True)[0]).to("cuda")[None, None]
-    PROMPT = vq.encode(a, torch.tensor([a.shape[2]], device="cuda"))[0][0]
+    a = torch.from_numpy(librosa.load(os.path.join(D, REF + ".wav"), sr=SR, mono=True)[0]).to(DEV)[None, None]
+    PROMPT = vq.encode(a, torch.tensor([a.shape[2]], device=DEV))[0][0]
 
 
 def say(text):
     outs = []
     with torch.inference_mode():
-        for r in generate_long(model=model, device="cuda", decode_one_token=decode_one_token, text=text,
+        for r in generate_long(model=model, device=DEV, decode_one_token=decode_one_token, text=text,
                                max_new_tokens=int(21.5 * (2.0 + 0.15 * len(text))),  # a run-on stops in time
                                top_p=0.7, repetition_penalty=1.2, temperature=0.7,
                                prompt_text=REF_TEXT, prompt_tokens=PROMPT, chunk_length=150):
             if r.action == "sample":
-                y, _ = vq.decode(indices=r.codes[None], feature_lengths=torch.tensor([r.codes.shape[1]], device="cuda"))
+                y, _ = vq.decode(indices=r.codes[None], feature_lengths=torch.tensor([r.codes.shape[1]], device=DEV))
                 outs.append(y[0, 0].float().cpu().numpy())
     return np.concatenate(outs) if outs else np.zeros(SR // 10, np.float32)
 

@@ -5,6 +5,7 @@ import { execFile } from 'node:child_process';
 import { access, readdir, readFile } from 'node:fs/promises';
 import { availableParallelism, totalmem } from 'node:os';
 import { join } from 'node:path';
+import type { VoiceDevice } from '../../../shared/protocol.ts';
 
 export type Gpu = { vendor: 'nvidia' | 'amd' | 'intel' | 'other'; name: string; vramMiB: number; shared: boolean };
 export type Hardware = {
@@ -56,6 +57,14 @@ export function pickBackends(hw: Hardware): Backend[] {
   if (hw.vulkan && hw.gpus.length && minor >= 34) out.push('vulkan');
   out.push('cpu');
   return out;
+}
+
+// The GPU the expressive voice is installed for, '' for none: NVIDIA's by CUDA, an AMD card by ROCm, Intel's (an
+// Arc card or the processor's own) by XPU. Not an AMD APU: ROCm's PyTorch supports few of them
+export function voiceDevice(hw: Hardware): VoiceDevice | '' {
+  if (hw.nvidia) return 'cuda';
+  if (hw.gpus.some((g) => g.vendor === 'amd' && !g.shared)) return 'rocm';
+  return hw.gpus.some((g) => g.vendor === 'intel') ? 'xpu' : '';
 }
 
 // a command's output; '' when it fails or outlasts the timeout

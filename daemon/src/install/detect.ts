@@ -25,9 +25,10 @@ export type Probe = {
 export type Run = (cmd: string, args: string[]) => Promise<string>;
 const run: Run = (cmd, args) => exec(cmd, args, 8000);
 
-// The commands found (sbin too: Debian keeps it out of a user's PATH) and the files that exist, one line each
+// The commands found (sbin too: Debian keeps it out of a user's PATH) and the files that exist, one line each; a
+// file given as "a|b|c" is there when one of them is (a library in each distribution's own folder)
 const SCRIPT =
-  'PATH=$PATH:/usr/sbin:/sbin; for t; do case $t in /*) [ -e "$t" ] && echo "$t";; *) command -v "$t" >/dev/null 2>&1 && echo "$t";; esac; done; true';
+  'PATH=$PATH:/usr/sbin:/sbin; for t; do case $t in /*) IFS="|"; for f in $t; do [ -e "$f" ] && { echo "$t"; break; }; done; unset IFS;; *) command -v "$t" >/dev/null 2>&1 && echo "$t";; esac; done; true';
 export async function found(names: string[], r: Run = run): Promise<Set<string>> {
   const out = await r('sh', ['-c', SCRIPT, 'sh', ...names]);
   return new Set(out.split('\n').filter(Boolean));

@@ -21,6 +21,7 @@ import type {
   ServerEvent,
 } from '../../../shared/protocol.ts';
 import { download as fetchFile } from '../local/download.ts';
+import { voiceDevice } from '../local/hardware.ts';
 import {
   CLAUDE_SETUP,
   dependents,
@@ -375,6 +376,7 @@ export class Installer {
         gpu: card?.name ?? '',
         vulkan: pc.hw.vulkan && pc.hw.gpus.length > 0,
         nvidia: !!pc.hw.nvidia,
+        voice: voiceDevice(pc.hw),
         battery: pc.power.battery,
         onBattery: pc.power.onBattery,
         online: pc.net.online,
@@ -638,6 +640,7 @@ export class Installer {
       case 'expressive':
         // with the GPU code its worker keeps (speech.ts)
         await gone(join(this.cache, 'cuda'));
+        await gone(join(this.cache, 'neo'));
         return gone(p.expressive);
       case 'whisper':
         return gone(join(this.data, 'whisper'));
@@ -737,7 +740,11 @@ export class Installer {
     partial += await du(join(this.data, 'downloads'));
     return {
       voice: mb(
-        (await d('piper')) + (await d('expressive')) + (await d('python')) + (await du(join(this.cache, 'cuda'))),
+        (await d('piper')) +
+          (await d('expressive')) +
+          (await d('python')) +
+          (await du(join(this.cache, 'cuda'))) +
+          (await du(join(this.cache, 'neo'))),
       ),
       dictation: mb((await d('whisper')) + (await d('models'))),
       engine: mb(e.engine),

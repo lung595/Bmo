@@ -100,6 +100,9 @@ LOAD_WAIT_S = float(os.environ.get("BMO_VOICE_LOAD_WAIT_S", "40"))
 MAX_CER = 0.35
 # S3Gen's flow steps (Chatterbox: 10): the voice lab heard no difference at 5, and it halves the flow's time
 FLOW_STEPS = 5
+# the GPU, as installed (speech.ts gives it, from the installer's device file): torch calls ROCm's GPU "cuda" too
+DEVICE = os.environ.get("BMO_VOICE_DEVICE") or "cuda"
+TORCH_DEVICE = "xpu" if DEVICE == "xpu" else "cuda"
 
 
 def emit(obj):
@@ -398,11 +401,23 @@ class Rvc:
 # ── The voices: generate(text, mood) -> float32 sound at their own rate (sr) ──
 
 
+# Chatterbox maps its checkpoints (saved on CUDA) to the CPU only for "cpu" and "mps": elsewhere than CUDA, torch.load
+# reads them to the CPU, and Chatterbox moves the models to the GPU after
+def _checkpoints_to_cpu():
+    import torch
+
+    if TORCH_DEVICE != "cuda" and not getattr(torch.load, "bmo", False):
+        load = torch.load
+        torch.load = lambda *a, **kw: load(*a, **{**kw, "map_location": kw.get("map_location") or "cpu"})
+        torch.load.bmo = True
+
+
 class M3:
     def __init__(self, ref):
         from chatterbox.mtl_tts import ChatterboxMultilingualTTS
 
-        self.tts = ChatterboxMultilingualTTS.from_pretrained(device="cuda", t3_model="v3")
+        _checkpoints_to_cpu()
+        self.tts = ChatterboxMultilingualTTS.from_pretrained(device=TORCH_DEVICE, t3_model="v3")
         self.tts.prepare_conditionals(ref, exaggeration=1.0)
         self.sr = self.tts.sr
         flow = self.tts.s3gen.inference
@@ -414,7 +429,7 @@ class M3:
             import torch
             from speech_t3 import GraphT3, filled
 
-            if torch.cuda.is_bf16_supported():
+            if DEVICE == "cuda" and torch.cuda.is_bf16_supported():  # CUDA graphs: NVIDIA's only
                 self.t3 = GraphT3(self.tts.t3)
                 self.t3.plain()
                 self.tts.t3.inference = self.t3.inference
@@ -469,7 +484,8 @@ class Nano:
     def __init__(self, ref):
         from chatterbox.tts_turbo import ChatterboxTurboTTS
 
-        self.tts = ChatterboxTurboTTS.from_pretrained(device="cuda", nano=True)
+        _checkpoints_to_cpu()
+        self.tts = ChatterboxTurboTTS.from_pretrained(device=TORCH_DEVICE, nano=True)
         self.tts.prepare_conditionals(ref)
         self.sr = self.tts.sr
 
@@ -521,7 +537,7 @@ class Expressive:
         self.torch = torch
         self.sr = SR
         self.proc = Wav2Vec2Processor.from_pretrained("facebook/wav2vec2-base-960h")
-        self.ctc = Wav2Vec2ForCTC.from_pretrained("facebook/wav2vec2-base-960h").to("cuda").eval()
+        self.ctc = Wav2Vec2ForCTC.from_pretrained("facebook/wav2vec2-base-960h").to(TORCH_DEVICE).eval()
         self.vocab = self.proc.tokenizer.get_vocab()
         self.rvc, self.last, self.ends = None, {}, {}
         self.cache = os.path.join(HOME, "cache", TAKES)
@@ -725,7 +741,7 @@ class Expressive:
         import librosa
 
         x = librosa.resample(y, orig_sr=self.sr, target_sr=16000)
-        inp = self.proc(x, sampling_rate=16000, return_tensors="pt").input_values.to("cuda")
+        inp = self.proc(x, sampling_rate=16000, return_tensors="pt").input_values.to(TORCH_DEVICE)
         with self.torch.inference_mode():
             return self.torch.log_softmax(self.ctc(inp).logits[0].float(), -1).cpu().numpy()  # 20 ms frames
 

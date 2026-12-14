@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { lstat, mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { VoiceEngine, VoiceMode } from '../../../shared/protocol.ts';
+import type { VoiceDevice, VoiceEngine, VoiceMode } from '../../../shared/protocol.ts';
 import { CACHE_DIR } from '../config.ts';
 
 export const CUDA_DIR = join(CACHE_DIR, 'cuda');
@@ -23,6 +23,14 @@ const BUSY_GPU = 20;
 
 // the worker's CUDA cache: its own, up to 4 GiB (in the shared ~/.nv one, 1 GiB, every CUDA program pushes some out)
 export const cudaEnv = (dir = CUDA_DIR) => ({ CUDA_CACHE_PATH: dir, CUDA_CACHE_MAXSIZE: String(2 ** 32) });
+
+// Intel's: the GPU code its driver compiles for the voice (torch 2.11 ships none made ahead for every Intel GPU: on an
+// Arc B390, ~7 min at the first load), kept in a cache of the voice's own, up to 4 GiB (its shared one keeps 1 GiB)
+export const neoEnv = (dir = join(CACHE_DIR, 'neo')) => ({
+  NEO_CACHE_PERSISTENT: '1',
+  NEO_CACHE_DIR: dir,
+  NEO_CACHE_MAX_SIZE: String(2 ** 32),
+});
 
 // the NVIDIA driver's version ("620.85.02"), '' without one
 export function driverVersion(file = '/proc/driver/nvidia/version'): string {
@@ -72,13 +80,14 @@ export async function prefill(
 }
 
 // the cache is worth filling: the voice would be loaded (Voice not Off, the engine Expressive or Auto: Light never loads
-// it), its files there, a CUDA GPU, on AC power. Switched to Expressive later, the next tick starts it
+// it), its files there, on CUDA (no other GPU keeps such a cache), on AC power. Switched to Expressive later, the next
+// tick starts it
 export function wantPrefill(
   mode: VoiceMode,
   engine: VoiceEngine,
-  m: { installed: boolean; cuda: boolean; battery: boolean },
+  m: { installed: boolean; device: VoiceDevice | ''; battery: boolean },
 ): boolean {
-  return mode !== 'off' && engine !== 'light' && m.installed && m.cuda && !m.battery;
+  return mode !== 'off' && engine !== 'light' && m.installed && m.device === 'cuda' && !m.battery;
 }
 
 // What the daemon knows when it thinks of filling the cache. wanted: wantPrefill, and not filled for this driver; voice: the expressive worker loaded; localAI: the local AI awake; busy: a reply

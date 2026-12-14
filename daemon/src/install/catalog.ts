@@ -3,7 +3,8 @@
 // root, or a program BMO only looks for), its sizes, what it needs first, the commands that say it is there, and each
 // package's name per package manager. Also the files the installer fetches, each pinned to its sha256, and the
 // command lines it shows before it runs them. Pure: tests/install.test.ts checks every command line.
-import type { Hardware } from '../local/hardware.ts';
+import type { VoiceDevice } from '../../../shared/protocol.ts';
+import { type Hardware, voiceDevice } from '../local/hardware.ts';
 
 export type Cap = 'voice' | 'dictation' | 'tools' | 'music' | 'local' | 'core';
 export type Kind = 'sys' | 'user' | 'ext';
@@ -57,13 +58,31 @@ export const ITEMS: Item[] = [
     kind: 'user',
     name: 'Expressive voice',
     mono: 'chatterbox + takes',
-    use: 'Moods, laughs and “Ta-da!”. On the NVIDIA GPU, about 4 GB of video memory while he talks (3 GB for Fast).',
+    use: 'Moods, laughs and “Ta-da!”. On the graphics card, about 4 GB of its memory while he talks (3 GB for Fast).',
     needs: ['piper', 'uv'],
     dl: 11500,
     disk: 13000,
     secs: 720,
     big: true,
     version: 'M3',
+  },
+  // what PyTorch's XPU build needs of the system to see an Intel GPU (Level Zero: its loader and Intel's driver);
+  // only the expressive voice on an Intel GPU asks for it
+  {
+    id: 'levelzero',
+    cap: 'voice',
+    kind: 'sys',
+    name: 'Intel GPU runtime',
+    mono: 'level-zero',
+    use: 'Lets the expressive voice use your Intel graphics.',
+    pkgs: ['oneapi-level-zero', 'intel-level-zero'],
+    files: [
+      '/usr/lib64/libze_loader.so.1|/usr/lib/x86_64-linux-gnu/libze_loader.so.1|/usr/lib/libze_loader.so.1',
+      '/usr/lib64/libze_intel_gpu.so.1|/usr/lib/x86_64-linux-gnu/libze_intel_gpu.so.1|/usr/lib/libze_intel_gpu.so.1',
+    ],
+    dl: 4,
+    disk: 20,
+    secs: 10,
   },
   {
     id: 'build',
@@ -206,6 +225,8 @@ export const ITEM: Record<string, Item> = Object.fromEntries(ITEMS.map((i) => [i
 const RENAMES: Record<Exclude<Manager, 'dnf'>, Record<string, string>> = {
   pacman: {
     'gcc-c++': 'gcc',
+    'oneapi-level-zero': 'level-zero-loader',
+    'intel-level-zero': 'intel-compute-runtime',
     glslc: 'shaderc',
     'vulkan-loader-devel': 'vulkan-headers',
     NetworkManager: 'networkmanager',
@@ -217,6 +238,8 @@ const RENAMES: Record<Exclude<Manager, 'dnf'>, Record<string, string>> = {
   },
   'apt-get': {
     'gcc-c++': 'g++',
+    'oneapi-level-zero': 'libze1',
+    'intel-level-zero': 'libze-intel-gpu1',
     'vulkan-loader-devel': 'libvulkan-dev',
     NetworkManager: 'network-manager',
     libnotify: 'libnotify-bin',
@@ -228,6 +251,8 @@ const RENAMES: Record<Exclude<Manager, 'dnf'>, Record<string, string>> = {
   },
   zypper: {
     'vulkan-loader-devel': 'vulkan-devel',
+    'oneapi-level-zero': '/usr/lib64/libze_loader.so.1',
+    'intel-level-zero': '/usr/lib64/libze_intel_gpu.so.1',
     glslc: '/usr/bin/glslc',
     libnotify: '/usr/bin/notify-send',
     gtk3: '/usr/bin/gtk-launch',
@@ -301,14 +326,27 @@ const unique = (names: string[]) => names.filter((n, i) => names.indexOf(n) === 
 // An item as it is on this PC: its packages, sizes and words follow the graphics card (no Vulkan: dictation is built
 // for the processor with a smaller model; the engine's size is its backend's), and a reason when it cannot be here
 export type Effective = Item & { na: string };
+// The expressive voice on each GPU, and why not on this PC (the first-run card and Settings › Dependencies say it)
+export const VOICE_GPU: Record<VoiceDevice, string> = {
+  cuda: 'Runs on your NVIDIA card (CUDA).',
+  // measured on an Arc B390 (the processor's own): a sentence in ~5 s, so Auto keeps the light voice there
+  xpu: 'Runs on your Intel graphics (XPU), slower: Auto keeps the light voice, pick Expressive in Settings › Voice.',
+  rocm: 'Runs on your AMD card (ROCm). Auto keeps the light voice: pick Expressive in Settings › Voice.',
+};
+export const NO_VOICE_GPU =
+  'Needs a graphics card PyTorch runs on: NVIDIA, Intel (Arc or the processor’s own) or an AMD card (not an AMD integrated GPU). BMO keeps his light voice.';
 export function effective(id: string, hw: Hardware, o: { worker: boolean; whisperBinary: boolean }): Effective {
   const i: Effective = { ...ITEM[id], na: '' };
   const vulkan = hw.vulkan && hw.gpus.length > 0;
   const cuda = !!hw.nvidia;
   if (id === 'expressive') {
-    if (!cuda) i.na = 'Needs an NVIDIA graphics card. BMO keeps his light voice.';
+    const device = voiceDevice(hw);
+    if (!device) i.na = NO_VOICE_GPU;
     else if (!o.worker) i.na = 'Comes with the expressive voice update of heyBMO.';
+    if (device) i.use = `${i.use} ${VOICE_GPU[device]}`;
+    if (device === 'xpu') i.needs = [...(i.needs ?? []), 'levelzero'];
   }
+  if (id === 'levelzero' && voiceDevice(hw) !== 'xpu') i.na = 'Only for an Intel graphics card.';
   if (id === 'engine') {
     const [dl, disk] = cuda ? [678, 870] : vulkan ? [96, 210] : [38, 92];
     Object.assign(i, { dl, disk });

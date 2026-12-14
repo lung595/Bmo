@@ -32,16 +32,17 @@ const until = async (ok: () => boolean) => {
 };
 
 test('the prefill is wanted only for a voice that would be loaded: Voice on, Expressive or Auto, on a CUDA PC', () => {
-  const pc = { installed: true, cuda: true, battery: false };
+  const pc = { installed: true, device: 'cuda' as const, battery: false };
   for (const mode of ['dictation', 'always'] as const)
     for (const engine of ['expressive', 'auto'] as const)
       assert.equal(wantPrefill(mode, engine, pc), true, mode + engine);
   // Light never loads it, Voice Off says nothing
   for (const mode of ['off', 'dictation', 'always'] as const) assert.equal(wantPrefill(mode, 'light', pc), false, mode);
   for (const engine of ['expressive', 'auto'] as const) assert.equal(wantPrefill('off', engine, pc), false, engine);
-  // no voice, no CUDA GPU, on battery
-  for (const k of ['installed', 'cuda'] as const)
-    assert.equal(wantPrefill('always', 'expressive', { ...pc, [k]: false }), false, k);
+  // no voice, no GPU or one without CUDA's cache (XPU, ROCm), on battery
+  assert.equal(wantPrefill('always', 'expressive', { ...pc, installed: false }), false);
+  for (const device of ['', 'xpu', 'rocm'] as const)
+    assert.equal(wantPrefill('always', 'expressive', { ...pc, device }), false, device);
   assert.equal(wantPrefill('always', 'expressive', { ...pc, battery: true }), false);
 });
 
@@ -49,7 +50,7 @@ test('switched from Light to Expressive, the daemon still up: the next tick fill
   let engine: 'light' | 'expressive' = 'light';
   let spawned = 0;
   const p = new Prefill({
-    idle: () => idle({ wanted: wantPrefill('always', engine, { installed: true, cuda: true, battery: false }) }),
+    idle: () => idle({ wanted: wantPrefill('always', engine, { installed: true, device: 'cuda', battery: false }) }),
     spawn: () => {
       spawned++;
       const c = Object.assign(new EventEmitter(), { kill: () => true });

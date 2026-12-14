@@ -25,9 +25,9 @@ import { found, net, osName, power, probe } from '../src/install/detect.ts';
 import { type Runner, stepError, sysError } from '../src/install/installer.ts';
 import { closure, plan, things, type View } from '../src/install/plan.ts';
 import { CHATTERBOX_FILES, NANO_FILES, shipTakes } from '../src/install/steps.ts';
-import type { Hardware } from '../src/local/hardware.ts';
+import { type Hardware, voiceDevice } from '../src/local/hardware.ts';
 import { startDaemon } from './fakes.ts';
-import { AMD, BASE, type Fake, fake, GPU, NONE, ROOT, settle, tmp } from './install-fake.ts';
+import { AMD, BASE, type Fake, fake, GPU, INTEL, NONE, ROOT, settle, tmp } from './install-fake.ts';
 
 // ── Command lines ──
 
@@ -64,7 +64,16 @@ test('the items follow the PC: no Vulkan builds for the processor with a smaller
   assert.equal(effective('wmodel', NONE, o).mono, 'ggml-small-q5_1');
   assert.match(effective('whisper', NONE, o).use, /about 2 s a sentence/);
   assert.equal(effective('expressive', GPU, o).na, '');
-  assert.match(effective('expressive', AMD, o).na, /NVIDIA/);
+  // the expressive voice wherever PyTorch runs: NVIDIA, Intel, an AMD card; not an AMD APU
+  assert.match(effective('expressive', GPU, o).use, /NVIDIA card \(CUDA\)/);
+  assert.equal(effective('expressive', INTEL, o).na, '');
+  assert.match(effective('expressive', INTEL, o).use, /Intel graphics \(XPU\)/);
+  assert.match(effective('expressive', AMD, o).na, /not an AMD integrated GPU/);
+  assert.deepEqual(
+    [GPU, INTEL, AMD, NONE].map((hw) => voiceDevice(hw)),
+    ['cuda', 'xpu', '', ''],
+  );
+  assert.equal(voiceDevice({ ...AMD, gpus: [{ ...AMD.gpus[0], shared: false }] }), 'rocm');
   assert.match(effective('expressive', GPU, { ...o, worker: false }).na, /update/);
   assert.deepEqual(
     [effective('engine', GPU, o).dl, effective('engine', AMD, o).dl, effective('engine', NONE, o).dl],
@@ -82,6 +91,10 @@ test('the probe finds commands and files, with sbin, and nothing else', async ()
   assert.ok(f.has('sh'));
   assert.ok(!f.has('surely-not-a-bmo-command'));
   assert.ok(!f.has('/surely/not/here'));
+  // a library kept in another folder by each distribution: there when one of them is
+  const lib = await found(['/surely/not/here|/etc/passwd', '/surely/not/here|/nor/here']);
+  assert.ok(lib.has('/surely/not/here|/etc/passwd'));
+  assert.ok(!lib.has('/surely/not/here|/nor/here'));
   assert.equal(osName('NAME="Fedora Linux"\nVERSION_ID=45\nID=fedora\n'), 'Fedora Linux 45');
   assert.equal(osName(''), 'Linux');
   assert.deepEqual(net('full\n', 'no\nno\n'), { online: true, metered: false });
@@ -655,6 +668,26 @@ test('the expressive voice: its venv, its weights, and the takes heyBMO ships', 
   // the voice's CUDA cache filled at the end: the worker loads alone (here the cache does not grow: one load)
   assert.ok(f.ran.some((a) => a.at(-2)?.endsWith('speech-expressive.py') && a.at(-1) === '--load'));
   assert.ok(existsSync(join(f.data, 'cache', 'cuda', 'heybmo-prefilled')));
+  assert.equal(await readFile(join(f.data, 'expressive', 'device'), 'utf8'), 'cuda');
+});
+
+test("the expressive voice on Intel graphics: torch's XPU build, and no CUDA cache to fill", async () => {
+  const f = await fake({ hw: INTEL });
+  await f.inst.start(['expressive']);
+  assert.equal(row(await settle(f), 'expressive').status, 'ok');
+  const pip = f.ran.find((a) => a[1] === 'pip' && a.some((x) => x.includes('chatterbox')));
+  assert.ok(pip?.includes('torch==2.11.0+xpu'));
+  assert.ok(pip?.includes('https://download.pytorch.org/whl/xpu'));
+  // Level Zero first, as root: PyTorch's XPU build sees no GPU without it
+  assert.ok(roots(f).some((r) => r.includes('oneapi-level-zero intel-level-zero')));
+  assert.equal(
+    effective('levelzero', GPU, { worker: true, whisperBinary: false }).na,
+    'Only for an Intel graphics card.',
+  );
+  assert.equal(await readFile(join(f.data, 'expressive', 'device'), 'utf8'), 'xpu');
+  // one load compiles Intel's GPU code into the voice's own cache
+  assert.equal(f.ran.filter((a) => a.at(-1) === '--load').length, 1);
+  assert.ok(!existsSync(join(f.data, 'cache', 'cuda')));
 });
 
 test('the shipped takes: six of each interjection (the openers four or more), under their own license', async () => {
