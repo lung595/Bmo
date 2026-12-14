@@ -8,6 +8,7 @@ import { homedir } from 'node:os';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import {
+  bareGuide,
   checkCall,
   failureOf,
   type Guides,
@@ -48,14 +49,6 @@ async function liveTargets(): Promise<Record<string, IpcFn[]>> {
   const r = await run('dms', ['ipc', 'show'], { timeout: 5000 });
   return r.code === 0 ? parseIpcShow(r.out) : {};
 }
-
-// A target the guides do not know yet (a plugin just installed) but DMS shows: its functions by name
-const bare = (target: string, fns: IpcFn[]): TargetGuide => {
-  const verify = (
-    fns.find((f) => f.name === 'status' && !f.args.length) ?? fns.find((f) => isRead(f.name) && !f.args.length)
-  )?.name;
-  return { target, title: 'DMS IPC (no guide yet)', about: '', fns, fails: [], live: true, from: 'none', verify };
-};
 
 // What to say of a target nobody has: the near names, or for a timer what to do without a timer plugin
 function unknown(target: string, g: Guides | null, live: Record<string, IpcFn[]>): string {
@@ -104,7 +97,10 @@ async function install(id: string, why: string): Promise<ReturnType<typeof text>
     );
   const state = (await run('dms', ['ipc', 'call', 'plugins', 'status', id], { timeout: 5000 })).out.trim();
   if (/DMS is not running|No running instances/i.test(state))
-    return text(`FAILED: DMS is not running. ${notThere(bare('plugins', []), 'DMS is not running')}`, true);
+    return text(
+      `FAILED: DMS is not running. ${notThere(bareGuide('plugins', [], 'DMS IPC (no guide yet)'), 'DMS is not running')}`,
+      true,
+    );
   if (state === 'loaded') return text(`${id} is installed and on already.`);
   if (state === 'disabled')
     return text(`${id} is installed but off: dms_ipc plugins enable ${id} turns it on (ask the user first).`);
@@ -174,7 +170,7 @@ export function registerDms(s: McpServer): void {
       let live: Record<string, IpcFn[]> | null = null;
       if (!guide) {
         live = await liveTargets();
-        if (live[target]) guide = bare(target, live[target]);
+        if (live[target]) guide = bareGuide(target, live[target], 'DMS IPC (no guide yet)');
         else return text(unknown(target, g, live), true);
       }
       if (!fn) return text(guideText(guide));
