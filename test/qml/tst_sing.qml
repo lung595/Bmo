@@ -101,6 +101,52 @@ Item {
             tryVerify(() => sent("listen").some(m => m.cancel), 1000, "the window closed");
         }
 
+        // a config: the settings win over what the daemon had; Settings › Model only once the daemon knows its
+        // provider, and once it is there nothing more is sent (the two would answer each other forever)
+        function test_config_takes_the_settings() {
+            const config = (model, providers) => daemon.handle(JSON.stringify({
+                    "type": "config",
+                    "voice": "always",
+                    "voiceEngine": "auto",
+                    "expressiveVoice": "hybrid-fish",
+                    "chatLang": "fr",
+                    "model": model,
+                    "fast": false,
+                    "models": [],
+                    "providers": providers
+                }));
+            daemon.defaultModel = "m2";
+            Object(Quickshell).written = [];
+            config("m1", []);
+            compare(sent("set"), [
+                {
+                    "type": "set",
+                    "voice": "off"
+                }
+            ]);
+            Object(Quickshell).written = [];
+            config("m1", [
+                {
+                    "id": "claude"
+                }
+            ]);
+            compare(sent("set").filter(m => m.model), [
+                {
+                    "type": "set",
+                    "provider": "claude",
+                    "model": "m2"
+                }
+            ]);
+            Object(Quickshell).written = [];
+            config("m2", [
+                {
+                    "id": "claude"
+                }
+            ]);
+            compare(sent("set").filter(m => m.model), []);
+            daemon.defaultModel = "";
+        }
+
         // the daemon gone: no recording, no ask is left from it (it sends its live asks again)
         function test_a_lost_daemon_leaves_nothing_stuck() {
             // Object(): the stubs' Scope is an Item, its Socket among its resources
