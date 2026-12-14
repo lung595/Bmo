@@ -1,7 +1,7 @@
 import QtQuick
 
 // Draws one face at a run of clock times, for review (sequence.ts): contact sheets and GIFs of a move.
-// Arguments, after `--`: the face's URL and a JSON spec: { "out": folder, "name": prefix, "props": the face's
+// Arguments, after `--`: the face's URL and a JSON spec: { "out": folder, "name": prefix, "settle": ms to wait after a paint (120), "props": the face's
 // properties for the whole run, "calls": [[a method of the face, its arguments…]] made once after them,
 // "frames": [the properties of each frame, t and clock among them; "$calls" (as calls) and "$run" (seconds of
 // the face's clocks at 60 steps a second) are done first], "size": [width, height] (the sheet's by default), "bg": a
