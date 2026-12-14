@@ -270,7 +270,7 @@ Column {
                             } else if (event.key === Qt.Key_Escape) {
                                 if (client.listening)
                                     client.cancelListen();
-                                else if (client.singing)
+                                else if (client.singing || client.speaking)
                                     client.hush();
                                 else if (composer.menuOpen)
                                     composer.closeMenus();

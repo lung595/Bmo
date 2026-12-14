@@ -160,12 +160,12 @@ FocusScope {
         exchangeMenu.at = at;
         exchangeMenu.x = Math.max(8, Math.min(chat.width - exchangeMenu.width - 8, p.x - exchangeMenu.width / 2));
         exchangeMenu.y = p.y;
-        modelMenu.open = micMenu.open = dictMenu.open = false;
+        modelMenu.open = micMenu.open = dictMenu.open = textMenu.open = false;
         exchangeMenu.open = true;
     }
     // the voice dictionary's panel, its field ready (the "/dico" command, the mic menu, the IPC's dico)
     function openDictionary() {
-        modelMenu.open = micMenu.open = exchangeMenu.open = false;
+        modelMenu.open = micMenu.open = exchangeMenu.open = textMenu.open = false;
         dictMenu.open = true;
         dictMenu.focusField();
     }
@@ -224,7 +224,7 @@ FocusScope {
     }
     // the settings in the chat's place, at a section (Brain from the model menu); × or Esc come back
     function openSettings(section) {
-        modelMenu.open = micMenu.open = exchangeMenu.open = dictMenu.open = false;
+        modelMenu.open = micMenu.open = exchangeMenu.open = dictMenu.open = textMenu.open = false;
         settingsSection = section || "general";
         if (settingsOpen)
             (settingsView.item as SettingsPage)?.open(settingsSection);
@@ -280,7 +280,7 @@ FocusScope {
         controller?.setDestinationContentHeight("powermenu", islandHeight);
         controller?.markVisualsReady("powermenu");
     }
-    // a click on him while he sings stops the song
+    // a click on him stops what he sings or says (a reply, a text read aloud)
     Connections {
         target: box.face
         function onStopRequested() {
@@ -413,6 +413,7 @@ FocusScope {
                         chat.closeSettings();
                 }
                 onSettingsRequested: chat.openSettings()
+                onTextMenuAsked: (target, whole, at) => textMenu.openAt(target, whole, screen.mapToItem(chat, at.x, at.y), chat)
             }
             WidgetStrip {
                 id: cards
@@ -467,12 +468,12 @@ FocusScope {
             windowed: chat.windowed
             controller: chat.controller
             muted: chat.muted
-            menuOpen: modelMenu.open || micMenu.open || exchangeMenu.open || dictMenu.open
+            menuOpen: modelMenu.open || micMenu.open || exchangeMenu.open || dictMenu.open || textMenu.open
             micMenuOpen: micMenu.open
             slash: slashMenu
             onModelMenuToggled: modelMenu.open = !modelMenu.open
             onMicMenuToggled: micMenu.open = !micMenu.open
-            onCloseMenus: modelMenu.open = micMenu.open = exchangeMenu.open = dictMenu.open = false
+            onCloseMenus: modelMenu.open = micMenu.open = exchangeMenu.open = dictMenu.open = textMenu.open = false
             onLangRequested: lang => chat.langRequested(lang)
             onVoiceToggled: chat.voiceToggled()
         }
@@ -482,10 +483,10 @@ FocusScope {
     MouseArea {
         anchors.fill: parent
         z: 99
-        visible: modelMenu.open || micMenu.open || exchangeMenu.open || dictMenu.open
+        visible: modelMenu.open || micMenu.open || exchangeMenu.open || dictMenu.open || textMenu.open
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onClicked: {
-            modelMenu.open = micMenu.open = exchangeMenu.open = dictMenu.open = false;
+            modelMenu.open = micMenu.open = exchangeMenu.open = dictMenu.open = textMenu.open = false;
             // the dictionary's field had the keyboard: Space talks again
             composer.focusInput();
         }
@@ -498,6 +499,13 @@ FocusScope {
             exchangeMenu.open = false;
             composer.focusInput();
         }
+    }
+    // the menu of a text on the screen (a right click): Copy, Select all, Ask BMO, Read aloud
+    TextMenu {
+        id: textMenu
+        client: daemon
+        field: composer
+        replyScreen: screen
     }
     ModelMenu {
         id: modelMenu

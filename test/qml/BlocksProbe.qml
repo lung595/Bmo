@@ -89,9 +89,9 @@ Window {
         radius: 10
         color: "#21322a"
     }
-    // the Text items in VT323 that still draw its "fi" ligature
+    // the texts in VT323 that still draw its "fi" ligature
     function ligatures(item) {
-        let n = item instanceof Text && item.font.family === vt323.name && item.font.features.liga !== 0 ? 1 : 0;
+        let n = (item instanceof Text || item instanceof TextEdit) && item.font.family === vt323.name && item.font.features.liga !== 0 ? 1 : 0;
         for (const c of item.children)
             n += ligatures(c);
         return n;

@@ -7,7 +7,8 @@ import "../common"
 
 // Bmo's green screen: the chosen exchange (what you asked, the commands he ran, the reply, what he touched),
 // what you are saying, or a question from Bmo with Allow and Deny. As tall as its text, within `room`; an open
-// card takes its height from the screen, down to the title and two lines, and gives it back closed.
+// card takes its height from the screen, down to the title and two lines, and gives it back closed. Its text
+// selects with the mouse (ChatText), a right click on it asks for its menu (textMenuAsked: Chat.qml's TextMenu).
 Rectangle {
     id: screen
 
@@ -34,20 +35,37 @@ Rectangle {
     signal askShown
     // an error the brain's settings can fix: its button
     signal settingsRequested
+    // a right click on a text (a ChatText): its menu, at this point of the screen
+    signal textMenuAsked(ChatText target, string whole, point at)
 
     readonly property bool live: client.listening
     readonly property var ask: client.asks[0] ?? null
     // the command just copied, shown a moment on the screen
     property string copied: ""
+    // the top line is your message (in capitals on the screen, as you wrote it when copied)
+    readonly property bool asked: !recharging && !ask && !client.listening && !copied && !!client.shown
     // many rows: the reply first, the auto ones folded under a line (rowsOpen: unfolded)
     property bool rowsOpen: false
     readonly property var rowsView: Exchanges.rowsOf(ask ? [] : client.shown?.cmds ?? [], client.busy && client.selected === client.exchanges.length - 1, rowsOpen)
-    readonly property string label: recharging ? "> RECHARGING…" : ask ? "> " + ask.title.toUpperCase() : client.listening ? "> LISTENING…" : copied ? "> COPIED ✓  " + copied : client.shown ? "> " + client.shown.ask.toUpperCase() : "> BEEP!"
+    readonly property string label: recharging ? "> RECHARGING…" : ask ? "> " + ask.title.toUpperCase() : client.listening ? "> LISTENING…" : copied ? "> COPIED ✓  " + copied : asked ? "> " + client.shown.ask : "> BEEP!"
 
     function copy(code) {
-        Quickshell.execDetached(["wl-copy", "--", code]);
-        copied = code.length > 40 ? code.slice(0, 40) + "…" : code;
+        Quickshell.clipboardText = code;
+        // its first line, cut at 40 characters
+        const line = code.split("\n")[0];
+        copied = line.length > 40 || line !== code ? line.slice(0, 40) + "…" : code;
         copiedClear.restart();
+    }
+    // the screen's text under a point of the screen, the innermost
+    function textAt(x, y) {
+        let item = screenCol, p = mapToItem(screenCol, x, y);
+        for (let c = item.childAt(p.x, p.y); c; c = item.childAt(p.x, p.y)) {
+            p = item.mapToItem(c, p.x, p.y);
+            item = c;
+            if (c instanceof ChatText)
+                return c;
+        }
+        return null;
     }
 
     height: Math.min(room - (cardsShown ? Math.max(44, Math.min(cardsNeed, room - 104)) : 0), screenCol.height + 36)
@@ -68,6 +86,15 @@ Rectangle {
         id: copiedClear
         interval: 1400
         onTriggered: screen.copied = ""
+    }
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: point => {
+            const t = screen.textAt(point.position.x, point.position.y);
+            const p = t ? screen.mapToItem(t, point.position.x, point.position.y) : null;
+            if (t)
+                screen.textMenuAsked(t, t.wholeAt(p.x, p.y), point.position);
+        }
     }
 
     Flickable {
@@ -111,19 +138,20 @@ Rectangle {
                     easing.bezierCurve: M3E.motion.defaultSpatial.curve
                 }
             }
-            Text {
+            ChatText {
+                objectName: "askLine"
                 width: parent.width
                 text: screen.label
-                textFormat: Text.PlainText
+                whole: screen.asked ? screen.client.shown.ask : text
+                textFormat: TextEdit.PlainText
+                // one line, as wide as the screen; Copy takes all of it
+                wrapMode: TextEdit.NoWrap
+                clip: true
+                font.capitalization: screen.asked ? Font.AllUppercase : Font.MixedCase
                 // your words in your DMS colour, Bmo's in his green
                 color: screen.client.listening ? M3E.bmo.primary : M3E.color.primary
                 font.family: screen.fontFamily
-                // VT323's "fi" ligature turns "firefox" into "ﬁrefox"
-                font.features: {
-                    "liga": 0
-                }
                 font.pixelSize: 17
-                elide: Text.ElideRight
             }
             Repeater {
                 // a count, not the rows: an output batch updates each row, never rebuilds them (or undoes a row opened)

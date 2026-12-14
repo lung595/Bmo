@@ -5,7 +5,8 @@ import "../common"
 // A menu item (m3.material.io/components/menus): 44 px, 56 with a second line (denser where a menu must fit),
 // label large and a 20 px icon, 12 px from the edges. The chosen one takes the tertiary container, medium corners
 // and a check for its icon; hover and press lay the content's colour over it, and `focused` (the row the keyboard
-// is on) the focus layer and ring. `trailing` is text at the end (a hint), `badge` a small chip before it.
+// is on) the focus layer and ring; a disabled one fades its content (only the focus layer shows on it). `trailing`
+// is text at the end (a hint), `badge` a small chip before it.
 Item {
     id: item
 
@@ -18,8 +19,8 @@ Item {
     property bool focused: false
     property bool danger: false
     property bool emphasized: selected
-    readonly property color content: danger ? M3E.color.error : selected ? M3E.color.onTertiaryContainer : M3E.color.onSurface
-    readonly property color dim: danger ? M3E.color.error : selected ? M3E.color.onTertiaryContainer : M3E.color.onSurfaceVariant
+    readonly property color content: !enabled ? Qt.alpha(M3E.color.onSurface, M3E.state.disabledContent) : danger ? M3E.color.error : selected ? M3E.color.onTertiaryContainer : M3E.color.onSurface
+    readonly property color dim: !enabled ? Qt.alpha(M3E.color.onSurface, M3E.state.disabledContent) : danger ? M3E.color.error : selected ? M3E.color.onTertiaryContainer : M3E.color.onSurfaceVariant
     signal clicked
     signal entered
 
@@ -47,7 +48,7 @@ Item {
             anchors.fill: parent
             radius: parent.radius
             color: item.content
-            opacity: area.pressed ? M3E.state.pressed : item.focused ? M3E.state.focus : area.containsMouse ? M3E.state.hover : 0
+            opacity: !item.enabled ? (item.focused ? M3E.state.focus : 0) : area.pressed ? M3E.state.pressed : item.focused ? M3E.state.focus : area.containsMouse ? M3E.state.hover : 0
         }
         // the keyboard's row
         Rectangle {

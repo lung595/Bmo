@@ -107,7 +107,15 @@ test('the reply draws headless: text, bars, gauges and tables, cut mid-stream or
   try {
     const run = spawnSync(
       QML!,
-      [join(here, 'BlocksProbe.qml'), '--', pathToFileURL(join(here, '../../qml/chat/ReplyBody.qml')).href, out],
+      // the stubs: its text (ChatText) copies through Quickshell and reads M3E's tokens from DMS's theme
+      [
+        '-I',
+        join(here, 'stubs'),
+        join(here, 'BlocksProbe.qml'),
+        '--',
+        pathToFileURL(join(here, '../../qml/chat/ReplyBody.qml')).href,
+        out,
+      ],
       {
         env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', QT_FORCE_STDERR_LOGGING: '1' },
         encoding: 'utf8',

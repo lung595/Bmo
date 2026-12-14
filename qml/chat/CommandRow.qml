@@ -5,7 +5,8 @@ import "../common"
 // printed (live while it runs; a click on the line shows it again afterwards). Stop ends a running shell command.
 // An action of an access category (clipboard, notifications, windows, system info, notes) reads as its own words. A call
 // whose answer means it did nothing (failed, a DMS call answering "No timer") reads failed in red, its reason below;
-// one BMO made again in the same turn with success (Sands off, then on) reads fixed by BMO, in grey.
+// one BMO made again in the same turn with success (Sands off, then on) reads fixed by BMO, in grey. The command and
+// its output select with the mouse (ChatText): Copy with nothing selected takes the whole command, or the output.
 Column {
     id: cmdItem
 
@@ -19,22 +20,30 @@ Column {
     Row {
         width: parent.width
         spacing: 8
-        M3Text {
-            role: M3E.type.bodyMedium
+        ChatText {
+            id: cmdLine
+            objectName: "cmdLine"
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width - stateText.width - stopBtn.width - 16
             readonly property string kind: cmdItem.modelData.kind ?? ""
             text: (kind === "read" ? "read " : kind === "write" ? "write " : kind === "shell" || kind === "" ? "$ " : "") + (cmdItem.modelData.admin ? "🔒 " : "") + cmdItem.modelData.command.split("\n")[0]
-            textFormat: Text.PlainText
+            whole: cmdItem.modelData.command
+            textFormat: TextEdit.PlainText
+            // its first line, as wide as the row
+            wrapMode: TextEdit.NoWrap
+            clip: true
             color: "#ffcf7a"
             font.family: M3E.mono
-            elide: Text.ElideRight
-            MouseArea {
-                Accessible.role: Accessible.Button
-                Accessible.name: cmdItem.open ? "Hide output" : "Show output"
-                anchors.fill: parent
+            font.pixelSize: M3E.type.bodyMedium.size
+            Accessible.role: Accessible.Button
+            Accessible.name: cmdItem.open ? "Hide output" : "Show output"
+            // a click shows or hides the output; a drag or a double click selects
+            TapHandler {
+                onSingleTapped: if (!cmdLine.selectedText)
+                    cmdItem.open = !cmdItem.open
+            }
+            HoverHandler {
                 cursorShape: Qt.PointingHandCursor
-                onClicked: cmdItem.open = !cmdItem.open
             }
         }
         M3Text {
@@ -88,17 +97,17 @@ Column {
         radius: M3E.shape.small
         color: "#101b16"
         clip: true
-        M3Text {
+        ChatText {
             id: outText
-            role: M3E.type.bodySmall
             x: 8
             width: parent.width - 16
             y: Math.min(8, parent.height - implicitHeight - 8)
             text: cmdItem.modelData.out.slice(-6000)
-            textFormat: Text.PlainText
+            textFormat: TextEdit.PlainText
             color: "#cfe9da"
             font.family: M3E.mono
-            wrapMode: Text.WrapAnywhere
+            font.pixelSize: M3E.type.bodySmall.size
+            wrapMode: TextEdit.WrapAnywhere
         }
     }
 }

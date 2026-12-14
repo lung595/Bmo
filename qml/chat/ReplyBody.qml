@@ -3,8 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "exchanges.mjs" as Exchanges
 
-// The reply on BMO's screen, cut into its text (commands copy themselves on a click) and the data it shows as
-// tables, bar charts and gauges (DataBlock). While it streams, a cursor follows the last words.
+// The reply on BMO's screen, cut into its text (commands copy themselves on a click; the mouse selects, ChatText) and
+// the data it shows as tables, bar charts and gauges (DataBlock). While it streams, a cursor follows the last words.
 Column {
     id: body
 
@@ -25,26 +25,29 @@ Column {
             required property int index
             readonly property var modelData: body.parts[index] ?? ({})
             width: body.width
-            Text {
+            ChatText {
                 id: replyText
+                objectName: "replyText"
                 width: parent.width
                 visible: part.modelData.kind === "text"
                 readonly property var r: Exchanges.richText(part.modelData.text ?? "")
-                textFormat: Text.RichText
+                textFormat: TextEdit.RichText
                 text: visible ? "<style>a { color: #ffcf7a; text-decoration: none; font-family: monospace; font-size: 15px; }</style>" + r.html + (body.streaming && part.index === body.parts.length - 1 ? " █" : "") : ""
-                onLinkActivated: link => body.copyRequested(r.codes[Number(link.slice(5))] ?? "")
+                codes: r.codes
+                whole: body.reply
+                // a click on a code copies it; a drag or a double click over it selects
+                TapHandler {
+                    onSingleTapped: point => {
+                        if (replyText.linkAt(point.position.x, point.position.y) && !replyText.selectedText)
+                            body.copyRequested(replyText.wholeAt(point.position.x, point.position.y));
+                    }
+                }
                 HoverHandler {
-                    cursorShape: replyText.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    cursorShape: replyText.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor
                 }
                 color: "#b9f5cf"
                 font.family: body.fontFamily
-                // VT323's "fi" ligature turns "firefox" into "ﬁrefox"
-                font.features: {
-                    "liga": 0
-                }
                 font.pixelSize: 23
-                wrapMode: Text.Wrap
-                lineHeight: 0.95
             }
             DataBlock {
                 width: parent.width

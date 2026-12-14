@@ -274,7 +274,7 @@ Item {
     // Its mouth comes as a sentence's does (speak)
     property var song: null
     property real songFrom: 0
-    // a click on him while he sings: the chat stops the song
+    // a click on him: the chat stops what he sings or says
     signal stopRequested
     // at: when the song's sound starts (ms since the epoch); s: the song as the daemon sends it
     function sing(at, s) {
@@ -676,8 +676,7 @@ Item {
 
     // A click: the button stays down a moment, his face answers for about a second
     function poke(id) {
-        if (singing())
-            stopRequested();
+        stopRequested();
         pressUntil = clock + 0.15;
         reaction = Poses.REACTIONS[id] || null;
         reactUntil = clock + (id === "body" ? 0.3 : 1.0);

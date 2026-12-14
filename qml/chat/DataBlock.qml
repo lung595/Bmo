@@ -3,7 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 // A table, a bar chart or gauges in a reply, drawn in BMO's green screen: his pixel font, green bars made of
-// blocks, the biggest bar and a gauge above 90 % in amber (exchanges.mjs blocks() reads them out of the reply's text)
+// blocks, the biggest bar and a gauge above 90 % in amber (exchanges.mjs blocks() reads them out of the reply's text).
+// A table's cells select with the mouse (ChatText); Copy with nothing selected takes the table, tab separated.
 Column {
     id: chart
 
@@ -175,6 +176,7 @@ Column {
         readonly property var head: chart.block.head ?? []
         readonly property var rows: chart.block.rows ?? []
         readonly property var align: chart.block.align ?? []
+        readonly property string tsv: [head].concat(rows).map(r => r.join("\t")).join("\n")
         // each column as wide as its longest text, the longest ones cut down first until the row fits; what is
         // left over is shared out
         readonly property var widths: {
@@ -206,24 +208,19 @@ Column {
                     y: 3
                     Repeater {
                         model: table.head.length
-                        Text {
+                        ChatText {
                             required property int index
+                            objectName: "cell"
+                            whole: table.tsv
                             width: table.widths[index] ?? 0
                             leftPadding: 6
                             rightPadding: 6
                             text: tableRow.index === 0 ? String(tableRow.modelData[index] ?? "").toUpperCase() : String(tableRow.modelData[index] ?? "")
-                            textFormat: Text.PlainText
-                            horizontalAlignment: table.align[index] === "right" ? Text.AlignRight : table.align[index] === "center" ? Text.AlignHCenter : Text.AlignLeft
+                            textFormat: TextEdit.PlainText
+                            horizontalAlignment: table.align[index] === "right" ? TextEdit.AlignRight : table.align[index] === "center" ? TextEdit.AlignHCenter : TextEdit.AlignLeft
                             color: tableRow.index === 0 ? chart.amber : chart.ink
                             font.family: chart.fontFamily
-                            font.features: {
-                                "liga": 0
-                            }
                             font.pixelSize: tableRow.index === 0 ? 17 : 19
-                            lineHeight: 0.9
-                            wrapMode: Text.Wrap
-                            maximumLineCount: 3
-                            elide: Text.ElideRight
                         }
                     }
                 }
