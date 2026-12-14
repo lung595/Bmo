@@ -118,6 +118,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- After the battery swap, BMO dances back on the music's beat right away. He no longer dances off the beat for up to 5 s and then snaps onto it.
 - A sentence the expressive voice fails to say (out of VRAM, a CUDA error, odd audio) is said by the light voice. The rest of the reply goes on, and the expressive voice stays in use.
 - A reply stopped while the expressive voice is still loading no longer holds up the next line: a fall's 'Ouch!' is said at once, not up to 40 s later.
 - When nobody answers a card in time (or the daemon goes away, or a notification gets neither Allow nor Deny), BMO no longer says 'you said no': the tool reports that nobody answered.
