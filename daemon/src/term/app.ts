@@ -35,7 +35,7 @@ import {
 } from './menus.ts';
 import { type Row, Screen } from './screen.ts';
 import { Stage } from './stage.ts';
-import { type Colors, type Line, type Role, type Style, seg, setLight } from './style.ts';
+import { type Colors, type Line, plain, type Role, type Style, seg, setLight } from './style.ts';
 
 export type Term = { input: NodeJS.ReadStream; output: NodeJS.WriteStream };
 export type Options = {
@@ -96,6 +96,7 @@ export class App {
   private sentHere = 0;
   private mine = false;
   private woke = false;
+  private started = false;
   private busy = false;
   private asks: Ask[] = [];
   private chosen: Choice | null = null;
@@ -170,6 +171,7 @@ export class App {
     // bracketed paste, and the kitty keyboard protocol's first level (Shift+Enter, Esc told from Alt)
     output.write('\x1b[?2004h\x1b[>1u');
     this.screen.start(this.probe.row, this.rows, this.cols);
+    this.started = true;
     output.on('resize', this.onResize);
     for (const sig of ['SIGTERM', 'SIGHUP'] as const) process.on(sig, this.onSignal);
     return new Promise((done) => {
@@ -603,7 +605,8 @@ export class App {
   }
 
   render() {
-    if (this.left) return;
+    // nothing is drawn while the terminal is still being asked what it can do
+    if (this.left || !this.started) return;
     clearTimeout(this.pending);
     this.pending = undefined;
     const l = this.layout();
@@ -651,8 +654,12 @@ export class App {
           : [];
     const right: Line =
       e && l.mode !== 'stacked' ? [seg(`${this.sel + 1}/${n}${e !== this.last ? ' · → now' : ''}`, S('quiet'))] : [];
-    const panel = panelLines(title, right, content, h.panel, panelW, this.back);
-    this.back = panel.back;
+    // a card waiting for an answer shows from its top when the panel is too short for all of it
+    const askTop = this.asks.length ? content.findIndex((x) => plain(x).startsWith('╭─ BMO asks')) : -1;
+    const most = content.length - (h.panel - 2);
+    const back = this.back === 0 && askTop >= 0 && askTop < most ? most - askTop : this.back;
+    const panel = panelLines(title, right, content, h.panel, panelW, back);
+    if (back === this.back) this.back = panel.back;
     const menu = this.menuView(panelW);
     if (menu) {
       const k = Math.min(menu.length, panel.lines.length);
