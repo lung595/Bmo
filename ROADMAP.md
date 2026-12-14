@@ -50,6 +50,7 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] Talk: hold Space in the open Island (or click the mic); whisper.cpp on the GPU writes it in the field.
 - [x] A voice dictionary: a word list given to whisper, replacements, and learning from your corrections.
 - [x] `heybmo "..."` from a terminal.
+- [x] `bmo` in a terminal: BMO animated in half blocks while he answers, and a small chat with him.
 - [x] Typing in the open Island; ↑ / ↓ walk back through what you asked.
 
 ## Tools and permissions

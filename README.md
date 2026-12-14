@@ -4,7 +4,7 @@
 
 **A little robot assistant in the Island of [Dux Modular Shell](https://github.com/duxlabs-dev/dux-shell) (DMS).**
 
-Call it with a key or `heybmo "..."`. It listens, thinks, answers and acts on your PC.
+Call it with a key, or from a terminal with `bmo "..."`. It listens, thinks, answers and acts on your PC.
 Anything risky waits for your yes.
 
 [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE)
@@ -50,7 +50,11 @@ npm install
 scripts/install-whisper.sh   # dictation: builds whisper.cpp with Vulkan, fetches its model (about 600 MB)
 scripts/install-voice.sh     # his voice: Piper in its own venv (about 210 MB); the voice is in the repo
 
-# 4. The terminal command (optional): heybmo "text" asks BMO from a shell
+# 4. The terminal commands (optional; Settings › System › Dependencies › Terminal command does the first one):
+# bmo "text" asks BMO, animated in the terminal; bmo alone is a small chat with him
+ln -s "$PWD/scripts/bmo" ~/.local/bin/bmo
+bmo --frames                 # draws his frames once (about 40 s; the first bmo does it on its own otherwise)
+# heybmo "text" asks him in plain text, for scripts
 ln -s "$PWD/scripts/heybmo" ~/.local/bin/heybmo
 ```
 

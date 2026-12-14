@@ -54,6 +54,8 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
   BMO is idle), and `heybmo-prefilled` in it records the driver's version: delete that file to fill it again.
 - `heybmo "texte"` talks to the daemon from a terminal; `heybmo --serve` runs it in the foreground;
   `heybmo --clear` erases the whole history.
+- `bmo "texte"` is the same with BMO animated inline; `bmo` alone is the terminal chat; `bmo --plain` prints plain
+  text; `bmo --frames` draws his frames into `~/.cache/heybmo/term` (a change to `qml/face` draws them again).
 - The daemon logs to `~/.local/state/heybmo/daemon.log`; the shell's log is under
   `$XDG_RUNTIME_DIR/quickshell/by-pid/<pid>/log.log` (or `qs log`).
 
