@@ -363,14 +363,23 @@ with the rate, a `chunk` per sentence, `done`), so another engine is one more wo
   (`BMO_EXPRESSIVE`): `venv/`, `hf/` (the weights), `ref.wav` (bmo.onnx's voice, M3's prompt), `fish/` and `rvc/`,
   symlinks into the voice lab for now. fish-speech 1.5's weights are CC-BY-NC-SA-4.0 (non-commercial): the
   installer will download them from Hugging Face and show the license, nothing of them is in the repo.
-- **Which one** (Settings › Voice engine): Light; Expressive when its files, a CUDA GPU and AC power are there;
-  Auto (the default) the same with enough free VRAM for the voice and a margin (4.5 GB for M3 and the hybrids, 3 GB
-  for fish-speech alone). It is picked when a worker starts; anything
+- **Which one** (Settings › Voice engine): Light; Expressive when its files, the GPU it was installed for and AC
+  power are there; Auto (the default) the same on a GPU quick enough (`AUTO_ON`: NVIDIA's) with enough free memory
+  for the voice and a margin (4.5 GB for M3 and the hybrids, 3 GB for fish-speech alone). It is picked when a worker
+  starts; anything
   missing, or an expressive worker that cannot start, gives the light voice silently.
 - **Load on use**: a worker starts when BMO shows with his voice on (the chat's `warm`), when Space is held, or
   at his first words, and stops after 10 minutes without a word (the expressive one frees about 4.4 GB of VRAM
   with M3 or a hybrid, 3 GB with fish-speech).
   It is swapped while he is quiet when the setting changes or the PC goes on battery.
+- **Which GPU**: the installer picks one (`voiceDevice`, `local/hardware.ts`): NVIDIA by CUDA, an AMD card by ROCm
+  (not an APU), Intel (Arc or the processor's own) by XPU, and installs torch 2.11 built for it (`TORCH`,
+  `install/steps.ts`; XPU needs Level Zero's loader, a system package: the `levelzero` item). It writes the GPU in
+  the voice's folder (`device`); the daemon reads it (`voiceDeviceNow`, a voice without it is CUDA's), checks that
+  GPU is still here and tells the worker (`BMO_VOICE_DEVICE`). Free memory (`freeMbOn`): nvidia-smi on CUDA, amdgpu's
+  sysfs on ROCm, half of the free RAM on Intel (its driver tells no free VRAM; the iGPU uses the RAM). On XPU and ROCm
+  the worker skips T3's CUDA graphs and torch.compile, and loads Chatterbox's checkpoints (saved on CUDA) to the CPU
+  first; CUDA's cache and its prefill are for CUDA only.
 
 - **When he speaks** (Settings › Voice): Off, Dictation (the reply to a dictated message, the default) or
   Always. The lines of gags and falls (in English, in a bubble) speak unless Off; they never cut a reply. As he

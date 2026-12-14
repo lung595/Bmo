@@ -45,7 +45,10 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
 - The expressive voice's knobs: `BMO_VOICE_EXPRESSIVE` (`hybrid-bmo`, `hybrid-fish`, `m3`, `fish`, `fast`; the daemon passes Settings' one), `BMO_VOICE_RVC=1` (RVC on M3's sentences), `BMO_VOICE_RETRIES` (2),
   `BMO_VOICE_BUDGET_S` (3 s per sentence before the light voice says it), `BMO_VOICE_IDLE_MS` (10 minutes), `TORCHINDUCTOR_CACHE_DIR`
   (`~/.cache/heybmo/inductor`, T3's compiled graphs: delete it after a torch update if the voice stays uncompiled).
-  The daemon gives the worker `CUDA_CACHE_PATH` (`~/.cache/heybmo/cuda`, up to 4 GiB): the GPU code CUDA's driver
+  `BMO_VOICE_DEVICE` (`cuda`, `xpu`, `rocm`): the GPU the worker runs on; the daemon gives the one the voice was
+  installed for (`device` in its folder). The tests fake each GPU (`voiceDeviceNow` and `freeMbOn` take a root
+  folder: `/proc`, `/sys` and `/dev` in a temp folder; `INTEL` and `AMD` in `daemon/test/install-fake.ts`).
+  On CUDA the daemon gives the worker `CUDA_CACHE_PATH` (`~/.cache/heybmo/cuda`, up to 4 GiB): the GPU code CUDA's driver
   prepares for M3 (~0.5 GB, ~15 s of a load). A load writes a third to half of it, so it is filled ahead
   (`daemon/src/install/prefill.ts`: `speech-expressive.py --load` until it stops growing, at the voice's install or once
   BMO is idle), and `heybmo-prefilled` in it records the driver's version: delete that file to fill it again.

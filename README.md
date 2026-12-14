@@ -35,7 +35,7 @@ Anything risky waits for your yes.
   server on your PC (Ollama, LM Studio…). `secret-tool` (libsecret) keeps the keys.
 - For dictation (optional): a Vulkan GPU driver and the tools to build whisper.cpp
   (Fedora: `sudo dnf install -y glslc vulkan-tools cmake gcc-c++ git`). BMO installs them himself if you let him.
-- For his voice (optional): nothing, BMO fetches his own copy of `uv`. The expressive voice needs a CUDA GPU.
+- For his voice (optional): nothing, BMO fetches his own copy of `uv`. The expressive voice needs a graphics card PyTorch runs on: NVIDIA (CUDA), Intel (XPU: Arc or the processor's own, with Level Zero's loader, which BMO installs) or an AMD card (ROCm).
 
 ## Install
 
