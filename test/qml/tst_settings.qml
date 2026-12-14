@@ -490,7 +490,7 @@ Item {
             // a filter chip: on, then off again (the search brings its row into view)
             wide.open("bar", "miniKinds");
             wait(400);
-            const shots = root.find(root.row(wide, "miniKinds"), i => i.toggle !== undefined && i.modelData === "screenshots");
+            const shots = root.find(root.row(wide, "miniKinds"), i => i.toggled !== undefined && i.modelData === "screenshots");
             verify(!shots.checked);
             mouseClick(shots);
             verify(service.data.miniKinds.includes("screenshots"));

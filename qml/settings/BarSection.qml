@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import qs.DCommon.Widgets
 import "../common"
 import "../mini/mini.mjs" as Mini
 
@@ -174,68 +173,14 @@ Column {
                 spacing: 8
                 Repeater {
                     model: Mini.KINDS
-                    // a filter chip (m3.material.io/components/chips): checked, the secondary container and a check
-                    Rectangle {
+                    FilterChip {
                         id: chip
                         required property string modelData
-                        readonly property bool checked: kinds.on.includes(modelData)
-                        function toggle() {
+                        label: Mini.KIND_NAMES[modelData]
+                        checked: kinds.on.includes(modelData)
+                        onToggled: {
                             const rest = kinds.on.filter(k => k !== chip.modelData);
-                            section.store.save("miniKinds", checked ? rest : rest.concat([chip.modelData]));
-                        }
-                        width: label.implicitWidth + (checked ? 8 + M3E.size.chipIcon + 8 + 16 : 32)
-                        height: M3E.size.chip
-                        radius: M3E.shape.small
-                        color: checked ? M3E.color.secondaryContainer : "transparent"
-                        border.width: checked ? 0 : 1
-                        border.color: M3E.color.outlineVariant
-                        activeFocusOnTab: true
-                        Keys.onSpacePressed: toggle()
-                        Accessible.role: Accessible.CheckBox
-                        Accessible.name: Mini.KIND_NAMES[modelData]
-                        Accessible.checked: checked
-                        // the state layer
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: parent.radius
-                            color: chip.checked ? M3E.color.onSecondaryContainer : M3E.color.onSurfaceVariant
-                            opacity: area.pressed ? M3E.state.pressed : chip.activeFocus ? M3E.state.focus : area.containsMouse ? M3E.state.hover : 0
-                        }
-                        Row {
-                            x: chip.checked ? 8 : 16
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 8
-                            DIcon {
-                                anchors.verticalCenter: parent.verticalCenter
-                                visible: chip.checked
-                                name: "check"
-                                size: M3E.size.chipIcon
-                                color: M3E.color.onSecondaryContainer
-                            }
-                            M3Text {
-                                id: label
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: Mini.KIND_NAMES[chip.modelData]
-                                role: M3E.type.labelLarge
-                                color: chip.checked ? M3E.color.onSecondaryContainer : M3E.color.onSurfaceVariant
-                            }
-                        }
-                        Rectangle {
-                            readonly property real out: M3E.state.focusRingOffset + M3E.state.focusRing
-                            anchors.fill: parent
-                            anchors.margins: -out
-                            radius: chip.radius + out
-                            color: "transparent"
-                            border.width: M3E.state.focusRing
-                            border.color: M3E.color.secondary
-                            visible: chip.activeFocus
-                        }
-                        MouseArea {
-                            id: area
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: chip.toggle()
+                            section.store.save("miniKinds", chip.checked ? rest : rest.concat([chip.modelData]));
                         }
                     }
                 }
