@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { MOVE_NAMES } from '../../qml/face/dance.mjs';
 import { ACT_LENGTHS, KEY_MOVES } from '../../qml/face/moves.mjs';
+import { grabInit } from '../../qml/face/realism.mjs';
 import { sweaterLift } from '../../qml/face/swap.mjs';
 import { decodePng, diffShare, type Image } from './png.ts';
 import { type Size, scan, sweeps } from './sweep-box.ts';
@@ -36,9 +37,21 @@ export const CUT = 0.75;
 const STEADY = ['turn', 'turn-arms', 'turn-comic', 'tilt'];
 
 // cuts: the scenes' own, [from, to] in seconds
-type Run = { name: string; props?: object; calls?: unknown[][]; frames: object[]; cuts?: number[][] };
+// at: a steady run's frame at any place between two of its frames (a step is looked at again at finer ones)
+type Run = {
+  name: string;
+  props?: object;
+  calls?: unknown[][];
+  frames: object[];
+  cuts?: number[][];
+  at?: (i: number) => object;
+};
+const steady = (n: number, at: (i: number) => object) => ({ at, frames: Array.from({ length: n }, (_, i) => at(i)) });
 const times = (len: number, f: (x: number) => object) =>
   Array.from({ length: Math.round(len * FPS) + 1 }, (_, i) => f(i / FPS));
+// turned by a hand, stills with no clock: his feet have come round with him, as they do under a real drag
+// (realism.mjs's grabStep), or his box would be twisted over feet left where they stood
+const turned = (yaw: number) => ({ yawOff: yaw, grabS: { ...grabInit(), fy: [yaw, yaw] } });
 const act = (name: string, len: number, cuts?: number[][]): Run => ({
   name: 'act-' + name,
   // taken off, he wears none after (the Wardrobe says so as the scene starts)
@@ -52,7 +65,7 @@ const ALL: Run[] = [
   // a full turn, his idle still
   {
     name: 'turn',
-    frames: Array.from({ length: 145 }, (_, i) => ({ t: 0.5, clock: 0.5, yawOff: (i / 144) * 2 * Math.PI })),
+    ...steady(145, (i) => ({ t: 0.5, clock: 0.5, ...turned((i / 144) * 2 * Math.PI) })),
   },
   // the same with his arms straight out to his sides: the sleeves come out of his sides, their cuffs turn with them
   {
@@ -68,21 +81,21 @@ const ALL: Run[] = [
         ],
       ],
     ],
-    frames: Array.from({ length: 145 }, (_, i) => ({ t: 1.5, clock: 1.5, yawOff: (i / 144) * 2 * Math.PI })),
+    ...steady(145, (i) => ({ t: 1.5, clock: 1.5, ...turned((i / 144) * 2 * Math.PI) })),
   },
   // the same in Spider-Verse: the halftone and the colour plates on the wool
   {
     name: 'turn-comic',
     props: { comic: true },
-    frames: Array.from({ length: 73 }, (_, i) => ({ t: 0.5, clock: 0.5, yawOff: (i / 72) * 2 * Math.PI })),
+    ...steady(73, (i) => ({ t: 0.5, clock: 0.5, ...turned((i / 72) * 2 * Math.PI) })),
   },
   // a slow look round, from below and above too
   {
     name: 'tilt',
-    frames: Array.from({ length: 73 }, (_, i) => ({
+    ...steady(73, (i) => ({
       t: 0.5,
       clock: 0.5,
-      yawOff: (i / 72) * 2 * Math.PI,
+      ...turned((i / 72) * 2 * Math.PI),
       pitchOff: 0.35 * Math.sin((i / 72) * 2 * Math.PI),
     })),
   },
@@ -207,6 +220,41 @@ export function jumps(series: number[], floor: number, k: number): number[] {
   });
 }
 
+// frame i to i + 1 of a steady run, drawn again in FINE steps: true when the wool's count goes at once, that is when
+// two levels fit the fine counts better than a slope does (the count itself wobbles by some tens of pixels from a
+// frame to the next, with its dots and its edges, so one fine step alone tells nothing)
+const FINE = 8;
+const sse = (ys: number[]) => {
+  const m = ys.reduce((a, y) => a + y, 0) / (ys.length || 1);
+  return ys.reduce((a, y) => a + (y - m) ** 2, 0);
+};
+export function goesAtOnce(w: number[]): boolean {
+  const n = w.length,
+    mx = (n - 1) / 2,
+    my = w.reduce((a, y) => a + y, 0) / n,
+    slope = w.reduce((a, y, k) => a + (k - mx) * (y - my), 0) / w.reduce((a, _, k) => a + (k - mx) ** 2, 0),
+    line = w.reduce((a, y, k) => a + (y - my - slope * (k - mx)) ** 2, 0);
+  let step = Infinity;
+  for (let c = 1; c < n; c++) step = Math.min(step, sse(w.slice(0, c)) + sse(w.slice(c)));
+  return step < line;
+}
+async function atOnce(run: Run, i: number): Promise<boolean> {
+  const at = run.at;
+  if (!at) return true;
+  const fine = {
+    ...run,
+    name: `${run.name}-fine-${i}`,
+    frames: Array.from({ length: FINE + 1 }, (_, k) => at(i + k / FINE)),
+  };
+  await draw(fine, false);
+  const dir = join(OUT, fine.name);
+  const w = readdirSync(dir)
+    .filter((f) => f.endsWith('.png'))
+    .sort()
+    .map((f) => sweaterPixels(decodePng(readFileSync(join(dir, f)))));
+  return goesAtOnce(w);
+}
+
 async function main() {
   mkdirSync(OUT, { recursive: true });
   const runs = ALL.filter((r) => !ONLY || ONLY.includes(r.name));
@@ -261,8 +309,10 @@ async function main() {
         const around = extra.slice(Math.max(0, i - 6), i).concat(extra.slice(i + 1, i + 7));
         if (v > Math.max(0.012, 3 * median(around)) && diff[i] > 2.5 * plain[i]) flagged.add(i);
       });
-      // a steady turn: any step in the sweater's pixels (a piece showing or going at once)
-      if (STEADY.includes(run.name)) for (const i of jumps(wool, median(wool) * 0.008, 4)) flagged.add(i);
+      // a steady turn: any step in the sweater's pixels (a piece showing or going at once). A step spread over finer
+      // steps is wool coming round his edge fast, not a piece popping (sweep-limbs.ts looks again the same way)
+      if (STEADY.includes(run.name))
+        for (const i of jumps(wool, median(wool) * 0.008, 4)) if (await atOnce(run, i)) flagged.add(i);
     }
     (traced.get(run.name) ?? []).forEach((f, i) => {
       const what = wrong(f);

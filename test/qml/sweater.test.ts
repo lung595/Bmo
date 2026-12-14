@@ -10,7 +10,7 @@ import { KEY_MOVES } from '../../qml/face/moves.mjs';
 import { frame } from '../../qml/face/projection.mjs';
 import { SWAP_LENGTH, sweaterLift } from '../../qml/face/swap.mjs';
 import { putOn, sleeveFaults, sleeveGeo, takeOff, wardrobe, winterOf, winterSeason } from '../../qml/face/sweater.mjs';
-import { CUT, jumps, sweaterPixels, wrong } from '../render/sweater-sweep.ts';
+import { CUT, goesAtOnce, jumps, sweaterPixels, wrong } from '../render/sweater-sweep.ts';
 import { actOf, facePose } from '../render/sweep-box.ts';
 
 test('he wears it from December 1 to the end of February', () => {
@@ -119,6 +119,13 @@ test("the sweep lists a step far above the steps round it, and counts the wool's
     data: Uint8Array.from([200, 30, 20, 255, 30, 130, 20, 255, 99, 200, 170, 255, 200, 30, 20, 0]),
   };
   assert.equal(sweaterPixels(img as any), 2);
+});
+
+test('a step of the wool looked at again at finer steps: a piece popping goes at once, wool coming round an edge does not', () => {
+  // (counts of the turn's own fine frames, wobble and all, then the same change in one fine step)
+  assert.equal(goesAtOnce([13229, 13299, 13247, 13283, 13298, 13285, 13322, 13333, 13360]), false);
+  assert.equal(goesAtOnce([15171, 15176, 15150, 15128, 15076, 15087, 15061, 15037, 15050]), false);
+  assert.equal(goesAtOnce([13229, 13259, 13217, 13243, 13370, 13345, 13382, 13343, 13360]), true);
 });
 
 test('all the way round with his arms out, his sleeves come out of his sides and his hands out of their cuffs', () => {
