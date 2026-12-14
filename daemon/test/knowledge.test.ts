@@ -58,7 +58,10 @@ test('the profile: the facts BMO needs without a tool, short, home as ~, no seri
 
 test('the files are written when what they say changes, and read back cut to size', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-know-'));
+  // a temp file left over from a crash, readable by all: the profile is private all the same
+  await writeFile(join(dir, 'pc.md.tmp'), 'old', { mode: 0o644 });
   const short = await refreshProfile(fake, dir);
+  for (const f of ['pc.md', 'pc-detail.md']) assert.equal((await stat(join(dir, f))).mode & 0o777, 0o600, f);
   const first = (await stat(join(dir, 'pc.md'))).mtimeMs;
   await new Promise((r) => setTimeout(r, 20));
   await refreshProfile(fake, dir);

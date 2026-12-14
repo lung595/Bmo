@@ -6,7 +6,7 @@
 // targets, the dms_ipc tool reads one. prefs.md holds the memories the user accepted on a card (bmo-pc's memory tool).
 // Never a secret: no password, key or serial number, and home is ~.
 import { readFileSync } from 'node:fs';
-import { mkdir, readdir, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { cpus, homedir, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { readGuides } from '../../shared/guides.ts';
@@ -103,7 +103,9 @@ export async function refreshProfile(r: Run = run, dir = knowledgeDir()): Promis
     ['pc-detail.md', detail],
   ]) {
     if ((await read(join(dir, name))) === text) continue;
-    await writeFile(join(dir, `${name}.tmp`), text);
+    // private (paired devices, a sound card's serial): a leftover temp file would keep its old mode
+    await rm(join(dir, `${name}.tmp`), { force: true });
+    await writeFile(join(dir, `${name}.tmp`), text, { mode: 0o600 });
     await rename(join(dir, `${name}.tmp`), join(dir, name));
   }
   return short;
