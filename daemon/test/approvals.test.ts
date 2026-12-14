@@ -32,7 +32,13 @@ test('a tool asks, the Island sees it and answers', async () => {
   await new Promise((r) => d.stderr!.once('data', r));
   try {
     process.env.XDG_RUNTIME_DIR = dir;
-    const { askIsland } = await import('../../mcp/src/island.ts');
+    const { openIsland } = await import('../../mcp/src/island.ts');
+    const askIsland = async (title: string, detail: string, ms?: number) => {
+      const io = (await openIsland({ title, detail }, ms))!;
+      const yes = await io.ask();
+      io.close();
+      return yes;
+    };
     const island = createConnection(join(dir, 'heybmo.sock')).on('error', () => {});
     const seen: any[] = [];
     createInterface({ input: island }).on('line', (l) => {
@@ -50,15 +56,15 @@ test('a tool asks, the Island sees it and answers', async () => {
       'ipc call heybmo show',
       'ipc call heybmo show',
     ]);
-    // nobody answers: no after the wait
+    // nobody answers: null after the wait, not a no
     island.destroy();
-    assert.equal(await askIsland('x', 'y', 300), false);
+    assert.equal(await askIsland('x', 'y', 300), null);
   } finally {
     d.kill();
     await new Promise((r) => d.once('exit', r));
   }
   // no daemon: null, so the caller falls back to a notification
-  assert.equal(await (await import('../../mcp/src/island.ts')).askIsland('x', 'y', 300), null);
+  assert.equal(await (await import('../../mcp/src/island.ts')).openIsland({ title: 'x', detail: 'y' }, 300), null);
 });
 
 test('a failed call BMO makes again in the same turn with success reads fixed; another failed call stays failed', () => {

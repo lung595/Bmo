@@ -12,7 +12,7 @@ import type { ProviderId, ServerEvent } from '../../../shared/protocol.ts';
 import { check, DEFAULT_COMBO, niri, setCombo, state as shortcutState } from '../../../shared/shortcut.ts';
 import { socketPath } from '../../../shared/socket.ts';
 import { confirm, tell } from '../island.ts';
-import { run, text } from '../run.ts';
+import { refusal, run, text } from '../run.ts';
 
 // many: a list (the notifications he reacts to), its values comma-separated
 type Setting = {
@@ -85,8 +85,8 @@ async function setKeys(one: Setting, value: string) {
   if (c.clash) return text(`niri already uses ${value}: ${c.clash.action} (${c.clash.file}). Choose another.`, true);
   if (one.value === value) return text(`Shortcut is already ${value}.`);
   const also = c.apps.length ? `\n${value} is also ${c.apps.join(', ')}: there, it would open BMO instead.` : '';
-  if (!(await confirm('Bmo wants to change a setting', `Shortcut: ${one.value} → ${value}${also}`)))
-    return text('Denied by the user.', true);
+  const yes = await confirm('Bmo wants to change a setting', `Shortcut: ${one.value} → ${value}${also}`);
+  if (!yes) return refusal(yes);
   const error = await setCombo(value, n);
   if (error) return text(error, true);
   const s = await shortcutState(n);
@@ -140,13 +140,11 @@ export function registerSettings(s: McpServer): void {
           true,
         );
       if (one.value === value) return text(`${one.label} is already ${named(one, value)}.`);
-      if (
-        !(await confirm(
-          'Bmo wants to change a setting',
-          `${one.label}: ${named(one, one.value)} → ${named(one, value)}`,
-        ))
-      )
-        return text('Denied by the user.', true);
+      const yes = await confirm(
+        'Bmo wants to change a setting',
+        `${one.label}: ${named(one, one.value)} → ${named(one, value)}`,
+      );
+      if (!yes) return refusal(yes);
       if (key === 'model') {
         const i = value.indexOf('/');
         const provider = value.slice(0, i) as ProviderId;

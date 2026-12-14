@@ -7,7 +7,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { knowledgeDir } from '../../../shared/skills.ts';
 import { confirm } from '../island.ts';
-import { refused, text } from '../run.ts';
+import { refusal, text } from '../run.ts';
 import { maskSecrets } from '../safety/mask.ts';
 
 const prefsFile = () => join(knowledgeDir(), 'prefs.md');
@@ -29,7 +29,8 @@ export function registerMemory(s: McpServer): void {
       if (action === 'remember') {
         if (maskSecrets(line) !== line) return text('Not kept: it looks like a secret.', true);
         if ((await lines()).some((l) => l.replace(/^- /, '') === line)) return text('Already remembered.');
-        if (!(await confirm('Bmo wants to remember this', line, 'memory'))) return refused;
+        const yes = await confirm('Bmo wants to remember this', line, 'memory');
+        if (!yes) return refusal(yes);
         await mkdir(knowledgeDir(), { recursive: true });
         await appendFile(prefsFile(), `- ${line}\n`);
         return text('Kept: it is in your prompt from the next conversation.');
@@ -37,7 +38,8 @@ export function registerMemory(s: McpServer): void {
       const all = await lines();
       const rest = all.filter((l) => l.replace(/^- /, '') !== line);
       if (rest.length === all.length) return text(`No such line. The lines are:\n${all.join('\n') || '(none)'}`, true);
-      if (!(await confirm('Bmo wants to forget this', line, 'memory'))) return refused;
+      const yes = await confirm('Bmo wants to forget this', line, 'memory');
+      if (!yes) return refusal(yes);
       await writeFile(`${prefsFile()}.tmp`, rest.map((l) => `${l}\n`).join(''));
       await rename(`${prefsFile()}.tmp`, prefsFile());
       return text('Forgotten.');

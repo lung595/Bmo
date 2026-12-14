@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { failureOf, readGuides, timerFree } from '../../../shared/guides.ts';
 import { loadTrust } from '../../../shared/trust.ts';
 import { gate } from '../island.ts';
-import { ok, refused, stream, text } from '../run.ts';
+import { ok, refusal, stream, text } from '../run.ts';
 import { decideRead, decideShell, decideWrite } from '../safety/gate.ts';
 
 const HOME = homedir();
@@ -66,7 +66,7 @@ export function registerShell(s: McpServer): void {
         { title, detail: command, why: shownWhy, admin, kind: 'shell', rule: d.rule },
         auto,
       );
-      if (!yes) return refused;
+      if (!yes) return refusal(yes);
       const held = ipc && io ? { ...io, done: () => {} } : io;
       // pkexec runs bash as root in the same folder: the command goes as an argument, never pasted into a string
       const r = admin
@@ -99,7 +99,7 @@ export function registerShell(s: McpServer): void {
         { title: d.auto ? 'Bmo read a file' : 'Bmo wants to read a file', detail: p, kind: 'read' },
         d.auto,
       );
-      if (!yes) return refused;
+      if (!yes) return refusal(yes);
       return head(p).then(
         (t) => {
           io?.done(0);
@@ -131,7 +131,7 @@ export function registerShell(s: McpServer): void {
         },
         d.auto,
       );
-      if (!yes) return refused;
+      if (!yes) return refusal(yes);
       return mkdir(dirname(p), { recursive: true })
         .then(() => writeFile(p, content))
         .then(

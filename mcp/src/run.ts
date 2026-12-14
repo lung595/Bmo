@@ -102,3 +102,9 @@ export const text = (raw: string, isError = false, tail = false) => {
 };
 export const ok = (r: Run) => text(r.out || (r.code === 0 ? 'ok' : 'failed'), r.code !== 0, true);
 export const refused = text('Denied by the user.', true);
+// the card had no answer: the user did not say no
+export const unanswered = text(
+  'Nobody answered the card in time: nothing was done. Do not say the user refused; ask again if it still matters.',
+  true,
+);
+export const refusal = (yes: boolean | null) => (yes === null ? unanswered : refused);

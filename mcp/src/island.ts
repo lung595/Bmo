@@ -1,14 +1,14 @@
 // The tools' line to BMO's daemon, and through it to the chat in the Island: ask the human first, stream a
 // command's output, learn that the user kept a control's value, show a card. Every risky tool asks, whichever
 // AI called it: a card in the Island through the daemon, or a desktop notification with Allow and Deny when
-// the daemon does not run. No answer in 2 minutes is a no.
+// the daemon does not run. No answer in 2 minutes (or the daemon going away) is null, not a no: nobody saw it.
 import { randomBytes } from 'node:crypto';
 import { createConnection } from 'node:net';
 import { createInterface } from 'node:readline';
 import type { ClientMessage } from '../../shared/protocol.ts';
 import { socketPath } from '../../shared/socket.ts';
 import { type Category, loadTrust } from '../../shared/trust.ts';
-import { ok, type Run, refused, run, text } from './run.ts';
+import { ok, type Run, refusal, run, text } from './run.ts';
 import { maskSecrets } from './safety/mask.ts';
 
 const SOCK = socketPath();
@@ -17,7 +17,8 @@ const SOCK = socketPath();
 // may always allow), or say it runs without a card; then stream what it prints; the Island's Stop comes back here.
 // null: no daemon runs.
 export type Island = {
-  ask(): Promise<boolean>;
+  // null: no answer in time, or the daemon went away
+  ask(): Promise<boolean | null>;
   // runs without a card (allowed by the trust level or the always-allowed list): the chat still shows its row
   run(): void;
   out(t: string): void;
@@ -33,16 +34,16 @@ export function openIsland(
   return new Promise((res) => {
     const id = randomBytes(6).toString('hex');
     const c = createConnection(SOCK);
-    let answer: ((yes: boolean) => void) | null = null,
+    let answer: ((yes: boolean | null) => void) | null = null,
       stop = () => {};
     const say = (o: object) => {
       if (!c.destroyed) c.write(JSON.stringify({ ...o, id }) + '\n');
     };
     c.once('error', () => {
       res(null);
-      answer?.(false);
+      answer?.(null);
     });
-    c.once('close', () => answer?.(false)); // the daemon went away: no
+    c.once('close', () => answer?.(null)); // the daemon went away: nobody answered
     createInterface({ input: c })
       .on('error', () => {})
       .on('line', (l) => {
@@ -73,7 +74,7 @@ export function openIsland(
           new Promise((r) => {
             const t = setTimeout(() => {
               answer = null;
-              r(false);
+              r(null);
             }, ms);
             answer = (y) => {
               clearTimeout(t);
@@ -95,18 +96,16 @@ export function openIsland(
     );
   });
 }
-export async function askIsland(title: string, detail: string, ms = 120000, kind = ''): Promise<boolean | null> {
-  const io = await openIsland({ title, detail, kind }, ms);
-  if (!io) return null;
-  const yes = await io.ask();
-  io.close();
-  return yes;
-}
-export async function confirm(title: string, detail: string, kind = ''): Promise<boolean> {
+// null: nobody answered (the card's 2 minutes, the daemon gone, the notification neither allowed nor denied)
+export async function confirm(title: string, detail: string, kind = ''): Promise<boolean | null> {
   if (process.env.BMO_CONFIRM === 'yes') return true; // tests only
   if (process.env.BMO_CONFIRM === 'no') return false;
-  const island = await askIsland(title, detail, 120000, kind);
-  if (island !== null) return island;
+  const io = await openIsland({ title, detail, kind });
+  if (io) {
+    const yes = await io.ask();
+    io.close();
+    return yes;
+  }
   const r = await run(
     'notify-send',
     [
@@ -124,14 +123,16 @@ export async function confirm(title: string, detail: string, kind = ''): Promise
     ],
     { timeout: 65000 },
   );
-  return r.out.split('\n').pop() === 'yes';
+  const said = r.out.split('\n').pop();
+  return said === 'yes' ? true : said === 'no' ? false : null;
 }
 
-// A card and the user's answer (true: go on, with the Island to stream to if any), or no card: the row only
+// A card and the user's answer (true: go on, with the Island to stream to if any; null: nobody answered), or no
+// card: the row only
 export async function gate(
   card: { title: string; detail: string; why?: string; admin?: boolean; kind: string; rule?: string },
   auto: boolean,
-): Promise<{ yes: boolean; io: Island | null }> {
+): Promise<{ yes: boolean | null; io: Island | null }> {
   if (auto) {
     const io = await openIsland(card);
     io?.run();
@@ -140,9 +141,10 @@ export async function gate(
   if (process.env.BMO_CONFIRM) return { yes: await confirm(card.title, card.detail, card.kind), io: null };
   const io = await openIsland(card);
   if (!io) return { yes: await confirm(card.title, card.detail, card.kind), io: null };
-  if (await io.ask()) return { yes: true, io };
+  const yes = await io.ask();
+  if (yes) return { yes, io };
   io.close();
-  return { yes: false, io: null };
+  return { yes, io: null };
 }
 
 // What a tool hands back to the model: text (masked by text()), or a picture with its words
@@ -187,7 +189,7 @@ export async function withAccess(
     { title: auto ? card.ran : card.ask, detail: maskSecrets(card.detail), kind: cat },
     auto,
   );
-  if (!yes) return refused;
+  if (!yes) return refusal(yes);
   const r = await act();
   if (r.out) io?.out(maskSecrets(r.out));
   io?.done(r.code);

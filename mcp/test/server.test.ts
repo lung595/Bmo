@@ -189,6 +189,29 @@ test('Wi-Fi off and disconnect ask first: a no leaves the network alone', async 
   }
 });
 
+test('no answer is not a no: a daemon gone mid-card, a notification nobody clicked', async () => {
+  // no daemon: notify-send's fake prints neither yes nor no
+  const { c, dir } = await stdioDesk('');
+  try {
+    const r: any = await c.callTool({ name: 'wifi', arguments: { action: 'off' } });
+    assert.equal(r.isError, true);
+    assert.match(textOf(r), /^Nobody answered the card in time/);
+    // a daemon that goes away while the card waits
+    const srv = createServer((s) => {
+      s.on('error', () => {});
+      createInterface({ input: s }).on('line', (l) => JSON.parse(l).type === 'ask' && s.destroy());
+    }).listen(join(dir, 'heybmo.sock'));
+    try {
+      const sh = await c.callTool({ name: 'run_shell', arguments: { command: 'touch nothing', why: 'test' } });
+      assert.match(textOf(sh), /^Nobody answered the card in time/);
+    } finally {
+      srv.close();
+    }
+  } finally {
+    await c.close();
+  }
+});
+
 test('stdio: approved shell and file round trip', async () => {
   const c = await stdioClient('yes');
   try {

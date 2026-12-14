@@ -5,7 +5,7 @@
 import { spawn } from 'node:child_process';
 import { loadTrust } from '../../../shared/trust.ts';
 import { type Answer, accessOff, gate, tell } from '../island.ts';
-import { refused, run, text } from '../run.ts';
+import { refusal, run, text } from '../run.ts';
 import { feishinRemote, openFeishin, playFeishin, searchFeishin } from './feishin.ts';
 import { type Item, type Kind, localLibrary, musicDir, rank } from './find.ts';
 
@@ -192,7 +192,7 @@ export async function playMusic(a: Ask): Promise<Answer> {
     { title: access === 'allowed' ? `Play ${what}` : `Play ${what}?`, detail: f.items[0].id || what, kind: 'music' },
     access === 'allowed',
   );
-  if (!yes) return refused;
+  if (!yes) return refusal(yes);
   const err = await f.play();
   io?.done(err ? 1 : 0, err || undefined);
   return err ? text(err, true) : text(`Playing ${what}.${others}`);

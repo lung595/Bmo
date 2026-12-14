@@ -23,7 +23,7 @@ import {
 } from '../../../shared/guides.ts';
 import { loadTrust } from '../../../shared/trust.ts';
 import { gate, type Island } from '../island.ts';
-import { refused, run, stream, text } from '../run.ts';
+import { refusal, run, stream, text } from '../run.ts';
 import { decideShell } from '../safety/gate.ts';
 import { maskSecrets } from '../safety/mask.ts';
 
@@ -112,7 +112,7 @@ async function install(id: string, why: string): Promise<ReturnType<typeof text>
     { title: 'Bmo wants to install a DMS plugin', detail: `dms plugins install ${id}`, why, kind: 'shell' },
     false,
   );
-  if (!yes) return refused;
+  if (!yes) return refusal(yes);
   const held: Island | null = io && { ...io, done: () => {} };
   const r = await stream('dms', ['plugins', 'install', id], HOME, held, 180000);
   // dms says its errors on a FATAL line, sometimes with exit 0
@@ -197,7 +197,7 @@ export function registerDms(s: McpServer): void {
         },
         auto,
       );
-      if (!yes) return refused;
+      if (!yes) return refusal(yes);
       // the row ends once the answer is judged and the state read back
       const held: Island | null = io && { ...io, done: () => {} };
       const r = await stream('dms', argvOf(target, fn, c.argv), HOME, held, 15000);

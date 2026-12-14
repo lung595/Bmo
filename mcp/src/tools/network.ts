@@ -2,7 +2,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { change, confirm, tell } from '../island.ts';
-import { ok, refused, run, text } from '../run.ts';
+import { ok, refusal, run, text } from '../run.ts';
 
 export function registerNetwork(s: McpServer): void {
   s.registerTool(
@@ -43,13 +43,11 @@ export function registerNetwork(s: McpServer): void {
         }
         return ok(r);
       }
-      if (
-        !(await confirm(
-          action === 'off' ? 'Bmo wants to turn Wi-Fi off' : 'Bmo wants to disconnect Wi-Fi',
-          'This can cut Bmo off until it is back.',
-        ))
-      )
-        return refused;
+      const yes = await confirm(
+        action === 'off' ? 'Bmo wants to turn Wi-Fi off' : 'Bmo wants to disconnect Wi-Fi',
+        'This can cut Bmo off until it is back.',
+      );
+      if (!yes) return refusal(yes);
       if (action === 'off') return change('wifi', () => run('nmcli', ['radio', 'wifi', 'off']));
       const dev = (await run('nmcli', ['-t', '-f', 'DEVICE,TYPE,STATE', 'device'])).out
         .split('\n')
