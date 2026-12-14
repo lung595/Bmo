@@ -9,7 +9,7 @@
 import { D, H, LEG, W } from "./dimensions.mjs";
 import { mix3, n3 } from "./geometry.mjs";
 import { EASE, idleArm, legK, lowest, smooth, step, track } from "./motion.mjs";
-import { MOODS, tracksOf as plainTracks } from "./poses.mjs";
+import { keysOf, MOODS, tracksOf as plainTracks } from "./poses.mjs";
 import { bodyXf } from "./projection.mjs";
 import { HOME } from "./swap.mjs";
 
@@ -79,13 +79,7 @@ const EXTRA = { dip: [-0.05, 0.16], sway: [-0.45, 0.45], fwd: [-0.45, 0.45], hop
 export function tracksOf(keys, own) {
     const K = plainTracks(keys, own);
     if (!K) return null;
-    const ks = [];
-    let last = -1;
-    for (const k of own ? keys : keys.slice(0, 24))
-        if (k && typeof k.t === "number" && k.t >= 0 && k.t > last && (own || k.t <= 8)) {
-            ks.push(k);
-            last = k.t;
-        }
+    const ks = keysOf(keys, own);
     for (const c in EXTRA) {
         const pts = ks.filter((k) => Number.isFinite(k[c])).map((k) => [k.t, clamp(k[c], EXTRA[c][0], EXTRA[c][1])]);
         if (pts.length) K[c] = (pts[0][0] > 0 ? [[0, 0]] : []).concat(pts, [[K.len, 0]]);

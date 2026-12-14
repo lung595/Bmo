@@ -150,8 +150,7 @@ export function talk(o, t) {
 // Keys to tracks for track(), checked again here: a bad message never breaks the drawing.
 // At most 24 keys, t finite, increasing and at most 8 s, values clamped; null when none is left. own: his own
 // moves (a named move done several times in a row), longer and turning further than a message may ask
-export function tracksOf(keys, own) {
-    if (!Array.isArray(keys)) return null;
+export function keysOf(keys, own) {
     const ks = [];
     let last = -1;
     for (const k of own ? keys : keys.slice(0, 24))
@@ -159,8 +158,13 @@ export function tracksOf(keys, own) {
             ks.push(k);
             last = k.t;
         }
+    return ks;
+}
+export function tracksOf(keys, own) {
+    if (!Array.isArray(keys)) return null;
+    const ks = keysOf(keys, own);
     if (!ks.length) return null;
-    const len = last + 0.5,
+    const len = ks[ks.length - 1].t + 0.5,
         tr = { len: len, mood: [[0, ""]].concat(ks.filter((k) => MOODS[k.mood]).map((k) => [k.t, k.mood])) };
     for (const c in KEY_RANGES) {
         const r = own && KEY_RANGES[c][1] > 12 ? [-Infinity, Infinity] : KEY_RANGES[c],
