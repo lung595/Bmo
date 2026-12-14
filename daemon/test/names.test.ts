@@ -70,7 +70,10 @@ test('the daemon is called bmo and installs its entries; the MCP server is bmo-p
     assert.equal(readFileSync(`/proc/${d.pid}/cmdline`, 'utf8').replace(/\0+$/, ''), 'bmo');
     // the title leaves the environment whole: what stops the user's daemon (and never a test's) reads HOME there
     assert.ok(readFileSync(`/proc/${d.pid}/environ`, 'utf8').split('\0').includes(`HOME=${d.dir}`));
-    assert.equal(readFileSync(join(d.dir, 'data/applications/bmo-brain.desktop'), 'utf8'), desktopEntry('bmo-brain'));
+    // the entries are written once the socket listens: give a loaded machine a moment
+    const entry = join(d.dir, 'data/applications/bmo-brain.desktop');
+    for (let i = 0; i < 100 && !existsSync(entry); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(readFileSync(entry, 'utf8'), desktopEntry('bmo-brain'));
   } finally {
     await d.stop();
   }
