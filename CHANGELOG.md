@@ -111,6 +111,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- A Voice engine or Expressive voice picked in Settings while BMO speaks now takes effect at his next words. Before, the old voice stayed until he had been quiet for 10 minutes.
+- Pulling a local AI model from a Hugging Face repo whose file is named "...gguf" or "..gguf" is now refused. Before, it could delete the whole local AI folder or every downloaded model.
+- Approvals: "Always allow" is no longer offered for programs that run a command they are given (strace, ssh, socat, nc, make, vim/nvim, tar, rsync, gdb, parallel, docker/podman run and exec...). Rules already saved for them are dropped on load.
+- Chat: a quick command that only looked and then handed the message to the model (for example "ouvre musique" with two apps that fit) no longer counts as touching the PC. If that brain fails, failover still tries the next brain, and the claude session is kept.
+- Voice: pressing Space again before the last recorder has quit no longer mixes the two dictations' audio or level warnings.
+- Island: closing it during a reply now stops claude and bmo-pc when the reply ends, instead of at the daemon's idle quit.
+- Reminders waiting for Sands (reminders.json) are now saved as 0600, like the other files that hold your words.
+- A shell command that leaves an app running in the background (firefox &, xdg-open, setsid) now gets its answer as soon as bash ends. Before, it waited up to 10 minutes, or forever. Stop now also ends a program that ignores SIGTERM.
+- Opening an app answers at once. Before, it waited 15 s or until the app was closed, and the app could die when the wait ended.
+- A glob like ~/.bash_histor[]y] or ~/.ss[!]x]/* now asks before it runs. Before, it could read a private file without a card.
+- A versioned interpreter such as python3.15 is now refused like python itself (strict, 'can run or destroy anything'). Before, it was handled as an unknown program.
+- On the night the clocks go forward, BMO in the Island still wakes at 7:00, not 8:00.
+- Settings › Permissions can no longer be changed while BMO's daemon is not running. Until the daemon sends its real approvals, the page shows a line saying so instead of placeholder values.
+- The approval card ignores an Allow in its first 600 ms, counted from when it appears or the chat opens. A stray Enter, the Island taking the keyboard, or a double click can no longer allow a command you have not seen. Deny still works at once.
+- The next approval card opens at the start of its command. It no longer opens at the place you had scrolled the previous one to.
+- With Voice Off, opening the chat after a daemon restart no longer loads the voice. The chat now sends its voice settings and reply language when it opens.
+- A text recalled with ↑, or set by a command, is sent as typed. BMO no longer reads the reply aloud under Dictation, and the dictionary does not learn a wrong correction from it.
+- While a command runs, its output updates in place. A row you opened or closed stays that way.
 - Closing the Island or the window during a click-to-talk now stops the mic, so the room is no longer recorded in the background.
 - If the daemon dies or restarts, the chat no longer stays stuck listening and no longer shows approval cards for requests that are gone.
 - The approval card, command rows and the reply's tables and charts now show text exactly as written: markup cannot hide part of a command, and they never load remote pictures.
