@@ -34,6 +34,9 @@ Scope {
     property bool chatOpen: false
     onChatOpenChanged: {
         warm();
+        // an ask that came while the chat was closed is seen from now
+        if (chatOpen)
+            askShownAt = Date.now();
         // a click-to-talk left on: the mic would record the room until the next Space
         if (!chatOpen && (listening || listenAsked))
             cancelListen();
