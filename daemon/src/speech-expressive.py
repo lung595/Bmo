@@ -895,7 +895,9 @@ def main():
         if job is None:
             break
         if not job.get("now"):  # a line of a fall or a gag is said at once, by the light voice if need be
-            loaded.wait(LOAD_WAIT_S)
+            end = time.monotonic() + LOAD_WAIT_S  # in steps: a cancel frees the queue for the next job at once
+            while job["gen"] == generation and not loaded.wait(0.1) and time.monotonic() < end:
+                pass
         for text in pieces(job["text"]):
             if job["gen"] != generation:
                 break
