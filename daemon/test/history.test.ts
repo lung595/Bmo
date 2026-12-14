@@ -47,47 +47,6 @@ test('save then load: 0600, the last 200 exchanges, a bad or newer file is set a
   assert.deepEqual((await readdir(join(dir, 'sub'))).filter((n) => n.startsWith('history.json.bad-')).length, 2);
 });
 
-test('migration: a file of format 1 is copied aside, then split into conversations by the 10-minute gaps', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'bmo-h-'));
-  const f = join(dir, 'history.json');
-  const MIN = 60000;
-  const v1 = {
-    session: 'saved',
-    turns: 4,
-    conv: 0.2,
-    history: [
-      { role: 'user', text: 'a', at: 0, tools: [] },
-      { role: 'bmo', text: 'ra', at: 1000 },
-      { role: 'user', text: 'b', at: 5 * MIN, images: ['/tmp/x.png'] },
-      { role: 'bmo', text: 'rb', at: 5 * MIN + 1000 },
-      { role: 'user', text: 'c', at: 30 * MIN },
-      { role: 'bmo', text: 'rc', at: 30 * MIN + 1000 },
-      { role: 'user', text: 'd', at: 35 * MIN },
-      { role: 'bmo', text: 'rd', at: 35 * MIN + 1000 },
-    ],
-  };
-  const raw = JSON.stringify(v1);
-  await writeFile(f, raw, { mode: 0o600 });
-  const s = (await loadHistory(f))!;
-  const users = s.history.filter((m) => m.role === 'user');
-  assert.deepEqual([s.session, s.turns, s.conv, s.active, s.forget], ['saved', 4, 0.2, 35 * MIN + 1000, false]);
-  assert.equal(users[0].session, users[1].session);
-  assert.notEqual(users[1].session, users[2].session);
-  assert.deepEqual([users[2].session, users[3].session], ['saved', 'saved']);
-  assert.deepEqual(users[1].images, ['/tmp/x.png']);
-  // the old file, untouched, beside the new one; both private
-  const copies = (await readdir(dir)).filter((n) => n.startsWith('history.json.v1-'));
-  assert.equal(copies.length, 1);
-  assert.equal(await readFile(join(dir, copies[0]), 'utf8'), raw);
-  assert.equal((await stat(join(dir, copies[0]))).mode & 0o777, 0o600);
-  const now = JSON.parse(await readFile(f, 'utf8'));
-  assert.equal(now.v, 2);
-  assert.equal((await stat(f)).mode & 0o777, 0o600);
-  // loaded again: nothing to migrate
-  assert.deepEqual((await loadHistory(f))!.history, s.history);
-  assert.equal((await readdir(dir)).filter((n) => n.startsWith('history.json.v1-')).length, 1);
-});
-
 // the history file once it holds what ok wants: the daemon writes it after the event that says so
 async function fileUntil(file: string, ok: (s: any) => boolean): Promise<any> {
   for (let i = 0; i < 200; i++) {

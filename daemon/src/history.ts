@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { Cmd, Message } from '../../shared/protocol.ts';
-import { HISTORY_FILE, SESSION_GAP_MS } from './config.ts';
+import { HISTORY_FILE } from './config.ts';
 
 // Exchanges kept (a question and BMO's reply)
 export const KEEP = 200;
@@ -44,43 +44,17 @@ export function lastExchanges(history: Message[], n = KEEP): Message[] {
   return history;
 }
 
-// Format 1: the conversations are guessed from the gaps of 10 minutes or more; the last one is the saved session
-function fromV1(s: { session: string; turns?: unknown; conv?: unknown; history: unknown[] }): Saved {
-  const history = s.history.filter(isMessage);
-  let id = randomUUID();
-  let prev = Number.NaN;
-  for (const m of history) {
-    if (m.role === 'user') {
-      if (m.at - prev >= SESSION_GAP_MS) id = randomUUID();
-      m.session = id;
-    }
-    prev = m.at;
-  }
-  for (const m of history) if (m.session === id) m.session = s.session;
-  return {
-    session: s.session,
-    turns: Number(s.turns) || 0,
-    conv: Number(s.conv) || 0,
-    active: history.at(-1)?.at ?? 0,
-    forget: false,
-    history: lastExchanges(history),
-  };
-}
-
 // null when there is no file yet; an unreadable one (or one from a newer heyBMO) is set aside, never overwritten,
-// and the daemon starts empty. A file of format 1 is copied aside, then rewritten in the new format.
+// and the daemon starts empty.
 // A reply that was still streaming comes back as an interrupted one.
 export async function loadHistory(path = HISTORY_FILE): Promise<Saved | null> {
   const raw = await readFile(path, 'utf8').catch(() => null);
   if (raw === null) return null;
   let saved: Saved | null = null;
-  let old = false;
   try {
     const s = JSON.parse(raw);
     if (typeof s.session === 'string' && Array.isArray(s.history)) {
-      old = s.v === undefined;
-      if (old) saved = fromV1(s);
-      else if (s.v === VERSION)
+      if (s.v === VERSION)
         saved = {
           session: s.session,
           turns: Number(s.turns) || 0,
@@ -107,12 +81,6 @@ export async function loadHistory(path = HISTORY_FILE): Promise<Saved | null> {
       }
     }
   } catch {}
-  if (saved && old) {
-    await writeFile(`${path}.v1-${Date.now()}`, raw, { mode: 0o600, flag: 'wx' }).catch((e) =>
-      console.error(`bmo: old history not copied: ${e.code}`),
-    );
-    await saveHistory(saved, path).catch((e) => console.error(`bmo: history not migrated: ${e.code}`));
-  }
   if (saved) return saved;
   await rename(path, `${path}.bad-${Date.now()}-${randomUUID().slice(0, 8)}`).catch(() => {});
   return null;

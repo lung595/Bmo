@@ -201,10 +201,9 @@ export class Conversation {
     );
   }
 
-  // the brains' saved state from a history file, the CLI's session of an older file included
+  // the brains' saved state from a history file
   static savedBrains(saved: Saved | null): Record<string, unknown> {
-    if (saved?.brains) return saved.brains;
-    return saved?.turns ? { claude: { session: saved.session, turns: saved.turns } } : {};
+    return saved?.brains ?? {};
   }
 
   // what a chat that (re)connects gets: everything, a reply still streaming included
