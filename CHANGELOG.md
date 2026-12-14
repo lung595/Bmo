@@ -128,6 +128,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - A warning with nothing on the chat screen yet (the first message, or right after /clear) now shows as its own entry and is no longer lost. A warning on an empty reply no longer starts with an empty line.
 - The 'what changed' chips and the 'answered by' line now show a Wi-Fi, Bluetooth or audio device name exactly as typed. Markup in a name no longer loads a remote picture.
 - A card nobody answered in time is no longer told as refused: BMO says nothing was done, and the daemon neither retries it on the big model nor calls the quick command done.
+- Island: right after a battery swap (Spider-Verse, a HiDPI laptop screen) BMO no longer moves about 10 times too fast for a few seconds. The face now waits for the canvas to draw its last picture before asking for the next, so no backlog piles up during a heavy scene.
 - A Voice engine or Expressive voice picked in Settings while BMO speaks now takes effect at his next words. Before, the old voice stayed until he had been quiet for 10 minutes.
 - Pulling a local AI model from a Hugging Face repo whose file is named "...gguf" or "..gguf" is now refused. Before, it could delete the whole local AI folder or every downloaded model.
 - Approvals: "Always allow" is no longer offered for programs that run a command they are given (strace, ssh, socat, nc, make, vim/nvim, tar, rsync, gdb, parallel, docker/podman run and exec...). Rules already saved for them are dropped on load.

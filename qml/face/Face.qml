@@ -841,17 +841,24 @@ Item {
         pose = Math.floor((scene ? sceneT : t) * boilRate);
     }
 
+    // His clock when the canvas's thread was handed the paint it has not drawn yet, -1 when it drew them all
+    property real inkAt: -1
+    // dt seconds of the clocks, then a paint when one is due; the tests call it to run him at a fixed rate
+    function frame(dt) {
+        step(dt);
+        // a little slack so a frame that lands just early still paints. Not while the last paint waits: Qt queues
+        // them all for the canvas's thread, and the queue a heavy scene leaves (the Spider-Verse swap on a HiDPI
+        // screen) plays back many times too fast once the paints get rare again (one lost: on after half a second)
+        if (sincePaint >= 0.95 / paintFps() && (inkAt < 0 || clock - inkAt > 0.5)) {
+            sincePaint = 0;
+            canvas.requestPaint();
+        }
+    }
+
     // The clocks run on the time that really passed, at the screen's rate
     FrameAnimation {
         running: face.visible && face.playing
-        onTriggered: {
-            face.step(Math.min(0.1, frameTime));
-            // a little slack so a frame that lands just early still paints
-            if (face.sincePaint >= 0.95 / face.paintFps()) {
-                face.sincePaint = 0;
-                canvas.requestPaint();
-            }
-        }
+        onTriggered: face.frame(Math.min(0.1, frameTime))
     }
 
     Canvas {
@@ -859,13 +866,17 @@ Item {
         anchors.fill: parent
         // the drawing is rasterised off the UI thread, so the chat and the timeline stay smooth
         renderStrategy: Canvas.Threaded
-        onPainted: face.painted()
+        onPainted: {
+            face.inkAt = -1;
+            face.painted();
+        }
         // his screen's picture came in
         onImageLoaded: {
             face.artReady = !!face.art && isImageLoaded(face.art.url);
             requestPaint();
         }
         onPaint: {
+            face.inkAt = face.clock;
             const t0 = Date.now();
             const ctx = getContext("2d");
             ctx.reset();
