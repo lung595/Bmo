@@ -623,7 +623,11 @@ Item {
             // an update asked for, never on its own
             mouseClick(root.find(wide, i => i.label === "Check for update" && i.visible));
             compare(last().action, "latest");
-            // the laptop: a shared GPU, its own measured speed
+            // the laptop: a shared GPU, its own measured speed, no local brain in use
+            links.forEach(l => {
+                l.provider = was[0];
+                l.model = was[1];
+            });
             set(States.LAPTOP);
             wait(300);
             verify(root.text(wide, "Best for this PC"));
@@ -642,10 +646,6 @@ Item {
             compare(last().action, "install");
             full("none");
             set(null);
-            links.forEach(l => {
-                l.provider = was[0];
-                l.model = was[1];
-            });
         }
     }
 }

@@ -116,7 +116,7 @@ Card {
                 spacing: 8
                 readonly property real tile: (width - 3 * spacing) / 4
                 Repeater {
-                    model: cat.best ? [[cat.best.tools + "/16", "BMO's tools"], [Local.dots(cat.best.french), "French"], [Local.cold(cat.best), cat.best.measured ? "first word, cold (here)" : "first word, cold (est.)"], [Local.tps(cat.best), cat.best.measured ? "words a second (here)" : "words a second (est.)"]] : []
+                    model: cat.best ? [[cat.best.tools + "/16", "BMO's tools"], [Local.dots(cat.best.french), "French"], [Local.cold(cat.best), "first word, cold"], [Local.tps(cat.best), "words a second"]] : []
                     Rectangle {
                         id: fact
                         required property var modelData
@@ -144,6 +144,13 @@ Card {
                         }
                     }
                 }
+            }
+            M3Text {
+                width: parent.width
+                text: cat.best?.measured ? "Speed measured on this PC." : "Speed estimated (≈) from this PC's memory bandwidth; measured here once it is installed."
+                role: M3E.type.bodySmall
+                wrapMode: Text.Wrap
+                color: M3E.color.onSurfaceVariant
             }
             Flow {
                 width: parent.width
