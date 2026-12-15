@@ -44,7 +44,7 @@ test("the sheet's sizes: lines grow the field and his words up to 4, command row
   assert.deepEqual(sizeOf('working', 1, 1), [600, 150]);
   assert.deepEqual(sizeOf('working', 1, 2), [600, 180]);
   assert.deepEqual(sizeOf('working', 1, 6), [600, 220]);
-  assert.deepEqual(sizeOf('voice'), [320, 92]);
+  assert.deepEqual(sizeOf('voice'), [264, 76]);
   assert.deepEqual(sizeOf('reply', 2), [600, 148]);
   assert.deepEqual(sizeOf('reply', 6), [600, 196]);
   assert.deepEqual(sizeOf('approval'), [640, 224]);

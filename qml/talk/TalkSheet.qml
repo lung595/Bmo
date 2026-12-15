@@ -148,14 +148,14 @@ FocusScope {
         onTapped: sheet.talk.openChat()
     }
 
-    // his screen: the bar's face, twice as big, in his teal front
+    // his screen: the bar's face at twice its pixel grid (48 x 40), in his teal front
     Rectangle {
         id: bezel
         x: sheet.pad - 6
         y: sheet.tall ? sheet.pad - 4 : Math.round((sheet.height - height) / 2)
-        width: 80
-        height: 68
-        radius: 14
+        width: 58
+        height: 50
+        radius: 11
         color: "#64c4a7"
         border.color: face.outline
         border.width: 1.5
@@ -163,10 +163,10 @@ FocusScope {
     MiniFace {
         id: face
         objectName: "face"
-        x: bezel.x + 6
-        y: bezel.y + 6
-        width: 68
-        height: 56
+        x: bezel.x + 5
+        y: bezel.y + 5
+        width: 48
+        height: 40
         face: ({
                 "listening": "idle",
                 "transcribing": "think",

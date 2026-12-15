@@ -129,7 +129,7 @@ Item {
                 "listening": [448, 92],
                 "transcribing": [448, 92],
                 "working": [600, 150],
-                "voice": [320, 92],
+                "voice": [264, 76],
                 "reply": [600, 148],
                 "silence": [448, 92],
                 "waking": [448, 92],

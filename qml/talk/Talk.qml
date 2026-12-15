@@ -279,9 +279,20 @@ Item {
                 talk.mode = "working";
             else if (talk.kind)
                 talk.step("rich");
-            else
-                talk.close();
+            else {
+                // his next sentence may still be on its way (the expressive voice makes each in seconds): the
+                // Island closes, and opens again on his face if he speaks within the linger
+                talk.hidden = true;
+                talk.island.close();
+                linger.restart();
+            }
         }
+    }
+    Timer {
+        id: linger
+        interval: 15000
+        onTriggered: if (talk.mode === "voice" && talk.hidden && !talk.client?.speaking)
+            talk.drop()
     }
     Timer {
         id: later
@@ -311,7 +322,11 @@ Item {
         }
         function onSpeakingChanged() {
             // his voice may come after the answer is shown as text (a slow first sentence): his face speaks then too
-            if (talk.client.speaking && (talk.mode === "working" || talk.mode === "reply")) {
+            if (talk.client.speaking && talk.mode === "voice" && talk.hidden) {
+                linger.stop();
+                quiet.stop();
+                talk.show(false);
+            } else if (talk.client.speaking && (talk.mode === "working" || talk.mode === "reply")) {
                 later.stop();
                 talk.spoke = true;
                 speakWait.stop();
@@ -335,7 +350,7 @@ Item {
     Connections {
         target: talk.island
         function onReturned() {
-            if (talk.mode === "working")
+            if (talk.mode === "working" || talk.hidden)
                 talk.hidden = true;
             else if (talk.mode !== "idle" && !talk.holding)
                 talk.drop();
