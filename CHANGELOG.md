@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## Unreleased
 
+## 0.5.1 - 2026-12-15
+
 ### Fixed
 
 - Hold to talk: Super+Space held did nothing, DMS's launcher kept the key. niri overrides a bind only with a later one spelled the same (DMS writes Mod+Space), so heyBMO's include line now goes after DMS's binds and its talk bind takes their spelling. Each DMS start puts an install made with 0.5.0 back in order by itself.
