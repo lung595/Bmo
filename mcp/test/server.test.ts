@@ -29,6 +29,7 @@ esac`,
   *getSettings*) echo '[{"key":"voice","label":"Speak replies","section":"Voice","value":"dictation","choices":{"off":"Off","dictation":"When I dictate","always":"Always"}},{"key":"miniKinds","label":"Notifications","section":"Bar & Island","value":"messages,email","choices":{"messages":"Messages","email":"E-mails","screenshots":"Screenshots"},"many":true}]' ;;
   *setSetting*) echo ok ;;
   *setModel*) echo ok ;;
+  *screenshot*--json*) echo '{"mode":"full","path":"/home/u/Images/Screenshots/shot.png","width":1920}' ;;
   screenshot*) printf JPEGDATA ;;
 esac`,
   'wl-paste': `case "$*" in
@@ -222,6 +223,20 @@ test('power_profile status: the battery as system_info reads it, then the profil
   try {
     const r = textOf(await c.callTool({ name: 'power_profile', arguments: { action: 'status' } }));
     assert.match(r, /^battery: no PC battery\nprofile: /);
+  } finally {
+    await c.close();
+  }
+});
+
+test('screenshot save: kept for the user as a file, not handed to the model', async () => {
+  const { c, bin } = await stdioDesk('no', { level: 'readonly', windows: 'allowed', allow: [] });
+  try {
+    const r: any = await c.callTool({ name: 'screenshot', arguments: { target: 'screen', save: true } });
+    assert.equal(r.content.length, 1);
+    assert.equal(textOf(r), 'Saved: /home/u/Images/Screenshots/shot.png (and copied to the clipboard)');
+    const w: any = await c.callTool({ name: 'screenshot', arguments: { target: 'window', save: true } });
+    assert.match(textOf(w), /^Saved: /);
+    assert.deepEqual(await logOf(bin), ['dms screenshot full --json', 'dms screenshot window --json']);
   } finally {
     await c.close();
   }

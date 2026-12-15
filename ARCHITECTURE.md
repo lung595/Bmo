@@ -105,7 +105,8 @@ on the same row, then `dnf needs-restarting -r`; it forgets the updates `system_
 `~/.cache/dms/notification_history.json`, `notify-send`, do-not-disturb through `dms ipc`); `list_windows`,
 `focus_window`, `move_window`, `screenshot` (Windows and screenshots: niri; a screen through `dms screenshot`,
 which leaves the clipboard alone, a window through niri, whose copy to the clipboard is undone; the picture goes
-to the model as an MCP image); `notes` (Obsidian notes: the vault Obsidian's own `obsidian.json` lists as open,
+to the model as an MCP image; with `save`, DMS keeps it for the user as the Print key does, a file and the clipboard,
+and the model gets only its path); `notes` (Obsidian notes: the vault Obsidian's own `obsidian.json` lists as open,
 under `~/.config/obsidian` or the Flatpak's, never a fixed path; search, read, list and duplicates follow the
 category, while create, append, summarize, sort, merge and undo show their card whatever it says
 (`withAccess(…, change)`); a sort is one card with the plan as a table; a merge moves the old note to the vault's
