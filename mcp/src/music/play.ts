@@ -12,7 +12,7 @@ import { type Item, type Kind, localLibrary, musicDir, rank } from './find.ts';
 
 export const SOURCES = ['feishin', 'local', 'youtube', 'spotify'] as const;
 export type Ask = {
-  action: 'play' | 'search';
+  action: 'play' | 'search' | 'random';
   kind: Kind | 'any';
   name: string;
   artist?: string;
@@ -75,6 +75,18 @@ async function reach(r: Remote): Promise<Session> {
   }
 }
 
+// One album at random among albums (of one artist when given: matched on the artist's name), with rnd for the tests
+export function pickRandom(albums: Item[], artist = '', rnd = Math.random): Item | null {
+  const pool = artist ? albums.filter((it) => rank([{ ...it, name: it.artist, artist: '' }], artist).length) : albums;
+  return pool.length ? pool[Math.floor(rnd() * pool.length)] : null;
+}
+const randomFound = (where: string, it: Item, play: () => Promise<string>): Found => ({
+  where,
+  items: [it],
+  others: [],
+  play,
+});
+
 async function fromFeishin(a: Ask, notes: string[]): Promise<Found | null> {
   const r = feishinRemote();
   if (!r) return miss(notes, 'Feishin is not installed.');
@@ -82,6 +94,18 @@ async function fromFeishin(a: Ask, notes: string[]): Promise<Found | null> {
     return miss(notes, "Feishin's remote control is off: the user turns it on in Feishin › Settings › Remote control.");
   try {
     const s = await reach(r);
+    if (a.action === 'random') {
+      // shortcut: the first 500 albums only, page through hasMore if a library is bigger
+      let albums: Item[];
+      try {
+        albums = await searchFeishin(s, 'album', '');
+      } finally {
+        s.close();
+      }
+      const it = pickRandom(albums, a.artist);
+      if (!it) return miss(notes, a.artist ? `Feishin has no album by "${a.artist}".` : 'Feishin has no album.');
+      return randomFound('Feishin', it, () => withFeishin(r, [it]));
+    }
     let all: Item[];
     // an album that no title matches, its artist given ("un album de C418"): that artist's albums
     let byArtist = a.kind === 'artist';
@@ -136,6 +160,14 @@ async function withFeishin(r: NonNullable<ReturnType<typeof feishinRemote>>, ite
 }
 
 function fromLocal(a: Ask, notes: string[]): Found | null {
+  if (a.action === 'random') {
+    const it = pickRandom(
+      localLibrary().filter((x) => x.kind === 'album'),
+      a.artist,
+    );
+    if (!it) return miss(notes, `The music folder (${musicDir()}) has no album${a.artist ? ` by "${a.artist}"` : ''}.`);
+    return randomFound('the music folder', it, () => mpv(it.id));
+  }
   const all = localLibrary().filter((it) => a.kind === 'any' || it.kind === a.kind);
   const items = a.kind === 'artist' ? rank(all, a.artist || a.name) : rank(all, a.name, a.artist);
   if (!items.length) return miss(notes, `Nothing in the music folder (${musicDir()}) matches "${a.name}".`);
@@ -204,6 +236,9 @@ export async function playMusic(a: Ask): Promise<Answer> {
   const access = loadTrust().music;
   const notes: string[] = [];
   const source = a.source ?? (spotifyUri(a.name) ? 'spotify' : undefined);
+  if (a.action === 'random' && (source === 'spotify' || source === 'youtube'))
+    return text('A random album comes from Feishin or the music folder only.', true);
+  if (a.action !== 'random' && !a.name) return text('Give the title, the artist or a Spotify link in name.', true);
   let f: Found | null = null;
   if (source === 'spotify') f = fromSpotify(a, notes);
   else if (source === 'youtube') f = await fromYoutube(a, notes);

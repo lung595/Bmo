@@ -25,11 +25,16 @@ export function registerMedia(s: McpServer): void {
         "(its server's library, Feishin opened first if it is not running: no open_app needed), then the music " +
         'folder; YouTube Music or a Spotify link only when asked. Give the ' +
         'title in name and the artist apart ("Discovery", "Daft Punk"); for an artist, the artist in name. Leave ' +
-        'source out unless the user names a player. Playing shows the user a card first.',
+        'source out unless the user names a player. action random plays one album at random from the library (Feishin, ' +
+        'else the music folder), of the artist when given: no name needed. Playing shows the user a card first.',
       inputSchema: {
-        action: z.enum(['play', 'search']).default('play'),
+        action: z.enum(['play', 'search', 'random']).default('play'),
         kind: z.enum([...KINDS, 'any']).default('any'),
-        name: z.string().min(1).max(300).describe('the title, the artist for kind artist, or a Spotify link'),
+        name: z
+          .string()
+          .max(300)
+          .default('')
+          .describe('the title, the artist for kind artist, or a Spotify link; empty for random'),
         artist: z.string().max(200).optional(),
         source: z.enum(SOURCES).optional(),
       },

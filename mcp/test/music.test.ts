@@ -13,6 +13,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { type Item, localLibrary, rank, score } from '../src/music/find.ts';
 import { localStorageItem, unsnappy } from '../src/music/leveldb.ts';
+import { pickRandom } from '../src/music/play.ts';
 
 const here = import.meta.dirname;
 const textOf = (r: any) => r.content.map((c: any) => c.text).join('');
@@ -355,4 +356,13 @@ test('a Spotify link goes to Spotify over MPRIS; YouTube Music through yt-dlp an
   } finally {
     await c.close();
   }
+});
+
+test('a random album: any of them, or one of the artist named', () => {
+  const al = (name: string, artist: string): Item => ({ kind: 'album', name, artist, id: name });
+  const all = [al('Volume Alpha', 'C418'), al('Discovery', 'Daft Punk'), al('Volume Beta', 'C418')];
+  assert.equal(pickRandom(all, '', () => 0.5)?.name, 'Discovery');
+  assert.equal(pickRandom(all, 'c418', () => 0.99)?.name, 'Volume Beta');
+  assert.equal(pickRandom(all, 'Nobody'), null);
+  assert.equal(pickRandom([]), null);
 });

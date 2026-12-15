@@ -215,9 +215,14 @@ const WHERE: Record<string, [string, string]> = {
 };
 // soft: a guess at the artist ("mets du jazz" may be a genre): not found, the model reads the order
 const music =
-  (kind: string, name: string, artist?: string, soft = false): Act =>
+  (kind: string, name: string, artist?: string, soft = false, random = false): Act =>
   async (lang, call) => {
-    const r = await call('play_music', { kind, name: name.trim(), ...(artist ? { artist: artist.trim() } : {}) });
+    const r = await call('play_music', {
+      ...(random ? { action: 'random' } : {}),
+      kind,
+      name: name.trim(),
+      ...(artist ? { artist: artist.trim() } : {}),
+    });
     const m = r.ok ? r.text.match(/^Playing \w+ "(.+?)"(?: by .+?)? on (.+?)(?: \(.*\))?\.$/m) : null;
     if (!m && soft && !r.ok) return null;
     if (!m) return failed(lang, r.text);
@@ -1486,6 +1491,15 @@ const RULES: Rule[] = [
     (m) => mute(!!(m[1] ?? m[2])),
   ),
   R('en', '(mute|unmute)(?:\\s+(?:the\\s+)?(?:sound|volume|audio))?', (m) => mute(/^mute$/i.test(m[1]))),
+  // One album at random from the library, of an artist when named: "lance un album aléatoire (sur Feishin)"
+  R(
+    'fr',
+    "(?:mets?|lance|joue|passe|[eé]coute)(?:-moi)?\\s+(?:un\\s+)?album\\s+(?:au\\s+hasard|al[eé]atoire)(?:\\s+(?:de|d['’])\\s*(.+?))?(?:\\s+(?:sur|dans)\\s+feishin)?",
+    (m) => music('album', '', m[1], false, true),
+  ),
+  R('en', '(?:play|put\\s+on)\\s+(?:a\\s+)?random\\s+album(?:\\s+by\\s+(.+?))?(?:\\s+(?:on|in)\\s+feishin)?', (m) =>
+    music('album', '', m[1], false, true),
+  ),
   // Music by name: the album (and its artist after "de" or "by"), the playlist, the artist, the song
   R(
     'fr',

@@ -188,10 +188,19 @@ test('an app closed by name; no window of it, or "ferme la fenêtre": the model'
   assert.equal(matchQuick('ferme le wifi')?.lang, 'fr');
 });
 
-test('an artist named loosely: "mets du …", "un album de …"; nothing found, the model', async () => {
-  assert.deepEqual((await run('joue un album au hasard de C418'))?.calls, [
-    ['play_music', { kind: 'artist', name: 'C418' }],
+test('a random album, of an artist when named', async () => {
+  assert.deepEqual((await run('lance un album aleatoire sur feishin'))?.calls, [
+    ['play_music', { action: 'random', kind: 'album', name: '' }],
   ]);
+  assert.deepEqual((await run('joue un album au hasard de C418'))?.calls, [
+    ['play_music', { action: 'random', kind: 'album', name: '', artist: 'C418' }],
+  ]);
+  assert.deepEqual((await run('play a random album'))?.calls, [
+    ['play_music', { action: 'random', kind: 'album', name: '' }],
+  ]);
+});
+
+test('an artist named loosely: "mets du …"; nothing found, the model', async () => {
   assert.deepEqual((await run('mets du Daft Punk'))?.calls, [['play_music', { kind: 'artist', name: 'Daft Punk' }]]);
   assert.equal((await run('mets du jazz', 'Feishin has no album by "jazz".'))?.out, null);
 });
