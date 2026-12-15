@@ -509,7 +509,7 @@ test('what stays for the model: a time of day, more numbers, not about a timer',
     'minuteur',
     'mets un minuteur',
     'pourquoi mon minuteur ne sonne pas ?',
-    'il reste combien de batterie ?',
+    'il reste combien de café ?',
     'coupe le bluetooth dans 10 minutes',
     'rajoute du sel',
     // a duration in two parts, or one it cannot add up: the model reads it right, never a shorter timer

@@ -19,6 +19,10 @@ const OUT: Record<string, string> = {
     '* alsa_output.pci-0000_0c_00.4.analog-stereo\tSpeakers\n  bluez_output.AA_BB_CC_DD_EE_01.1\tSony WH-1000XM5',
   'list_apps firefox': 'firefox\tFirefox',
   'list_apps studio': 'code\tVisual Studio Code\ncode-insiders\tVisual Studio Code Insiders',
+  'volume status': 'Audio Status:\nOutput: 40% (max: 100%)\nInput: 80%',
+  'screen status':
+    'Available devices:\nintel_backlight (backlight)\n\nDevice: intel_backlight - Brightness: 55%\nNight mode: off',
+  'power_profile status': 'battery 80% Discharging\nprofile: balanced',
 };
 // a fake bmo-pc: every call kept, the reads answered from OUT, the rest ok
 function pc(fail?: string, ok = false) {
@@ -70,6 +74,24 @@ test('the orders done without a model, in French and English, and the call each 
       { command: 'niri msg action focus-workspace 2', why: 'Switch to workspace 2.' },
     ],
     ['passe le thème en sombre', 'dms_ipc', { target: 'theme', function: 'dark', why: 'Switch the theme to dark.' }],
+    // casual: no accents, no article, a word left out
+    ['monte le volume a 70', 'volume', { action: 'set', value: 70 }],
+    ['monte un peu le son', 'volume', { action: 'up' }],
+    ['turn up the volume', 'volume', { action: 'up' }],
+    ['mets pause', 'media_control', { action: 'pause' }],
+    ['passe a la suivante', 'media_control', { action: 'next' }],
+    ['wifi off', 'wifi', { action: 'off' }],
+    ['bluetooth on', 'bluetooth', { action: 'on' }],
+    ['luminosite 30', 'screen', { action: 'brightness', value: 30 }],
+    ['baisse la luminosite', 'screen', { action: 'brightness', value: 45 }],
+    ['turn up the brightness', 'screen', { action: 'brightness', value: 65 }],
+    ['mode nuit', 'screen', { action: 'night_on' }],
+    ['passe en mode sombre', 'dms_ipc', { target: 'theme', function: 'dark', why: 'Switch the theme to dark.' }],
+    ['ne pas deranger', 'notifications', { action: 'dnd', on: true }],
+    ['remets les notifs', 'notifications', { action: 'dnd', on: false }],
+    ['bureau 2', 'run_shell', { command: 'niri msg action focus-workspace 2', why: 'Switch to workspace 2.' }],
+    ['coupe le son', 'volume', { action: 'mute' }],
+    ['mute', 'volume', { action: 'mute' }],
     [
       'connecte-toi au wifi Livebox-1234 avec le mot de passe soleil42',
       'wifi',
@@ -116,14 +138,28 @@ test('something missing: one short question, and nothing changed', async () => {
 test('what stays for the model: questions, two orders, unknown words, an app it cannot pick', async () => {
   for (const text of [
     'pourquoi le bluetooth ne marche pas ?',
-    'il reste combien de batterie ?',
     'coupe le bluetooth et ouvre firefox',
     'mets à jour le système',
+    'pourquoi ma batterie se vide si vite ?',
+    'la batterie de mon casque',
+    'coupe le son de spotify',
+    'mets en sourdine spotify',
+    'mute the mic',
+    'coupe le micro',
+    'remets le son à 30 dans 5 minutes',
+    "baisse la luminosité de l'écran externe",
+    'mode nuit à 22h',
+    "ne pas déranger jusqu'à 18h",
+    'quel jour on est demain ?',
+    "c'est quoi la date de sortie de gta 6",
+    'what day is christmas',
+    'bureau 2 et ouvre firefox',
+    'wifi off and bluetooth on',
+    'baisse un peu',
     'fais une sauvegarde de mon dossier Documents',
     'raconte-moi une blague',
     'ouvre le fichier ~/notes.txt',
     'fais un gâteau',
-    'coupe le son',
     // an order with more after it is not the plain order
     'monte le son de spotify',
     'coupe le bluetooth dans 10 minutes',
@@ -333,4 +369,87 @@ test('music by name: the album and its artist, a playlist, an artist, a song; th
   assert.match(none?.out?.screen ?? '', /^Je n'ai pas pu : Feishin found nothing/);
   // a bare "mets X" is not one: the model reads it
   assert.equal(await run('mets Discovery'), null);
+});
+
+// Mute is a toggle: the state is read first, and an order already done is said so, never toggled back
+test('mute and unmute read the sound first', async () => {
+  const muted: Call = async (tool, args) =>
+    tool === 'volume' && args.action === 'status'
+      ? { ok: true, text: 'Audio Status:\nOutput: 40% (muted) (max: 100%)\nInput: 80%' }
+      : { ok: true, text: 'ok' };
+  let r = await run('coupe le son');
+  assert.deepEqual(r?.calls, [
+    ['volume', { action: 'status' }],
+    ['volume', { action: 'mute' }],
+  ]);
+  assert.equal(r?.out?.screen, 'Son coupé.');
+  r = await run('remets le son');
+  assert.deepEqual(r?.calls, [['volume', { action: 'status' }]]);
+  assert.equal(r?.out?.screen, "Le son n'est pas coupé.");
+  assert.equal((await matchQuick('unmute', 'auto', first)?.run(muted))?.screen, 'Sound back on.');
+  assert.equal((await matchQuick('mets en sourdine', 'auto', first)?.run(muted))?.screen, 'Le son est déjà coupé.');
+  // no sink: the model reads it
+  assert.equal((await run('mute', 'Output: No sink available', true))?.out, null);
+});
+
+test('the brightness a step up or down from what DMS reads, never black', async () => {
+  const at =
+    (v: number): Call =>
+    async (_tool, args) =>
+      args.action === 'status' ? { ok: true, text: `Device: x - Brightness: ${v}%` } : { ok: true, text: 'ok' };
+  const calls: unknown[] = [];
+  const keep =
+    (c: Call): Call =>
+    async (tool, args) => {
+      calls.push([tool, args]);
+      return c(tool, args);
+    };
+  await matchQuick('baisse un peu la luminosité', 'auto', first)?.run(keep(at(8)));
+  await matchQuick('augmente la luminosite', 'auto', first)?.run(keep(at(95)));
+  assert.deepEqual(
+    calls.filter((_, i) => i % 2),
+    [
+      ['screen', { action: 'brightness', value: 5 }],
+      ['screen', { action: 'brightness', value: 100 }],
+    ],
+  );
+  assert.equal((await run('brightness up', 'Brightness control not available', true))?.out, null);
+});
+
+test('the battery, read: its level and state; none; two go to the model', async () => {
+  assert.deepEqual((await run('batterie'))?.out, {
+    screen: 'Batterie à 80 %.',
+    say: 'Battery at eighty percent!',
+    mood: 'neutral',
+  });
+  assert.equal((await run('il me reste combien de batterie ?'))?.out?.screen, 'Batterie à 80 %.');
+  assert.equal((await run('battery level'))?.out?.screen, 'Battery at 80%.');
+  assert.equal(
+    (await run('niveau de batterie', 'battery 15% Charging\nprofile: balanced', true))?.out?.screen,
+    'Batterie à 15 %, en charge.',
+  );
+  assert.equal((await run('niveau de batterie', 'battery 12% Discharging\nprofile: balanced', true))?.out?.mood, 'sad');
+  assert.match((await run('batterie', 'no battery\nprofile: balanced', true))?.out?.screen ?? '', /^Pas de batterie/);
+  assert.equal(
+    (await run('batterie', 'battery 80% Discharging\nbattery 50% Discharging\nprofile: x', true))?.out,
+    null,
+  );
+});
+
+test('the date, from the clock, with no tool', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 13, 14, 5).getTime() });
+  for (const text of ['on est quel jour', 'quel jour on est ?', "c'est quoi la date", 'quelle est la date'])
+    assert.deepEqual(
+      await run(text).then((r) => [r?.calls, r?.out?.screen]),
+      [[], 'Nous sommes le dimanche 13 décembre.'],
+      text,
+    );
+  assert.deepEqual((await run("what's the date"))?.out, {
+    screen: 'Today is Sunday, December 13.',
+    say: 'Today is Sunday, December thirteenth!',
+    mood: 'happy',
+  });
+  t.mock.timers.setTime(new Date(2026, 0, 22).getTime());
+  assert.equal((await run('what day is it'))?.out?.say, 'Today is Thursday, January twenty-second!');
+  assert.equal((await run('quelle heure est il'))?.out?.screen, 'Il est 0 h 00.');
 });

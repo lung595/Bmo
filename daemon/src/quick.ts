@@ -144,6 +144,38 @@ const louder = (up: boolean): Act =>
         ],
     up ? 'excited' : 'neutral',
   );
+// Mute is a toggle: the state is read first, so "coupe le son" never turns the sound back on
+const mute =
+  (want: boolean): Act =>
+  async (lang, call) => {
+    const r = await call('volume', { action: 'status' });
+    const m = r.ok ? r.text.match(/^Output: \d+%( \(muted\))?/m) : null;
+    if (!m) return null;
+    if (!!m[1] === want)
+      return pick(
+        lang,
+        want
+          ? ['Le son est déjà coupé.', 'The sound is already muted.', 'Shh, it is already quiet!']
+          : ["Le son n'est pas coupé.", 'The sound is not muted.', 'The sound is already on!'],
+        'neutral',
+      );
+    return one(
+      'volume',
+      { action: 'mute' },
+      want
+        ? [
+            ['Son coupé.', 'Chut, plus de son.', 'Et hop, silence !'],
+            ['Sound muted.', 'Shh, no more sound.', 'Boop, silence!'],
+            ['Shh, sound off.', 'BMO muted the sound.', 'Silence!'],
+          ]
+        : [
+            ['Son remis.', 'Le son est de retour !', 'Et hop, le son revient !'],
+            ['Sound back on.', 'The sound is back!', 'Boop, sound on!'],
+            ['Sound is back!', 'BMO turned the sound back on!', 'Hello again, sound!'],
+          ],
+      want ? 'neutral' : 'happy',
+    )(lang, call);
+  };
 const pause = (stop: boolean): Act =>
   one(
     'media_control',
@@ -208,6 +240,15 @@ const brightness = (v: number): Act =>
       `There, ${words(v)} percent bright!`,
     ],
   ]);
+// a step of 10 from the brightness DMS reads; never under 5, a black screen
+const dim =
+  (up: boolean): Act =>
+  async (lang, call) => {
+    const r = await call('screen', { action: 'status' });
+    const now = r.ok ? Number(r.text.match(/Brightness: (\d+)%/)?.[1]) : Number.NaN;
+    if (!Number.isFinite(now)) return null;
+    return brightness(Math.max(5, Math.min(100, now + (up ? 10 : -10))))(lang, call);
+  };
 const night = (on: boolean): Act =>
   one(
     'screen',
@@ -1125,6 +1166,70 @@ const timeNow: Act = async (lang) => {
   );
 };
 
+// The date, from the clock (no tool); his voice says the day as an ordinal ("the fifteenth")
+const NTH: Record<string, string> = {
+  one: 'first',
+  two: 'second',
+  three: 'third',
+  five: 'fifth',
+  eight: 'eighth',
+  nine: 'ninth',
+  twelve: 'twelfth',
+};
+const nth = (n: number) => words(n).replace(/(\w+)$/, (w) => NTH[w] ?? `${w.replace(/y$/, 'ie')}th`);
+const dateNow: Act = async (lang) => {
+  const d = new Date();
+  const fr = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const day = d.toLocaleDateString('en-US', { weekday: 'long' });
+  const month = d.toLocaleDateString('en-US', { month: 'long' });
+  return pick(
+    lang,
+    [
+      `Nous sommes le ${fr}.`,
+      `Today is ${day}, ${month} ${d.getDate()}.`,
+      [`Today is ${day}, ${month} ${nth(d.getDate())}!`, `BMO's calendar says ${day}, ${month} ${nth(d.getDate())}.`],
+    ],
+    'happy',
+  );
+};
+
+// The battery, read from power_profile's status ("battery 80% Discharging"); none, or two: said, or the model
+const battery: Act = async (lang, call) => {
+  const r = await call('power_profile', { action: 'status' });
+  if (r.ok && /^no battery/m.test(r.text))
+    return pick(
+      lang,
+      [
+        "Pas de batterie ici : l'ordi est sur secteur.",
+        'No battery here: this PC runs on mains power.',
+        'BMO sees no battery here!',
+      ],
+      'neutral',
+    );
+  const all = r.ok ? [...r.text.matchAll(/^battery (\d+)% (.*)$/gm)] : [];
+  if (all.length !== 1) return null;
+  const v = Number(all[0][1]);
+  const state = all[0][2].trim().toLowerCase();
+  const charging = state === 'charging';
+  const [fr, en] =
+    state === 'full'
+      ? [', pleine', ', full']
+      : charging
+        ? [', en charge', ', charging']
+        : state === 'discharging'
+          ? ['', '']
+          : [` (${state})`, ` (${state})`];
+  return pick(
+    lang,
+    [
+      `Batterie à ${v} %${fr}.`,
+      `Battery at ${v}%${en}.`,
+      charging ? `Battery at ${words(v)} percent, and charging!` : `Battery at ${words(v)} percent!`,
+    ],
+    charging ? 'happy' : v <= 20 ? 'sad' : 'neutral',
+  );
+};
+
 // ── The phrasings ──
 
 const IP = '((?:\\d{1,3}\\.){3}\\d{1,3})';
@@ -1205,8 +1310,33 @@ const RULES: Rule[] = [
     true,
   ),
   // The time
-  R('fr', 'quelle\\s+heure\\s+(?:est-il|il\\s+est)|il\\s+est\\s+quelle\\s+heure', () => timeNow, true),
+  R('fr', 'quelle\\s+heure\\s+(?:est[- ]il|il\\s+est)|il\\s+est\\s+quelle\\s+heure', () => timeNow, true),
   R('en', "what\\s+time\\s+is\\s+it|what(?:'s|\\s+is)\\s+the\\s+time", () => timeNow, true),
+  // The date, and the battery (read only)
+  R(
+    'fr',
+    "on\\s+est\\s+quel\\s+jour|quel\\s+jour\\s+(?:on\\s+est|sommes-nous|est-on|nous\\s+sommes)|(?:c['’]est\\s+)?quoi\\s+la\\s+date|quelle\\s+(?:est\\s+la\\s+)?date(?:\\s+on\\s+est)?|on\\s+est\\s+le\\s+combien",
+    () => dateNow,
+    true,
+  ),
+  R(
+    'en',
+    "what(?:['’]s|\\s+is)\\s+(?:the\\s+)?date(?:\\s+today)?|what\\s+day\\s+is\\s+(?:it|today)|what(?:['’]s|\\s+is)\\s+today['’]s\\s+date",
+    () => dateNow,
+    true,
+  ),
+  R(
+    'fr',
+    '(?:(?:quel\\s+est\\s+le\\s+)?niveau\\s+de\\s+(?:la\\s+)?batterie|(?:il\\s+(?:me\\s+)?reste\\s+)?combien\\s+de\\s+batterie(?:\\s+il\\s+(?:me\\s+)?reste)?|(?:et\\s+)?(?:la\\s+)?batterie)',
+    () => battery,
+    true,
+  ),
+  R(
+    'en',
+    "battery(?:\\s+level)?|how\\s+much\\s+battery(?:\\s+(?:is\\s+)?left|\\s+do\\s+i\\s+have(?:\\s+left)?)?|what(?:['’]s|\\s+is)\\s+the\\s+battery(?:\\s+level)?",
+    () => battery,
+    true,
+  ),
   // Bluetooth and Wi-Fi on or off (off for Wi-Fi asks the user in the tool: it can cut BMO off)
   R(
     'fr',
@@ -1218,21 +1348,31 @@ const RULES: Rule[] = [
     '(?:(?:turn|switch)\\s+(on|off)\\s+(?:the\\s+)?(bluetooth|wi-?fi)|(?:turn|switch)\\s+(?:the\\s+)?(bluetooth|wi-?fi)\\s+(on|off)|(enable|disable)\\s+(?:the\\s+)?(bluetooth|wi-?fi))',
     (m) => radio(m[2] ?? m[3] ?? m[6], on(m[1] ?? m[4] ?? m[5])),
   ),
+  R('en', '(bluetooth|wi-?fi)\\s+(on|off)', (m) => radio(m[1], on(m[2]))),
   // The volume: a value, or a step up or down
   R(
     'fr',
-    '(?:(?:mets|r[eè]gle|passe)\\s+(?:le\\s+)?(?:son|volume)\\s+(?:[aà]|sur)|(?:son|volume)\\s+(?:[aà]\\s+)?)\\s*(\\d{1,3})\\s*(?:%|pour\\s*cent)?',
+    '(?:(?:(?:re)?mets|r[eè]gle|passe|monte|augmente|baisse|diminue)\\s+(?:le\\s+)?(?:son|volume)\\s+(?:[aà]|sur)|(?:son|volume)\\s+(?:[aà]\\s+)?)\\s*(\\d{1,3})\\s*(?:%|pour\\s*cent)?',
     (m) => volume(pct(m[1])),
   ),
   R('en', '(?:set\\s+)?(?:the\\s+)?volume\\s+(?:to\\s+|at\\s+)?(\\d{1,3})\\s*(?:%|percent)?', (m) => volume(pct(m[1]))),
   R(
     'fr',
-    '(monte|augmente|baisse|diminue)\\s+(?:le\\s+)?(?:son|volume)(?:\\s+un\\s+peu)?|(?:un\\s+peu\\s+)?(plus|moins)\\s+fort',
+    '(monte|augmente|baisse|diminue)(?:\\s+un\\s+peu)?\\s+(?:le\\s+)?(?:son|volume)(?:\\s+un\\s+peu)?|(?:un\\s+peu\\s+)?(plus|moins)\\s+fort',
     (m) => louder(/^(monte|augmente|plus)/i.test(m[1] ?? m[2])),
   ),
-  R('en', '(?:turn\\s+(?:it|the\\s+volume|the\\s+sound)\\s+(up|down)|volume\\s+(up|down)|(louder|quieter))', (m) =>
-    louder(/^(up|louder)$/i.test(m[1] ?? m[2] ?? m[3])),
+  R(
+    'en',
+    '(?:turn\\s+(?:it|the\\s+volume|the\\s+sound)\\s+(up|down)|turn\\s+(up|down)\\s+the\\s+(?:volume|sound)|volume\\s+(up|down)|(louder|quieter))',
+    (m) => louder(/^(up|louder)$/i.test(m[1] ?? m[2] ?? m[3] ?? m[4])),
   ),
+  // Mute, read first (a toggle): "coupe le son", "remets le son"
+  R(
+    'fr',
+    '(?:(coupe)\\s+(?:le\\s+)?(?:son|volume)|(mets)\\s+(?:le\\s+son\\s+)?en\\s+sourdine|(?:remets|r[eé]active|rallume)\\s+le\\s+son|(?:enl[eè]ve|retire|coupe)\\s+la\\s+sourdine)',
+    (m) => mute(!!(m[1] ?? m[2])),
+  ),
+  R('en', '(mute|unmute)(?:\\s+(?:the\\s+)?(?:sound|volume|audio))?', (m) => mute(/^mute$/i.test(m[1]))),
   // Music by name: the album (and its artist after "de" or "by"), the playlist, the artist, the song
   R(
     'fr',
@@ -1257,14 +1397,14 @@ const RULES: Rule[] = [
   // The music
   R(
     'fr',
-    '(?:mets\\s+(?:la\\s+musique\\s+|le\\s+son\\s+)?en\\s+pause|pause(?:\\s+la\\s+musique)?|(?:stop(?:pe)?|arr[eê]te)\\s+la\\s+musique)',
+    '(?:mets\\s+(?:la\\s+musique\\s+|le\\s+son\\s+)?en\\s+pause|mets\\s+pause|pause(?:\\s+la\\s+musique)?|(?:stop(?:pe)?|arr[eê]te)\\s+la\\s+musique)',
     () => pause(true),
   ),
   // bare "reprends" or "stop" may be about him, not the music: the model reads those
   R('fr', '(?:(?:reprends|relance|remets)\\s+(?:la\\s+)?musique|lecture)', () => pause(false)),
   R(
     'fr',
-    '(?:(?:passe\\s+(?:[aà]\\s+)?)?(?:la\\s+)?(?:chanson|musique|piste|morceau|titre)\\s+(suivante?|pr[eé]c[eé]dente?)|(suivante?|pr[eé]c[eé]dente?)|zappe)',
+    '(?:(?:passe\\s+(?:[aà]\\s+)?)?(?:la\\s+|le\\s+)?(?:(?:chanson|musique|piste|morceau|titre)\\s+)?(suivante?|pr[eé]c[eé]dente?)|(suivante?|pr[eé]c[eé]dente?)|zappe)',
     (m) => skip(!/^pr/i.test(m[1] ?? m[2] ?? '')),
   ),
   R('en', '(pause|play|resume)(?:\\s+(?:the\\s+)?music)?|(stop)\\s+(?:the\\s+)?music', (m) =>
@@ -1274,16 +1414,23 @@ const RULES: Rule[] = [
   // The screen
   R(
     'fr',
-    "(?:(?:mets|r[eè]gle|passe|baisse|monte)\\s+(?:la\\s+)?)?luminosit[eé](?:\\s+de\\s+l'[eé]cran)?\\s+(?:[aà]|sur)\\s+(\\d{1,3})\\s*(?:%|pour\\s*cent)?",
+    "(?:(?:mets|r[eè]gle|passe|baisse|monte)\\s+(?:la\\s+)?)?luminosit[eé](?:\\s+de\\s+l'[eé]cran)?(?:\\s+(?:[aà]|sur))?\\s+(\\d{1,3})\\s*(?:%|pour\\s*cent)?",
     (m) => brightness(pct(m[1])),
   ),
   R('en', '(?:set\\s+)?(?:the\\s+)?brightness\\s+(?:to\\s+|at\\s+)?(\\d{1,3})\\s*(?:%|percent)?', (m) =>
     brightness(pct(m[1])),
   ),
+  // a step up or down from the brightness read
   R(
     'fr',
-    '(active|allume|mets|d[eé]sactive|coupe|[eé]teins|enl[eè]ve)\\s+(?:le\\s+|la\\s+)?(?:mode|filtre|lumi[eè]re)\\s+(?:de\\s+)?nuit',
-    (m) => night(!OFF_FR.test(m[1])),
+    "(monte|augmente|baisse|diminue)(?:\\s+un\\s+peu)?\\s+la\\s+luminosit[eé](?:\\s+de\\s+l['’][eé]cran)?(?:\\s+un\\s+peu)?",
+    (m) => dim(/^(monte|augmente)/i.test(m[1])),
+  ),
+  R('en', '(?:turn\\s+(up|down)\\s+the\\s+brightness|brightness\\s+(up|down))', (m) => dim(/^up$/i.test(m[1] ?? m[2]))),
+  R(
+    'fr',
+    '(?:(active|allume|mets|d[eé]sactive|coupe|[eé]teins|enl[eè]ve)\\s+(?:le\\s+|la\\s+)?)?(?:mode|filtre|lumi[eè]re)\\s+(?:de\\s+)?nuit',
+    (m) => night(!OFF_FR.test(m[1] ?? '')),
   ),
   R('en', '(?:turn\\s+(on|off)|(enable|disable))\\s+(?:the\\s+)?night\\s+(?:mode|light)', (m) =>
     night(on(m[1] ?? m[2])),
@@ -1300,11 +1447,12 @@ const RULES: Rule[] = [
   // Do not disturb (the notifications category may ask a card)
   R(
     'fr',
-    '(active|mets|allume|d[eé]sactive|coupe|enl[eè]ve|arr[eê]te)\\s+(?:le\\s+)?(?:mode\\s+)?ne\\s+pas\\s+d[eé]ranger',
-    (m) => dnd(!OFF_FR.test(m[1])),
+    '(?:(active|mets|allume|d[eé]sactive|coupe|enl[eè]ve|arr[eê]te)\\s+(?:le\\s+)?)?(?:mode\\s+)?ne\\s+pas\\s+d[eé]ranger',
+    (m) => dnd(!OFF_FR.test(m[1] ?? '')),
   ),
   // the notifications cut: do not disturb on
   R('fr', '(?:coupe|d[eé]sactive|bloque)\\s+(?:les\\s+)?notifs?(?:ications)?', () => dnd(true)),
+  R('fr', '(?:remets|r[eé]active|rallume|d[eé]bloque)\\s+(?:les\\s+)?notifs?(?:ications)?', () => dnd(false)),
   R('en', '(?:turn\\s+(on|off)|(enable|disable))\\s+do\\s+not\\s+disturb', (m) => dnd(on(m[1] ?? m[2]))),
   // His cards
   R(
@@ -1346,9 +1494,11 @@ const RULES: Rule[] = [
     (m) => workspace(Number(m[1])),
   ),
   R('en', '(?:go|switch)\\s+to\\s+(?:workspace|desktop)\\s+(\\d{1,2})', (m) => workspace(Number(m[1]))),
+  R('fr', 'bureau\\s+(?:n[°o]\\s*)?(\\d{1,2})', (m) => workspace(Number(m[1]))),
+  R('en', 'workspace\\s+(\\d{1,2})', (m) => workspace(Number(m[1]))),
   R(
     'fr',
-    '(?:(?:passe|mets)\\s+(?:le\\s+)?(?:th[eè]me|mode)\\s+(?:en\\s+)?|(?:th[eè]me|mode)\\s+)(sombre|fonc[eé]|clair)',
+    '(?:(?:passe|mets)\\s+(?:le\\s+|en\\s+)?(?:th[eè]me|mode)\\s+(?:en\\s+)?|(?:th[eè]me|mode)\\s+)(sombre|fonc[eé]|clair)',
     (m) => theme(!/^clair$/i.test(m[1])),
   ),
   R('en', '(?:switch\\s+to\\s+|use\\s+)?(dark|light)\\s+(?:mode|theme)', (m) => theme(/^dark$/i.test(m[1]))),
