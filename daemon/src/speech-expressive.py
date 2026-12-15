@@ -115,7 +115,13 @@ def resample(y, sr_from, sr_to):
     if sr_from == sr_to:
         return y
     g = gcd(sr_from, sr_to)
-    return resample_poly(y, sr_to // g, sr_from // g).astype(np.float32)
+    try:
+        return resample_poly(y, sr_to // g, sr_from // g).astype(np.float32)
+    except AttributeError:
+        # scipy looks for torch.Tensor while load() still imports torch (a sentence said by the light voice then):
+        # a plain interpolation, rather than the worker dying with the sentence
+        n = round(len(y) * sr_to / sr_from)
+        return np.interp(np.arange(n) * sr_from / sr_to, np.arange(len(y)), y).astype(np.float32)
 
 
 # Loudness (dB) of a replayed interjection against the sentence it starts: a whisper or a hum a touch under, an
