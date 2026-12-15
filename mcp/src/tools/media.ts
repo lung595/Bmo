@@ -22,7 +22,8 @@ export function registerMedia(s: McpServer): void {
     {
       description:
         "Play (or only search) a precise album, playlist, artist or song by name: Feishin, the user's main player " +
-        "(its server's library), then the music folder; YouTube Music or a Spotify link only when asked. Give the " +
+        "(its server's library, Feishin opened first if it is not running: no open_app needed), then the music " +
+        'folder; YouTube Music or a Spotify link only when asked. Give the ' +
         'title in name and the artist apart ("Discovery", "Daft Punk"); for an artist, the artist in name. Leave ' +
         'source out unless the user names a player. Playing shows the user a card first.',
       inputSchema: {

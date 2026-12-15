@@ -6,7 +6,8 @@ import { spawn } from 'node:child_process';
 import { loadTrust } from '../../../shared/trust.ts';
 import { type Answer, accessOff, gate, tell } from '../island.ts';
 import { refusal, run, text } from '../run.ts';
-import { feishinRemote, openFeishin, playFeishin, searchFeishin } from './feishin.ts';
+import { launch } from '../tools/apps.ts';
+import { feishinRemote, openFeishin, playFeishin, type Remote, type Session, searchFeishin } from './feishin.ts';
 import { type Item, type Kind, localLibrary, musicDir, rank } from './find.ts';
 
 export const SOURCES = ['feishin', 'local', 'youtube', 'spotify'] as const;
@@ -54,23 +55,49 @@ function mpv(target: string): Promise<string> {
   });
 }
 
+// Feishin's remote, Feishin opened first when it is not running (the Flatpak, else a native install): its music was
+// asked for, and a small local model would stop at "is Feishin running?" instead of opening it itself
+async function reach(r: Remote): Promise<Session> {
+  try {
+    return await openFeishin(r);
+  } catch (e) {
+    if (!/does not answer/.test((e as Error).message)) throw e;
+  }
+  if ((await launch('org.jeffvli.feishin')).code && (await launch('feishin')).code)
+    throw new Error('Feishin is not running and could not be opened.');
+  for (const t0 = Date.now(); ; ) {
+    await new Promise((res) => setTimeout(res, 1000));
+    try {
+      return await openFeishin(r);
+    } catch (e) {
+      if (Date.now() - t0 > 30000) throw e;
+    }
+  }
+}
+
 async function fromFeishin(a: Ask, notes: string[]): Promise<Found | null> {
   const r = feishinRemote();
   if (!r) return miss(notes, 'Feishin is not installed.');
   if (!r.enabled)
     return miss(notes, "Feishin's remote control is off: the user turns it on in Feishin › Settings › Remote control.");
   try {
-    const s = await openFeishin(r);
+    const s = await reach(r);
     let all: Item[];
+    // an album that no title matches, its artist given ("un album de C418"): that artist's albums
+    let byArtist = a.kind === 'artist';
     try {
       const kinds: Kind[] = a.kind === 'any' ? ['album', 'playlist', 'song'] : [a.kind];
       const term = a.kind === 'artist' ? a.artist || a.name : a.name;
       all = (await Promise.all(kinds.map((k) => searchFeishin(s, k, term)))).flat();
+      byArtist ||= a.kind === 'album' && !!a.artist && !rank(all, a.name, a.artist).length;
+      // the remote searches album titles only: an artist is found in the whole list
+      // shortcut: the first 500 albums only, page through hasMore if a library is bigger
+      if (byArtist) all = await searchFeishin(s, 'album', '');
     } finally {
       s.close();
     }
     let items: Item[];
-    if (a.kind === 'artist') {
+    if (byArtist) {
       // the albums of that artist, under the artist's name as Feishin spells it
       const want = a.artist || a.name;
       items = rank(

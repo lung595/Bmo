@@ -125,7 +125,7 @@ const LIBRARY: Record<string, object[]> = {
   playlists: [{ id: 'pl-1', name: 'Chill' }],
   tracks: [{ id: 'tr-1', name: 'One More Time', artistName: 'Daft Punk' }],
 };
-async function fakeFeishin() {
+async function fakeFeishin(port = 0) {
   const got: any[] = [];
   const srv = createServer();
   srv.on('upgrade', (req, sock) => {
@@ -169,14 +169,15 @@ async function fakeFeishin() {
         } else if (m.event.endsWith('-request')) {
           const list = m.event.replace('-request', '');
           const items = (LIBRARY[list] as any[]).filter((x) =>
-            `${x.name} ${x.albumArtistName ?? ''}`.toLowerCase().includes(m.searchTerm.toLowerCase()),
+            // Feishin's search reads titles only, never the artist
+            String(x.name).toLowerCase().includes(m.searchTerm.toLowerCase()),
           );
           send({ event: `${list}-response`, data: { requestId: m.requestId, hasMore: false, items } });
         } else if (m.event.startsWith('play-')) send({ event: 'operation-ack', data: { requestId: m.requestId } });
       }
     });
   });
-  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+  await new Promise<void>((r) => srv.listen(port, '127.0.0.1', r));
   return { got, port: (srv.address() as AddressInfo).port, close: () => srv.close() };
 }
 
@@ -188,6 +189,7 @@ async function desk(confirm: string, remote: object, approvals?: object) {
   for (const [name, body] of Object.entries({
     mpv: '',
     gdbus: '',
+    'gtk-launch': '',
     'yt-dlp': 'echo \'{"entries": [{"url": "https://music.youtube.com/browse/MPREb_x"}]}\'',
   })) {
     await writeFile(join(bin, name), `#!/bin/sh\necho "${name} $*" >> "$(dirname "$0")/log"\n${body}\n`);
@@ -250,6 +252,12 @@ test('Feishin: logs in with its own stored login, finds the album on its server 
       fs.got.filter((m) => m.event === 'play-album').map((m) => m.playType),
       ['now', 'last', 'last'],
     );
+    // an album named by its artist alone (a small model's "un album de Daft Punk"): that artist's albums
+    fs.got.length = 0;
+    assert.match(
+      textOf(await play(c, { kind: 'album', name: 'Daft Punk', artist: 'Daft Punk' })),
+      /^Playing artist "Daft Punk" on Feishin/,
+    );
     // a playlist, searched only: nothing plays
     fs.got.length = 0;
     assert.equal(
@@ -261,6 +269,29 @@ test('Feishin: logs in with its own stored login, finds the album on its server 
   } finally {
     await c.close();
     fs.close();
+  }
+});
+
+test('Feishin not running: play_music opens it and waits for its remote', async () => {
+  const port = await new Promise<number>((r) => {
+    const s = createServer().listen(0, '127.0.0.1', () => {
+      const { port } = s.address() as AddressInfo;
+      s.close(() => r(port));
+    });
+  });
+  const { c, log } = await desk('yes', { enabled: true, port, username: 'u', password: 'p' });
+  let fs: Awaited<ReturnType<typeof fakeFeishin>> | undefined;
+  try {
+    const asked = play(c, { kind: 'album', name: 'Discovery', artist: 'Daft Punk' });
+    // Feishin "starts" once gtk-launch was asked for it
+    assert.equal(await log(1), 'gtk-launch org.jeffvli.feishin');
+    fs = await fakeFeishin(port);
+    const r = await asked;
+    assert.equal(r.isError, false, textOf(r));
+    assert.match(textOf(r), /^Playing album "Discovery" by Daft Punk on Feishin/);
+  } finally {
+    await c.close();
+    fs?.close();
   }
 });
 

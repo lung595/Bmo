@@ -36,7 +36,7 @@ async function desktopEntries(): Promise<{ id: string; name: string }[]> {
 }
 
 // gtk-launch hands its output to the app: only its own exit is awaited, never the app's end
-function launch(id: string): Promise<Run> {
+export function launch(id: string): Promise<Run> {
   return new Promise((done) => {
     const p = spawn('gtk-launch', [id], { stdio: 'ignore' });
     p.on('error', (e: NodeJS.ErrnoException) => {

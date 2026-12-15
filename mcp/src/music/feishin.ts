@@ -111,7 +111,7 @@ const LISTS = { album: 'albums', playlist: 'playlists', song: 'tracks' } as cons
 // What Feishin's server finds for a name, as items: an artist is found through its albums
 export async function searchFeishin(s: Session, kind: Kind, term: string): Promise<Item[]> {
   const k = kind === 'artist' ? 'album' : kind;
-  const r = await s.ask(`${LISTS[k]}-request`, { searchTerm: term, limit: 50, startIndex: 0 });
+  const r = await s.ask(`${LISTS[k]}-request`, { searchTerm: term, limit: term ? 50 : 500, startIndex: 0 });
   return (r.items ?? []).map((x) => ({
     kind: k,
     name: String(x.name ?? ''),
