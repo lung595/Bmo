@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-15
+
 ### Changed
 
 - Settings › General › Sleep after: with the chat closed and nothing to do, BMO stops after 5 minutes (15, 30 or Never), his brain and his voice leaving the memory; it was 10 minutes.
