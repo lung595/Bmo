@@ -131,6 +131,12 @@ test('the summary counts the cards ready, Install all leaves the expressive voic
   assert.equal(s.intel.rows.find((r) => r.id === 'levelzero')?.status, 'missing');
   assert.ok(!I.summary(s.intel).ids.includes('levelzero'));
   assert.ok(I.capOf(s.intel.rows, 'voice').ready, 'the voice card is ready without it');
+  // Settings › Voice engine on Expressive: missing, it counts, and Install all brings it with Intel's runtime
+  const picked = I.summary(s.intel, 'expressive');
+  assert.notEqual(picked.title, 'BMO has everything');
+  assert.ok(picked.ids.includes('expressive') && picked.ids.includes('levelzero'));
+  assert.ok(!I.capOf(s.intel.rows, 'voice', 'expressive').ready);
+  assert.ok(I.capOf(s.intel.rows, 'voice', 'auto').ready, 'Auto keeps the light voice: nothing missing');
   // Music is optional: missing, it is neither in the count nor in Install all, and its card says what it lacks
   assert.ok(!half.ids.includes('mpv') && !half.ids.includes('ytdlp'));
   assert.equal(I.capOf(s.half.rows, 'music').sentence, '0 of 2 music tools are here.');

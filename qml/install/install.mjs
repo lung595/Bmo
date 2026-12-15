@@ -62,17 +62,25 @@ export const recalled = () => lastState;
 const WANTS = ["missing", "failed", "paused", "sched"];
 // the row still needs something done (the daemon's plan.ts says the same)
 export const wants = (r) => WANTS.includes(r.status);
-// the rows a card's readiness counts: not the expressive voice (asked for on its own), nothing not for this PC,
-// nothing BMO only looks for (claude), and no helper nothing still needs
-export function counts(r, rows) {
-    return !r.big && r.status !== "na" && r.kind !== "ext" && !spare(r, rows);
+// the rows a card's readiness counts: not the expressive voice (asked for on its own) unless Settings › Voice engine
+// is Expressive (engine), nothing not for this PC, nothing BMO only looks for (claude), and no helper nothing still needs
+export function counts(r, rows, engine) {
+    return (
+        (!r.big || (engine === "expressive" && r.id === "expressive")) &&
+        r.status !== "na" &&
+        r.kind !== "ext" &&
+        !spare(r, rows, engine)
+    );
 }
 // rows that are only there for others: the build tools (whisper.cpp), uv (the voices) and Intel's GPU runtime (the
 // expressive voice, which brings it when asked for: never in Install all on its own)
 const HELPERS = ["build", "uv", "levelzero"];
 // a helper whose items are all there (whisper.cpp built, the voice in its venv): missing, it misses nothing
-function spare(r, rows) {
-    return HELPERS.includes(r.id) && !rows.some((o) => o.needs?.includes(r.id) && o.status !== "ok" && counts(o, rows));
+function spare(r, rows, engine) {
+    return (
+        HELPERS.includes(r.id) &&
+        !rows.some((o) => o.needs?.includes(r.id) && o.status !== "ok" && counts(o, rows, engine))
+    );
 }
 
 // Sizes as the page writes them: 96 MB, 9.6 GB, 2.8 TB
@@ -96,9 +104,9 @@ const byId = (rows, id) => rows.find((r) => r.id === id);
 const nameOf = (rows, id) => byId(rows, id)?.name ?? id;
 
 // A card: its rows, ready (every counted row there), what it misses (ids), a row that needs the user, one that runs
-export function capOf(rows, cap) {
+export function capOf(rows, cap, engine) {
     const mine = rows.filter((r) => r.cap === cap);
-    const counted = mine.filter((r) => counts(r, rows));
+    const counted = mine.filter((r) => counts(r, rows, engine));
     const missing = counted.filter(wants).map((r) => r.id);
     const failed = mine.some((r) => r.status === "failed");
     const running = mine.some((r) => ["running", "queued", "wait"].includes(r.status));
@@ -172,18 +180,18 @@ function lack(cap, missing) {
 export const runsRoot = (env) => !!env.manager && !env.atomic && env.manager !== "rpm-ostree";
 
 // The summary: n of the cards ready, what is missing, and Install all (every missing row but the expressive
-// voice): its ids, how many things, the download, the time, the password
-export function summary(st) {
+// voice, unless it is the engine picked): its ids, how many things, the download, the time, the password
+export function summary(st, engine) {
     const caps = CAPS.filter((c) => !c.optional)
         .map((c) =>
             Object.assign(
                 {
                     id: c.id,
                 },
-                capOf(st.rows, c.id),
+                capOf(st.rows, c.id, engine),
             ),
         )
-        .filter((c) => c.rows.some((r) => counts(r, st.rows)));
+        .filter((c) => c.rows.some((r) => counts(r, st.rows, engine)));
     const ready = caps.filter((c) => c.ready).length;
     const left = caps.filter((c) => !c.ready && c.missing.length);
     const ids = flat(left.map((c) => c.missing));

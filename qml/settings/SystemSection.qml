@@ -21,7 +21,9 @@ Column {
 
     Group {
         title: "Dependencies"
-        Dependencies {}
+        Dependencies {
+            engine: section.store.voiceEngine
+        }
     }
     Group {
         title: "Logs"

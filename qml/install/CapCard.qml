@@ -15,11 +15,12 @@ Rectangle {
     required property var cap
     property var rows: []
     property var env: ({})
+    property string engine: "auto"
     required property InstallLink link
     property string dataDir: ""
     signal installAsked(var ids)
 
-    readonly property var info: Install.capOf(rows, cap.id)
+    readonly property var info: Install.capOf(rows, cap.id, engine)
     readonly property bool long: cap.id === "tools" || cap.id === "core"
     // folded when there is nothing to do, unless the user unfolded it (null: follow the state)
     property var choice: null

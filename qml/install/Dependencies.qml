@@ -19,7 +19,9 @@ Column {
     readonly property var st: link.install
     readonly property var rows: st?.rows ?? []
     readonly property var env: st?.env ?? ({})
-    readonly property var sum: st ? Install.summary(st) : null
+    // Settings › Voice engine: on Expressive, the expressive voice counts like the rest
+    property string engine: "auto"
+    readonly property var sum: st ? Install.summary(st, engine) : null
     readonly property string dataDir: {
         const home = Quickshell.env("HOME");
         return home ? (Quickshell.env("XDG_DATA_HOME") || home + "/.local/share") + "/heybmo" : "";
@@ -380,6 +382,7 @@ Column {
             cap: modelData
             rows: page.rows
             env: page.env
+            engine: page.engine
             link: page.link
             dataDir: page.dataDir
             onInstallAsked: ids => page.ask(ids, ids.length > 1)
