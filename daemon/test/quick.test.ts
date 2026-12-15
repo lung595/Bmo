@@ -91,6 +91,18 @@ test('the orders done without a model, in French and English, and the call each 
     ['remets les notifs', 'notifications', { action: 'dnd', on: false }],
     ['bureau 2', 'run_shell', { command: 'niri msg action focus-workspace 2', why: 'Switch to workspace 2.' }],
     ['coupe le son', 'volume', { action: 'mute' }],
+    ['coupe le son steuplait', 'volume', { action: 'mute' }],
+    ['met le son a 30', 'volume', { action: 'set', value: 30 }],
+    ['le son a 20', 'volume', { action: 'set', value: 20 }],
+    ['monte le son a fond', 'volume', { action: 'set', value: 100 }],
+    ['met pause svp', 'media_control', { action: 'pause' }],
+    ['mets de la musique', 'media_control', { action: 'play' }],
+    ["la chanson d'avant", 'media_control', { action: 'previous' }],
+    ['eteint le bluetooth', 'bluetooth', { action: 'off' }],
+    ['luminosite au max', 'screen', { action: 'brightness', value: 100 }],
+    ['active le mode sombre', 'dms_ipc', { target: 'theme', function: 'dark', why: 'Switch the theme to dark.' }],
+    ['active les notifs', 'notifications', { action: 'dnd', on: false }],
+    ['mode perf', 'power_profile', { action: 'set', profile: 'performance' }],
     ['mute', 'volume', { action: 'mute' }],
     [
       'connecte-toi au wifi Livebox-1234 avec le mot de passe soleil42',
@@ -156,6 +168,8 @@ test('what stays for the model: questions, two orders, unknown words, an app it 
     'bureau 2 et ouvre firefox',
     'wifi off and bluetooth on',
     'baisse un peu',
+    'mets la musique de daft punk',
+    'luminosité à fond pendant 5 min',
     'fais une sauvegarde de mon dossier Documents',
     'raconte-moi une blague',
     'ouvre le fichier ~/notes.txt',
@@ -310,6 +324,8 @@ test('Settings › Reply language wins over the language of the order', async ()
 
 test('the polite words around an order go; numbers are said in words', () => {
   assert.equal(clean('Hey BMO, peux-tu couper le son stp !'), 'couper le son');
+  assert.equal(clean("monte le son s'il vous plaît"), 'monte le son');
+  assert.equal(clean('svp, pause'), 'pause');
   assert.equal(words(30), 'thirty');
   assert.equal(words(45), 'forty-five');
   assert.equal(words(7), 'seven');
