@@ -233,6 +233,30 @@ test('the expressive worker: its sentences with their mood, the mouth plays it, 
   }
 });
 
+test('Settings › General › Sleep after: minutes as ms, Never keeps the voice loaded, an odd value changes nothing', async () => {
+  const { sleepMs } = await import('../src/config.ts');
+  assert.equal(sleepMs(5), 300_000);
+  assert.equal(sleepMs(30), 1_800_000);
+  assert.equal(sleepMs(0), 0);
+  assert.equal(sleepMs(7), undefined);
+  assert.equal(sleepMs('5'), undefined);
+  // the environment's (the tests') wins
+  assert.equal(sleepMs(0, '1500'), 1500);
+  const s = new Speaker(() => {}, { machine: () => desk(), idleMs: 400 });
+  try {
+    s.setIdle(0);
+    s.setIdle(7);
+    s.warm();
+    assert.equal(s.loaded, 'expressive');
+    await until(async () => (await lines('worker.log')).at(-1)?.startsWith('start expressive') ?? false);
+    const pid = await lastPid('expressive');
+    await new Promise((r) => setTimeout(r, 800));
+    assert.ok(alive(pid), 'Never: still loaded after twice the old idle time');
+  } finally {
+    s.close();
+  }
+});
+
 test('Settings › Voice engine and the battery swap the worker while he is quiet', async () => {
   let m = desk();
   const s = new Speaker(() => {}, { machine: () => m });

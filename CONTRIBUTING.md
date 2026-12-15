@@ -44,7 +44,7 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
   `BMO_VOICE_LATENCY_MS` fixes how long a sound takes to be heard (his mouth is timed on it) instead of asking
   PipeWire for the output's latency (`daemon/src/latency.ts`).
 - The expressive voice's knobs: `BMO_VOICE_EXPRESSIVE` (`hybrid-bmo`, `hybrid-fish`, `m3`, `fish`, `fast`; the daemon passes Settings' one), `BMO_VOICE_RVC=1` (RVC on M3's sentences), `BMO_VOICE_RETRIES` (2),
-  `BMO_VOICE_BUDGET_S` (3 s per sentence before the light voice says it), `BMO_VOICE_IDLE_MS` (10 minutes), `TORCHINDUCTOR_CACHE_DIR`
+  `BMO_VOICE_BUDGET_S` (3 s per sentence before the light voice says it), `BMO_VOICE_IDLE_MS` (Settings › General › Sleep after, 5 minutes), `TORCHINDUCTOR_CACHE_DIR`
   (`~/.cache/heybmo/inductor`, T3's compiled graphs: delete it after a torch update if the voice stays uncompiled).
   `BMO_VOICE_DEVICE` (`cuda`, `xpu`, `rocm`): the GPU the worker runs on; the daemon gives the one the voice was
   installed for (`device` in its folder). The tests fake each GPU (`voiceDeviceNow` and `freeMbOn` take a root
@@ -67,7 +67,7 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
 
 Reloading: `qml/chat/Chat.qml` is loaded with a fresh query at each opening, so a change to it shows at the next
 `toggle`. Every other QML file and every `.mjs` module is cached by the engine: run `dms restart`. A new file
-in a QML folder also needs `dms restart`. The daemon reloads when it restarts (it quits after 10 idle minutes;
+in a QML folder also needs `dms restart`. The daemon reloads when it restarts (it quits after Sleep after, 5 idle minutes by default, `BMO_IDLE_MS`;
 `pkill -x bmo` restarts it at the next message: the daemon's process is called `bmo`, `daemon/src/names.ts`).
 
 ## Test and check

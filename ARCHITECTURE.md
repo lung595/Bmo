@@ -7,7 +7,8 @@ heyBMO has three parts that run as separate processes and talk over one Unix soc
 - **The daemon** (`daemon/`): a Node program that keeps the conversation with the brain in use (the
   `claude -p` CLI in stream-json mode, or an API or local model through the Vercel AI SDK), the timeline on
   disk, the microphone, his voice and the approvals. It listens on `$XDG_RUNTIME_DIR/heybmo.sock`, quits
-  after 10 minutes with nothing to do, and is started again by the chat (or `heybmo`) when needed.
+  after Settings › General › Sleep after (5 minutes by default; Never; `sleepMin` in the chats' `warm` and `set`) with no
+  chat open and nothing to do, and is started again by the chat, Super+Space (or `heybmo`) when needed.
 - **The MCP server** (`mcp/`), _bmo-pc_: the tools that act on the PC. `claude` runs it over stdio (for the
   other brains the daemon runs it, over stdio too); it can
   also serve any other AI over localhost HTTP. Its risky tools reach the daemon's socket to ask the user.
@@ -377,7 +378,7 @@ with the rate, a `chunk` per sentence, `done`), so another engine is one more wo
   for fish-speech alone). It is picked when a worker starts; anything
   missing, or an expressive worker that cannot start, gives the light voice silently.
 - **Load on use**: a worker starts when BMO shows with his voice on (the chat's `warm`), when Space is held, or
-  at his first words, and stops after 10 minutes without a word (the expressive one frees about 4.4 GB of VRAM
+  at his first words, and stops after Sleep after without a word (the expressive one frees about 4.4 GB of VRAM
   with M3 or a hybrid, 3 GB with fish-speech).
   It is swapped while he is quiet when the setting changes or the PC goes on battery.
 

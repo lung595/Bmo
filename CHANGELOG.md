@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- Settings › General › Sleep after: with the chat closed and nothing to do, BMO stops after 5 minutes (15, 30 or Never), his brain and his voice leaving the memory; it was 10 minutes.
 - BMO does nothing on his own where you cannot see him: the battery swap on a low plug-in and his rare idle gag play only with the chat on screen; with it closed, no sound and the Island stays shut. Asking for one still plays it.
 
 ### Added

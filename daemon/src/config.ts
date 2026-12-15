@@ -4,8 +4,16 @@ import { join } from 'node:path';
 import { socketPath } from '../../shared/socket.ts';
 
 export const SOCKET_PATH = socketPath();
-// After 10 minutes without a message the daemon quits, so nothing runs at rest; the next message starts it again
-export const IDLE_MS = Number(process.env.BMO_IDLE_MS) || 10 * 60 * 1000;
+// With no chat open and nothing going on, the daemon quits after Settings › General › Sleep after (5 minutes until a
+// chat says it), so nothing runs at rest; the next message starts it again. BMO_IDLE_MS wins (the tests')
+export const IDLE_MS = Number(process.env.BMO_IDLE_MS) || 5 * 60 * 1000;
+// Sleep after's choices, in minutes; 0: never
+export const SLEEP_CHOICES = [5, 15, 30, 0];
+// Sleep after as ms (0: never), or undefined when it is not one of the choices; env: an override in ms, which wins
+export function sleepMs(min: unknown, env?: string): number | undefined {
+  if (Number(env) > 0) return Number(env);
+  return SLEEP_CHOICES.includes(min as number) ? (min as number) * 60_000 : undefined;
+}
 // A message 10 minutes or more after the last one starts a new conversation (the old one stays in the timeline)
 export const SESSION_GAP_MS = Number(process.env.BMO_SESSION_GAP_MS) || 10 * 60 * 1000;
 export const LOG_FILE = join(homedir(), '.local/state/heybmo/daemon.log');

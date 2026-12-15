@@ -23,6 +23,8 @@ Scope {
     // Settings › Voice engine (light, expressive, auto) and Expressive voice (hybrid-bmo, hybrid-fish, m3, fish, fast)
     property string voiceEngine: "auto"
     property string expressiveVoice: "hybrid-fish"
+    // Settings › General › Sleep after (minutes, 0: never), passed on to the daemon
+    property int sleepAfter: 5
     property bool voiceReady: true
     property bool speaking: false
     // he sings a song (its sound plays): Escape or a click on him stops it
@@ -131,6 +133,9 @@ Scope {
     onExpressiveVoiceChanged: setConfig({
         "expressiveVoice": expressiveVoice
     })
+    onSleepAfterChanged: setConfig({
+        "sleepMin": sleepAfter
+    })
     onDefaultModelChanged: syncBrain()
     onDefaultProviderChanged: syncBrain()
 
@@ -153,7 +158,8 @@ Scope {
             "voice": voice,
             "voiceEngine": voiceEngine,
             "expressiveVoice": expressiveVoice,
-            "chatLang": chatLang
+            "chatLang": chatLang,
+            "sleepMin": sleepAfter
         });
     }
     // false: no daemon to send it to

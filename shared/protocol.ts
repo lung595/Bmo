@@ -466,6 +466,8 @@ export type ClientMessage =
       voice?: VoiceMode;
       voiceEngine?: VoiceEngine;
       expressiveVoice?: ExpressiveVoice;
+      // Settings › General › Sleep after, in minutes (5, 15, 30; 0: never)
+      sleepMin?: number;
     }
   // stop the reply that streams (and his voice): what came so far stays
   | { type: 'abort' }
@@ -483,6 +485,7 @@ export type ClientMessage =
       voice?: VoiceMode;
       voiceEngine?: VoiceEngine;
       expressiveVoice?: ExpressiveVoice;
+      sleepMin?: number;
     }
   // Settings › Provider: a key goes to the keyring (never back out), a local server's URL, a check of both
   | { type: 'setKey'; provider: ProviderId; key: string }

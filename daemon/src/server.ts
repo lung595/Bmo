@@ -21,7 +21,7 @@ import { actEvent } from './act.ts';
 import { Approvals } from './approvals.ts';
 import { Beat } from './beat.ts';
 import { tryConnect } from './client.ts';
-import { BRAIN_DIR, CACHE_DIR, DATA_DIR, IDLE_MS, SOCKET_PATH, TEMPO_FILE } from './config.ts';
+import { BRAIN_DIR, CACHE_DIR, DATA_DIR, IDLE_MS, SOCKET_PATH, sleepMs, TEMPO_FILE } from './config.ts';
 import { Conversation } from './conversation.ts';
 import { Dictation } from './dictation.ts';
 import { Dictionary } from './dictionary.ts';
@@ -85,16 +85,27 @@ export async function serve(): Promise<void> {
     for (const c of clients) if (c !== except) writeLine(c, ev);
   };
   let idle: ReturnType<typeof setTimeout> | undefined;
+  // Settings › General › Sleep after (0: never), as the chats say it
+  let sleep = IDLE_MS;
   // an open chat, a turn going on, a download going on, an install (or one waiting for the charger) or a local model kept loaded keeps it up
   const touch = () => {
     clearTimeout(idle);
+    if (!sleep) return;
     idle = setTimeout(
       () =>
         chats.size || conversation.busy || brains.local.awake() || installer.awake() || prefill.awake()
           ? touch()
           : quit(),
-      IDLE_MS,
+      sleep,
     );
+  };
+  // a chat's Sleep after (minutes): the clocks start again on it, the voice's too
+  const sleepAfter = (min: unknown) => {
+    speaker.setIdle(min);
+    const ms = sleepMs(min, process.env.BMO_IDLE_MS);
+    if (ms === undefined || ms === sleep) return;
+    sleep = ms;
+    touch();
   };
   const approvals = new Approvals(broadcast);
   const dictionary = new Dictionary(broadcast);
@@ -245,6 +256,7 @@ export async function serve(): Promise<void> {
         break;
       // the Island opened (on) or closed: what the first message needs starts now, or stops
       case 'warm':
+        sleepAfter(m.sleepMin);
         if (m.on === true) {
           // the chat's settings first: the voice it loads and the prompt claude starts with are the user's
           conversation.set(m);
@@ -264,6 +276,7 @@ export async function serve(): Promise<void> {
         conversation.hush();
         break;
       case 'set':
+        sleepAfter(m.sleepMin);
         conversation.set(m);
         break;
       case 'clear':

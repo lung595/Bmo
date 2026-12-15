@@ -116,6 +116,34 @@ Column {
         }
     }
     Group {
+        title: "Rest"
+        SettingRow {
+            settingKey: "sleepAfter"
+            trailing: Choice {
+                options: [
+                    {
+                        "value": 5,
+                        "label": "5 min"
+                    },
+                    {
+                        "value": 15,
+                        "label": "15 min"
+                    },
+                    {
+                        "value": 30,
+                        "label": "30 min"
+                    },
+                    {
+                        "value": 0,
+                        "label": "Never"
+                    }
+                ]
+                value: section.store.sleepAfter
+                onPicked: v => section.store.save("sleepAfter", v)
+            }
+        }
+    }
+    Group {
         SettingRow {
             settingKey: "sync"
         }

@@ -163,6 +163,7 @@ Item {
         item.voice = Qt.binding(() => settings.voice);
         item.voiceEngine = Qt.binding(() => settings.voiceEngine);
         item.expressiveVoice = Qt.binding(() => settings.expressiveVoice);
+        item.sleepAfter = Qt.binding(() => settings.sleepAfter);
         item.lang = Qt.binding(() => settings.voiceLang);
         item.chatLang = Qt.binding(() => settings.chatLang);
         item.defaultProvider = Qt.binding(() => settings.provider);

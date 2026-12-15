@@ -61,6 +61,9 @@ test('Bar & Island: its own section after Appearance, found in French and Englis
     ['mode nuit', 'miniSleep'],
     ['dormir', 'miniSleep'],
     ['notifications', 'miniKinds'],
+    // BMO himself resting is General's, not his face's standby
+    ['sleep after', 'sleepAfter'],
+    ['inactif', 'sleepAfter'],
   ])
     assert.equal(first(q).id, id, q);
   // every one of BMO in the bar's settings is a row of it

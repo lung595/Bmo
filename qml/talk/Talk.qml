@@ -389,6 +389,7 @@ Item {
             voice: talk.store?.voice ?? "dictation"
             voiceEngine: talk.store?.voiceEngine ?? "auto"
             expressiveVoice: talk.store?.expressiveVoice ?? "hybrid-fish"
+            sleepAfter: talk.store?.sleepAfter ?? 5
             defaultProvider: talk.store?.provider ?? ""
             defaultModel: talk.store?.model ?? ""
             comic: talk.store?.comic ?? false

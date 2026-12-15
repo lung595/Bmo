@@ -25,6 +25,9 @@ export const DEFAULTS = {
     // "hybrid-fish" (the same in the Fish Audio BMO voice's timbre), "m3" (Chatterbox v3), "fish" (fish-speech) or
     // "fast" (Chatterbox Nano with the Fish hybrid's interjections)
     expressiveVoice: "hybrid-fish",
+    // with no chat open and nothing to do, the daemon quits and his voice leaves the memory after this long (minutes;
+    // 0: never)
+    sleepAfter: 5,
     // "fr", "en" or "auto"
     voiceLang: "fr",
     chatLang: "fr",

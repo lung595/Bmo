@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import type { ExpressiveVoice, ServerEvent, VoiceDevice, VoiceEngine } from '../../shared/protocol.ts';
-import { DATA_DIR } from './config.ts';
+import { DATA_DIR, sleepMs } from './config.ts';
 import { duck } from './duck.ts';
 import { LOW_BATTERY } from './install/plan.ts';
 import { cudaEnv, gpuNow, neoEnv } from './install/prefill.ts';
@@ -27,8 +27,9 @@ const MODEL = process.env.BMO_VOICE_MODEL || join(import.meta.dirname, '../../as
 // lab for now, an installer later
 export const EXPRESSIVE = process.env.BMO_EXPRESSIVE || join(DATA_DIR, 'expressive');
 export const EXPRESSIVE_WORKER = join(import.meta.dirname, 'speech-expressive.py');
-// A voice not used this long is unloaded (the expressive one holds 3 to 4.3 GB of VRAM)
-const IDLE_MS = Number(process.env.BMO_VOICE_IDLE_MS) || 10 * 60_000;
+// A voice not used this long is unloaded (the expressive one holds 3 to 4.3 GB of VRAM): Settings › General › Sleep
+// after (setIdle), 5 minutes until a chat says it; BMO_VOICE_IDLE_MS wins
+const IDLE_MS = Number(process.env.BMO_VOICE_IDLE_MS) || 5 * 60_000;
 // Auto leaves the GPU alone below this much free VRAM (what the voice holds, and a margin): a game or a model
 // already uses it. A hybrid holds M3 alone: fish-speech only made its takes, once. Short of it for its voice, Auto
 // takes the fast one (Chatterbox Nano) when that fits
@@ -258,7 +259,8 @@ export class Speaker {
   private stale = false;
   private idle: ReturnType<typeof setTimeout> | null = null;
   private readonly machine: (voice: ExpressiveVoice) => Machine;
-  private readonly idleMs: number;
+  // 0: never unloaded
+  private idleMs: number;
   private sr = 22050;
   private ready = false;
   // texts written before the worker was ready
@@ -478,9 +480,19 @@ export class Speaker {
     w?.kill();
   }
 
+  // Sleep after, in minutes (0: never): the loaded voice's clock starts again on it
+  setIdle(min: unknown): void {
+    const v = sleepMs(min, process.env.BMO_VOICE_IDLE_MS);
+    if (v === undefined || v === this.idleMs) return;
+    this.idleMs = v;
+    if (this.worker) this.touch();
+  }
+
   // a voice not used for idleMs is unloaded (not while he speaks); the next use loads it again
   private touch(): void {
     if (this.idle) clearTimeout(this.idle);
+    this.idle = null;
+    if (!this.idleMs) return;
     this.idle = setTimeout(() => {
       this.idle = null;
       if (this.now) this.touch();

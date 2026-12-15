@@ -21,6 +21,7 @@ Item {
     property string voiceBack: load("voiceBack")
     property string voiceEngine: load("voiceEngine")
     property string expressiveVoice: load("expressiveVoice")
+    property int sleepAfter: load("sleepAfter")
     property string voiceLang: load("voiceLang")
     property string chatLang: load("chatLang")
     property string provider: load("provider")

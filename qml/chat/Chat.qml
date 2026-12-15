@@ -43,6 +43,8 @@ FocusScope {
     property alias voice: daemon.voice
     property alias voiceEngine: daemon.voiceEngine
     property alias expressiveVoice: daemon.expressiveVoice
+    // Settings › General › Sleep after
+    property alias sleepAfter: daemon.sleepAfter
     signal voiceToggled
     // the exchange on screen, kept by the plugin while BMO moves between the Island and the window
     property alias selectedAt: daemon.selectedAt
