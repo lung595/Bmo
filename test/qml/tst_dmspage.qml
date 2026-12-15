@@ -343,6 +343,9 @@ Item {
             // Clear history asks first, in DMS's dialog
             dms.open("general");
             wait(80);
+            // General grew past the viewport: the row is scrolled to, as a user would
+            scroller.contentY = Math.max(0, root.row(dms, "history").mapToItem(dms, 0, 0).y - 100);
+            wait(50);
             mouseClick(root.find(root.row(dms, "history"), i => i.label === "Clear history"));
             const modal = root.find(dms, i => i.options !== undefined && i.showWithOptions !== undefined);
             compare(modal.options.title, "Clear history?");
