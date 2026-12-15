@@ -3,6 +3,24 @@
 All notable changes to Bmo are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.3.0 - 2026-12-15
+
+### Added
+
+- "Mets à jour le PC", "fais les maj", "update my PC": the updates start at once, without a model (~20 ms instead of ~5 s); the admin card still asks first. "Mets à jour Firefox" stays for the model.
+- After an update, a table of what changed: each package and Flatpak app with its version before and after, and what failed first. "Nothing to update" when nothing changed.
+
+### Changed
+
+- The rizz gag no longer reads a word list: on a won roll (one time in five), the model says whether the message is one for it (the updates, a compliment, a flirt), and may write a cheeky line of its own.
+- With the voice off, the system prompt leaves out the spoken block's rules: the first word shows in ~0.6 s instead of ~2.3 s with Gemma 4 12B on an Arc B390.
+- BMO's dance follows the song's energy much more: a slow song gets the calm sets, a fast one the hops, the robot and the spins. Real songs' heard energy (~0.15 to ~0.6) is now spread over the whole range; before, every song danced alike.
+
+### Fixed
+
+- Settings › System › Dependencies said "BMO has everything" with Voice engine on Expressive and the expressive voice not installed. It now counts when it is the engine picked, and Install all brings it (with Intel's GPU runtime on Intel graphics).
+- The expressive voice on Intel graphics compiled its GPU code again at every load (~9 min on an Arc B390): the driver's cache folder was never made, and it caches nothing in a missing one.
+
 ## 0.2.0 - 2026-12-15
 
 ### Added
