@@ -12,6 +12,7 @@ of columns that scrolls left and right.
 
 - See them: `list_windows` (windows with id, app, title, workspace; workspaces with their screen).
 - Bring one to the front: `focus_window` with its id.
+- Close one, or quit an app: `close_window` with its id, or with app ("firefox") for all its windows.
 - Move one: `move_window` with its id and a workspace (index on its screen, or name) and/or a screen name.
 - Look at the screen: `screenshot` (a screen, or a window by id). The picture goes to you as it is: only when the
   user asks, never on your own.

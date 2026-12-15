@@ -98,7 +98,7 @@ what can cut BMO off is asked); `screen`, `power_profile`. The access categories
 Settings › Approvals: `system_info` (System info: the PC's state from /proc and /sys, `mcp/src/system/`);
 `clipboard` (Clipboard: wl-paste and wl-copy); `notifications` (Notifications: DMS's history in
 `~/.cache/dms/notification_history.json`, `notify-send`, do-not-disturb through `dms ipc`); `list_windows`,
-`focus_window`, `move_window`, `screenshot` (Windows and screenshots: niri; a screen through `dms screenshot`,
+`focus_window`, `move_window`, `close_window` (by id, or every window of an app), `screenshot` (Windows and screenshots: niri; a screen through `dms screenshot`,
 which leaves the clipboard alone, a window through niri, whose copy to the clipboard is undone; the picture goes
 to the model as an MCP image); `notes` (Obsidian notes: the vault Obsidian's own `obsidian.json` lists as open,
 under `~/.config/obsidian` or the Flatpak's, never a fixed path; search, read, list and duplicates follow the

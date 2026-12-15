@@ -470,6 +470,25 @@ const app =
     ])(lang, call);
   };
 
+// An app's windows closed by its name; no window of that name: the model reads the order
+const close =
+  (name: string): Act =>
+  async (lang, call) => {
+    const r = await call('close_window', { app: name });
+    if (!r.ok && /^no open window/.test(r.text)) return null;
+    return r.ok
+      ? pick(
+          lang,
+          [
+            [`${name} fermé.`, `Et hop, ${name} fermé !`],
+            [`${name} closed.`, `Boop, ${name} closed!`],
+            [`${name} is closed!`, `BMO closed ${name}.`],
+          ],
+          'neutral',
+        )
+      : failed(lang, r.text);
+  };
+
 // a file, a folder, a page, a thing (une sauvegarde) or a sentence is not an app's name
 const appName = (s: string) =>
   /[/\\:]|^(un|une|des|mon|ma|mes)\s|\b(fichier|dossier|page|site|lien|file|folder|link|et|and|puis|then)\b/i.test(s) ||
@@ -1383,6 +1402,15 @@ const RULES: Rule[] = [
     '(?:play|send|switch)\\s+(?:the\\s+)?(?:sound|audio)\\s+(?:to|on|through)\\s+(?:the\\s+|my\\s+)?(.{2,30})',
     (m) => output(m[1]),
   ),
+  // An app closed by name ("ferme la fenêtre" and the like go to the model: no app has that name)
+  R('fr', "(?:ferme|quitte)(?:-moi)?\\s+(?:l'appli(?:cation)?\\s+|le\\s+|la\\s+|l')?(.{2,40})", (m) => {
+    const name = appName(m[1]);
+    return name && !/^(?:fen[eê]tre|onglet|tout)/i.test(name) ? close(name) : null;
+  }),
+  R('en', '(?:close|quit)\\s+(?:the\\s+)?(?:app\\s+)?(.{2,40})', (m) => {
+    const name = appName(m[1]);
+    return name && !/^(?:window|tab|all|everything)/i.test(name) ? close(name) : null;
+  }),
   // An app by name
   R('fr', "(?:ouvre|lance|d[eé]marre)(?:-moi)?\\s+(?:l'appli(?:cation)?\\s+|le\\s+|la\\s+|l')?(.{2,40})", (m) => {
     const name = appName(m[1]);

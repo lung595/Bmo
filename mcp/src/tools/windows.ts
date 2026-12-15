@@ -175,6 +175,41 @@ export function registerWindows(s: McpServer): void {
   );
 
   s.registerTool(
+    'close_window',
+    {
+      description:
+        'Close windows as their X button does (the app may ask to save): one by its id (from list_windows), or every ' +
+        'window of an app by name ("firefox", "feishin": matched in its app id). The only way to close or quit an app.',
+      inputSchema: { id: z.number().int().optional(), app: z.string().min(2).optional() },
+    },
+    async ({ id, app }) => {
+      if (id === undefined && !app) return text('give an id or an app', true);
+      const r = await run('niri', ['msg', '--json', 'windows']);
+      if (r.code !== 0) return text(r.out || 'niri did not answer', true);
+      const q = app?.toLowerCase().replace(/\s+/g, '');
+      const wins = (JSON.parse(r.out) as Win[]).filter(
+        (w) => w.id === id || (!!q && w.app_id.toLowerCase().includes(q)),
+      );
+      if (!wins.length) return text(`no open window ${app ? `of ${app}` : id} (list_windows shows them)`, true);
+      return withAccess(
+        'windows',
+        {
+          ask: 'Bmo wants to close a window',
+          ran: 'Bmo closed a window',
+          detail: `close ${wins.map((w) => `${w.id} (${w.app_id}: ${w.title.slice(0, 60)})`).join(', ')}`,
+        },
+        async () => {
+          for (const w of wins) {
+            const c = await run('niri', ['msg', 'action', 'close-window', '--id', String(w.id)]);
+            if (c.code !== 0) return c;
+          }
+          return { code: 0, out: `closed ${wins.length} window${wins.length > 1 ? 's' : ''} (${wins[0].app_id})` };
+        },
+      );
+    },
+  );
+
+  s.registerTool(
     'move_window',
     {
       description:

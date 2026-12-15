@@ -123,6 +123,7 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
       'bmo_settings',
       'bmo_sing',
       'clipboard',
+      'close_window',
       'dms_ipc',
       'focus_window',
       'list_apps',
@@ -273,7 +274,7 @@ test('http: token and host checks, then a call', async () => {
     await c.connect(
       new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { authorization: 'Bearer ' + tok } } }),
     );
-    assert.equal((await c.listTools()).tools.length, 28);
+    assert.equal((await c.listTools()).tools.length, 29);
     await c.close();
   } finally {
     srv.kill();

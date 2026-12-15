@@ -84,6 +84,18 @@ test('the orders done without a model, in French and English, and the call each 
   }
 });
 
+test('an app closed by name; no window of it, or "ferme la fenêtre": the model', async () => {
+  let r = await run('ferme Firefox');
+  assert.deepEqual(r?.calls, [['close_window', { app: 'Firefox' }]]);
+  assert.equal(r?.out?.screen, 'Firefox fermé.');
+  r = await run('quit feishin');
+  assert.deepEqual(r?.calls, [['close_window', { app: 'feishin' }]]);
+  r = await run('ferme Gimp', 'no open window of Gimp (list_windows shows them)');
+  assert.equal(r?.out, null);
+  assert.equal(matchQuick('ferme la fenêtre'), null);
+  assert.equal(matchQuick('ferme le wifi')?.lang, 'fr');
+});
+
 test('a value is looked up first: the app, the headset, the output; the reply names it in the user language', async () => {
   let r = await run('ouvre Firefox');
   assert.deepEqual(r?.calls, [
