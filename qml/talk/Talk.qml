@@ -260,9 +260,11 @@ Item {
         step(event);
         show(false);
     }
+    // the expressive voice makes his first sentence in seconds (~5-8 s on an Intel GPU): the sheet waits on his
+    // thinking face that long before it shows the answer as text
     Timer {
         id: speakWait
-        interval: 1500
+        interval: 15000
         onTriggered: if (talk.mode === "working" && !talk.client?.busy)
             talk.showAnswer(talk.kind ? "rich" : "reply")
     }
@@ -308,7 +310,9 @@ Item {
             }
         }
         function onSpeakingChanged() {
-            if (talk.client.speaking && talk.mode === "working") {
+            // his voice may come after the answer is shown as text (a slow first sentence): his face speaks then too
+            if (talk.client.speaking && (talk.mode === "working" || talk.mode === "reply")) {
+                later.stop();
                 talk.spoke = true;
                 speakWait.stop();
                 talk.step("speaking");

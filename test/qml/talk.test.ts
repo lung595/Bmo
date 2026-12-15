@@ -20,6 +20,8 @@ test('a press: let go before 250 ms is a tap, after it the hold ends; no release
 test('the states: a hold, its words, the send, the reply; a tap draws nothing; Esc ends any', () => {
   const run = (events: string[]) => events.reduce((s, e) => next(s, e), 'idle');
   assert.equal(run(['press', 'show', 'release', 'heard', 'send', 'speaking', 'quiet']), 'idle');
+  // a slow first sentence: the answer showed as text, then his face speaks it
+  assert.equal(run(['press', 'show', 'release', 'heard', 'send', 'reply', 'speaking']), 'voice');
   assert.equal(run(['press', 'show', 'release', 'heard', 'send', 'reply']), 'reply');
   assert.equal(run(['press', 'show', 'release', 'heard', 'send', 'ask', 'answered', 'rich']), 'rich');
   assert.equal(run(['press', 'tap']), 'idle');

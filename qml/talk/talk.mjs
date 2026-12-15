@@ -38,7 +38,7 @@ const NEXT = {
     review: { send: "working", press: "pressed", cancel: "idle" },
     working: { speaking: "voice", reply: "reply", rich: "rich", ask: "approval", cancel: "idle" },
     voice: { ask: "approval", quiet: "idle", rich: "rich", cancel: "idle" },
-    reply: { ask: "approval", timeout: "idle", press: "pressed", cancel: "idle" },
+    reply: { ask: "approval", speaking: "voice", timeout: "idle", press: "pressed", cancel: "idle" },
     rich: { ask: "approval", timeout: "idle", press: "pressed", cancel: "idle" },
     approval: { answered: "working", cancel: "idle" },
     silence: { timeout: "idle", press: "pressed", cancel: "idle" },
