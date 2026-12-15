@@ -137,8 +137,10 @@ Item {
             };
             for (const mode of Object.keys(sizes)) {
                 show(mode);
-                tryCompare(sheet, "implicitHeight", sizes[mode][1]);
-                compare([sheet.implicitWidth, sheet.implicitHeight], sizes[mode], mode);
+                tryVerify(() => sheet.size[1] === sizes[mode][1], 1000, mode);
+                compare([sheet.size[0], sheet.size[1]], sizes[mode], mode);
+                // the Island is told the design's size 1.5x smaller
+                compare([sheet.implicitWidth, sheet.implicitHeight], sizes[mode].map(v => Math.round(v * 2 / 3)), mode);
                 // his mouth open as a sentence plays, for the wave
                 if (mode === "voice")
                     findChild(sheet, "face").speak(Date.now(), [[0, "open", 1], [400, "mid", 0.6], [800, "open", 1], [1200, "wide", 0.8]], 10000, "happy");
@@ -149,14 +151,14 @@ Item {
         function test_2_review_enter_sends_shift_enter_a_new_line_esc_cancels() {
             fakeTalk.words = "rappelle-moi d'appeler maman de main à 9 h";
             show("review");
-            compare([sheet.implicitWidth, sheet.implicitHeight], [600, 124]);
+            compare([sheet.size[0], sheet.size[1]], [600, 124]);
             const field = findChild(sheet, "field");
             field.forceActiveFocus();
             shot("review");
             keyClick(Qt.Key_Return, Qt.ShiftModifier);
             compare(fakeTalk.calls, []);
             compare(field.lineCount, 2);
-            tryCompare(sheet, "implicitHeight", 148);
+            tryVerify(() => sheet.size[1] === 148);
             keyClick(Qt.Key_Return);
             compare(fakeTalk.calls.length, 1);
             verify(fakeTalk.calls[0].startsWith("send:rappelle-moi"), fakeTalk.calls[0]);
@@ -175,7 +177,7 @@ Item {
             fakeTalk.said = "fais de la place sur le disque";
             fakeClient.askShownAt = Date.now();
             show("approval");
-            compare([sheet.implicitWidth, sheet.implicitHeight], [640, 224]);
+            compare([sheet.size[0], sheet.size[1]], [640, 224]);
             sheet.forceActiveFocus();
             keyClick(Qt.Key_Return);
             compare(fakeTalk.calls, [], "Enter right away is the one that sent the message");
@@ -195,7 +197,7 @@ Item {
                 "gist": "nvme0n1 is 91 % full"
             };
             show("rich");
-            compare([sheet.implicitWidth, sheet.implicitHeight], [600, 144]);
+            compare([sheet.size[0], sheet.size[1]], [600, 144]);
             shot("rich");
             fakeTalk.reply = "ok";
             show("reply");
