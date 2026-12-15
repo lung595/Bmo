@@ -1,5 +1,5 @@
 """BMO's expressive voice, with safeguards, behind the same protocol as speech-worker.py, so speech.ts runs either
-one (Settings › Voice engine). speech.ts starts it on a CUDA GPU on AC power, and kills it after 10 minutes without
+one (Settings › Voice engine). speech.ts starts it on a GPU when the PC is not saving power, and kills it after 10 minutes without
 a word, which frees its VRAM. Settings › Expressive voice (BMO_VOICE_EXPRESSIVE) picks what generates the sound:
   hybrid-bmo  : M3 (below) cloning bmo.onnx says the sentences; the interjection takes come from fish-speech, turned to
                 bmo.onnx's timbre by RVC, made once

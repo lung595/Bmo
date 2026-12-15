@@ -56,9 +56,8 @@ process.env.LOG_DIR = dir;
 process.env.BMO_VOICE_LATENCY_MS = '30'; // not this machine's output, whatever it is
 process.env.BMO_PIPER = join(dir, 'piper');
 process.env.BMO_EXPRESSIVE = exp;
-const { AUTO_FREE_MB, AUTO_ON, Speaker, pickEngine, onBattery, voiceDeviceNow, freeMbOn, expressiveEnv } = await import(
-  '../src/speech.ts'
-);
+const { AUTO_FREE_MB, AUTO_ON, Speaker, pickEngine, onBattery, savingPower, voiceDeviceNow, freeMbOn, expressiveEnv } =
+  await import('../src/speech.ts');
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const lines = async (f: string) => (await readFile(join(dir, f), 'utf8').catch(() => '')).split('\n').filter((s) => s);
@@ -81,6 +80,7 @@ const desk = (o: Partial<Machine> = {}): Machine => ({
   installed: true,
   device: 'cuda',
   battery: false,
+  saving: false,
   freeMb: () => 12000,
   ...o,
 });
@@ -88,7 +88,7 @@ const lastStart = async (name: string) =>
   (await lines('worker.log')).findLast((l) => l.startsWith(`start ${name}`))?.split(' ') ?? [];
 const lastPid = async (name: string) => Number((await lastStart(name))[2]);
 
-test('the engine: light when asked, or when files, a GPU or AC power are missing; Auto wants free VRAM', () => {
+test('the engine: light when asked, when files or a GPU are missing, or saving power; Auto wants free VRAM', () => {
   let asked = 0;
   const vram = (mb: number) => () => {
     asked++;
@@ -97,7 +97,7 @@ test('the engine: light when asked, or when files, a GPU or AC power are missing
   assert.equal(pickEngine('light', desk()), 'light');
   assert.equal(pickEngine('expressive', desk({ freeMb: vram(100) })), 'expressive', 'asked for: VRAM is not checked');
   assert.equal(asked, 0);
-  for (const o of [{ installed: false }, { device: '' as const }, { battery: true }]) {
+  for (const o of [{ installed: false }, { device: '' as const }, { saving: true }]) {
     assert.equal(pickEngine('expressive', desk(o)), 'light', JSON.stringify(o));
     assert.equal(pickEngine('auto', desk({ ...o, freeMb: vram(99999) })), 'light', JSON.stringify(o));
   }
@@ -174,6 +174,21 @@ test('on battery: only a discharging battery of the PC itself, not a mouse, and 
   await sys('BAT1', { type: 'Battery', status: 'Discharging' });
   assert.equal(onBattery(join(dir, 'ps')), true);
   assert.equal(onBattery(join(dir, 'nowhere')), false);
+  // on battery is not saving power: under 20 % or the power saver profile is
+  const profile = join(dir, 'platform_profile');
+  await writeFile(profile, 'balanced\n');
+  await sys('BAT1', { type: 'Battery', status: 'Discharging', capacity: '87' });
+  assert.equal(
+    pickEngine('expressive', desk({ battery: true, saving: savingPower(join(dir, 'ps'), profile) })),
+    'expressive',
+  );
+  await sys('BAT1', { type: 'Battery', status: 'Discharging', capacity: '19' });
+  assert.equal(savingPower(join(dir, 'ps'), profile), true, 'low battery');
+  await sys('BAT1', { type: 'Battery', status: 'Charging', capacity: '19' });
+  assert.equal(savingPower(join(dir, 'ps'), profile), false, 'charging');
+  await writeFile(profile, 'low-power\n');
+  assert.equal(savingPower(join(dir, 'ps'), profile), true, 'the power saver profile, even plugged in');
+  assert.equal(savingPower(join(dir, 'nowhere'), join(dir, 'none')), false);
 });
 
 test('the expressive worker: its sentences with their mood, the mouth plays it, unloaded when idle', async () => {
@@ -235,8 +250,8 @@ test('Settings › Voice engine and the battery swap the worker while he is quie
     await until(() => !alive(pid));
     s.setEngine('auto');
     assert.equal(s.loaded, 'expressive');
-    // unplugged: the expressive voice makes way at his next words
-    m = desk({ battery: true });
+    // saving power: the expressive voice makes way at his next words
+    m = desk({ battery: true, saving: true });
     const id = s.begin('line');
     assert.equal(s.loaded, 'light');
     s.add(id, 'On battery now.');

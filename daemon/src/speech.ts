@@ -12,6 +12,7 @@ import type { Readable, Writable } from 'node:stream';
 import type { ExpressiveVoice, ServerEvent, VoiceDevice, VoiceEngine } from '../../shared/protocol.ts';
 import { DATA_DIR } from './config.ts';
 import { duck } from './duck.ts';
+import { LOW_BATTERY } from './install/plan.ts';
 import { cudaEnv, gpuNow, neoEnv } from './install/prefill.ts';
 import { measure } from './latency.ts';
 import { Sentences, type SpokenMood, speakable } from './say-block.ts';
@@ -96,13 +97,20 @@ export function voiceReady(): boolean {
 
 export type Engine = 'light' | 'expressive';
 // What the engine choice knows of the PC; freeMb asks the GPU (slow: only when it matters)
-export type Machine = { installed: boolean; device: VoiceDevice | ''; battery: boolean; freeMb: () => number };
+// battery: on battery (the CUDA cache's prefill waits for AC); saving: saving power (the expressive voice makes way)
+export type Machine = {
+  installed: boolean;
+  device: VoiceDevice | '';
+  battery: boolean;
+  saving: boolean;
+  freeMb: () => number;
+};
 
 // Settings › Voice engine to the engine a worker starts with: the expressive voice needs its files, the GPU it was
-// installed for and AC power, and Auto also a GPU quick enough (AUTO_ON) with enough free memory; anything missing
+// installed for and no power saving (low battery, the power saver profile), and Auto also a GPU quick enough (AUTO_ON) with enough free memory; anything missing
 // gives the light voice, silently
 export function pickEngine(setting: VoiceEngine, m: Machine, voice: ExpressiveVoice = 'hybrid-fish'): Engine {
-  if (setting === 'light' || !m.installed || !m.device || m.battery) return 'light';
+  if (setting === 'light' || !m.installed || !m.device || m.saving) return 'light';
   if (setting === 'expressive') return 'expressive';
   return AUTO_ON[m.device] && m.freeMb() >= AUTO_FREE_MB[voice] ? 'expressive' : 'light';
 }
@@ -160,8 +168,9 @@ function read(f: string): string {
   }
 }
 
-// On battery: a battery of the PC's own is discharging (a mouse's battery has scope Device; a desktop has none)
-export function onBattery(dir = '/sys/class/power_supply'): boolean {
+// The PC's own batteries that are discharging, with their charge in % (a mouse's battery has scope Device; a desktop
+// has none)
+function discharging(dir: string): number[] {
   const read = (n: string, f: string) => {
     try {
       return readFileSync(join(dir, n, f), 'utf8').trim();
@@ -170,12 +179,26 @@ export function onBattery(dir = '/sys/class/power_supply'): boolean {
     }
   };
   try {
-    return readdirSync(dir).some(
-      (n) => read(n, 'type') === 'Battery' && read(n, 'scope') !== 'Device' && read(n, 'status') === 'Discharging',
-    );
+    return readdirSync(dir)
+      .filter(
+        (n) => read(n, 'type') === 'Battery' && read(n, 'scope') !== 'Device' && read(n, 'status') === 'Discharging',
+      )
+      .map((n) => Number(read(n, 'capacity') || 100));
   } catch {
-    return false;
+    return [];
   }
+}
+export const onBattery = (dir = '/sys/class/power_supply'): boolean => discharging(dir).length > 0;
+
+// Saving power: the power saver profile (power-profiles-daemon sets the firmware's to low-power, or quiet where it
+// has none), or a discharging battery under LOW_BATTERY %. shortcut: a PC without a firmware profile is read on its
+// battery alone; ask power-profiles-daemon over D-Bus if one needs it
+export function savingPower(dir = '/sys/class/power_supply', profile = '/sys/firmware/acpi/platform_profile'): boolean {
+  let p = '';
+  try {
+    p = readFileSync(profile, 'utf8').trim();
+  } catch {}
+  return p === 'low-power' || p === 'quiet' || discharging(dir).some((c) => c < LOW_BATTERY);
 }
 
 // the files each expressive voice needs (fish-speech runs in a venv of its own, the checks in the main one); a
@@ -202,6 +225,7 @@ export function machine(voice: ExpressiveVoice = 'hybrid-fish'): Machine {
     installed: has(run) && (has([`cache/${voice === 'fast' ? 'hybrid-fish' : voice}/done`]) || has(make)),
     device,
     battery: onBattery(),
+    saving: savingPower(),
     freeMb: () => freeMbOn(device),
   };
 }
@@ -306,10 +330,10 @@ export class Speaker {
   }
 
   // loads the voice ahead, so the first sentence is not late: a use, which starts the idle clock again. The engine
-  // is picked when a worker starts; on battery the expressive one makes way at once (never mid-sentence)
+  // is picked when a worker starts; saving power, the expressive one makes way at once (never mid-sentence)
   warm(): void {
     if (!voiceReady()) return;
-    if (this.worker && this.engine === 'expressive' && !this.now && this.machine(this.voice).battery) this.kill();
+    if (this.worker && this.engine === 'expressive' && !this.now && this.machine(this.voice).saving) this.kill();
     if (this.worker && this.stale && !this.now) this.kill();
     if (!this.worker) {
       const [engine, voice] = this.broken ? ['light' as const, this.voice] : this.pick();
@@ -323,7 +347,7 @@ export class Speaker {
   private pick(): [Engine, ExpressiveVoice] {
     const m = this.machine(this.voice);
     const engine = pickEngine(this.setting, m, this.voice);
-    const vram = engine === 'light' && this.setting === 'auto' && m.installed && !!m.device && !m.battery;
+    const vram = engine === 'light' && this.setting === 'auto' && m.installed && !!m.device && !m.saving;
     if (vram && this.voice !== 'fast' && pickEngine('auto', this.machine('fast'), 'fast') === 'expressive')
       return ['expressive', 'fast'];
     return [engine, this.voice];
