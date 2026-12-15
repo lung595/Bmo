@@ -6,7 +6,7 @@
 // waits for BMO to be idle (Prefill, server.ts).
 import type { ChildProcess } from 'node:child_process';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { lstat, mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { VoiceDevice, VoiceEngine, VoiceMode } from '../../../shared/protocol.ts';
@@ -26,11 +26,11 @@ export const cudaEnv = (dir = CUDA_DIR) => ({ CUDA_CACHE_PATH: dir, CUDA_CACHE_M
 
 // Intel's: the GPU code its driver compiles for the voice (torch 2.11 ships none made ahead for every Intel GPU: on an
 // Arc B390, ~7 min at the first load), kept in a cache of the voice's own, up to 4 GiB (its shared one keeps 1 GiB)
-export const neoEnv = (dir = join(CACHE_DIR, 'neo')) => ({
-  NEO_CACHE_PERSISTENT: '1',
-  NEO_CACHE_DIR: dir,
-  NEO_CACHE_MAX_SIZE: String(2 ** 32),
-});
+// (the driver caches nothing in a folder that is not there: it does not make it, and every load compiled again)
+export function neoEnv(dir = join(CACHE_DIR, 'neo')) {
+  mkdirSync(dir, { recursive: true });
+  return { NEO_CACHE_PERSISTENT: '1', NEO_CACHE_DIR: dir, NEO_CACHE_MAX_SIZE: String(2 ** 32) };
+}
 
 // the NVIDIA driver's version ("620.85.02"), '' without one
 export function driverVersion(file = '/proc/driver/nvidia/version'): string {

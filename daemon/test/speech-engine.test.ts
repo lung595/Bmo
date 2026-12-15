@@ -2,6 +2,7 @@
 // (Piper) or the expressive worker, a worker is unloaded after its idle time, a missing or broken expressive voice
 // gives the light one silently, and the expressive worker's sentences come with their mood and their phonemes.
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -153,7 +154,9 @@ test('the GPU the voice was installed for, when it is here, and the memory it ma
 test("the worker is told its GPU; CUDA's cache only on CUDA", () => {
   assert.equal(expressiveEnv('hybrid-fish', 'xpu').BMO_VOICE_DEVICE, 'xpu');
   assert.equal(expressiveEnv('hybrid-fish', 'xpu').CUDA_CACHE_PATH, process.env.CUDA_CACHE_PATH);
-  assert.match(expressiveEnv('hybrid-fish', 'xpu').NEO_CACHE_DIR ?? '', /heybmo\/neo$/);
+  const neo = expressiveEnv('hybrid-fish', 'xpu').NEO_CACHE_DIR ?? '';
+  assert.match(neo, /heybmo\/neo$/);
+  assert.ok(existsSync(neo), 'the Intel driver caches nothing in a missing folder');
   assert.equal(expressiveEnv('hybrid-fish', 'rocm').NEO_CACHE_DIR, process.env.NEO_CACHE_DIR);
   assert.match(expressiveEnv('hybrid-fish', 'cuda').CUDA_CACHE_PATH ?? '', /heybmo\/cuda$/);
 });
