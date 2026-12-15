@@ -3,6 +3,12 @@
 All notable changes to Bmo are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- Talk mode: hold Super+Space in any app and talk; let go, your words wait in a small Island to be read and fixed, and Enter sends them to BMO, in the same conversation as the chat. While he works you see his commands, then his answer on his screen for as long as it takes to read (the pointer holds it), or he says it and the Island closes by itself. Approvals answer there (Enter allows, Esc denies), and a table or a picture shows a summary with Open. A quick tap still opens the launcher. Turn it on in Settings › General › Shortcuts › Hold to talk.
+
 ## 0.4.0 - 2026-12-15
 
 ### Added
