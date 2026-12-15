@@ -148,6 +148,22 @@ Item {
             }
         }
 
+        function test_1b_working_with_no_command_is_one_short_block() {
+            const cmds = fakeClient.exchanges;
+            fakeClient.exchanges = [
+                {
+                    "at": 1,
+                    "ask": "",
+                    "reply": "",
+                    "cmds": []
+                }
+            ];
+            show("working");
+            compare([sheet.size[0], sheet.size[1]], [600, 92]);
+            shot("working-wait");
+            fakeClient.exchanges = cmds;
+        }
+
         function test_2_review_enter_sends_shift_enter_a_new_line_esc_cancels() {
             fakeTalk.words = "rappelle-moi d'appeler maman de main à 9 h";
             show("review");

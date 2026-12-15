@@ -58,7 +58,8 @@ export const SHOWN = Object.keys(NEXT).filter((s) => s !== "idle" && s !== "pres
 export function sizeOf(state, lines = 1, rows = 1, wrapped = false) {
     const extra = (n) => 24 * (Math.min(4, Math.max(1, n)) - 1);
     if (state === "review") return [600, 124 + extra(lines)];
-    if (state === "working") return [600, Math.min(220, 150 + 30 * (Math.max(1, rows) - 1))];
+    // no command yet: the question and the wave alone, beside his face
+    if (state === "working") return rows ? [600, Math.min(220, 150 + 30 * (rows - 1))] : [600, 92];
     if (state === "voice") return [264, 76];
     if (state === "reply") return [600, Math.min(220, 124 + extra(lines))];
     if (state === "approval") return [640, 224 + (wrapped ? 48 : 0)];

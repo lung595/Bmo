@@ -22,7 +22,8 @@ FocusScope {
     readonly property var client: talk.client
     // "pressed" is drawn only when the sheet already shows (Super+Space held again): as listening
     readonly property string look: talk.mode === "pressed" ? "listening" : talk.mode
-    readonly property bool tall: ["review", "working", "reply", "approval", "rich"].includes(look)
+    // the sheets taller than his face: his face at their top. Working with no command yet is one short block, centred
+    readonly property bool tall: ["review", "reply", "approval", "rich"].includes(look) || (look === "working" && cmds.length > 0)
     readonly property bool problem: ["silence", "waking", "micbusy"].includes(look)
     readonly property var cmds: look === "working" ? client?.exchanges[client.exchanges.length - 1]?.cmds ?? [] : []
     readonly property var ask: client?.asks[0] ?? null
@@ -382,23 +383,24 @@ FocusScope {
             // working: what you asked, what he runs (the chat's own command rows, on his screen)
             Column {
                 visible: sheet.look === "working"
+                anchors.verticalCenter: parent.verticalCenter
                 width: parent.width
-                spacing: 8
+                spacing: sheet.cmds.length ? 8 : 10
                 Said {
                     width: parent.width
                     text: "« " + sheet.talk.said + " »"
                 }
+                // no command yet: the wave alone, on the Island's surface, under your words
+                Wavy {
+                    visible: !sheet.cmds.length
+                    width: parent.width
+                    color: M3E.color.primary
+                    track: M3E.color.secondaryContainer
+                }
                 Panel {
+                    visible: sheet.cmds.length > 0
                     width: parent.width
                     height: body.height - 28
-                    Wavy {
-                        visible: !sheet.cmds.length
-                        x: 14
-                        width: parent.width - 28
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: M3E.bmo.primary
-                        track: M3E.bmo.secondaryContainer
-                    }
                     // newest last; then they scroll
                     ListView {
                         id: rows
