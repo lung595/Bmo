@@ -42,6 +42,8 @@ esac`,
   nmcli: `case "$*" in
   *' device') echo 'wlan0:wifi:connected' ;;
 esac`,
+  // logs only: the PC never sleeps, restarts or shuts down in a test
+  systemctl: ':',
 };
 async function fakeBin() {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-bin-'));
@@ -134,6 +136,7 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
       'notes',
       'notifications',
       'open_app',
+      'pc_power',
       'play_music',
       'power_profile',
       'read_file',
@@ -174,6 +177,28 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
     );
   } finally {
     await c.close();
+  }
+});
+
+test('pc_power: lock at once; sleep, restart and shut down ask first', async () => {
+  const no = await stdioDesk('no');
+  try {
+    assert.equal(textOf(await no.c.callTool({ name: 'pc_power', arguments: { action: 'lock' } })), 'ok');
+    for (const action of ['suspend', 'reboot', 'shutdown'])
+      assert.match(textOf(await no.c.callTool({ name: 'pc_power', arguments: { action } })), /Denied/);
+    const log = (await logOf(no.bin)).join('\n');
+    assert.match(log, /^dms ipc call lock lock$/m);
+    assert.doesNotMatch(log, /systemctl/);
+  } finally {
+    await no.c.close();
+  }
+  const yes = await stdioDesk('yes');
+  try {
+    for (const action of ['suspend', 'reboot', 'shutdown'])
+      assert.equal(textOf(await yes.c.callTool({ name: 'pc_power', arguments: { action } })), 'ok');
+    assert.deepEqual(await logOf(yes.bin), ['systemctl suspend', 'systemctl reboot', 'systemctl poweroff']);
+  } finally {
+    await yes.c.close();
   }
 });
 
@@ -273,7 +298,7 @@ test('http: token and host checks, then a call', async () => {
     await c.connect(
       new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { authorization: 'Bearer ' + tok } } }),
     );
-    assert.equal((await c.listTools()).tools.length, 28);
+    assert.equal((await c.listTools()).tools.length, 29);
     await c.close();
   } finally {
     srv.kill();

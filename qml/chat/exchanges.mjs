@@ -25,6 +25,7 @@ export const TOPICS = {
     bluetooth: ["bluetooth", "bluetooth"],
     screen: ["brightness_medium", "screen"],
     power_profile: ["battery_std", "power"],
+    pc_power: ["power_settings_new", "power"],
     show_widget: ["widgets", "card"],
     bmo_settings: ["settings", "settings"],
     memory: ["bookmark", "memory"],

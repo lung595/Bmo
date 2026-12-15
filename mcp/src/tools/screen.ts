@@ -1,8 +1,16 @@
-// The screens (brightness, night mode) and the power (battery, power profile), through DMS.
+// The screens (brightness, night mode) and the power (battery, power profile), through DMS; locking, sleeping,
+// restarting and shutting down the PC.
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { change } from '../island.ts';
-import { run, text } from '../run.ts';
+import { change, confirm } from '../island.ts';
+import { ok, refusal, run, text } from '../run.ts';
+
+// What each action asks on its card, and systemctl's word for it; locking loses nothing, so it asks nothing
+const POWER = {
+  suspend: ['Bmo wants to put the PC to sleep', 'suspend', 'Sleep: the PC stops until a key or the lid wakes it.'],
+  reboot: ['Bmo wants to restart the PC', 'reboot', 'Restart: unsaved work in open apps is lost.'],
+  shutdown: ['Bmo wants to shut down the PC', 'poweroff', 'Shut down: unsaved work in open apps is lost.'],
+} as const;
 
 export function registerScreen(s: McpServer): void {
   s.registerTool(
@@ -68,6 +76,22 @@ export function registerScreen(s: McpServer): void {
           '\nprofile: ' +
           (await run('dms', ['ipc', 'call', 'powerprofile', 'status'])).out,
       );
+    },
+  );
+
+  s.registerTool(
+    'pc_power',
+    {
+      description:
+        'Lock the screen (at once), or put the PC to sleep (suspend), restart (reboot) or shut it down after the user says yes on a card.',
+      inputSchema: { action: z.enum(['lock', 'suspend', 'reboot', 'shutdown']) },
+    },
+    async ({ action }) => {
+      if (action === 'lock') return ok(await run('dms', ['ipc', 'call', 'lock', 'lock']));
+      const [title, verb, detail] = POWER[action];
+      const yes = await confirm(title, detail);
+      if (!yes) return refusal(yes);
+      return ok(await run('systemctl', [verb]));
     },
   );
 }

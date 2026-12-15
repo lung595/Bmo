@@ -94,7 +94,8 @@ an exchange) are relayed and kept on the exchange.
 himself, harmless); `run_shell`, `read_file`, `write_file` (the gate decides, below; a card in the Island, else a
 desktop notification); `load_skill` (one of BMO's skills, listed in his prompt); `memory` (a lasting line he
 offers to remember, or forgets, each after a card: `prefs.md` in his knowledge folder); `wifi`, `bluetooth` (network;
-what can cut BMO off is asked); `screen`, `power_profile`. The access categories, each off, ask or allowed in
+what can cut BMO off is asked); `screen`, `power_profile`; `pc_power` (locks at once through DMS's `lock`
+target; sleep, restart and shut down through systemctl after a card). The access categories, each off, ask or allowed in
 Settings › Approvals: `system_info` (System info: the PC's state from /proc and /sys, `mcp/src/system/`);
 `clipboard` (Clipboard: wl-paste and wl-copy); `notifications` (Notifications: DMS's history in
 `~/.cache/dms/notification_history.json`, `notify-send`, do-not-disturb through `dms ipc`); `list_windows`,
