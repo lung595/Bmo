@@ -9,7 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - BMO closes apps: "ferme Firefox" or "quit feishin" closes every window of that app at once, without a model, and the new `close_window` tool closes one window by its id or all of an app's. Before, a local model asked to close an app opened it again and said it was closed.
 
-- More everyday orders are done at once, without a model (about 0.3 s instead of 4 to 10 s with a local one): "mets pause", "lance la musique", "monte le volume à 40", "volume à fond", "baisse un peu le volume", "passe à la suivante", "mets du C418", "joue un album de C418", the date ("on est quel jour ?"), and "coupe le son" / "remets le son" (read first: DMS's mute toggles, so it never turns the sound back on by mistake). "Mets du …" that finds no artist goes to the model.
+- Many more everyday orders are done at once, without a model (about 0.3 s instead of 4 to 10 s with a local one): about 97 % of 345 casual French and English orders, against 59 % before. Mute and unmute ("coupe le son", "remets le son": read first, as DMS's mute toggles), the battery, the date, the brightness a step up or down, "à fond", the volume by a step, the previous song, disconnecting a headset, "mets du C418" and "joue un album de C418" (an artist; nothing found goes to the model). Casual French is understood: no accents, "met", "blutooth", "la wifi", "svp", a trailing "bmo", "mets pause", "passe à la suivante".
 
 ### Fixed
 
