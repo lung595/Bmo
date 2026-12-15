@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## Unreleased
 
+### Fixed
+
+- Hold to talk: Super+Space held did nothing, DMS's launcher kept the key. niri's later bind of a combo wins, so heyBMO's include line now goes after DMS's binds in config.kdl, not before; turn Hold to talk off and on again to move it.
+
 ## 0.5.0 - 2026-12-15
 
 ### Changed

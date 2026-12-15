@@ -14,7 +14,7 @@ import {
   binds,
   check,
   INCLUDE_LINE,
-  includeFirst,
+  includeAfter,
   type Niri,
   parseKdl,
   type Run,
@@ -207,22 +207,23 @@ test('a symlinked heybmo.kdl is written where it points; the first run writes th
   assert.equal((await state(fresh.n)).combo, 'Super+Shift+B');
 });
 
-// DMS's launcher on Super+Space, in a file config.kdl includes before BMO's
+// DMS's launcher on Super+Space, in a file config.kdl includes after BMO's
 const LAUNCHER = `include "parts/binds.kdl"
-include optional=true "dms/binds.kdl"
 include optional=true "heybmo.kdl"
+include optional=true "dms/binds.kdl"
+include optional=true "dms/outputs.kdl"
 `;
 const DMS_BINDS =
   'binds {\n    Mod+Space hotkey-overlay-title="Application Launcher" { spawn "dms" "ipc" "call" "spotlight" "toggle"; }\n}\n';
 
-test("Hold to talk: Super+Space with repeat=false, BMO's include line moved before the launcher's file, the combo kept", async () => {
+test("Hold to talk: Super+Space with repeat=false, BMO's include line moved after the launcher's file (niri: a later bind wins), the combo kept", async () => {
   const { dir, n } = await desk(LAUNCHER, MINE);
   await mkdir(join(dir, 'dms'));
   await writeFile(join(dir, 'dms', 'binds.kdl'), DMS_BINDS);
   assert.equal(await setTalk(true, n), null);
   assert.equal(
     await readFile(join(dir, 'config.kdl'), 'utf8'),
-    `include "parts/binds.kdl"\n${INCLUDE_LINE}\ninclude optional=true "dms/binds.kdl"\n`,
+    `include "parts/binds.kdl"\ninclude optional=true "dms/binds.kdl"\n${INCLUDE_LINE}\ninclude optional=true "dms/outputs.kdl"\n`,
   );
   const text = await readFile(join(dir, 'heybmo.kdl'), 'utf8');
   assert.match(text, /^\s+Mod\+Shift\+B hotkey-overlay-title="heyBMO: Toggle"/m);
@@ -252,27 +253,35 @@ test("Hold to talk: Super+Space with repeat=false, BMO's include line moved befo
   assert.deepEqual([(await state(n)).talk, (await state(n)).combo], [false, 'Ctrl+Alt+B']);
   assert.match(
     await readFile(join(dir, 'config.kdl'), 'utf8'),
-    /heybmo\.kdl"\ninclude optional=true "dms\/binds\.kdl"/,
+    /dms\/binds\.kdl"\ninclude optional=true "heybmo\.kdl"/,
   );
 });
 
-test('Hold to talk: the include line, when it comes later, goes before the launcher; a config.kdl binding it is refused', async () => {
-  const { dir, n } = await desk('include optional=true "dms/binds.kdl"\n', MINE);
+test('Hold to talk: the include line, added later, goes at the end, after the launcher; a config.kdl binding it is refused', async () => {
+  const { dir, n } = await desk('include optional=true "dms/binds.kdl"\ninclude "z.kdl"\n', MINE);
+  await writeFile(join(dir, 'z.kdl'), '');
   await mkdir(join(dir, 'dms'));
   await writeFile(join(dir, 'dms', 'binds.kdl'), DMS_BINDS);
   assert.equal(await setTalk(true, n), null);
   assert.equal(await addInclude(n), null);
   assert.equal(
     await readFile(join(dir, 'config.kdl'), 'utf8'),
-    `${INCLUDE_LINE}\ninclude optional=true "dms/binds.kdl"\n`,
+    `include optional=true "dms/binds.kdl"\ninclude "z.kdl"\n${INCLUDE_LINE}\n`,
   );
   const own = await desk(`binds { Mod+Space { spawn "fuzzel"; } }\n${INCLUDE_LINE}\n`, MINE);
   assert.match((await setTalk(true, own.n)) ?? '', /config\.kdl binds Super\+Space itself/);
   assert.equal(await readFile(join(own.dir, 'heybmo.kdl'), 'utf8'), MINE);
-  // the pure move: nothing to do when already first or when nothing binds it
-  assert.equal(includeFirst(`${INCLUDE_LINE}\ninclude "a.kdl"\n`, '/c', ['/c/a.kdl']), null);
-  assert.equal(includeFirst('include "a.kdl"\n', '/c', []), null);
-  assert.equal(includeFirst('include "a.kdl"\n', '/c', ['/c/a.kdl']), `${INCLUDE_LINE}\ninclude "a.kdl"\n`);
+  // the pure move: nothing to do when already after or when nothing binds it; after the last of several
+  assert.equal(includeAfter(`include "a.kdl"\n${INCLUDE_LINE}\n`, '/c', ['/c/a.kdl']), null);
+  assert.equal(includeAfter('include "a.kdl"\n', '/c', []), null);
+  assert.equal(
+    includeAfter(`${INCLUDE_LINE}\ninclude "a.kdl"\n`, '/c', ['/c/a.kdl']),
+    `include "a.kdl"\n${INCLUDE_LINE}\n`,
+  );
+  assert.equal(
+    includeAfter('include "a.kdl"\ninclude "b.kdl"\ninclude "c.kdl"', '/c', ['/c/a.kdl', '/c/b.kdl']),
+    `include "a.kdl"\ninclude "b.kdl"\n${INCLUDE_LINE}\ninclude "c.kdl"`,
+  );
 });
 
 const realNiri = (() => {

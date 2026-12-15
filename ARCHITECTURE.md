@@ -408,8 +408,8 @@ with the rate, a `chunk` per sentence, `done`), so another engine is one more wo
 ## Talk mode
 
 Hold to talk (Settings › General › Shortcuts) binds Super+Space in niri to `dms ipc call heybmo talk` (`shared/shortcut.ts`:
-`repeat=false`, and heybmo.kdl's include line moved before the file that binds the key, DMS's launcher, since niri
-keeps the first bind of a combo). niri fires a bind on press only, so `qml/talk/Talk.qml` sees the rest itself:
+`repeat=false`, and heybmo.kdl's include line moved after the file that binds the key, DMS's launcher, since niri's
+includes are positional: a later bind of a combo overrides an earlier one). niri fires a bind on press only, so `qml/talk/Talk.qml` sees the rest itself:
 
 - **The press**: its `Client` (loaded only while talk mode is on) starts the recording at once, so the first word is
   not cut, and a 1 px overlay layer takes the keyboard (it has it 55 to 110 ms later). Super let go, any key let go
@@ -563,7 +563,7 @@ sends a chat that connects (`config`), saved in both stores: DMS's (`setModel`) 
 bind of `config.kdl` and its includes, and owns `~/.config/niri/heybmo.kdl` (`toggle`, and `talk` on Super+Space with Hold to talk: see Talk mode), which
 `config.kdl` includes (`include optional=true "heybmo.kdl"`). A new combo is refused when niri already binds it
 (the answer names that action), noted when an app uses it, then written atomically, checked with `niri validate`
-and put back as it was on a refusal; `config.kdl` only ever gets the include line, after a yes on the page's card, and has it moved before DMS's binds when
+and put back as it was on a refusal; `config.kdl` only ever gets the include line, after a yes on the page's card, and has it moved after DMS's binds when
 Hold to talk is turned on. The pages reach it through the daemon (`shortcut` messages: `get`, `check`, `set`, `include`, `talk`), `bmo_settings`
 calls it directly after its card, and the installer's first run writes Super+Shift+B when there is no file yet. `Plugin.qml` binds the store's values into the
 chat (`connectChat()`): Motion into the face (`poseRate`, `comic`), the dictation language into `Client.lang`, the reply language and the

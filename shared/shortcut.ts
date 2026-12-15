@@ -1,7 +1,7 @@
 // heyBMO's shortcut in niri (Settings › General › Shortcuts, bmo_settings, the installer's first run): one bind in
 // ~/.config/niri/heybmo.kdl, a file BMO owns, which the user's config.kdl includes (include optional=true
 // "heybmo.kdl"), and, with Hold to talk on, Super+Space for talk mode. That one takes DMS's launcher key (its tap still
-// opens the launcher): niri keeps the first bind of a combo, so BMO's include line goes before the file that binds it. Every bind of the config and its includes is read to name what a new combo would take from niri,
+// opens the launcher): niri's includes are positional and a later bind of a combo overrides an earlier one, so BMO's include line goes after the file that binds it. Every bind of the config and its includes is read to name what a new combo would take from niri,
 // and a short list of the apps' own shortcuts to say what it takes from them. A file is written atomically, checked
 // with niri validate and put back as it was when niri refuses it: niri's config is never left broken. config.kdl is
 // only ever changed to add the include line, after the user says yes on a card.
@@ -264,19 +264,19 @@ const textOf = (combo: string | null, talk: boolean) =>
     '',
   ].join('\n');
 
-// config.kdl's text with BMO's include line just before the first include of a file in `before` (absolute paths),
+// config.kdl's text with BMO's include line just after the last include of a file in `after` (absolute paths),
 // added there if it was missing; null when it is already so. Only config.kdl's own include lines are looked at.
-export function includeFirst(src: string, dir: string, before: string[]): string | null {
+export function includeAfter(src: string, dir: string, after: string[]): string | null {
   const lines = src.split('\n');
   const target = (l: string) => /^\s*include\b[^\n]*?"([^"]+)"/.exec(l)?.[1];
   const mine = lines.findIndex((l) => target(l) === FILE_NAME);
-  const first = lines.findIndex((l) => {
+  const last = lines.findLastIndex((l) => {
     const t = target(l);
-    return !!t && before.includes(resolve(dir, t));
+    return !!t && after.includes(resolve(dir, t));
   });
-  if (first < 0 || (mine >= 0 && mine < first)) return null;
+  if (last < 0 || mine > last) return null;
   const rest = lines.filter((_, i) => i !== mine);
-  rest.splice(rest.indexOf(lines[first]), 0, INCLUDE_LINE);
+  rest.splice(rest.indexOf(lines[last]) + 1, 0, INCLUDE_LINE);
   return rest.join('\n');
 }
 
@@ -359,8 +359,8 @@ async function talkClashes(n: Niri): Promise<string[]> {
   return (await binds(n)).binds.filter((b) => b.file !== mine && keyOf(b.combo) === key).map((b) => b.file);
 }
 
-// Hold to talk on or off. On, BMO's include line moves before the file that binds Super+Space (else niri keeps that
-// bind), config.kdl checked and put back like heybmo.kdl; off, the line stays where it is (harmless).
+// Hold to talk on or off. On, BMO's include line moves after the file that binds Super+Space (else that later bind
+// overrides BMO's), config.kdl checked and put back like heybmo.kdl; off, the line stays where it is (harmless).
 export async function setTalk(on: boolean, n: Niri): Promise<string | null> {
   const s = await state(n);
   if (on && s.included) {
@@ -370,7 +370,7 @@ export async function setTalk(on: boolean, n: Niri): Promise<string | null> {
     const src = await readFile(n.config, 'utf8');
     // shortcut: only config.kdl's own include lines move; a launcher bind included from a nested file still wins
     // until the user moves the line by hand, upgrade if a setup like that shows up
-    const next = includeFirst(src, dirname(n.config), clashes);
+    const next = includeAfter(src, dirname(n.config), clashes);
     const error = next === null ? null : await writeChecked(n.config, next, n);
     if (error) return error;
   }
@@ -383,9 +383,8 @@ export async function addInclude(n: Niri): Promise<string | null> {
   const src = await readFile(n.config, 'utf8').catch(() => null);
   if (src === null) return `There is no niri config at ${n.config}.`;
   const end = `${src}${src.endsWith('\n') || !src ? '' : '\n'}${INCLUDE_LINE}\n`;
-  // with Hold to talk on, before the launcher's bind
-  const first = (await state(n)).talk ? includeFirst(end, dirname(n.config), await talkClashes(n)) : null;
-  return writeChecked(n.config, first ?? end, n);
+  // last of all, so after the launcher's bind too
+  return writeChecked(n.config, end, n);
 }
 
 // the installer's first run: the default, unless the user has a heybmo.kdl already
