@@ -177,7 +177,7 @@ Item {
                 "key": ev.key,
                 "bpm": ev.bpm,
                 "offset": ev.offset || 0,
-                "energy": ev.energy ?? 0.5
+                "energy": ev.energy === undefined ? 0.5 : Media.danceEnergy(ev.energy)
             } : Object.assign({
                 "key": ev.key
             }, Media.DEFAULT_TEMPO);

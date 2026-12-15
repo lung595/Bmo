@@ -94,4 +94,7 @@ export function anchor(pos, tempo, faceT, seed) {
 }
 
 // What a tempo is when none is known and none may be heard (on battery): a moderate 110, phase unknown
+// The heard energy (daemon/src/tempo.ts) spread over the dance's 0 to 1: real songs land between ~0.15 (a slow
+// rap) and ~0.6 (a fast one), so dance.mjs's wild sets (over 0.7) never came and every song danced alike
+export const danceEnergy = (e) => Math.max(0, Math.min(1, (e - 0.2) / 0.4));
 export const DEFAULT_TEMPO = { bpm: 110, offset: 0, energy: 0.5, guess: true };
