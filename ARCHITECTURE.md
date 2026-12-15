@@ -422,9 +422,9 @@ keeps the first bind of a combo). niri fires a bind on press only, so `qml/talk/
   cancels, Super+Space held again adds to them); Enter sends them as a dictated message, so Voice › When I dictate
   says the reply and the dictionary learns from your fixes. The keyboard goes to the Island only for writing it down,
   the review and an approval (`IslandSlot.open(keys)`); while BMO works or answers, your app keeps it.
-- **His answer**: the chat's command rows while he works; then his words on his screen for `readMs` (2.5 s and
-  55 ms a letter, 4 to 15 s; the pointer or the keyboard on Open chat holds it), or, when he speaks it, his face and
-  a wave from his mouth, the sheet closing a second after the last sentence. A table, a picture, code over 4 lines
+- **His answer**: the chat's command rows while he works (before the first one, your words and a wave alone, beside
+  his face); then his words on his screen for `readMs` (2.5 s and 55 ms a letter, 4 to 15 s; the pointer or the
+  keyboard on Open chat holds it), or, when he speaks it, the sheet closes and his pill says it (below). A table, a picture, code over 4 lines
   or a list over 5 show a summary and Open. An approval is AskCard's compact form: Enter allows and Esc denies, not in
   its first 400 ms nor from a key's auto-repeat. A click on the sheet, Open chat, See or Open swaps it for the chat,
   on the same exchanges (the daemon keeps one conversation). Esc while he works only hides it; it comes back for
@@ -432,6 +432,18 @@ keeps the first bind of a combo). niri fires a bind on press only, so `qml/talk/
 - **Problems**: nothing heard (2.5 s), BMO not up yet (he listens once the daemon answers, if the keys are still
   held), the mic that did not start (the daemon's words, and Type).
 - With the chat open (the Island or the window), Super+Space makes its composer listen until Super is let go.
+- **His pill**: whenever he speaks aloud and his window does not show the chat (talk mode's answer, or one asked in
+  the Island's chat, closed since), the closed Island shows `VoicePill.qml`: his face with its lips on his voice, a
+  wave from his mouth, Stop. It is the power menu's compact face, lent by `IslandSlot` (`face`, `folded`) as Shelf
+  lends the clipboard's for its format pill (`requestActivity("powermenu", false, false)`, its length told with
+  `setDestinationContentLength`). Collapsed, the Island has no dismiss layer: a click elsewhere goes to your app and the
+  pill stays. It shows while he speaks, a second after (`QUIET_MS`) and, while his turn runs, 15 s for the next
+  sentence (`voiceHolds`, `LINGER_MS`); then it folds home and the slot's own face comes back. Whatever else takes
+  the Island (the launcher, a notification, the chat, talk mode's sheet) has it; the pill comes back once it folds
+  home. A click on him or his wave opens the chat on his answer, as the sheet's click did; Stop sends `hush`. His
+  voice comes from `Presence`'s line (`speaking`, `mouths`, kept for a pill that shows after a sentence came), which
+  never starts the daemon, never sends `warm` and never counts as a chat: it connects when a face shows, the chat
+  opens or Super+Space is pressed, and lets the daemon quit when idle.
 
 ## The voice dictionary
 

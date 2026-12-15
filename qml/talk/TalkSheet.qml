@@ -35,8 +35,6 @@ FocusScope {
     property real total: 1
     property real remain: 1
     readonly property bool paused: hover.hovered || openChat.activeFocus
-    // his wave while he speaks: how open his mouth is, newest last
-    property var wave: []
     // a clock for the hold's time
     property real now: Date.now()
 
@@ -107,27 +105,6 @@ FocusScope {
         running: sheet.look === "listening" || sheet.look === "transcribing"
         onTriggered: sheet.now = Date.now()
     }
-    Timer {
-        interval: 60
-        repeat: true
-        running: sheet.look === "voice"
-        onTriggered: {
-            const l = face.lips, w = sheet.wave.length >= 60 ? sheet.wave.slice(1) : sheet.wave.slice();
-            w.push(l ? Math.min(1, (l.up + l.dn) / 0.066) : 0);
-            sheet.wave = w;
-        }
-    }
-    Connections {
-        target: sheet.client
-        ignoreUnknownSignals: true
-        function onMouth(at, shapes, len, mood) {
-            face.speak(at, shapes, len, mood);
-        }
-        function onSpeakingChanged() {
-            if (!sheet.client.speaking)
-                face.hush();
-        }
-    }
 
     // Esc cancels where the sheet has the keyboard; an approval's Enter and Esc wait a moment, and never take a key
     // already down (the Enter that sent the message)
@@ -147,7 +124,7 @@ FocusScope {
         id: hover
     }
     TapHandler {
-        enabled: ["working", "voice", "reply", "rich"].includes(sheet.look)
+        enabled: ["working", "reply", "rich"].includes(sheet.look)
         onTapped: sheet.talk.openChat()
     }
 
@@ -422,29 +399,6 @@ FocusScope {
                             onStopRequested: id => sheet.client?.stopCmd(id)
                         }
                     }
-                }
-            }
-
-            // voice: he says it; his face speaks, a quiet wave beside it, Stop
-            Item {
-                visible: sheet.look === "voice"
-                anchors.fill: parent
-                LevelBars {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - stop.width - 8
-                    levels: sheet.wave
-                    count: Math.floor((width + spacing) / (barWidth + spacing))
-                    maxHeight: 22
-                    color: M3E.bmo.primary
-                }
-                M3Button {
-                    id: stop
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    variant: "standard"
-                    icon: "stop_circle"
-                    Accessible.name: "Stop talking"
-                    onClicked: sheet.client?.hush()
                 }
             }
 

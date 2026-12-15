@@ -5,7 +5,7 @@ import qs.Services
 // The Island's power menu slot, borrowed. DMS 2.1 has no plugin face for the Island (IslandActivityService comes
 // later, see ROADMAP): like Sands, Bmo lends his sheet to the power menu slot and gives the slot back once the
 // Island has closed. Every internal read is checked first, so a DMS that renames one makes open() answer
-// "no Island" instead of breaking.
+// "no Island" instead of breaking. While BMO speaks, the closed Island shows his pill in the same slot's compact face.
 Item {
     id: slot
 
@@ -18,6 +18,71 @@ Item {
     readonly property bool showing: !!lent && lent.controller.expanded === true && lent.controller.activeActivity === "powermenu"
     // the slot went back to the power menu
     signal returned
+
+    // His pill (talk/VoicePill.qml) in the closed Island while folded is true: the power menu's compact face, lent as
+    // Shelf lends the clipboard's for its format pill. Closed, the Island draws no layer to catch a click elsewhere,
+    // so your apps keep their clicks. Whatever else takes the Island has it, and the pill comes back once it folds
+    // home. The Island it is lent to, { content, controller, original }, or null
+    property Component face
+    property bool folded: false
+    property var faceLent: null
+    readonly property var faceController: faceLent?.controller ?? null
+    onFoldedChanged: fold()
+    function fold() {
+        if (!folded) {
+            try {
+                const c = faceLent?.controller;
+                if (c && !c.expanded && c.activeActivity === "powermenu")
+                    c.requestCollapse();
+            } catch (e) {} // the Island left first (screen unplugged)
+            if (faceLent)
+                faceBack.restart();
+            return;
+        }
+        faceBack.stop();
+        try {
+            if (!faceLent) {
+                const at = islandOf(focusedName()) ?? islandOf("");
+                // in dot mode the Island draws its dot instead of any face: left alone
+                if (!at || at.content.powerMenuCompactComponent === undefined || typeof at.controller.setDestinationContentLength !== "function" || at.controller.dotMode === true)
+                    return;
+                faceLent = {
+                    "content": at.content,
+                    "controller": at.controller,
+                    "original": at.content.powerMenuCompactComponent
+                };
+                at.content.powerMenuCompactComponent = face;
+            }
+            const c = faceLent.controller;
+            if (!c.expanded && (c.activeActivity === "home" || c.activeActivity === "media"))
+                c.requestActivity("powermenu", false, false);
+        } catch (e) {} // an internal went missing (a DMS update): the Island shows what it had
+    }
+    // the power menu's own compact face back, once the Island has folded home (no flash of it in the morph)
+    function giveFace() {
+        faceBack.stop();
+        try {
+            if (faceLent.content.powerMenuCompactComponent === face)
+                faceLent.content.powerMenuCompactComponent = faceLent.original;
+        } catch (e) {}
+        faceLent = null;
+    }
+    Connections {
+        target: slot.faceController
+        ignoreUnknownSignals: true
+        function onExpandedChanged() {
+            Qt.callLater(slot.fold);
+        }
+        function onActiveActivityChanged() {
+            Qt.callLater(slot.fold);
+        }
+    }
+    Timer {
+        id: faceBack
+        interval: 700
+        onTriggered: if (slot.faceLent)
+            slot.giveFace()
+    }
 
     // The Island of the screen named `name` if Bmo can borrow its power menu slot, or null
     function islandOf(name) {
@@ -125,5 +190,8 @@ Item {
         if (showing)
             lent.controller.requestCollapse();
         giveBack();
+        folded = false;
+        if (faceLent)
+            giveFace();
     }
 }

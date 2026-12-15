@@ -10,8 +10,11 @@ export const FOCUS_MS = 600;
 export const HOLD_MS = 60000;
 // an approval ignores Enter and Esc this long after it shows
 export const ARM_MS = 400;
-// after the last sentence's sound, the sheet waits this long before it closes
+// after the last sentence's sound, his pill waits this long before it folds
 export const QUIET_MS = 1000;
+// while his turn still runs, his pill waits this long for the next sentence (the expressive voice makes each in
+// seconds), so it does not fold and come back between them
+export const LINGER_MS = 15000;
 // "Nothing heard" and the other problems stay this long
 export const PROBLEM_MS = 2500;
 // a rich reply waits this long to be opened
@@ -60,11 +63,16 @@ export function sizeOf(state, lines = 1, rows = 1, wrapped = false) {
     if (state === "review") return [600, 124 + extra(lines)];
     // no command yet: the question and the wave alone, beside his face
     if (state === "working") return rows ? [600, Math.min(220, 150 + 30 * (rows - 1))] : [600, 92];
-    if (state === "voice") return [264, 76];
     if (state === "reply") return [600, Math.min(220, 124 + extra(lines))];
     if (state === "approval") return [640, 224 + (wrapped ? 48 : 0)];
     if (state === "rich") return [600, 144];
     return [448, 92];
+}
+
+// His pill in the closed Island stays while he speaks (speaking), QUIET_MS after the last sound (quietMs: since it
+// ended), and while his turn still runs (busy) LINGER_MS for the next sentence
+export function voiceHolds(speaking, quietMs, busy) {
+    return speaking || quietMs < QUIET_MS || (busy && quietMs < LINGER_MS);
 }
 
 // How long a muted reply stays: about 200 words a minute and 2.5 s to find it, 4 to 15 s; half again with reduced

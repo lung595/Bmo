@@ -12,7 +12,8 @@ import "mini.mjs" as Mini
 // (Settings › Bar & Island › Standby after, 10 s by default), then the backlight goes off (standby); asleep by the
 // sleep rule; the face of a reaction for a moment, a move for every face to play, and the sign in the corner (a
 // reply ready, a reminder, thinking, music, Zz). It follows DMS's notifications, the player and the daemon's turns
-// only while one of his faces is shown somewhere (faces): with none, nothing is listened to and nothing runs.
+// only while one of his faces is shown somewhere (faces): with none, nothing is listened to and nothing runs, but
+// the daemon's line, kept for his voice (voiceWatched).
 Item {
     id: presence
 
@@ -23,6 +24,8 @@ Item {
     // his faces shown (MiniBmo: bar widgets, the Island's) and how many the pointer is on
     property var faces: []
     property int hovers: 0
+    // his voice heard with no face shown too: talk mode's pill shows him speaking in the closed Island (Voice not Off)
+    property bool voiceWatched: false
     readonly property bool used: faces.length > 0
 
     // lit by an event, for the standby's delay (he greets you when he appears)
@@ -30,6 +33,10 @@ Item {
     // the face of the last reaction while lit (Mini.FACES), then idle
     property string face: "idle"
     property bool thinking: false
+    // he speaks aloud now (the daemon's speaking event), and the sentences' mouths not over yet, for a face that
+    // shows after they came (talk mode's pill)
+    property bool speaking: false
+    property var mouths: []
     property bool replyReady: false
     property bool reminder: false
     // the thinking dots, 1 to 3
@@ -234,12 +241,19 @@ Item {
     // not on screen), and his voice (lit while he talks). Only a few lines are read: the reply's text is never parsed
     function heard(line) {
         const said = Mini.voiced(line);
+        if (said === "on") {
+            speaking = true;
+            return;
+        }
         if (said === "hush") {
+            speaking = false;
+            mouths = [];
             hushed();
             return;
         }
         if (said) {
             wake();
+            mouths = mouths.filter(m => m.at + m.len > Date.now()).concat([said]);
             spoke(said.at, said.shapes, said.len, said.mood);
             return;
         }
@@ -275,10 +289,17 @@ Item {
         running: presence.thinking && presence.used
         onTriggered: presence.dots = presence.dots % 3 + 1
     }
-    // Connects when a face shows and when the chat opens (which starts the daemon); never polls: a daemon that
-    // quits (idle) is reached again at the next opening
+    // he stops talking (talk mode's pill): any line of the socket may ask it
+    function hush() {
+        if (link.connected && speaking) {
+            link.write('{"type":"hush"}\n');
+            link.flush();
+        }
+    }
+    // Connects when a face shows and when the chat or talk mode opens (which starts the daemon); never polls: a
+    // daemon that quits (idle) is reached again at the next opening
     function reach() {
-        if (!used || link.connected)
+        if (!(used || voiceWatched) || link.connected)
             return;
         retry.tries = 0;
         retry.restart();
@@ -290,10 +311,12 @@ Item {
         parser: SplitParser {
             onRead: line => presence.heard(line)
         }
-        onConnectedChanged: if (connected)
-            retry.stop()
-        else
-            presence.thinking = false
+        onConnectedChanged: {
+            if (connected)
+                return retry.stop();
+            presence.thinking = false;
+            presence.speaking = false;
+        }
     }
     Timer {
         id: retry

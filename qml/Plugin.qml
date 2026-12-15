@@ -57,6 +57,8 @@ Item {
         id: miniPresence
         settings: settings
         chatShown: root.showing || root.windowOpen
+        // his pill shows him speaking with the chat closed; Voice Off says nothing
+        voiceWatched: settings.voice !== "off"
     }
     // BMO in the closed Island, by its clock, when Settings › Bar & Island puts him there (off: nothing loads)
     Loader {
@@ -80,6 +82,9 @@ Item {
         id: island
         // the chat; talk mode lends its own sheet while it is on
         sheet: islandSheet
+        // BMO speaking, in the closed Island, unless his window shows the chat (the Island's chat has it open)
+        face: voicePill
+        folded: talkMode.voiced && !root.windowOpen
         // after a detach, the chat is already the window's
         onReturned: if (!root.windowOpen)
             root.chat = null
@@ -90,8 +95,18 @@ Item {
         id: talkMode
         island: island
         store: settings
+        presence: miniPresence
         sheet: talkSheet
         onChatAsked: root.chatFromTalk()
+    }
+    Component {
+        id: voicePill
+        VoicePill {
+            presence: miniPresence
+            controller: island.faceController
+            onStopAsked: miniPresence.hush()
+            onChatAsked: root.show()
+        }
     }
     Component {
         id: talkSheet
@@ -108,6 +123,8 @@ Item {
             chat.holdToTalk();
             return "chat";
         }
+        // talk mode starts the daemon: from then on his voice is heard for the pill
+        miniPresence.reach();
         return talkMode.press();
     }
     // talk mode's Open chat, See and Open: the whole chat in its place, on the last exchange, in one morph
@@ -340,7 +357,11 @@ Item {
             "style": settings.miniStyle,
             "paints": p.faces.reduce((n, f) => n + f.paints, 0),
             "paintsBy": p.faces.map(f => (f.screen?.name ?? "") + ":" + Math.round(f.width) + ":" + f.paints),
-            "settles": compactSlot.item?.settles ?? 0
+            "settles": compactSlot.item?.settles ?? 0,
+            // his voice and his pill in the closed Island: the activity of the Island it is lent to
+            "speaking": p.speaking,
+            "voiced": talkMode.voiced,
+            "pill": island.faceLent ? (island.faceLent.controller.expanded ? "expanded " : "") + island.faceLent.controller.activeActivity : ""
         });
     }
     // each face as an image in dir (face-<i>.png) and what holds it, up to the bar's section or the Island's row

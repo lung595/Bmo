@@ -2,7 +2,17 @@
 // sizes; the read time; the approval's key guard; the replies too rich for the small sheet.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { keyArmed, kindOf, next, plain, pressOutcome, readMs, SHOWN, sizeOf } from '../../qml/talk/talk.mjs';
+import {
+  keyArmed,
+  kindOf,
+  next,
+  plain,
+  pressOutcome,
+  readMs,
+  SHOWN,
+  sizeOf,
+  voiceHolds,
+} from '../../qml/talk/talk.mjs';
 import { RUNNER, runQmlTest } from './qmltest.ts';
 
 test('a press: let go before 250 ms is a tap, after it the hold ends; no release yet shows the Island once BMO has the keys', () => {
@@ -46,12 +56,21 @@ test("the sheet's sizes: lines grow the field and his words up to 4, command row
   assert.deepEqual(sizeOf('working', 1, 6), [600, 220]);
   // no command yet: one short block, his face's height and the margins
   assert.deepEqual(sizeOf('working', 1, 0), [600, 92]);
-  assert.deepEqual(sizeOf('voice'), [264, 76]);
   assert.deepEqual(sizeOf('reply', 2), [600, 148]);
   assert.deepEqual(sizeOf('reply', 6), [600, 196]);
   assert.deepEqual(sizeOf('approval'), [640, 224]);
   assert.deepEqual(sizeOf('approval', 1, 1, true), [640, 272]);
   assert.deepEqual(sizeOf('rich'), [600, 144]);
+});
+
+test('his pill: while he speaks, a second after, and while his turn runs 15 s for the next sentence', () => {
+  assert.equal(voiceHolds(true, 60000, false), true);
+  assert.equal(voiceHolds(false, 999, false), true);
+  assert.equal(voiceHolds(false, 1000, false), false);
+  assert.equal(voiceHolds(false, 14999, true), true);
+  assert.equal(voiceHolds(false, 15000, true), false);
+  // never spoke (quietAt 0): nothing to show, even while he works
+  assert.equal(voiceHolds(false, Date.now(), true), false);
 });
 
 test('the read time: 2.5 s and 55 ms a letter, 4 to 15 s, half again with reduced motion', () => {
@@ -85,7 +104,7 @@ test('a reply too rich for the sheet: a table, a picture, code over 4 lines, a l
   assert.equal(plain('## **Fait** : `ls` [ici](http://x)'), 'Fait : ls ici');
 });
 
-test("the sheet in each state at its size; the review's keys; the approval's Enter waits; the pointer holds the read time", {
+test("the sheet in each state at its size; the review's keys; the approval's Enter waits; the pointer holds the read time; his pill", {
   skip: !RUNNER,
 }, () => {
   runQmlTest('tst_talk.qml');

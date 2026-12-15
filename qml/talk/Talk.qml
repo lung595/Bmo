@@ -12,7 +12,8 @@ import "talk.mjs" as Talk
 // by itself. A tap opens DMS's launcher, as the key did before. The state, with no view: the Island's sheet
 // (TalkSheet.qml) reads it and calls it. Its Client lives only while talk mode is on, on the daemon's one conversation,
 // so the chat shows the same exchanges. niri fires a bind on press only: while the keys are held, a 1 px layer takes the
-// keyboard to see Super let go (Space's release never comes).
+// keyboard to see Super let go (Space's release never comes). Whenever BMO speaks aloud with no chat on screen (talk
+// mode's answer or any other), the closed Island shows him speaking (voiced: VoicePill.qml in IslandSlot's folded face).
 Item {
     id: talk
 
@@ -21,6 +22,12 @@ Item {
     property Component sheet
     // the plugin's settings (Store): the Client follows them as the chat's does
     property var store: null
+    // Presence: his voice heard on the daemon's line whether talk mode is on or not (no Client of its own)
+    property var presence: null
+    // he speaks, or did a moment ago (talk.mjs voiceHolds): his pill shows in the closed Island; quietAt: when his
+    // voice last ended
+    property bool voiced: false
+    property real quietAt: 0
 
     // idle, pressed (held, nothing drawn yet: it may be a tap) and the states of talk.mjs
     property string mode: "idle"
@@ -241,7 +248,7 @@ Item {
             close();
     }
 
-    // his answer: shown small, or said aloud (then the sheet closes a moment after the last sentence)
+    // his answer: shown small, or said aloud (his pill in the closed Island says it)
     function finished() {
         const last = client.exchanges[client.exchanges.length - 1];
         reply = Talk.plain(last?.reply ?? "");
@@ -268,31 +275,45 @@ Item {
         onTriggered: if (talk.mode === "working" && !talk.client?.busy)
             talk.showAnswer(talk.kind ? "rich" : "reply")
     }
-    // the last sentence's sound ended: back to his work, or the end
+    // the last sentence's sound ended: back to his work, the rich answer, or the end (his pill folds by itself)
     Timer {
         id: quiet
         interval: Talk.QUIET_MS
         onTriggered: {
             if (talk.mode !== "voice" || talk.client?.speaking)
                 return;
-            if (talk.client?.busy)
+            if (talk.client?.busy) {
                 talk.mode = "working";
-            else if (talk.kind)
-                talk.step("rich");
-            else {
-                // his next sentence may still be on its way (the expressive voice makes each in seconds): the
-                // Island closes, and opens again on his face if he speaks within the linger
-                talk.hidden = true;
-                talk.island.close();
-                linger.restart();
-            }
+                talk.show(false);
+            } else if (talk.kind)
+                talk.showAnswer("rich");
+            else
+                talk.drop();
         }
     }
+
+    function holdVoice() {
+        const speaking = presence?.speaking === true;
+        voiced = Talk.voiceHolds(speaking, Date.now() - quietAt, presence?.thinking === true);
+    }
+    Connections {
+        target: talk.presence
+        ignoreUnknownSignals: true
+        function onSpeakingChanged() {
+            if (!talk.presence.speaking)
+                talk.quietAt = Date.now();
+            talk.holdVoice();
+        }
+        function onThinkingChanged() {
+            talk.holdVoice();
+        }
+    }
+    // the pill's quiet and linger, read again only while they run
     Timer {
-        id: linger
-        interval: 15000
-        onTriggered: if (talk.mode === "voice" && talk.hidden && !talk.client?.speaking)
-            talk.drop()
+        interval: 250
+        repeat: true
+        running: talk.voiced && talk.presence?.speaking !== true
+        onTriggered: talk.holdVoice()
     }
     Timer {
         id: later
@@ -321,18 +342,18 @@ Item {
             }
         }
         function onSpeakingChanged() {
-            // his voice may come after the answer is shown as text (a slow first sentence): his face speaks then too
-            if (talk.client.speaking && talk.mode === "voice" && talk.hidden) {
-                linger.stop();
-                quiet.stop();
-                talk.show(false);
-            } else if (talk.client.speaking && (talk.mode === "working" || talk.mode === "reply")) {
+            // his voice, even after the answer showed as text (a slow first sentence): the sheet closes and his pill
+            // speaks it in the closed Island, where a click elsewhere goes to your app
+            if (talk.client.speaking && (talk.mode === "working" || talk.mode === "reply")) {
                 later.stop();
                 talk.spoke = true;
                 speakWait.stop();
                 talk.step("speaking");
-                talk.show(false);
-            } else if (!talk.client.speaking && talk.mode === "voice")
+                talk.hidden = true;
+                talk.island.close();
+            } else if (talk.client.speaking && talk.mode === "voice")
+                quiet.stop();
+            else if (!talk.client.speaking && talk.mode === "voice")
                 quiet.restart();
         }
         function onAsksChanged() {

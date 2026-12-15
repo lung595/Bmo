@@ -204,9 +204,10 @@ export function dropPlace(screens, from, x, y, size) {
 }
 
 // A line of the daemon's about his voice (speech.ts): a sentence's mouth ({at, shapes, len, mood}, at on the epoch
-// clock), "hush" when his voice ends, null for any other line
+// clock), "on" when his voice starts, "hush" when it ends, null for any other line
 export function voiced(line) {
     if (line.startsWith('{"type":"speaking","on":false')) return "hush";
+    if (line.startsWith('{"type":"speaking","on":true')) return "on";
     if (!line.startsWith('{"type":"mouth"')) return null;
     const ev = JSON.parse(line);
     return { at: ev.at, shapes: ev.shapes, len: ev.len, mood: ev.mood ?? "" };

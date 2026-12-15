@@ -130,7 +130,7 @@ test("mini: of the daemon's lines, his faces take a sentence's mouth and the end
   const sad = { at: mouth.at, shapes: mouth.shapes, len: 300, mood: 'sad' };
   assert.deepEqual(voiced(JSON.stringify({ ...mouth, mood: 'sad' })), sad);
   assert.equal(voiced('{"type":"speaking","on":false}'), 'hush');
-  assert.equal(voiced('{"type":"speaking","on":true}'), null);
+  assert.equal(voiced('{"type":"speaking","on":true}'), 'on');
   // a reply's text is never parsed, whatever it holds
   assert.equal(voiced('{"type":"delta","text":"{\\"type\\":\\"mouth\\""}'), null);
 });
