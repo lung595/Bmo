@@ -18,7 +18,8 @@ the settings, on Quickshell.
 - Read-only calls run at once (`get…`, `list`, `status`): `theme getMode`, `wallpaper get`,
   `powerprofile status`. A plugin installed but off: `plugins enable <id>`, after asking.
 - Prefer BMO's own tools when there is one: `volume`, `media_control`, `screen` (brightness, night light),
-  `power_profile`, `notifications` (read, send, do-not-disturb), `wifi`, `bluetooth`.
+  `power_profile`, `pc_power` (lock, sleep, restart, shut down), `notifications` (read, send, do-not-disturb),
+  `wifi`, `bluetooth`.
 
 ## Common asks (they ask the user)
 

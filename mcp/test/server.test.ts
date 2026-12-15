@@ -29,6 +29,7 @@ esac`,
   *getSettings*) echo '[{"key":"voice","label":"Speak replies","section":"Voice","value":"dictation","choices":{"off":"Off","dictation":"When I dictate","always":"Always"}},{"key":"miniKinds","label":"Notifications","section":"Bar & Island","value":"messages,email","choices":{"messages":"Messages","email":"E-mails","screenshots":"Screenshots"},"many":true}]' ;;
   *setSetting*) echo ok ;;
   *setModel*) echo ok ;;
+  *screenshot*--json*) echo '{"mode":"full","path":"/home/u/Images/Screenshots/shot.png","width":1920}' ;;
   screenshot*) printf JPEGDATA ;;
 esac`,
   'wl-paste': `case "$*" in
@@ -42,6 +43,16 @@ esac`,
   nmcli: `case "$*" in
   *' device') echo 'wlan0:wifi:connected' ;;
 esac`,
+  'xdg-open': ':',
+  // the password dialog: BMO_PKEXEC_CLOSED closes it, else the fake runs the fake dnf
+  pkexec: '[ -n "$BMO_PKEXEC_CLOSED" ] && exit 126; exec "$@"',
+  dnf: `case "$*" in
+  upgrade*) echo 'Complete!' ;;
+  needs-restarting*) echo 'Reboot is required to fully utilize these updates.'; exit 1 ;;
+esac`,
+  flatpak: "echo 'Nothing to do.'",
+  // logs only: the PC never sleeps, restarts or shuts down in a test
+  systemctl: ':',
 };
 async function fakeBin() {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-bin-'));
@@ -112,6 +123,32 @@ test('list_apps: a desktop file the user hid hides the system copy of the same n
   }
 });
 
+test('open_path: a folder by its name in either language, a file; a program asks first', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'bmo-home-'));
+  const { c, dir, bin } = await stdioDesk('no', undefined, { HOME: home });
+  try {
+    const dl = join(home, 'Téléchargements');
+    await mkdir(dl);
+    await writeFile(join(dir, 'user-dirs.dirs'), 'XDG_DOWNLOAD_DIR="$HOME/Téléchargements"\n');
+    for (const path of ['Téléchargements', 'telechargements', 'downloads', '~/Téléchargements/'])
+      assert.equal(textOf(await c.callTool({ name: 'open_path', arguments: { path } })), 'ok');
+    await writeFile(join(dl, 'facture.pdf'), '');
+    assert.equal(textOf(await c.callTool({ name: 'open_path', arguments: { path: join(dl, 'facture.pdf') } })), 'ok');
+    // a program or a launcher could run: the card says no here
+    await writeFile(join(dl, 'run.sh'), 'echo hi');
+    await chmod(join(dl, 'run.sh'), 0o755);
+    await writeFile(join(dl, 'x.desktop'), '[Desktop Entry]');
+    for (const f of ['run.sh', 'x.desktop'])
+      assert.match(textOf(await c.callTool({ name: 'open_path', arguments: { path: join(dl, f) } })), /Denied/);
+    const missing = await c.callTool({ name: 'open_path', arguments: { path: 'Nowhere' } });
+    assert.equal(missing.isError, true);
+    assert.match(textOf(missing), /no such file or folder/);
+    assert.deepEqual(await logOf(bin), [...Array(4).fill('xdg-open ' + dl), 'xdg-open ' + join(dl, 'facture.pdf')]);
+  } finally {
+    await c.close();
+  }
+});
+
 test('stdio: tools, safe calls, confirmation gate', async () => {
   const c = await stdioClient('no');
   try {
@@ -126,6 +163,7 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
       'close_window',
       'dms_ipc',
       'focus_window',
+      'install_updates',
       'list_apps',
       'list_windows',
       'load_skill',
@@ -135,6 +173,8 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
       'notes',
       'notifications',
       'open_app',
+      'open_path',
+      'pc_power',
       'play_music',
       'power_profile',
       'read_file',
@@ -175,6 +215,93 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
     );
   } finally {
     await c.close();
+  }
+});
+
+test('power_profile status: the battery as system_info reads it, then the profile', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bmo-sys-'));
+  const { c } = await stdioDesk('no', undefined, { BMO_SYS_ROOT: root });
+  try {
+    const r = textOf(await c.callTool({ name: 'power_profile', arguments: { action: 'status' } }));
+    assert.match(r, /^battery: no PC battery\nprofile: /);
+  } finally {
+    await c.close();
+  }
+});
+
+test('screenshot save: kept for the user as a file, not handed to the model', async () => {
+  const { c, bin } = await stdioDesk('no', { level: 'readonly', windows: 'allowed', allow: [] });
+  try {
+    const r: any = await c.callTool({ name: 'screenshot', arguments: { target: 'screen', save: true } });
+    assert.equal(r.content.length, 1);
+    assert.equal(textOf(r), 'Saved: /home/u/Images/Screenshots/shot.png (and copied to the clipboard)');
+    const w: any = await c.callTool({ name: 'screenshot', arguments: { target: 'window', save: true } });
+    assert.match(textOf(w), /^Saved: /);
+    assert.deepEqual(await logOf(bin), ['dms screenshot full --json', 'dms screenshot window --json']);
+  } finally {
+    await c.close();
+  }
+});
+
+test('pc_power: lock at once; sleep, restart and shut down ask first', async () => {
+  const no = await stdioDesk('no');
+  try {
+    assert.equal(textOf(await no.c.callTool({ name: 'pc_power', arguments: { action: 'lock' } })), 'ok');
+    for (const action of ['suspend', 'reboot', 'shutdown'])
+      assert.match(textOf(await no.c.callTool({ name: 'pc_power', arguments: { action } })), /Denied/);
+    const log = (await logOf(no.bin)).join('\n');
+    assert.match(log, /^dms ipc call lock lock$/m);
+    assert.doesNotMatch(log, /systemctl/);
+  } finally {
+    await no.c.close();
+  }
+  const yes = await stdioDesk('yes');
+  try {
+    for (const action of ['suspend', 'reboot', 'shutdown'])
+      assert.equal(textOf(await yes.c.callTool({ name: 'pc_power', arguments: { action } })), 'ok');
+    assert.deepEqual(await logOf(yes.bin), ['systemctl suspend', 'systemctl reboot', 'systemctl poweroff']);
+  } finally {
+    await yes.c.close();
+  }
+});
+
+test('install_updates: one card, dnf as admin then Flatpak, and whether to restart', async () => {
+  const no = await stdioDesk('no');
+  try {
+    assert.match(textOf(await no.c.callTool({ name: 'install_updates', arguments: {} })), /Denied/);
+    assert.deepEqual(await logOf(no.bin), ['']);
+  } finally {
+    await no.c.close();
+  }
+  const yes = await stdioDesk('yes');
+  try {
+    // what system_info kept is stale once updates are installed
+    const kept = join(yes.dir, 'heybmo', 'updates.json');
+    await mkdir(join(kept, '..'), { recursive: true });
+    await writeFile(kept, JSON.stringify({ at: Date.now(), text: 'dnf 3' }));
+    const r: any = await yes.c.callTool({ name: 'install_updates', arguments: {} });
+    assert.equal(r.isError, false);
+    assert.match(textOf(r), /^system packages: done\n.*Complete!/s);
+    assert.match(textOf(r), /Flatpak apps: done\n.*Nothing to do\./s);
+    assert.match(textOf(r), /restart needed: yes/);
+    assert.deepEqual(await logOf(yes.bin), [
+      'pkexec dnf upgrade --refresh -y',
+      'dnf upgrade --refresh -y',
+      'flatpak update -y --noninteractive',
+      'dnf needs-restarting -r',
+    ]);
+    await assert.rejects(stat(kept));
+  } finally {
+    await yes.c.close();
+  }
+  const closed = await stdioDesk('yes', undefined, { BMO_PKEXEC_CLOSED: '1' });
+  try {
+    const r: any = await closed.c.callTool({ name: 'install_updates', arguments: {} });
+    assert.equal(r.isError, true);
+    assert.match(textOf(r), /password dialog was closed: nothing was installed/);
+    assert.deepEqual(await logOf(closed.bin), ['pkexec dnf upgrade --refresh -y']);
+  } finally {
+    await closed.c.close();
   }
 });
 
@@ -274,7 +401,7 @@ test('http: token and host checks, then a call', async () => {
     await c.connect(
       new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { authorization: 'Bearer ' + tok } } }),
     );
-    assert.equal((await c.listTools()).tools.length, 29);
+    assert.equal((await c.listTools()).tools.length, 32);
     await c.close();
   } finally {
     srv.kill();

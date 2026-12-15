@@ -90,17 +90,23 @@ an exchange) are relayed and kept on the exchange.
 
 ## The MCP tools
 
-`media_control`, `volume`, `audio_output` (sound); `list_apps`, `open_app` (apps); `bmo_act`, `show_widget` (BMO
+`media_control`, `volume`, `audio_output` (sound); `list_apps`, `open_app` (apps); `open_path` (a folder or file in its default
+app through xdg-open, the user's folders by name in English or French from `user-dirs.dirs`; a private place, a
+program or a `.desktop` file asks first); `bmo_act`, `show_widget` (BMO
 himself, harmless); `run_shell`, `read_file`, `write_file` (the gate decides, below; a card in the Island, else a
 desktop notification); `load_skill` (one of BMO's skills, listed in his prompt); `memory` (a lasting line he
 offers to remember, or forgets, each after a card: `prefs.md` in his knowledge folder); `wifi`, `bluetooth` (network;
-what can cut BMO off is asked); `screen`, `power_profile`. The access categories, each off, ask or allowed in
+what can cut BMO off is asked); `screen`, `power_profile`; `pc_power` (locks at once through DMS's `lock`
+target; sleep, restart and shut down through systemctl after a card). The access categories, each off, ask or allowed in
 Settings › Approvals: `system_info` (System info: the PC's state from /proc and /sys, `mcp/src/system/`);
+`install_updates` (the whole update on `run_shell`'s admin card: `pkexec dnf upgrade --refresh -y`, then `flatpak update`
+on the same row, then `dnf needs-restarting -r`; it forgets the updates `system_info` kept);
 `clipboard` (Clipboard: wl-paste and wl-copy); `notifications` (Notifications: DMS's history in
 `~/.cache/dms/notification_history.json`, `notify-send`, do-not-disturb through `dms ipc`); `list_windows`,
 `focus_window`, `move_window`, `close_window` (by id, or every window of an app), `screenshot` (Windows and screenshots: niri; a screen through `dms screenshot`,
 which leaves the clipboard alone, a window through niri, whose copy to the clipboard is undone; the picture goes
-to the model as an MCP image); `notes` (Obsidian notes: the vault Obsidian's own `obsidian.json` lists as open,
+to the model as an MCP image; with `save`, DMS keeps it for the user as the Print key does, a file and the clipboard,
+and the model gets only its path); `notes` (Obsidian notes: the vault Obsidian's own `obsidian.json` lists as open,
 under `~/.config/obsidian` or the Flatpak's, never a fixed path; search, read, list and duplicates follow the
 category, while create, append, summarize, sort, merge and undo show their card whatever it says
 (`withAccess(…, change)`); a sort is one card with the plan as a table; a merge moves the old note to the vault's

@@ -633,7 +633,7 @@ const PROMPT_MAX = 3600;
 // A target that only opens and closes a panel: one line for all of them
 const PANEL = /^(open|close|toggle|show|hide|focus|reveal)\w*$/;
 // The targets BMO's own tools cover (volume, media_control, screen, notifications, clipboard, power_profile,
-// screenshot): named on one line, so he takes his tools first and the access categories hold
+// screenshot, pc_power's lock): named on one line, so he takes his tools first and the access categories hold
 const OWN = [
   'audio',
   'mic',
@@ -644,6 +644,7 @@ const OWN = [
   'clipboard',
   'powerprofile',
   'screenshot',
+  'lock',
 ];
 
 // The targets, one line each, for the prompt (cut to PROMPT_MAX); '' with no guides. The plugins first: they are

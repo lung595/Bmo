@@ -63,7 +63,7 @@ async function reach(r: Remote): Promise<Session> {
   } catch (e) {
     if (!/does not answer/.test((e as Error).message)) throw e;
   }
-  if ((await launch('org.jeffvli.feishin')).code && (await launch('feishin')).code)
+  if ((await launch('gtk-launch', 'org.jeffvli.feishin')).code && (await launch('gtk-launch', 'feishin')).code)
     throw new Error('Feishin is not running and could not be opened.');
   for (const t0 = Date.now(); ; ) {
     await new Promise((res) => setTimeout(res, 1000));

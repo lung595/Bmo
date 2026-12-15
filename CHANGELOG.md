@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- BMO locks the PC at once, and puts it to sleep, restarts it or shuts it down after a card (`pc_power`).
+- BMO opens a folder or a file in its default app, the user's folders by name in French or English (`open_path`).
+- "Fais les mises à jour": one admin card installs the system packages and the Flatpak apps, and says whether a restart is needed (`install_updates`).
+- The battery says how long it has left, or how long until it is full.
+- "Fais une capture d'écran" saves a screenshot to the screenshots folder and the clipboard (`screenshot` with `save`).
 - BMO closes apps: "ferme Firefox" or "quit feishin" closes every window of that app at once, without a model, and the new `close_window` tool closes one window by its id or all of an app's. Before, a local model asked to close an app opened it again and said it was closed.
 
 - Many more everyday orders are done at once, without a model (about 0.3 s instead of 4 to 10 s with a local one): about 97 % of 345 casual French and English orders, against 59 % before. Mute and unmute ("coupe le son", "remets le son": read first, as DMS's mute toggles), the battery, the date, the brightness a step up or down, "à fond", the volume by a step, the previous song, disconnecting a headset, "mets du C418" and "joue un album de C418" (an artist; nothing found goes to the model). Casual French is understood: no accents, "met", "blutooth", "la wifi", "svp", a trailing "bmo", "mets pause", "passe à la suivante".

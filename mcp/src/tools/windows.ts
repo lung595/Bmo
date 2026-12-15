@@ -1,5 +1,5 @@
 // Windows and screenshots: the niri windows and workspaces, focusing or moving a window, a screenshot of a screen
-// or a window handed to the model as a picture. All of it belongs to the "Windows and screenshots" access category
+// or a window handed to the model as a picture, or saved for the user. All of it belongs to the "Windows and screenshots" access category
 // of Settings › Approvals (off, ask by default, allowed).
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
@@ -64,6 +64,21 @@ async function screenShot(output?: string): Promise<{ data: Buffer; type: string
   return r.code === 0 && r.data.length
     ? { data: r.data, type: 'image/jpeg' }
     : { code: r.code || 1, out: r.err || 'no picture' };
+}
+
+// A screenshot kept for the user, as the Print key does: DMS saves it to its folder and the clipboard, and notifies
+function savedShot(target: 'screen' | 'window', output?: string) {
+  const mode = target === 'window' ? ['window'] : output ? ['output', '-o', output] : ['full'];
+  return withAccess(
+    'windows',
+    { ask: 'Bmo wants to save a screenshot', ran: 'Bmo saved a screenshot', detail: `screenshot: ${mode.join(' ')}` },
+    async () => {
+      const r = await run('dms', ['screenshot', ...mode, '--json']);
+      const path = r.out.match(/"path"\s*:\s*"([^"]+)"/)?.[1];
+      if (r.code !== 0) return r;
+      return { code: 0, out: path ? `Saved: ${path} (and copied to the clipboard)` : r.out || 'saved' };
+    },
+  );
 }
 
 // A window (by id, else the focused one): only niri captures a single window, and it always copies the picture to
@@ -256,16 +271,18 @@ export function registerWindows(s: McpServer): void {
     'screenshot',
     {
       description:
-        'Take a screenshot and look at it: a screen (by output name, else the focused one) or a window (by id from list_windows, else the focused one). ' +
-        'Only when the user asks you to look at their screen. The picture comes to you as it is: say nothing about private things you see on it unless asked.',
+        'Take a screenshot of a screen (by output name, else the focused one) or a window (by id from list_windows, else the focused one). ' +
+        'save true when the user wants a screenshot ("fais une capture d\'écran"): saved to their screenshots folder and clipboard, you do not see it. ' +
+        'Without save, you look at it: only when the user asks you to look at their screen; say nothing about private things you see on it unless asked.',
       inputSchema: {
         target: z.enum(['screen', 'window']),
         output: z.string().optional().describe('screen: its name (DP-2, HDMI-A-1…)'),
-        id: z.number().int().optional().describe('window: its id'),
+        id: z.number().int().optional().describe('window: its id (to look at; a saved one is the focused window)'),
+        save: z.boolean().optional().describe('true: keep it for the user as a file'),
       },
-      annotations: { readOnlyHint: true },
     },
-    async ({ target, output, id }) => {
+    async ({ target, output, id, save }) => {
+      if (save) return savedShot(target, output);
       const what =
         target === 'window'
           ? `window ${id === undefined ? '(the focused one)' : await windowName(id)}`
