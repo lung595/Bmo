@@ -15,6 +15,7 @@ export const TOPICS = {
     notifications: ["notifications", "notifications"],
     list_apps: ["apps", "apps"],
     open_app: ["apps", "apps"],
+    open_path: ["folder_open", "file"],
     run_shell: ["terminal", "command"],
     dms_ipc: ["dashboard", "shell"],
     system_info: ["monitor_heart", "system"],

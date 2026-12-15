@@ -42,6 +42,7 @@ esac`,
   nmcli: `case "$*" in
   *' device') echo 'wlan0:wifi:connected' ;;
 esac`,
+  'xdg-open': ':',
   // logs only: the PC never sleeps, restarts or shuts down in a test
   systemctl: ':',
 };
@@ -114,6 +115,32 @@ test('list_apps: a desktop file the user hid hides the system copy of the same n
   }
 });
 
+test('open_path: a folder by its name in either language, a file; a program asks first', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'bmo-home-'));
+  const { c, dir, bin } = await stdioDesk('no', undefined, { HOME: home });
+  try {
+    const dl = join(home, 'Téléchargements');
+    await mkdir(dl);
+    await writeFile(join(dir, 'user-dirs.dirs'), 'XDG_DOWNLOAD_DIR="$HOME/Téléchargements"\n');
+    for (const path of ['Téléchargements', 'telechargements', 'downloads', '~/Téléchargements/'])
+      assert.equal(textOf(await c.callTool({ name: 'open_path', arguments: { path } })), 'ok');
+    await writeFile(join(dl, 'facture.pdf'), '');
+    assert.equal(textOf(await c.callTool({ name: 'open_path', arguments: { path: join(dl, 'facture.pdf') } })), 'ok');
+    // a program or a launcher could run: the card says no here
+    await writeFile(join(dl, 'run.sh'), 'echo hi');
+    await chmod(join(dl, 'run.sh'), 0o755);
+    await writeFile(join(dl, 'x.desktop'), '[Desktop Entry]');
+    for (const f of ['run.sh', 'x.desktop'])
+      assert.match(textOf(await c.callTool({ name: 'open_path', arguments: { path: join(dl, f) } })), /Denied/);
+    const missing = await c.callTool({ name: 'open_path', arguments: { path: 'Nowhere' } });
+    assert.equal(missing.isError, true);
+    assert.match(textOf(missing), /no such file or folder/);
+    assert.deepEqual(await logOf(bin), [...Array(4).fill('xdg-open ' + dl), 'xdg-open ' + join(dl, 'facture.pdf')]);
+  } finally {
+    await c.close();
+  }
+});
+
 test('stdio: tools, safe calls, confirmation gate', async () => {
   const c = await stdioClient('no');
   try {
@@ -136,6 +163,7 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
       'notes',
       'notifications',
       'open_app',
+      'open_path',
       'pc_power',
       'play_music',
       'power_profile',
@@ -298,7 +326,7 @@ test('http: token and host checks, then a call', async () => {
     await c.connect(
       new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { authorization: 'Bearer ' + tok } } }),
     );
-    assert.equal((await c.listTools()).tools.length, 29);
+    assert.equal((await c.listTools()).tools.length, 30);
     await c.close();
   } finally {
     srv.kill();

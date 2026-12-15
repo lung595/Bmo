@@ -90,7 +90,9 @@ an exchange) are relayed and kept on the exchange.
 
 ## The MCP tools
 
-`media_control`, `volume`, `audio_output` (sound); `list_apps`, `open_app` (apps); `bmo_act`, `show_widget` (BMO
+`media_control`, `volume`, `audio_output` (sound); `list_apps`, `open_app` (apps); `open_path` (a folder or file in its default
+app through xdg-open, the user's folders by name in English or French from `user-dirs.dirs`; a private place, a
+program or a `.desktop` file asks first); `bmo_act`, `show_widget` (BMO
 himself, harmless); `run_shell`, `read_file`, `write_file` (the gate decides, below; a card in the Island, else a
 desktop notification); `load_skill` (one of BMO's skills, listed in his prompt); `memory` (a lasting line he
 offers to remember, or forgets, each after a card: `prefs.md` in his knowledge folder); `wifi`, `bluetooth` (network;
