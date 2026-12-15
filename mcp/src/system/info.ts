@@ -2,7 +2,7 @@
 // programs (df, nvidia-smi, nmcli, dnf, flatpak) when needed. Each part is one compact line. The pending
 // updates are slow to learn (dnf may refresh its metadata), so their count is kept a few minutes on disk.
 // BMO_SYS_ROOT puts /proc, /sys, /etc and /run elsewhere (the tests' fake system).
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { availableParallelism, homedir, networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { run } from '../run.ts';
@@ -295,6 +295,8 @@ export function dnfUpdates(text: string): string[] {
 }
 
 const cacheFile = () => join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'heybmo', 'updates.json');
+// once updates are installed, the next read learns them again
+export const forgetUpdates = () => rm(cacheFile(), { force: true });
 
 async function updates(): Promise<string> {
   try {

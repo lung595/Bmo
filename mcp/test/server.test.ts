@@ -43,6 +43,13 @@ esac`,
   *' device') echo 'wlan0:wifi:connected' ;;
 esac`,
   'xdg-open': ':',
+  // the password dialog: BMO_PKEXEC_CLOSED closes it, else the fake runs the fake dnf
+  pkexec: '[ -n "$BMO_PKEXEC_CLOSED" ] && exit 126; exec "$@"',
+  dnf: `case "$*" in
+  upgrade*) echo 'Complete!' ;;
+  needs-restarting*) echo 'Reboot is required to fully utilize these updates.'; exit 1 ;;
+esac`,
+  flatpak: "echo 'Nothing to do.'",
   // logs only: the PC never sleeps, restarts or shuts down in a test
   systemctl: ':',
 };
@@ -154,6 +161,7 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
       'clipboard',
       'dms_ipc',
       'focus_window',
+      'install_updates',
       'list_apps',
       'list_windows',
       'load_skill',
@@ -227,6 +235,46 @@ test('pc_power: lock at once; sleep, restart and shut down ask first', async () 
     assert.deepEqual(await logOf(yes.bin), ['systemctl suspend', 'systemctl reboot', 'systemctl poweroff']);
   } finally {
     await yes.c.close();
+  }
+});
+
+test('install_updates: one card, dnf as admin then Flatpak, and whether to restart', async () => {
+  const no = await stdioDesk('no');
+  try {
+    assert.match(textOf(await no.c.callTool({ name: 'install_updates', arguments: {} })), /Denied/);
+    assert.deepEqual(await logOf(no.bin), ['']);
+  } finally {
+    await no.c.close();
+  }
+  const yes = await stdioDesk('yes');
+  try {
+    // what system_info kept is stale once updates are installed
+    const kept = join(yes.dir, 'heybmo', 'updates.json');
+    await mkdir(join(kept, '..'), { recursive: true });
+    await writeFile(kept, JSON.stringify({ at: Date.now(), text: 'dnf 3' }));
+    const r: any = await yes.c.callTool({ name: 'install_updates', arguments: {} });
+    assert.equal(r.isError, false);
+    assert.match(textOf(r), /^system packages: done\n.*Complete!/s);
+    assert.match(textOf(r), /Flatpak apps: done\n.*Nothing to do\./s);
+    assert.match(textOf(r), /restart needed: yes/);
+    assert.deepEqual(await logOf(yes.bin), [
+      'pkexec dnf upgrade --refresh -y',
+      'dnf upgrade --refresh -y',
+      'flatpak update -y --noninteractive',
+      'dnf needs-restarting -r',
+    ]);
+    await assert.rejects(stat(kept));
+  } finally {
+    await yes.c.close();
+  }
+  const closed = await stdioDesk('yes', undefined, { BMO_PKEXEC_CLOSED: '1' });
+  try {
+    const r: any = await closed.c.callTool({ name: 'install_updates', arguments: {} });
+    assert.equal(r.isError, true);
+    assert.match(textOf(r), /password dialog was closed: nothing was installed/);
+    assert.deepEqual(await logOf(closed.bin), ['pkexec dnf upgrade --refresh -y']);
+  } finally {
+    await closed.c.close();
   }
 });
 
@@ -326,7 +374,7 @@ test('http: token and host checks, then a call', async () => {
     await c.connect(
       new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { authorization: 'Bearer ' + tok } } }),
     );
-    assert.equal((await c.listTools()).tools.length, 30);
+    assert.equal((await c.listTools()).tools.length, 31);
     await c.close();
   } finally {
     srv.kill();

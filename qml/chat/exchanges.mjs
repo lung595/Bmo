@@ -19,6 +19,7 @@ export const TOPICS = {
     run_shell: ["terminal", "command"],
     dms_ipc: ["dashboard", "shell"],
     system_info: ["monitor_heart", "system"],
+    install_updates: ["system_update_alt", "updates"],
     read_file: ["description", "file"],
     write_file: ["edit_document", "file"],
     audio_output: ["speaker", "output"],
