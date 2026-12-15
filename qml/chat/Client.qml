@@ -97,6 +97,8 @@ Scope {
 
     // what whisper understood, for the field
     signal heard(string text)
+    // the daemon's error, as the chat shows it at the end of the reply (talk mode shows it in the Island)
+    signal failed(string message)
     // bmo_act: a move for the face (tricks: skate's, or null; times: a named move in a row); recharge plays the
     // battery swap
     signal acted(string move, string mood, var keys, var tricks, int times)
@@ -490,6 +492,7 @@ Scope {
                 } : {}));
             busy = false;
             listening = false;
+            failed(ev.message);
         }
     }
 

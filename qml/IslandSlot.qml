@@ -58,8 +58,10 @@ Item {
         return CompositorService.getFocusedScreen?.()?.name ?? "";
     }
 
-    // Borrows the slot of the focused screen's Island (else any) and opens it: "shown", or why not
-    function open() {
+    // Borrows the slot of the focused screen's Island (else any) and opens it: "shown", or why not. keys: the Island
+    // takes the keyboard (the chat's field, talk mode's review and approval); false gives it back while it shows
+    // (talk mode while BMO works or answers: your app keeps typing)
+    function open(keys = true) {
         giveBackLater.stop();
         if (!lent) {
             const at = islandOf(focusedName()) ?? islandOf("");
@@ -69,11 +71,14 @@ Item {
             at.content.powerMenuExpandedComponent = sheet;
             lent = at;
         }
-        // true: the Island takes the keyboard, for the chat's field
-        if (!lent.controller.requestActivity("powermenu", true, true)) {
+        const c = lent.controller;
+        if (!c.requestActivity("powermenu", true, keys)) {
             giveBack();
             return "the Island is busy";
         }
+        // an Island already open keeps the keyboard on a request without it: DMS has no call that gives it back
+        if (!keys && typeof c.keyboardDismissRequested === "boolean")
+            c.keyboardDismissRequested = false;
         return "shown";
     }
     function close() {
@@ -92,6 +97,10 @@ Item {
         original = null;
         returned();
     }
+
+    // talk mode's sheet swapped for the chat while lent: the Island shows the new one
+    onSheetChanged: if (lent)
+        lent.content.powerMenuExpandedComponent = sheet
 
     // The Island closed or moved to something else: the slot goes back to the power menu
     Connections {
