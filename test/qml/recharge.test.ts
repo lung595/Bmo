@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { next } from '../../qml/common/recharge.mjs';
 
-const at = (plugged: boolean, level: number, o: { dnd?: boolean; fullscreen?: boolean } = {}) => ({
+const at = (plugged: boolean, level: number, o: { dnd?: boolean; fullscreen?: boolean; shown?: boolean } = {}) => ({
   plugged,
   level,
   threshold: 10,
   dnd: false,
   fullscreen: false,
+  shown: true,
   ...o,
 });
 // runs the states in turn and gives the plays
@@ -38,7 +39,8 @@ test('charger: plays on a plug-in at or under the threshold, once per discharge'
   assert.deepEqual(plays(at(false, 0), at(true, 0)), [false]);
 });
 
-test('charger: skipped in DND or fullscreen, and still armed after', () => {
+test('charger: skipped in DND, fullscreen or with no chat on screen, and still armed after', () => {
   assert.deepEqual(plays(at(false, 5), at(true, 5, { dnd: true }), at(false, 5), at(true, 5)), [false, false, true]);
   assert.deepEqual(plays(at(false, 5), at(true, 5, { fullscreen: true })), [false]);
+  assert.deepEqual(plays(at(false, 5), at(true, 5, { shown: false }), at(false, 5), at(true, 5)), [false, false, true]);
 });

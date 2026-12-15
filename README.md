@@ -25,7 +25,7 @@ Anything risky waits for your yes.
 - **Asks when it matters**: read-only commands and ordinary files run at once, and you still see every command and its output; anything that can change something, and private files (keys, keyrings, browser profiles, `.env`), wait for _Allow_ on a card that shows the exact command and why, or _Always allow_ for its kind. Settings › Approvals sets how much he may do alone. Admin goes through the system password dialog, never through BMO, and secrets reach the model masked.
 - **Any brain**: the `claude` CLI on your subscription, Anthropic, OpenAI or OpenRouter with a key (kept in the system keyring), or a local model (his own built-in llama.cpp, Ollama, LM Studio, vLLM). Pick a model in the composer, browse and pin more in Settings › Brain; speed, tokens and cost (from models.dev) show under it. Optional failover to the next brain when one fails.
 - **Dances to your music**: when a player plays music and BMO is on screen, he dances on its beat (heard once per song, locally); a video gets him sitting with its thumbnail on his screen, like a TV.
-- **A bit of fun**: the battery swap when you plug the charger in low (or ask him), skateboard tricks (and bails), comic freeze frames in Spider-Verse, and a couple of gags.
+- **A bit of fun**: the battery swap when you plug the charger in low with his chat open (or ask him), skateboard tricks (and bails), comic freeze frames in Spider-Verse, and a couple of gags.
 
 ## Requirements
 

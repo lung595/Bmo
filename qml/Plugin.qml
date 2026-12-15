@@ -16,7 +16,8 @@ import "talk"
 
 // heyBMO, the DMS daemon plugin, instantiated once. `dms ipc call heybmo toggle` (niri: Mod+Shift+B) shows
 // Bmo and his chat in the Island of the focused screen (IslandSlot), or brings back his own window. It also
-// plays the battery swap when the charger comes in on a low battery, and now and then a gag.
+// plays the battery swap when the charger comes in on a low battery, and now and then a gag, only with the chat on
+// screen.
 Item {
     id: root
 
@@ -42,6 +43,8 @@ Item {
         selectedAt = Number(pluginService.loadPluginState(pluginId, "selectedAt", 0)) || 0
     onSelectedAtChanged: pluginService?.savePluginState(pluginId, "selectedAt", selectedAt)
     readonly property bool showing: island.showing
+    // the chat itself on screen (the Island's or the window): the only time BMO plays a scene of his own
+    readonly property bool chatOnScreen: windowOpen || (showing && island.sheet === islandSheet)
     // for BMO in the bar and the Island (qml/mini): the settings and the state his faces show
     readonly property var store: settings
     readonly property var presence: miniPresence
@@ -117,7 +120,7 @@ Item {
     }
     // Super+Space went down: with the chat open, its composer listens until Super is let go; else talk mode
     function talk() {
-        if (chat && (windowOpen || (showing && island.sheet === islandSheet))) {
+        if (chat && chatOnScreen) {
             if (windowOpen)
                 focusWindow.running = true;
             chat.holdToTalk();
@@ -489,7 +492,7 @@ Item {
         }
     }
 
-    // The charger plugged in on a low battery: Bmo swaps his batteries (the rule is in recharge.mjs)
+    // The charger plugged in on a low battery, the chat on screen: Bmo swaps his batteries (the rule is in recharge.mjs)
     property var charge: null
     Component.onCompleted: charge = {
         "armed": true,
@@ -503,7 +506,8 @@ Item {
             "level": BatteryService.batteryLevel,
             "threshold": SettingsData.batteryLowThreshold,
             "dnd": SessionData.doNotDisturb,
-            "fullscreen": typeof CompositorService.fullscreenToplevelOnScreen === "function" && CompositorService.fullscreenToplevelOnScreen(island.focusedName())
+            "fullscreen": typeof CompositorService.fullscreenToplevelOnScreen === "function" && CompositorService.fullscreenToplevelOnScreen(island.focusedName()),
+            "shown": chatOnScreen
         });
         if (charge.play)
             play("swap");
@@ -518,12 +522,13 @@ Item {
         }
     }
 
-    // Now and then, while the open chat sits idle, BMO lets one go on his own: at most once an hour
+    // Now and then, while the chat sits idle on screen, BMO lets one go on his own: at most once an hour; never with
+    // the chat off screen (still loaded, or talk mode's sheet in its place), where nobody would see why he made a sound
     property real lastFart: Date.now()
     Timer {
         interval: 60000
         repeat: true
-        running: !!root.chat
+        running: !!root.chat && root.chatOnScreen
         onTriggered: if (Date.now() - root.lastFart > 3600000 && Math.random() < 0.05 && root.chat?.idle()) {
             root.lastFart = Date.now();
             root.chat.play("fart");

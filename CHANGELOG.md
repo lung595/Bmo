@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## Unreleased
 
+### Changed
+
+- BMO does nothing on his own where you cannot see him: the battery swap on a low plug-in and his rare idle gag play only with the chat on screen; with it closed, no sound and the Island stays shut. Asking for one still plays it.
+
 ### Added
 
 - While BMO speaks with the chat closed (talk mode's answer, or one you asked in the Island's chat and closed), the closed Island shows him speaking: his face with its lips on his voice, a wave, Stop. A click elsewhere goes to your app and he keeps talking; a click on him opens the chat.
