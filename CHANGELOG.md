@@ -3,6 +3,17 @@
 All notable changes to Bmo are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.4.0 - 2026-12-15
+
+### Added
+
+- While BMO speaks, the media go quieter (about -13 dB), never paused, and come back after; a volume you move meanwhile is kept. Nothing changes during a call (an app recording the microphone, or a stream with a phone role).
+- The expressive voice stays on battery. It makes way only when the PC saves power: the power saver profile, or under 20 % of battery.
+
+### Fixed
+
+- A sentence said while the expressive voice was still loading made it crash (the light voice's resampling met torch half imported): the sentence was lost and the reply came much later.
+
 ## 0.3.0 - 2026-12-15
 
 ### Added
