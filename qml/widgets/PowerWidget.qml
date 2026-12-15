@@ -18,14 +18,16 @@ WidgetCard {
     title: BatteryService.batteryAvailable ? "Battery" : "Power"
     summary: BatteryService.batteryAvailable ? Math.round(BatteryService.batteryLevel) + "%" + (BatteryService.isCharging ? " · charging" : "") : "mains power"
 
-    // the power profile: the card's line, one segment of at least 48 px each
-    lineMin: PowerProfileWatcher.available ? root.profiles.length * 48 : 0
+    // the power profile: the card's line, one segment of at least 48 px each and room for the chosen one's label (the
+    // others show their icon alone, their name in a tooltip: three labels never fit beside the title)
+    lineMin: PowerProfileWatcher.available ? root.profiles.length * 48 + 96 : 0
     line: DButtonGroup {
         anchors.verticalCenter: parent?.verticalCenter
         width: parent?.width ?? 0
         visible: PowerProfileWatcher.available && root.profiles.length > 0
         fillWidth: true
         checkEnabled: false
+        labelOnlySelected: true
         size: "small"
         model: root.profiles.map(p => ({
                     "text": Theme.getPowerProfileLabel(p),
