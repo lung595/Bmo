@@ -14,11 +14,13 @@ import {
   binds,
   check,
   INCLUDE_LINE,
+  includeFirst,
   type Niri,
   parseKdl,
   type Run,
   setCombo,
   setDefault,
+  setTalk,
   state,
 } from '../../shared/shortcut.ts';
 import { startDaemon } from './fakes.ts';
@@ -89,6 +91,7 @@ test('the binds of the config and its includes, comments and slashdash skipped',
   assert.deepEqual(b.includes, [join(dir, 'parts', 'binds.kdl'), join(dir, 'heybmo.kdl')]);
   assert.deepEqual(await state(n), {
     combo: 'Mod+Shift+B',
+    talk: false,
     included: true,
     def: 'Super+Shift+B',
     file: join(dir, 'heybmo.kdl'),
@@ -204,6 +207,74 @@ test('a symlinked heybmo.kdl is written where it points; the first run writes th
   assert.equal((await state(fresh.n)).combo, 'Super+Shift+B');
 });
 
+// DMS's launcher on Super+Space, in a file config.kdl includes before BMO's
+const LAUNCHER = `include "parts/binds.kdl"
+include optional=true "dms/binds.kdl"
+include optional=true "heybmo.kdl"
+`;
+const DMS_BINDS =
+  'binds {\n    Mod+Space hotkey-overlay-title="Application Launcher" { spawn "dms" "ipc" "call" "spotlight" "toggle"; }\n}\n';
+
+test("Hold to talk: Super+Space with repeat=false, BMO's include line moved before the launcher's file, the combo kept", async () => {
+  const { dir, n } = await desk(LAUNCHER, MINE);
+  await mkdir(join(dir, 'dms'));
+  await writeFile(join(dir, 'dms', 'binds.kdl'), DMS_BINDS);
+  assert.equal(await setTalk(true, n), null);
+  assert.equal(
+    await readFile(join(dir, 'config.kdl'), 'utf8'),
+    `include "parts/binds.kdl"\n${INCLUDE_LINE}\ninclude optional=true "dms/binds.kdl"\n`,
+  );
+  const text = await readFile(join(dir, 'heybmo.kdl'), 'utf8');
+  assert.match(text, /^\s+Mod\+Shift\+B hotkey-overlay-title="heyBMO: Toggle"/m);
+  assert.match(
+    text,
+    /^\s+Super\+Space repeat=false hotkey-overlay-title="heyBMO: Talk" \{ spawn "dms" "ipc" "call" "heybmo" "talk"; \}$/m,
+  );
+  assert.deepEqual(await state(n), {
+    combo: 'Mod+Shift+B',
+    talk: true,
+    included: true,
+    def: 'Super+Shift+B',
+    file: join(dir, 'heybmo.kdl'),
+  });
+  // a new combo keeps the talk bind; already in order, config.kdl is not written again
+  assert.equal(await setCombo('Ctrl+Alt+B', n), null);
+  assert.equal((await state(n)).talk, true);
+  const calls = n.calls.length;
+  assert.equal(await setTalk(true, n), null);
+  assert.equal(
+    n.calls.filter((c, i) => i >= calls && c[2] === n.config).length,
+    2,
+    'config.kdl only validated, before and after heybmo.kdl',
+  );
+  // off: the bind goes, the line stays
+  assert.equal(await setTalk(false, n), null);
+  assert.deepEqual([(await state(n)).talk, (await state(n)).combo], [false, 'Ctrl+Alt+B']);
+  assert.match(
+    await readFile(join(dir, 'config.kdl'), 'utf8'),
+    /heybmo\.kdl"\ninclude optional=true "dms\/binds\.kdl"/,
+  );
+});
+
+test('Hold to talk: the include line, when it comes later, goes before the launcher; a config.kdl binding it is refused', async () => {
+  const { dir, n } = await desk('include optional=true "dms/binds.kdl"\n', MINE);
+  await mkdir(join(dir, 'dms'));
+  await writeFile(join(dir, 'dms', 'binds.kdl'), DMS_BINDS);
+  assert.equal(await setTalk(true, n), null);
+  assert.equal(await addInclude(n), null);
+  assert.equal(
+    await readFile(join(dir, 'config.kdl'), 'utf8'),
+    `${INCLUDE_LINE}\ninclude optional=true "dms/binds.kdl"\n`,
+  );
+  const own = await desk(`binds { Mod+Space { spawn "fuzzel"; } }\n${INCLUDE_LINE}\n`, MINE);
+  assert.match((await setTalk(true, own.n)) ?? '', /config\.kdl binds Super\+Space itself/);
+  assert.equal(await readFile(join(own.dir, 'heybmo.kdl'), 'utf8'), MINE);
+  // the pure move: nothing to do when already first or when nothing binds it
+  assert.equal(includeFirst(`${INCLUDE_LINE}\ninclude "a.kdl"\n`, '/c', ['/c/a.kdl']), null);
+  assert.equal(includeFirst('include "a.kdl"\n', '/c', []), null);
+  assert.equal(includeFirst('include "a.kdl"\n', '/c', ['/c/a.kdl']), `${INCLUDE_LINE}\ninclude "a.kdl"\n`);
+});
+
 const realNiri = (() => {
   try {
     execFileSync('niri', ['--version'], { stdio: 'ignore' });
@@ -250,6 +321,7 @@ test('in the daemon: what niri has and a check go to the page that asked, a chan
     assert.deepEqual(await a.next('shortcut'), {
       type: 'shortcut',
       combo: 'Mod+Shift+B',
+      talk: false,
       included: true,
       def: 'Super+Shift+B',
       file: join(niriDir, 'heybmo.kdl'),

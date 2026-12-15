@@ -104,8 +104,8 @@ test('nothing holds every word: the closest settings come, marked partial', () =
 
 test('the results by section: counts for the rail, the best of each, the first for Enter', () => {
   const g: any = group(search(index, 'dictée'), BY_ID);
-  // system: Dependencies and its dictation card
-  assert.deepEqual(g.counts, { general: 1, voice: 4, system: 2 });
+  // general: Hold to talk and the dictation shortcut; system: Dependencies and its dictation card
+  assert.deepEqual(g.counts, { general: 2, voice: 4, system: 2 });
   assert.equal(g.firsts.voice, 'voiceLang');
   assert.deepEqual(g.first, { id: 'dictTargetLink', section: 'general' });
 });
