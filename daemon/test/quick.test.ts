@@ -156,11 +156,23 @@ test('every update on its card, in one call; "mets à jour Firefox" is the model
     assert.deepEqual((await run(t))?.calls, [['install_updates', {}]], t);
   assert.equal(matchQuick('mets à jour firefox'), null);
   assert.equal(matchQuick('il y a des mises à jour ?'), null);
-  assert.match(
-    (await run('mets a jour pc', 'system packages: done\nFlatpak apps: done\nrestart needed: yes', true))?.out
-      ?.screen ?? '',
-    /redémarrer/,
+  const done =
+    'system packages: done\nFlatpak apps: done\nrestart needed: yes\nchanges:\nkernel\t6.1-1\t6.2-1\tupdated\nfoo\t1-1\t2-1\tfailed';
+  const r = await run('mets a jour pc', done, true);
+  assert.equal(
+    r?.out?.screen,
+    '1 mis à jour, 1 raté. Il faudra redémarrer le PC.\n\n| Paquet | Avant | Après | État |\n|---|---|---|---|\n| foo | 1-1 | 2-1 | raté |\n| kernel | 6.1-1 | 6.2-1 | mis à jour |',
   );
+  assert.equal(r?.out?.mood, 'sad');
+  const none = await run(
+    'mets a jour pc',
+    'system packages: done\nFlatpak apps: done\nrestart needed: no\nchanges: none',
+    true,
+  );
+  assert.match(none?.out?.screen ?? '', /^Rien à mettre à jour/);
+  // a failure with no change read: its words
+  const bad = await run('mets a jour pc', 'system packages: failed (exit 1)\nno network\nchanges: none');
+  assert.match(bad?.out?.screen ?? '', /^Je n'ai pas pu : system packages: failed/);
   assert.match((await run('mets a jour pc', 'Denied by the user.'))?.out?.screen ?? '', /je n'y touche pas/);
 });
 

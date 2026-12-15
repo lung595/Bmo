@@ -529,29 +529,70 @@ const app =
     ])(lang, call);
   };
 
-// Every pending update (dnf as admin, then Flatpak) on install_updates' card; its answer says if a restart is needed
+// Every pending update (dnf as admin, then Flatpak) on install_updates' card: a table of what changed or failed,
+// read from its "changes:" lines, and whether to restart
+const RESULT = {
+  updated: ['mis à jour', 'updated'],
+  installed: ['installé', 'installed'],
+  removed: ['retiré', 'removed'],
+  failed: ['raté', 'failed'],
+} as const;
+type Change = { name: string; from: string; to: string; result: keyof typeof RESULT };
+// shortcut: at most ROWS rows on his small screen, the rest counted; a full list would need a scrolling card
+const ROWS = 25;
+export function changesOf(text: string): Change[] | null {
+  const i = text.indexOf('\nchanges:');
+  if (i < 0) return null;
+  return text
+    .slice(i + 1)
+    .split('\n')
+    .slice(1)
+    .map((l) => l.split('\t'))
+    .filter((f) => f.length === 4 && f[3] in RESULT)
+    .map(([name, from, to, result]) => ({ name, from, to, result: result as Change['result'] }));
+}
+function changeTable(all: Change[], fr: boolean): string {
+  const k = fr ? 0 : 1;
+  const sorted = [...all].sort((a, b) => Number(b.result === 'failed') - Number(a.result === 'failed'));
+  const rows = sorted
+    .slice(0, ROWS)
+    .map((c) => `| ${c.name} | ${c.from || '–'} | ${c.to || '–'} | ${RESULT[c.result][k]} |`);
+  if (all.length > ROWS) rows.push(`| … | | | +${all.length - ROWS} ${fr ? 'autres' : 'more'} |`);
+  const head = fr ? '| Paquet | Avant | Après | État |' : '| Package | Before | After | Result |';
+  return [head, '|---|---|---|---|', ...rows].join('\n');
+}
 const updates: Act = async (lang, call) => {
   const r = await call('install_updates', {});
-  if (!r.ok) return failed(lang, r.text);
-  return /restart needed: yes/.test(r.text)
-    ? pick(
-        lang,
-        [
-          'Mises à jour installées ! Il faudra redémarrer le PC.',
-          'Updates installed! The PC needs a restart.',
-          'All updated! BMO thinks the PC needs a little restart.',
-        ],
-        'proud',
-      )
-    : pick(
-        lang,
-        [
-          'Mises à jour installées, le PC est à jour.',
-          'Updates installed: the PC is up to date.',
-          'All updated, shiny and new!',
-        ],
-        'proud',
-      );
+  const all = changesOf(r.text);
+  if (!all) return failed(lang, r.text);
+  if (!all.length)
+    return r.ok
+      ? pick(
+          lang,
+          [
+            'Rien à mettre à jour : le PC était déjà à jour.',
+            'Nothing to update: the PC was already up to date.',
+            'Nothing to update, everything was already shiny!',
+          ],
+          'happy',
+        )
+      : failed(lang, r.text);
+  const bad = all.filter((c) => c.result === 'failed').length;
+  const done = all.length - bad;
+  const restart = /restart needed: yes/.test(r.text);
+  const fr = `${done} mis à jour${bad ? `, ${bad} raté${bad > 1 ? 's' : ''}` : ''}.${restart ? ' Il faudra redémarrer le PC.' : ''}`;
+  const en = `${done} updated${bad ? `, ${bad} failed` : ''}.${restart ? ' The PC needs a restart.' : ''}`;
+  return pick(
+    lang,
+    [
+      `${fr}\n\n${changeTable(all, true)}`,
+      `${en}\n\n${changeTable(all, false)}`,
+      bad
+        ? `${words(done)} updated, but ${words(bad)} failed. The list is on my screen.`
+        : `${words(done)} updated!${restart ? ' BMO thinks the PC needs a little restart.' : ''} The list is on my screen.`,
+    ],
+    bad ? 'sad' : 'proud',
+  );
 };
 
 // An app's windows closed by its name; no window of that name: the model reads the order

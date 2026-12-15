@@ -50,7 +50,12 @@ esac`,
   upgrade*) echo 'Complete!' ;;
   needs-restarting*) echo 'Reboot is required to fully utilize these updates.'; exit 1 ;;
 esac`,
-  flatpak: "echo 'Nothing to do.'",
+  // before the upgrade (no "dnf upgrade" in the log yet) and after it
+  rpm: `if grep -q '^dnf upgrade' "$(dirname "$0")/log"; then printf 'kernel\\t6.2-1\\nbash\\t5.3-1\\n'; else printf 'kernel\\t6.1-1\\nbash\\t5.3-1\\n'; fi`,
+  flatpak: `case "$*" in
+  list*) printf 'org.mozilla.firefox\\tstable\\t146.0\\tabc1234def\\n' ;;
+  *) echo 'Nothing to do.' ;;
+esac`,
   // logs only: the PC never sleeps, restarts or shuts down in a test
   systemctl: ':',
 };
@@ -284,12 +289,17 @@ test('install_updates: one card, dnf as admin then Flatpak, and whether to resta
     assert.match(textOf(r), /^system packages: done\n.*Complete!/s);
     assert.match(textOf(r), /Flatpak apps: done\n.*Nothing to do\./s);
     assert.match(textOf(r), /restart needed: yes/);
-    assert.deepEqual(await logOf(yes.bin), [
-      'pkexec dnf upgrade --refresh -y',
-      'dnf upgrade --refresh -y',
-      'flatpak update -y --noninteractive',
-      'dnf needs-restarting -r',
-    ]);
+    assert.match(textOf(r), /\nchanges:\nkernel\t6\.1-1\t6\.2-1\tupdated$/);
+    // rpm and flatpak list: read before and after, at once
+    assert.deepEqual(
+      (await logOf(yes.bin)).filter((l) => l && !/^(rpm|flatpak list)/.test(l)),
+      [
+        'pkexec dnf upgrade --refresh -y',
+        'dnf upgrade --refresh -y',
+        'flatpak update -y --noninteractive',
+        'dnf needs-restarting -r',
+      ],
+    );
     await assert.rejects(stat(kept));
   } finally {
     await yes.c.close();
@@ -299,7 +309,10 @@ test('install_updates: one card, dnf as admin then Flatpak, and whether to resta
     const r: any = await closed.c.callTool({ name: 'install_updates', arguments: {} });
     assert.equal(r.isError, true);
     assert.match(textOf(r), /password dialog was closed: nothing was installed/);
-    assert.deepEqual(await logOf(closed.bin), ['pkexec dnf upgrade --refresh -y']);
+    assert.deepEqual(
+      (await logOf(closed.bin)).filter((l) => l && !/^(rpm|flatpak list)/.test(l)),
+      ['pkexec dnf upgrade --refresh -y'],
+    );
   } finally {
     await closed.c.close();
   }

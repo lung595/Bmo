@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { gate, withAccess } from '../island.ts';
 import { ok, type Run, refusal, run, stream, text } from '../run.ts';
 import { DEFAULT_PARTS, forgetUpdates, PARTS, systemInfo } from '../system/info.ts';
+import { changeLines, diff, dnfPlanned, flatpakFailed, snapshot } from '../system/updates.ts';
 
 const DNF = ['dnf', 'upgrade', '--refresh', '-y'];
 const FLATPAK = ['flatpak', 'update', '-y', '--noninteractive'];
@@ -44,7 +45,7 @@ export function registerSystem(s: McpServer): void {
     'install_updates',
     {
       description:
-        'Install all pending updates: system packages (dnf, as admin) then Flatpak apps, after the user says yes on a card; says whether a restart is needed. To only see what is pending, use system_info with part updates.',
+        'Install all pending updates: system packages (dnf, as admin) then Flatpak apps, after the user says yes on a card; says whether a restart is needed and, one per line after "changes:", each package or app updated, installed, removed or failed (name, before, after, result). To only see what is pending, use system_info with part updates.',
       inputSchema: {},
       annotations: { destructiveHint: true },
     },
@@ -62,6 +63,7 @@ export function registerSystem(s: McpServer): void {
       if (!yes) return refusal(yes);
       // one row for both steps: the first one's end does not close it
       const held = io ? { ...io, done: () => {} } : null;
+      const before = await snapshot();
       const dnf = await stream('pkexec', DNF, homedir(), held);
       // pkexec: 126 the dialog was closed, 127 not authorised
       if (dnf.code === 126 || dnf.code === 127) {
@@ -71,6 +73,13 @@ export function registerSystem(s: McpServer): void {
       const flat = await stream(FLATPAK[0], FLATPAK.slice(1), homedir(), held);
       io?.done(dnf.code || flat.code);
       await forgetUpdates();
+      const after = await snapshot();
+      const changes = [
+        ...(dnf.code ? dnfPlanned(dnf.out, after.rpm) : []),
+        ...flatpakFailed(flat.out, after.apps),
+        ...diff(before.rpm, after.rpm),
+        ...diff(before.apps, after.apps),
+      ];
       const boot = (await run('dnf', ['needs-restarting', '-r'])).out;
       const restart = /reboot is required/i.test(boot)
         ? 'yes (ask before restarting)'
@@ -79,7 +88,7 @@ export function registerSystem(s: McpServer): void {
           : 'unknown';
       return ok({
         code: dnf.code || flat.code,
-        out: `${said('system packages', dnf)}\n${said('Flatpak apps', flat)}\nrestart needed: ${restart}`,
+        out: `${said('system packages', dnf)}\n${said('Flatpak apps', flat)}\nrestart needed: ${restart}\n${changeLines(changes)}`,
       });
     },
   );

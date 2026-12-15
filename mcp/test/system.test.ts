@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { dfLines, dnfUpdates, nvidiaLines, osRelease, systemInfo, uptimeText } from '../src/system/info.ts';
+import { changeLines, diff, dnfPlanned, flatpakFailed, versions } from '../src/system/updates.ts';
 
 async function put(root: string, files: Record<string, string>) {
   for (const [f, t] of Object.entries(files)) {
@@ -104,4 +105,49 @@ test('system_info parsers', () => {
     ['foo', 'bar'],
   );
   assert.equal(nvidiaLines('GPU, 40, 5, 1024, 2048'), 'GPU · 40°C · 5% busy · VRAM 1.0/2.0 GiB');
+});
+
+test('an update: what changed, read before and after; what failed, from the error lines', () => {
+  const before = versions('kernel\t6.1-1\nkernel\t6.2-1\nbash\t5.3-1\nold\t1-1\nwarning: junk');
+  const after = versions('kernel\t6.3-1\nkernel\t6.2-1\nbash\t5.3-1\nnew\t2-1');
+  assert.equal(before.get('kernel'), '6.1-1, 6.2-1');
+  assert.deepEqual(diff(before, after), [
+    { name: 'kernel', from: '6.1-1, 6.2-1', to: '6.2-1, 6.3-1', result: 'updated' },
+    { name: 'new', from: '', to: '2-1', result: 'installed' },
+    { name: 'old', from: '1-1', to: '', result: 'removed' },
+  ]);
+  // a runtime has no version: its commit
+  const apps = versions('org.mozilla.firefox\tstable\t146.0\tabc1234def\norg.gnome.Platform\t49\t\t9876543210', true);
+  assert.deepEqual(
+    [...apps],
+    [
+      ['org.mozilla.firefox', '146.0'],
+      ['org.gnome.Platform 49', '9876543'],
+    ],
+  );
+  const table = [
+    'Package      Arch   Version      Repository  Size',
+    'Upgrading:',
+    ' kernel      x86_64 6.3-1.fc45   updates     62.0 MiB',
+    '   replacing kernel x86_64 6.2-1.fc45 updates 61.9 MiB',
+    'Installing dependencies:',
+    ' libfoo      x86_64 2-1.fc45     updates      1.0 MiB',
+    '',
+    'Transaction Summary:',
+    ' Upgrading:  1 package',
+    'Transaction failed: Rpm transaction failed.',
+  ].join('\n');
+  assert.deepEqual(dnfPlanned(table, before), [
+    { name: 'kernel', from: '6.1-1, 6.2-1', to: '6.3-1.fc45', result: 'failed' },
+    { name: 'libfoo', from: '', to: '2-1.fc45', result: 'failed' },
+  ]);
+  assert.deepEqual(
+    flatpakFailed(
+      'Updating app/org.mozilla.firefox/x86_64/stable\nError: Failed to update app/org.mozilla.firefox/x86_64/stable: no space',
+      apps,
+    ),
+    [{ name: 'org.mozilla.firefox', from: '146.0', to: '', result: 'failed' }],
+  );
+  assert.equal(changeLines([]), 'changes: none');
+  assert.equal(changeLines([{ name: 'a', from: '1', to: '2', result: 'updated' }]), 'changes:\na\t1\t2\tupdated');
 });
