@@ -776,6 +776,7 @@ export class Conversation {
       prefs: known.prefs,
       guides: known.guides,
       short: PROVIDER_DEFS[p].kind === 'local',
+      voice: this.voice !== 'off',
     });
   }
 

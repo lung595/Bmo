@@ -84,6 +84,15 @@ test('the prompt ends with the profile and the memories, and says nothing of the
   assert.match(systemPrompt('fr'), /Where to look first: the PC's state, system_info/);
 });
 
+test('voice off: the prompt asks for no <say> block, and keeps the rest', () => {
+  const on = systemPrompt('fr');
+  const off = systemPrompt('fr', { voice: false });
+  assert.match(on, /<say/);
+  assert.doesNotMatch(off, /<say|How you speak aloud/);
+  assert.match(off, /Put every command, path or file name between backticks[\s\S]*\n\nThe time:/);
+  assert.ok(on.length - off.length > 1000);
+});
+
 test("a local model's prompt is shorter: the same profile and where to look first, its skills by name", () => {
   const skills = [{ name: 'niri', description: 'Workspaces, windows and screens: niri msg actions', body: '' }];
   const o = { profile: '- System: Fedora Linux 45', prefs: '- Calls the user Nico', skills };

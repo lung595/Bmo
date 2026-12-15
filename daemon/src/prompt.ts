@@ -79,6 +79,9 @@ How you tell what you did (BMO never fibs about his jobs):
 
 {{HANDS}}`;
 
+// The <say> block's rules, left out when he never speaks
+const SPOKEN = /How you speak aloud:\n[\s\S]*?\n\n(?=The time:)/;
+
 // The prompt's language line: fr and en only tip unclear words, a clear other language still wins
 const LANG_RULES: Record<Lang, string> = {
   auto: '- Answer in the language the user writes or speaks to you in.',
@@ -122,14 +125,24 @@ function knowledge(profile = '', prefs = '', guides = ''): string {
 // first, without his moves' details and with the skills by name; he looks the rest up when he needs it
 export function systemPrompt(
   lang?: string,
-  o: { tools?: boolean; skills?: Skill[]; profile?: string; prefs?: string; guides?: string; short?: boolean } = {},
+  o: {
+    tools?: boolean;
+    skills?: Skill[];
+    profile?: string;
+    prefs?: string;
+    guides?: string;
+    short?: boolean;
+    voice?: boolean;
+  } = {},
 ): string {
   const tools = o.tools ?? true;
+  // voice off (Settings › Voice): no <say> block to write, so the screen's first word comes ~30 tokens sooner
+  const prompt =
+    o.voice === false ? PROMPT.replace(SPOKEN, '').replace(' Never put a chart in the <say> block.', '') : PROMPT;
   return (
-    PROMPT.replace('{{HANDS}}', tools ? (o.short ? HANDS_SHORT : HANDS_ON) : HANDS_OFF).replace(
-      LANG_RULES.auto,
-      isReplyLang(lang) ? LANG_RULES[lang] : LANG_RULES.auto,
-    ) +
+    prompt
+      .replace('{{HANDS}}', tools ? (o.short ? HANDS_SHORT : HANDS_ON) : HANDS_OFF)
+      .replace(LANG_RULES.auto, isReplyLang(lang) ? LANG_RULES[lang] : LANG_RULES.auto) +
     (tools ? skillIndex(o.skills ?? [], o.short) : '') +
     knowledge(o.profile, o.prefs, tools ? o.guides : '')
   );
