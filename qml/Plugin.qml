@@ -12,6 +12,7 @@ import "mini/mini.mjs" as Mini
 import "settings"
 import "settings/entries.mjs" as Entries
 import "install"
+import "talk"
 
 // heyBMO, the DMS daemon plugin, instantiated once. `dms ipc call heybmo toggle` (niri: Mod+Shift+B) shows
 // Bmo and his chat in the Island of the focused screen (IslandSlot), or brings back his own window. It also
@@ -77,10 +78,45 @@ Item {
 
     IslandSlot {
         id: island
+        // the chat; talk mode lends its own sheet while it is on
         sheet: islandSheet
         // after a detach, the chat is already the window's
         onReturned: if (!root.windowOpen)
             root.chat = null
+    }
+
+    // Talk mode: Super+Space held (Hold to talk, shared/shortcut.ts), its own small sheet in the Island
+    Talk {
+        id: talkMode
+        island: island
+        store: settings
+        sheet: talkSheet
+        onChatAsked: root.chatFromTalk()
+    }
+    Component {
+        id: talkSheet
+        TalkSheet {
+            talk: talkMode
+            controller: island.controller
+        }
+    }
+    // Super+Space went down: with the chat open, its composer listens until Super is let go; else talk mode
+    function talk() {
+        if (chat && (windowOpen || (showing && island.sheet === islandSheet))) {
+            if (windowOpen)
+                focusWindow.running = true;
+            chat.holdToTalk();
+            return "chat";
+        }
+        return talkMode.press();
+    }
+    // talk mode's Open chat, See and Open: the whole chat in its place, on the last exchange, in one morph
+    function chatFromTalk() {
+        windowOpen = false;
+        selectedAt = 0;
+        island.sheet = islandSheet;
+        chatUrl = chatFile();
+        return island.open();
     }
 
     function chatFile() {
@@ -182,6 +218,11 @@ Item {
         if (windowOpen) {
             focusWindow.running = true;
             return "window";
+        }
+        // talk mode's sheet in the Island: the chat takes its place
+        if (island.sheet !== islandSheet) {
+            talkMode.drop();
+            return chatFromTalk();
         }
         if (showing)
             return "shown";
@@ -509,6 +550,11 @@ Item {
         // dms ipc call heybmo toggle
         function toggle(): string {
             return root.toggle();
+        }
+        // dms ipc call heybmo talk: Super+Space went down (Settings › General › Hold to talk binds it in niri); held,
+        // BMO listens until Super is let go, a tap opens DMS's launcher
+        function talk(): string {
+            return root.talk();
         }
         // dms ipc call heybmo window: Bmo in his own window
         function window(): string {
