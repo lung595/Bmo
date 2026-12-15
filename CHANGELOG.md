@@ -9,6 +9,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - BMO closes apps: "ferme Firefox" or "quit feishin" closes every window of that app at once, without a model, and the new `close_window` tool closes one window by its id or all of an app's. Before, a local model asked to close an app opened it again and said it was closed.
 
+- More everyday orders are done at once, without a model (about 0.3 s instead of 4 to 10 s with a local one): "mets pause", "lance la musique", "monte le volume à 40", "volume à fond", "baisse un peu le volume", "passe à la suivante", "mets du C418", "joue un album de C418", and the date ("on est quel jour ?"). "Mets du …" that finds no artist goes to the model.
+
 ### Fixed
 
 - Asked for music on Feishin while Feishin is closed, BMO opens it and plays once its remote answers, rather than stopping at "is Feishin running?".

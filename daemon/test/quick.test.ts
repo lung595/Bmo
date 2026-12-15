@@ -84,6 +84,21 @@ test('the orders done without a model, in French and English, and the call each 
   }
 });
 
+test('everyday phrasings: pause, a volume to raise to, a step, the next song, an artist, the date', async () => {
+  const calls = async (t: string) => (await run(t))?.calls;
+  assert.deepEqual(await calls('mets pause'), [['media_control', { action: 'pause' }]]);
+  assert.deepEqual(await calls('lance la musique'), [['media_control', { action: 'play' }]]);
+  assert.deepEqual(await calls('monte le volume à 40'), [['volume', { action: 'set', value: 40 }]]);
+  assert.deepEqual(await calls('volume à fond'), [['volume', { action: 'set', value: 100 }]]);
+  assert.deepEqual(await calls('baisse un peu le volume'), [['volume', { action: 'down' }]]);
+  assert.deepEqual(await calls('passe à la suivante'), [['media_control', { action: 'next' }]]);
+  assert.deepEqual(await calls('joue un album au hasard de C418'), [['play_music', { kind: 'artist', name: 'C418' }]]);
+  assert.deepEqual(await calls('mets du Daft Punk'), [['play_music', { kind: 'artist', name: 'Daft Punk' }]]);
+  // a guess at an artist that finds nothing ("du jazz"): the model reads it
+  assert.equal((await run('mets du jazz', 'Feishin has no album by "jazz".'))?.out, null);
+  assert.match((await run('on est quel jour ?'))?.out?.screen ?? '', /^On est le \p{L}+ \d+ \p{L}+ \d{4}\.$/u);
+});
+
 test('an app closed by name; no window of it, or "ferme la fenêtre": the model', async () => {
   let r = await run('ferme Firefox');
   assert.deepEqual(r?.calls, [['close_window', { app: 'Firefox' }]]);

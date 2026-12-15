@@ -181,11 +181,13 @@ const skip = (next: boolean): Act =>
 const WHERE: Record<string, [string, string]> = {
   'the music folder': ['ton dossier Musique', 'your music folder'],
 };
+// soft: a guess at the artist ("mets du jazz" may be a genre): not found, the model reads the order
 const music =
-  (kind: string, name: string, artist?: string): Act =>
+  (kind: string, name: string, artist?: string, soft = false): Act =>
   async (lang, call) => {
     const r = await call('play_music', { kind, name: name.trim(), ...(artist ? { artist: artist.trim() } : {}) });
     const m = r.ok ? r.text.match(/^Playing \w+ "(.+?)"(?: by .+?)? on (.+?)(?: \(.*\))?\.$/m) : null;
+    if (!m && soft && !r.ok) return null;
     if (!m) return failed(lang, r.text);
     const [fr, en] = WHERE[m[2]] ?? [m[2], m[2]];
     return pick(
@@ -1144,6 +1146,14 @@ const timeNow: Act = async (lang) => {
   );
 };
 
+const dateNow: Act = async (lang) => {
+  const d = new Date();
+  const fr = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const en = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const said = `${d.toLocaleDateString('en-US', { weekday: 'long', month: 'long' })} ${words(d.getDate())}`;
+  return pick(lang, [`On est le ${fr}.`, `It is ${en}.`, `Today is ${said}!`], 'happy', ['Beep boop!']);
+};
+
 // ── The phrasings ──
 
 const IP = '((?:\\d{1,3}\\.){3}\\d{1,3})';
@@ -1226,6 +1236,19 @@ const RULES: Rule[] = [
   // The time
   R('fr', 'quelle\\s+heure\\s+(?:est-il|il\\s+est)|il\\s+est\\s+quelle\\s+heure', () => timeNow, true),
   R('en', "what\\s+time\\s+is\\s+it|what(?:'s|\\s+is)\\s+the\\s+time", () => timeNow, true),
+  // The date
+  R(
+    'fr',
+    "on\\s+est\\s+(?:quel\\s+jour|le\\s+combien)|quel\\s+jour\\s+(?:on\\s+est|sommes-nous|est-on)(?:\\s+aujourd'hui)?|quelle\\s+(?:est\\s+la\\s+)?date(?:\\s+(?:aujourd'hui|on\\s+est))?",
+    () => dateNow,
+    true,
+  ),
+  R(
+    'en',
+    "what\\s+day\\s+is\\s+it(?:\\s+today)?|what(?:'s|\\s+is)\\s+(?:the\\s+)?date(?:\\s+today)?",
+    () => dateNow,
+    true,
+  ),
   // Bluetooth and Wi-Fi on or off (off for Wi-Fi asks the user in the tool: it can cut BMO off)
   R(
     'fr',
@@ -1240,13 +1263,13 @@ const RULES: Rule[] = [
   // The volume: a value, or a step up or down
   R(
     'fr',
-    '(?:(?:mets|r[eè]gle|passe)\\s+(?:le\\s+)?(?:son|volume)\\s+(?:[aà]|sur)|(?:son|volume)\\s+(?:[aà]\\s+)?)\\s*(\\d{1,3})\\s*(?:%|pour\\s*cent)?',
-    (m) => volume(pct(m[1])),
+    '(?:(?:mets|r[eè]gle|passe|monte|augmente|baisse|diminue)\\s+(?:le\\s+)?(?:son|volume)\\s+(?:[aà]|sur)|(?:son|volume)\\s+(?:[aà]\\s+)?)\\s*(\\d{1,3}|fond)\\s*(?:%|pour\\s*cent)?',
+    (m) => volume(/fond/i.test(m[1]) ? 100 : pct(m[1])),
   ),
   R('en', '(?:set\\s+)?(?:the\\s+)?volume\\s+(?:to\\s+|at\\s+)?(\\d{1,3})\\s*(?:%|percent)?', (m) => volume(pct(m[1]))),
   R(
     'fr',
-    '(monte|augmente|baisse|diminue)\\s+(?:le\\s+)?(?:son|volume)(?:\\s+un\\s+peu)?|(?:un\\s+peu\\s+)?(plus|moins)\\s+fort',
+    '(monte|augmente|baisse|diminue)(?:\\s+un\\s+peu)?\\s+(?:le\\s+)?(?:son|volume)(?:\\s+un\\s+peu)?|(?:un\\s+peu\\s+)?(plus|moins)\\s+fort',
     (m) => louder(/^(monte|augmente|plus)/i.test(m[1] ?? m[2])),
   ),
   R('en', '(?:turn\\s+(?:it|the\\s+volume|the\\s+sound)\\s+(up|down)|volume\\s+(up|down)|(louder|quieter))', (m) =>
@@ -1255,12 +1278,12 @@ const RULES: Rule[] = [
   // Music by name: the album (and its artist after "de" or "by"), the playlist, the artist, the song
   R(
     'fr',
-    "(?:mets|lance|joue|passe|[eé]coute)(?:-moi)?\\s+(?:(l['’]album|la\\s+chanson|le\\s+morceau|le\\s+titre)\\s+(.+?)(?:\\s+(?:de|d['’])\\s*(.+))?|(?:la|ma)\\s+playlist\\s+(.+)|l['’]artiste\\s+(.+))",
+    "(?:mets|lance|joue|passe|[eé]coute)(?:-moi)?\\s+(?:(l['’]album|la\\s+chanson|le\\s+morceau|le\\s+titre)\\s+(.+?)(?:\\s+(?:de|d['’])\\s*(.+))?|(?:la|ma)\\s+playlist\\s+(.+)|l['’]artiste\\s+(.+)|(?:un\\s+album(?:\\s+au\\s+hasard)?\\s+(?:de|d['’])|du|des)\\s*(.+))",
     (m) =>
       m[4]
         ? music('playlist', m[4])
-        : m[5]
-          ? music('artist', m[5])
+        : m[5] || m[6]
+          ? music('artist', m[5] ?? m[6], undefined, !!m[6])
           : music(/album/i.test(m[1]) ? 'album' : 'song', m[2], m[3]),
   ),
   R(
@@ -1276,14 +1299,14 @@ const RULES: Rule[] = [
   // The music
   R(
     'fr',
-    '(?:mets\\s+(?:la\\s+musique\\s+|le\\s+son\\s+)?en\\s+pause|pause(?:\\s+la\\s+musique)?|(?:stop(?:pe)?|arr[eê]te)\\s+la\\s+musique)',
+    '(?:mets\\s+(?:la\\s+musique\\s+|le\\s+son\\s+)?(?:en\\s+)?pause|pause(?:\\s+la\\s+musique)?|(?:stop(?:pe)?|arr[eê]te)\\s+la\\s+musique)',
     () => pause(true),
   ),
   // bare "reprends" or "stop" may be about him, not the music: the model reads those
-  R('fr', '(?:(?:reprends|relance|remets)\\s+(?:la\\s+)?musique|lecture)', () => pause(false)),
+  R('fr', '(?:(?:reprends|relance|remets|lance|joue)\\s+(?:la\\s+|de\\s+la\\s+)?musique|lecture)', () => pause(false)),
   R(
     'fr',
-    '(?:(?:passe\\s+(?:[aà]\\s+)?)?(?:la\\s+)?(?:chanson|musique|piste|morceau|titre)\\s+(suivante?|pr[eé]c[eé]dente?)|(suivante?|pr[eé]c[eé]dente?)|zappe)',
+    '(?:(?:passe\\s+(?:[aà]\\s+)?)?(?:la\\s+)?(?:chanson|musique|piste|morceau|titre)\\s+(suivante?|pr[eé]c[eé]dente?)|(?:passe\\s+(?:[aà]\\s+)?la\\s+)?(suivante?|pr[eé]c[eé]dente?)|zappe)',
     (m) => skip(!/^pr/i.test(m[1] ?? m[2] ?? '')),
   ),
   R('en', '(pause|play|resume)(?:\\s+(?:the\\s+)?music)?|(stop)\\s+(?:the\\s+)?music', (m) =>
