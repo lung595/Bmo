@@ -141,6 +141,29 @@ test('the orders done without a model, in French and English, and the call each 
   }
 });
 
+test('every update on its card, in one call; "mets à jour Firefox" is the model\'s', async () => {
+  for (const t of [
+    'mets a jour pc',
+    'mets à jour le PC',
+    'fais les mises à jour',
+    'maj du pc',
+    'mets à jour',
+    'lance les maj',
+    'update le pc',
+  ])
+    assert.deepEqual((await run(t))?.calls, [['install_updates', {}]], t);
+  for (const t of ['update my PC', 'install the updates', 'run all updates'])
+    assert.deepEqual((await run(t))?.calls, [['install_updates', {}]], t);
+  assert.equal(matchQuick('mets à jour firefox'), null);
+  assert.equal(matchQuick('il y a des mises à jour ?'), null);
+  assert.match(
+    (await run('mets a jour pc', 'system packages: done\nFlatpak apps: done\nrestart needed: yes', true))?.out
+      ?.screen ?? '',
+    /redémarrer/,
+  );
+  assert.match((await run('mets a jour pc', 'Denied by the user.'))?.out?.screen ?? '', /je n'y touche pas/);
+});
+
 test('an app closed by name; no window of it, or "ferme la fenêtre": the model', async () => {
   let r = await run('ferme Firefox');
   assert.deepEqual(r?.calls, [['close_window', { app: 'Firefox' }]]);
@@ -209,7 +232,7 @@ test('what stays for the model: questions, two orders, unknown words, an app it 
   for (const text of [
     'pourquoi le bluetooth ne marche pas ?',
     'coupe le bluetooth et ouvre firefox',
-    'mets à jour le système',
+    'mets à jour firefox',
     'pourquoi ma batterie se vide si vite ?',
     'la batterie de mon casque',
     'coupe le son de spotify',

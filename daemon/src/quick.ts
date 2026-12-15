@@ -529,6 +529,31 @@ const app =
     ])(lang, call);
   };
 
+// Every pending update (dnf as admin, then Flatpak) on install_updates' card; its answer says if a restart is needed
+const updates: Act = async (lang, call) => {
+  const r = await call('install_updates', {});
+  if (!r.ok) return failed(lang, r.text);
+  return /restart needed: yes/.test(r.text)
+    ? pick(
+        lang,
+        [
+          'Mises à jour installées ! Il faudra redémarrer le PC.',
+          'Updates installed! The PC needs a restart.',
+          'All updated! BMO thinks the PC needs a little restart.',
+        ],
+        'proud',
+      )
+    : pick(
+        lang,
+        [
+          'Mises à jour installées, le PC est à jour.',
+          'Updates installed: the PC is up to date.',
+          'All updated, shiny and new!',
+        ],
+        'proud',
+      );
+};
+
 // An app's windows closed by its name; no window of that name: the model reads the order
 const close =
   (name: string): Act =>
@@ -1596,6 +1621,17 @@ const RULES: Rule[] = [
   ),
   R('en', 'connect\\s+(?:my|the)\\s+(.{2,30}?)(?:\\s+(?:via\\s+|over\\s+)?bluetooth)?', (m) =>
     NOT_DEVICE.test(m[1]) ? null : device(m[1]),
+  ),
+  // Every update; "mets à jour Firefox" goes to the model
+  R(
+    'fr',
+    "(?:(?:mets?|mettre|fais|faire|lance|lancer)\\s+(?:[aà]\\s+jour|les\\s+(?:mises?\\s+[aà]\\s+jour|m[aà]js?|updates?))|m[aà]j|update)(?:\\s+(?:(?:le|du|mon|ton|de\\s+mon|de\\s+l'|l')\\s*)?(?:pc|ordi|ordinateur|syst[eè]me))?",
+    () => updates,
+  ),
+  R(
+    'en',
+    '(?:update|upgrade)\\s+(?:the\\s+|my\\s+|your\\s+)?(?:pc|computer|system)|(?:install|run)\\s+(?:the\\s+|all\\s+(?:the\\s+)?)?updates',
+    () => updates,
   ),
   // Where the sound goes
   R(
