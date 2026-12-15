@@ -118,6 +118,7 @@ test('each timer order in French and English, and the call it makes', async () =
     ['mets-moi un chrono de 10 min', 'fr', ipc('start', ['10 min'])],
     ['set a 30 minute timer for the pasta', 'en', ipc('start', ['30 min pasta'])],
     ['timer for 10 min', 'en', ipc('start', ['10 min'])],
+    ['10 minute timer', 'en', ipc('start', ['10 min'])],
     ['set a timer for an hour and a half', 'en', ipc('start', ['1h30'])],
     ['start a timer for 45 seconds', 'en', ipc('start', ['45 s'])],
     ['rajoute 5 minutes', 'fr', ipc('add', [5])],
