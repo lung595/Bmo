@@ -36,6 +36,8 @@ process.env.BMO_GUIDES ??= 'off';
 process.env.DMS_SHELL_DIR ??= join(root, 'no-dms');
 // nor his terminal frames drawn ahead by a daemon a test starts (term/preload.ts)
 process.env.BMO_FRAMES ??= 'off';
+// nor the user's media lowered while a test's BMO speaks (duck.ts)
+process.env.BMO_DUCK ??= 'off';
 // nor the user's niri: its config (the shortcut's file) is the temp config folder's, and no niri msg reaches it
 delete process.env.NIRI_CONFIG;
 delete process.env.NIRI_SOCKET;

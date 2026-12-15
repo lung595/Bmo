@@ -11,6 +11,7 @@ import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import type { ExpressiveVoice, ServerEvent, VoiceDevice, VoiceEngine } from '../../shared/protocol.ts';
 import { DATA_DIR } from './config.ts';
+import { duck } from './duck.ts';
 import { cudaEnv, gpuNow, neoEnv } from './install/prefill.ts';
 import { measure } from './latency.ts';
 import { Sentences, type SpokenMood, speakable } from './say-block.ts';
@@ -251,7 +252,11 @@ export class Speaker {
     broadcast: (ev: ServerEvent) => void,
     o: { machine?: (voice: ExpressiveVoice) => Machine; idleMs?: number } = {},
   ) {
-    this.broadcast = broadcast;
+    // the media go quieter while he speaks (duck.ts)
+    this.broadcast = (ev) => {
+      if (ev.type === 'speaking') duck(ev.on);
+      broadcast(ev);
+    };
     this.machine = o.machine ?? machine;
     this.idleMs = o.idleMs ?? IDLE_MS;
     this.tune();
