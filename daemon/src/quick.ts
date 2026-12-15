@@ -453,12 +453,17 @@ const wifi =
     ])(lang, call);
   };
 
+// not a device's name: the network, or two orders
+const NOT_DEVICE = /wi-?fi|r[eé]seau|network|\b(?:et|and|puis|then)\b/i;
 // A paired Bluetooth device by name or kind (mon casque); two that fit: a question
 const device =
-  (asked: string): Act =>
+  (asked: string, off = false): Act =>
   async (lang, call) => {
     const r = await call('bluetooth', { action: 'status' });
-    const fit = best(devices(r.text), (d) => d.name, asked);
+    let fit = best(devices(r.text), (d) => d.name, asked);
+    // to disconnect, two that fit but one connected: that one
+    const linked = fit.filter((d) => r.text.includes(`${d.address}\t${d.name}\tconnected`));
+    if (off && fit.length > 1 && linked.length === 1) fit = linked;
     if (!r.ok || !fit.length) return null;
     if (fit.length > 1)
       return pick(
@@ -471,6 +476,17 @@ const device =
         'question',
       );
     const name = fit[0].name;
+    if (off)
+      return one(
+        'bluetooth',
+        { action: 'disconnect', address: fit[0].address },
+        [
+          [`${name} déconnecté.`, `${name} déconnecté, à plus !`],
+          [`${name} disconnected.`, `${name} disconnected, see you!`],
+          ['Disconnected!', 'Bye bye, friend!'],
+        ],
+        'neutral',
+      )(lang, call);
     return one('bluetooth', { action: 'connect', address: fit[0].address }, [
       [`${name} connecté.`, `${name} connecté, on est copains !`, `Et hop, ${name} connecté !`],
       [`${name} connected.`, `${name} connected, we are pals now!`, `Boop, ${name} connected!`],
@@ -1317,7 +1333,7 @@ const RULES: Rule[] = [
   // The date, and the battery (read only)
   R(
     'fr',
-    "on\\s+est\\s+quel\\s+jour|quel\\s+jour\\s+(?:on\\s+est|sommes-nous|est-on|nous\\s+sommes)|(?:c['’]est\\s+)?quoi\\s+la\\s+date|quelle\\s+(?:est\\s+la\\s+)?date(?:\\s+on\\s+est)?|on\\s+est\\s+le\\s+combien",
+    "(?:on\\s+est\\s+quel\\s+jour|quel\\s+jour\\s+(?:on\\s+est|sommes-nous|est-on|nous\\s+sommes)|(?:c['’]est\\s+)?quoi\\s+la\\s+date|quelle\\s+(?:est\\s+la\\s+)?date(?:\\s+on\\s+est)?|on\\s+est\\s+le\\s+combien)(?:\\s+aujourd['’]hui)?",
     () => dateNow,
     true,
   ),
@@ -1329,7 +1345,7 @@ const RULES: Rule[] = [
   ),
   R(
     'fr',
-    '(?:(?:quel\\s+est\\s+le\\s+)?niveau\\s+de\\s+(?:la\\s+)?batterie|(?:il\\s+(?:me\\s+)?reste\\s+)?combien\\s+de\\s+batterie(?:\\s+il\\s+(?:me\\s+)?reste)?|(?:et\\s+)?(?:la\\s+)?batterie)',
+    '(?:(?:quel\\s+est\\s+le\\s+)?niveau\\s+(?:de\\s+)?(?:la\\s+)?batterie|(?:il\\s+(?:me\\s+)?reste\\s+)?combien\\s+de\\s+batterie(?:\\s+il\\s+(?:me\\s+)?reste)?|(?:et\\s+)?(?:la\\s+|ma\\s+)?batterie)',
     () => battery,
     true,
   ),
@@ -1368,8 +1384,8 @@ const RULES: Rule[] = [
   R('en', '(?:set\\s+)?(?:the\\s+)?volume\\s+(?:to\\s+|at\\s+)?(\\d{1,3})\\s*(?:%|percent)?', (m) => volume(pct(m[1]))),
   R(
     'fr',
-    '(monte|augmente|baisse|diminue)(?:\\s+un\\s+peu)?\\s+(?:le\\s+)?(?:son|volume)(?:\\s+un\\s+peu)?|(?:un\\s+peu\\s+)?(plus|moins)\\s+fort',
-    (m) => louder(/^(monte|augmente|plus)/i.test(m[1] ?? m[2])),
+    '(monte|augmente|baisse|diminue)(?:\\s+un\\s+peu)?\\s+(?:le\\s+)?(?:son|volume)(?:\\s+un\\s+peu)?|(?:un\\s+peu\\s+)?(plus|moins)\\s+fort|(?:le\\s+)?(?:son|volume)\\s+(plus)\\s+(fort|haut|bas)',
+    (m) => louder(m[4] ? !/bas/i.test(m[4]) : /^(monte|augmente|plus)/i.test(m[1] ?? m[2])),
   ),
   R(
     'en',
@@ -1407,7 +1423,7 @@ const RULES: Rule[] = [
   // The music
   R(
     'fr',
-    '(?:mets?\\s+(?:la\\s+musique\\s+|le\\s+son\\s+)?en\\s+pause|mets?\\s+pause|pause(?:\\s+la\\s+musique)?|(?:stop(?:pe)?|arr[eê]te|coupe)\\s+(?:la\\s+)?musique)',
+    '(?:mets?\\s+(?:la\\s+musique\\s+|le\\s+son\\s+)?en\\s+pause|mets?\\s+pause|(?:la\\s+)?musique\\s+en\\s+pause|pause(?:\\s+la\\s+musique)?|(?:stop(?:pe)?|arr[eê]te|coupe)\\s+(?:la\\s+)?musique)',
     () => pause(true),
   ),
   // bare "reprends" or "stop" may be about him, not the music: the model reads those
@@ -1416,7 +1432,7 @@ const RULES: Rule[] = [
   ),
   R(
     'fr',
-    "(?:(?:(?:passe|reviens|retourne)\\s+(?:[aà]\\s+)?)?(?:la\\s+|le\\s+)?(?:(?:chanson|musique|piste|morceau|titre)\\s+)?(suivante?|pr[eé]c[eé]dente?|d['’]apr[eè]s|d['’]avant)|(suivante?|pr[eé]c[eé]dente?)|zappe)",
+    "(?:(?:(?:passe|reviens|retourne)\\s+(?:[aà]\\s+)?)?(?:la\\s+|le\\s+)?(?:(?:chanson|musique|piste|morceau|titre)\\s+)?(suivante?|pr[eé]c[eé]dente?|d['’]apr[eè]s|d['’]avant)|(suivante?|pr[eé]c[eé]dente?)|zappe|change\\s+de\\s+(?:musique|chanson|morceau))",
     (m) => skip(!/^(?:pr|d['’]av)/i.test(m[1] ?? m[2] ?? '')),
   ),
   R('en', '(pause|play|resume)(?:\\s+(?:the\\s+)?music)?|(stop)\\s+(?:the\\s+)?music', (m) =>
@@ -1443,6 +1459,7 @@ const RULES: Rule[] = [
     (m) => brightness(pct(m[1])),
   ),
   // a step up or down from the brightness read
+  R('fr', '(?:la\\s+)?luminosit[eé]\\s+plus\\s+(forte|haute|basse|faible)', (m) => dim(/^(forte|haute)$/i.test(m[1]))),
   R(
     'fr',
     "(monte|augmente|baisse|diminue)(?:\\s+un\\s+peu)?\\s+la\\s+luminosit[eé](?:\\s+de\\s+l['’][eé]cran)?(?:\\s+un\\s+peu)?",
@@ -1464,7 +1481,7 @@ const RULES: Rule[] = [
   // The power profile
   R(
     'fr',
-    "(?:(?:passe|mets?)(?:\\s+le\\s+pc)?\\s+en\\s+)?mode\\s+([eé]conomie(?:\\s+d'[eé]nergie)?|[eé]co|perf(?:ormances?)?|[eé]quilibr[eé])",
+    "(?:(?:passe|mets?)(?:\\s+le\\s+pc)?\\s+en\\s+|(?:active|mets?)\\s+le\\s+)?mode\\s+([eé]conomie(?:\\s+d['’ ]\\s*[eé]nergie)?|[eé]co|perf(?:ormances?)?|[eé]quilibr[eé])",
     (m) => power(/^[eé]co/i.test(m[1]) ? 'power-saver' : /^perf/i.test(m[1]) ? 'performance' : 'balanced'),
   ),
   R('en', '(?:switch\\s+to\\s+|set\\s+|use\\s+)?(power[\\s-]?saver|performance|balanced)\\s+(?:mode|profile)', (m) =>
@@ -1521,15 +1538,15 @@ const RULES: Rule[] = [
   // niri's workspaces, DMS's theme
   R(
     'fr',
-    '(?:va|passe|aller|bascule)\\s+(?:sur|au|[aà])\\s+(?:le\\s+)?(?:bureau|espace(?:\\s+de\\s+travail)?)\\s+(?:n[°o]\\s*)?(\\d{1,2})',
+    '(?:va|passe|aller|bascule)\\s+(?:sur|au|[aà])\\s+(?:le\\s+)?(?:bureau|espace(?:\\s+de\\s+travail)?)\\s+(?:n[°o]\\s*|num[eé]ro\\s+)?(\\d{1,2})',
     (m) => workspace(Number(m[1])),
   ),
   R('en', '(?:go|switch)\\s+to\\s+(?:workspace|desktop)\\s+(\\d{1,2})', (m) => workspace(Number(m[1]))),
-  R('fr', 'bureau\\s+(?:n[°o]\\s*)?(\\d{1,2})', (m) => workspace(Number(m[1]))),
+  R('fr', 'bureau\\s+(?:n[°o]\\s*|num[eé]ro\\s+)?(\\d{1,2})', (m) => workspace(Number(m[1]))),
   R('en', 'workspace\\s+(\\d{1,2})', (m) => workspace(Number(m[1]))),
   R(
     'fr',
-    '(?:(?:passe|mets?|active|allume)\\s+(?:le\\s+|en\\s+)?(?:th[eè]me|mode)\\s+(?:en\\s+)?|(?:th[eè]me|mode)\\s+)(sombre|fonc[eé]|clair)',
+    '(?:(?:passe|mets?|active|allume)\\s+(?:le\\s+|en\\s+)?(?:th[eè]me|mode)\\s+(?:en\\s+)?|passe\\s+en\\s+|(?:th[eè]me|mode)\\s+)(sombre|fonc[eé]|clair)',
     (m) => theme(!/^clair$/i.test(m[1])),
   ),
   R('en', '(?:switch\\s+to\\s+|use\\s+)?(dark|light)\\s+(?:mode|theme)', (m) => theme(/^dark$/i.test(m[1]))),
@@ -1548,10 +1565,16 @@ const RULES: Rule[] = [
   R(
     'fr',
     '(?:connecte|branche)(?:-moi)?\\s+(?:mon|ma|mes|le|la|les)\\s+(.{2,30}?)(?:\\s+(?:en\\s+)?bluetooth)?',
-    (m) => (/wi-?fi|r[eé]seau/i.test(m[1]) ? null : device(m[1])),
+    (m) => (NOT_DEVICE.test(m[1]) ? null : device(m[1])),
+  ),
+  R('fr', 'd[eé]connecte\\s+(?:mon|ma|mes|le|la|les)\\s+(.{2,30}?)(?:\\s+(?:en\\s+)?bluetooth)?', (m) =>
+    NOT_DEVICE.test(m[1]) ? null : device(m[1], true),
+  ),
+  R('en', 'disconnect\\s+(?:my|the)\\s+(.{2,30}?)(?:\\s+(?:via\\s+|over\\s+)?bluetooth)?', (m) =>
+    NOT_DEVICE.test(m[1]) ? null : device(m[1], true),
   ),
   R('en', 'connect\\s+(?:my|the)\\s+(.{2,30}?)(?:\\s+(?:via\\s+|over\\s+)?bluetooth)?', (m) =>
-    /wi-?fi|network/i.test(m[1]) ? null : device(m[1]),
+    NOT_DEVICE.test(m[1]) ? null : device(m[1]),
   ),
   // Where the sound goes
   R(
@@ -1584,7 +1607,7 @@ export function clean(text: string): string {
     .replace(/[.!…\s]+$/u, '')
     .replace(/^(?:(?:hey\s+|h[eé]\s+)?bmo\s*[,:]?\s*)/iu, '')
     .replace(new RegExp(`^(?:${POLITE}|peux-tu|tu\\s+peux|can\\s+you|could\\s+you)\\s*[,:]?\\s*`, 'iu'), '')
-    .replace(new RegExp(`\\s*[,:]?\\s*(?:${POLITE}|merci|thanks)$`, 'iu'), '')
+    .replace(new RegExp(`(?:\\s*[,:]?\\s*(?:${POLITE}|merci|thanks|bmo))+$`, 'iu'), '')
     .trim();
 }
 

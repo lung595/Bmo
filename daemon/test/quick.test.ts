@@ -115,6 +115,17 @@ test('the orders done without a model, in French and English, and the call each 
     ['dim the screen', 'screen', { action: 'brightness', value: 45 }],
     ['night mode off', 'screen', { action: 'night_off' }],
     ['do not disturb', 'notifications', { action: 'dnd', on: true }],
+    ['coupe le son bmo', 'volume', { action: 'mute' }],
+    ['chanson suivante bmo', 'media_control', { action: 'next' }],
+    ['le son plus bas', 'volume', { action: 'down' }],
+    ['musique en pause', 'media_control', { action: 'pause' }],
+    ['change de musique', 'media_control', { action: 'next' }],
+    ['luminosité plus forte', 'screen', { action: 'brightness', value: 65 }],
+    ['passe en clair', 'dms_ipc', { target: 'theme', function: 'light', why: 'Switch the theme to light.' }],
+    ['active le mode economie', 'power_profile', { action: 'set', profile: 'power-saver' }],
+    ['mode economie d energie', 'power_profile', { action: 'set', profile: 'power-saver' }],
+    ['bureau numero 3', 'run_shell', { command: 'niri msg action focus-workspace 3', why: 'Switch to workspace 3.' }],
+    ['niveau batterie', 'power_profile', { action: 'status' }],
     ['mute', 'volume', { action: 'mute' }],
     [
       'connecte-toi au wifi Livebox-1234 avec le mot de passe soleil42',
@@ -140,6 +151,21 @@ test('a value is looked up first: the app, the headset, the output; the reply na
   r = await run('connecte mon casque bluetooth');
   assert.deepEqual(r?.calls.at(-1), ['bluetooth', { action: 'connect', address: 'AA:BB:CC:DD:EE:01' }]);
   assert.equal(r?.out?.screen, 'Sony WH-1000XM5 connecté.');
+  r = await run('deconnecte mon casque');
+  assert.deepEqual(r?.calls.at(-1), ['bluetooth', { action: 'disconnect', address: 'AA:BB:CC:DD:EE:01' }]);
+  assert.equal(r?.out?.screen, 'Sony WH-1000XM5 déconnecté.');
+  // two that fit, one connected: that one is cut
+  const two: Call = async (_tool, args) => ({
+    ok: true,
+    text:
+      args.action === 'status'
+        ? 'AA:BB:CC:DD:EE:01\tSony WH-1000XM5\tnot connected\nAA:BB:CC:DD:EE:02\tSony WF-1000XM4\tconnected'
+        : 'ok',
+  });
+  assert.equal(
+    (await matchQuick('disconnect my sony', 'auto', first)?.run(two))?.screen,
+    'Sony WF-1000XM4 disconnected.',
+  );
   r = await run('mets le son sur le casque');
   assert.deepEqual(r?.calls.at(-1), ['audio_output', { action: 'set', name: 'bluez_output.AA_BB_CC_DD_EE_01.1' }]);
   r = await run('play the sound through the speakers');
@@ -190,6 +216,15 @@ test('what stays for the model: questions, two orders, unknown words, an app it 
     'night mode on at 8 pm',
     // a bare word may be a question about it
     'musique',
+    'relance',
+    // "passe la musique" may be "play some music" or "skip it"
+    'passe la musique',
+    'deconnecte le wifi',
+    'deconnecte mon casque et connecte la manette',
+    'connecte mon casque et ouvre spotify',
+    'ma batterie se vide vite',
+    'on est quel jour demain',
+    'active le mode avion',
     'fais une sauvegarde de mon dossier Documents',
     'raconte-moi une blague',
     'ouvre le fichier ~/notes.txt',
@@ -346,6 +381,7 @@ test('the polite words around an order go; numbers are said in words', () => {
   assert.equal(clean('Hey BMO, peux-tu couper le son stp !'), 'couper le son');
   assert.equal(clean("monte le son s'il vous plaît"), 'monte le son');
   assert.equal(clean('svp, pause'), 'pause');
+  assert.equal(clean('coupe le son bmo, stp'), 'coupe le son');
   assert.equal(words(30), 'thirty');
   assert.equal(words(45), 'forty-five');
   assert.equal(words(7), 'seven');
