@@ -42,7 +42,7 @@ import { priceOf } from './providers/models-dev.ts';
 import { isProvider, label, PROVIDER_DEFS } from './providers/registry.ts';
 import { BrainError, type TurnEnd } from './providers/types.ts';
 import { type Call, matchQuick, type Outcome, type Quick } from './quick.ts';
-import { ownLine, RIZZ_LINES, RIZZ_NOTE, rizzGag } from './rizz.ts';
+import { ownLine, RIZZ_LINES, RizzMark, type RizzRoll, rizzLang, rizzNote, rizzRoll } from './rizz.ts';
 import { route } from './router.ts';
 import { fallbackLine, firstSentence, looksFrench, SayFilter, Sentences, splitSay } from './say-block.ts';
 import { loadSong, singEvent, sungShapes } from './sing.ts';
@@ -143,6 +143,10 @@ export class Conversation {
   // this turn's rizz gag (rizz.ts): its line, already at the start of the reply, or the model's own awaited
   private lead = '';
   private ownRizz = false;
+  // the roll, until the gag comes on; its line's language; the stream without the model's <rizz/>
+  private rizz: RizzRoll = null;
+  private rizzLang: 'fr' | 'en' = 'fr';
+  private mark = new RizzMark();
   // the rizz gag's dice (tests give their own; BMO_RIZZ=off: never)
   private readonly rand: () => number;
   // the provider that answered last in this conversation: another one starts from the conversation's text
@@ -560,15 +564,12 @@ export class Conversation {
     this.utterance = '';
     this.sentAt = Date.now();
     this.firstDelta = 0;
-    // the rizz gag: his line starts the reply at once, or the model is asked for a line of its own
-    const rizz = hey?.face ? null : rizzGag(text, this.chatLang, this.rand);
-    this.lead = rizz?.line ? `${rizz.line}\n\n` : '';
-    this.ownRizz = !!rizz && !rizz.line;
-    if (rizz?.line) {
-      this.broadcast({ type: 'rizz', line: rizz.line, said: RIZZ_LINES.en });
-      this.reply = this.lead;
-      this.broadcast({ type: 'delta', text: this.lead });
-    }
+    // the rizz gag's roll (rizz.ts): won, the model says whether the message is one for it, or an update runs
+    this.rizz = hey?.face ? null : rizzRoll(this.rand);
+    this.rizzLang = rizzLang(text, this.chatLang);
+    this.mark = new RizzMark();
+    this.lead = '';
+    this.ownRizz = false;
     const stopper = new AbortController();
     this.stopper = stopper;
     // at once: killed before the first word, the question still comes back, marked interrupted
@@ -631,7 +632,7 @@ export class Conversation {
               (tookOver ? takeOver(tookOver) : '') +
                 (carry ? '' : this.quickNote(context)) +
                 (this.folder ? folderNote(this.folder) : '') +
-                (this.ownRizz ? `${RIZZ_NOTE}\n${text}` : text),
+                (this.rizz ? `${text}\n\n${rizzNote(this.rizz === 'own')}` : text),
               at,
               this.chatLang,
             ),
@@ -791,6 +792,7 @@ export class Conversation {
   // The small model's turn stops at its failed PC call and the big one takes the same reply: the big one's words replace
   // the small one's, on the screen, in the history and in his voice
   private handOver(small: string): void {
+    this.mark = new RizzMark();
     this.block = new SayFilter();
     this.did = new DidFilter();
     this.sentences = new Sentences(8);
@@ -813,6 +815,8 @@ export class Conversation {
   private async quickTurn(q: Quick, stopper: AbortController): Promise<boolean> {
     const call: Call = async (tool, args) => {
       const id = randomUUID();
+      // updating the system is one for the gag, no model needed to say so
+      if (tool === 'install_updates') this.rizzHit('line');
       this.onTool(tool, args, id);
       const r = await this.brains.call(tool, args);
       const c = this.calls.get(id);
@@ -849,8 +853,25 @@ export class Conversation {
   // as it comes, so a daemon killed mid-reply loses none of it
   private onDelta(text: string): void {
     this.firstDelta ||= Date.now();
-    const kept = this.did.push(text);
+    const plain = this.mark.push(text);
+    if (this.mark.found) this.rizzHit(this.mark.own && this.rizz === 'own' ? 'own' : 'line');
+    const kept = this.did.push(plain);
     if (kept) this.onShown(kept);
+  }
+
+  // the rizz gag comes on (a won roll only): his line in front of the reply, or the model's own once it is whole
+  private rizzHit(kind: RizzRoll): void {
+    if (!this.rizz || !kind) return;
+    this.rizz = null;
+    if (kind === 'own') {
+      this.ownRizz = true;
+      return;
+    }
+    const line = RIZZ_LINES[this.rizzLang];
+    this.lead = `${line}\n\n`;
+    this.reply = this.lead + this.reply;
+    this.broadcast({ type: 'rizz', line, said: RIZZ_LINES.en });
+    this.broadcast({ type: 'replace', text: this.reply });
   }
 
   private onShown(text: string): void {
@@ -921,6 +942,9 @@ export class Conversation {
       this.unseen = [];
     } else this.unseen.push(this.asked);
     if (end.warning) this.broadcast({ type: 'error', message: end.warning });
+    const marked = this.mark.end();
+    const kept = marked ? this.did.push(marked) : '';
+    if (kept) this.onShown(kept);
     const held = this.did.end();
     if (held) this.onShown(held);
     const rest = this.block.end();
@@ -931,7 +955,7 @@ export class Conversation {
     let said = this.block.said;
     // a reply that came in one piece, not streamed: its block is taken out the same way
     if (!this.block.found && !text && end.text) {
-      const whole = splitSay(end.text);
+      const whole = splitSay(new RizzMark().push(end.text));
       text = dropDid(whole.shown).trim();
       said = whole.said;
       this.speak(whole.said ? `${whole.said} ` : '', true);

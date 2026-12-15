@@ -246,9 +246,11 @@ model picked by default is Claude Sonnet 5.5, with plain requests going to Haiku
    `{"type":"say","text":…,"look":…}` on the socket.
 2. The daemon's `server.ts` routes it to `Conversation.say()`: the message joins the timeline (saved half a
    second later), every client gets `user`, and the hey gag may answer at once in Spider-Verse. One time in five
-   an update request, a compliment, a flirt or "rizz" brings the rizz gag (`rizz.ts`, the dice rolled there): `rizz`
-   plays his face and his line, which starts the reply as a first `delta` ("T'es en manque hein !"), or which
-   the model is asked to write itself (then `rizz` follows once its first line is whole). A plain order is done
+   the rizz gag's dice win (`rizz.ts`, rolled before the turn): a note after the message asks the model whether it
+   is about the system's updates, a compliment, a flirt or "rizz", and to start its reply with `<rizz/>` if so
+   (`<rizz own/>` for a flirt with a line of its own, half the time); an update run by a quick command needs no
+   model. The mark is taken out of the stream; `rizz` plays his face and his line, put in front of the reply
+   ("T'es en manque hein !", a `replace`), or the model's own once its first line is whole. A plain order is done
    there as a quick command; otherwise the router picks the small model or the one in use (above).
 3. The brain in use runs the turn (`providers/`): the claude CLI brain starts `claude -p` if it does not run
    (resuming the saved session) and writes the message on its stdin, after a `[Now: …]` line with the local

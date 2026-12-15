@@ -1,5 +1,6 @@
-// The rizz gag: what brings it on (French and English, and what does not), the one-in-five roll, the line at
-// the start of the reply, and the model's own line when it writes one.
+// The rizz gag: the one-in-five roll in code, the note only on a won roll, the model's <rizz/> mark that says the
+// message is one for it (taken out of the stream), his line at the start of the reply or the model's own, and an
+// update run by a quick command.
 import assert from 'node:assert/strict';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -9,100 +10,7 @@ import type { ServerEvent } from '../../shared/protocol.ts';
 import { Approvals } from '../src/approvals.ts';
 import { Conversation } from '../src/conversation.ts';
 import type { Brains } from '../src/providers/hub.ts';
-import { ownLine, RIZZ_LINES, RIZZ_NOTE, rizzGag, rizzTrigger } from '../src/rizz.ts';
-
-const TRIGGERS: (readonly [string, 'update' | 'flirt', 'fr' | 'en' | null])[] = [
-  ...[
-    'mets à jour le système',
-    'Mets le PC à jour stp',
-    'BMO, mets-moi tout ça à jour !',
-    'fais les mises à jour',
-    'Fais les maj',
-    'lance la mise à jour',
-    "verifie s'il y a des mises a jour",
-    'y a des mises à jour ?',
-    'des mises à jour dispo ?',
-    'mise à jour',
-    'fais un update',
-    'check les mises à jour',
-  ].map((t) => [t, 'update', 'fr'] as const),
-  ...[
-    'check for updates',
-    'Can you check for system updates?',
-    'any updates?',
-    'update my system',
-    'upgrade the pc please',
-    'install all the updates',
-    'sudo dnf upgrade',
-    'flatpak update',
-    'Updates?',
-  ].map((t) => [t, 'update', 'en'] as const),
-  ...[
-    "t'es trop beau",
-    'T’es tellement mignon',
-    'tu es vraiment magnifique',
-    't es le meilleur',
-    "t'es la meilleure",
-    "je t'aime",
-    "Je t'adore BMO",
-    "j'te kiffe",
-    'jtm',
-    'épouse-moi',
-    'tu veux sortir avec moi ?',
-    'mon cœur',
-    "t'es un amour",
-    'tu me fais craquer',
-    'je suis amoureuse de toi',
-    "t'as de beaux yeux tu sais",
-  ].map((t) => [t, 'flirt', 'fr'] as const),
-  ...[
-    "you're so cute",
-    'You are the best',
-    'ur cute',
-    'you look gorgeous',
-    'i love you',
-    'ily',
-    'will you marry me',
-    'be my valentine',
-    'hey cutie',
-    "you're such a cutie",
-    'I have a crush on you',
-  ].map((t) => [t, 'flirt', 'en'] as const),
-  ...['rizz', "t'as trop de rizz", 'unspoken rizz', 'the rizzler'].map((t) => [t, 'flirt', null] as const),
-];
-
-test('rizz: updates, compliments, flirts and "rizz", in French and in English', () => {
-  for (const [t, kind, lang] of TRIGGERS) assert.deepEqual(rizzTrigger(t), { kind, lang }, t);
-});
-
-test('rizz: ordinary sentences bring nothing on', () => {
-  for (const t of [
-    'salut',
-    'mets de la musique',
-    'tu es où ?',
-    'il est beau ce code',
-    'elle est belle la vie',
-    'la mise à jour de Firefox a planté hier',
-    "j'ai mis à jour mon CV",
-    'le système se met à jour tout seul',
-    "je t'ai envoyé le fichier",
-    "je t'aime pas",
-    "elle t'aime bien",
-    'quel est le meilleur moment ?',
-    'tes fichiers sont beaux',
-    'mon beau-frère arrive',
-    'update the README',
-    "I'll update you later",
-    'the update broke my sound',
-    'your CPU is hot',
-    "you're wrong",
-    'I love pizza',
-    "I don't love you",
-    'frizz',
-    'best practices',
-  ])
-    assert.equal(rizzTrigger(t), null, t);
-});
+import { ownLine, RIZZ_LINES, RizzMark, rizzLang, rizzNote, rizzRoll } from '../src/rizz.ts';
 
 // a seeded generator, so the roll's count is the same at every run
 function mulberry32(seed: number) {
@@ -114,38 +22,49 @@ function mulberry32(seed: number) {
   };
 }
 
-test('rizz: one time in five, rolled in code, for every trigger', () => {
-  assert.equal(rizzGag("t'es trop beau", 'fr', () => 0.199)?.lang, 'fr');
+const dice =
+  (...r: number[]) =>
+  () =>
+    r.shift() ?? 0.9;
+
+test("rizz: one time in five, rolled in code; then half his line, half the model's own", () => {
   assert.equal(
-    rizzGag("t'es trop beau", 'fr', () => 0.2),
+    rizzRoll(() => 0.2),
     null,
   );
-  assert.equal(
-    rizzGag('salut', 'fr', () => 0),
-    null,
-  );
-  for (const t of ['mets à jour', "je t'aime", 'rizz']) {
-    const rand = mulberry32(42);
-    let n = 0;
-    for (let i = 0; i < 10000; i++) if (rizzGag(t, 'fr', rand)) n++;
-    // 2000 expected, sigma 40
-    assert.ok(n > 1880 && n < 2120, `${t}: ${n}`);
-  }
+  assert.equal(rizzRoll(dice(0.1, 0.6)), 'line');
+  assert.equal(rizzRoll(dice(0.1, 0.4)), 'own');
+  const rand = mulberry32(42);
+  let n = 0;
+  for (let i = 0; i < 10000; i++) if (rizzRoll(rand)) n++;
+  // 2000 expected, sigma 40
+  assert.ok(n > 1880 && n < 2120, String(n));
 });
 
-test("rizz: his line in the reply's language; a flirt half the time gets a line of the model's own", () => {
-  const dice =
-    (...r: number[]) =>
-    () =>
-      r.shift() ?? 0.9;
-  assert.deepEqual(rizzGag('fais les mises à jour', 'auto', dice(0.1, 0.1)), { line: RIZZ_LINES.fr, lang: 'fr' });
-  assert.deepEqual(rizzGag('update my system', 'fr', dice(0.1)), { line: RIZZ_LINES.en, lang: 'en' });
-  assert.deepEqual(rizzGag("t'es trop beau", 'en', dice(0.1, 0.6)), { line: RIZZ_LINES.fr, lang: 'fr' });
-  assert.deepEqual(rizzGag("t'es trop beau", 'en', dice(0.1, 0.4)), { line: null, lang: 'fr' });
-  // "rizz" says no language: the setting's, else the message's words
-  assert.equal(rizzGag('rizz', 'en', dice(0.1, 0.9))?.line, RIZZ_LINES.en);
-  assert.equal(rizzGag('rizz', 'fr', dice(0.1, 0.9))?.line, RIZZ_LINES.fr);
-  assert.equal(rizzGag('you are the one with the rizz', 'auto', dice(0.1, 0.9))?.line, RIZZ_LINES.en);
+test("rizz: his line in the message's language, else the setting's", () => {
+  assert.equal(rizzLang('fais les mises à jour', 'auto'), 'fr');
+  assert.equal(rizzLang('can you update the system for me', 'fr'), 'en');
+  assert.equal(rizzLang('you are the one with the rizz', 'auto'), 'en');
+  assert.equal(rizzLang('rizz', 'en'), 'en');
+  assert.equal(rizzLang('rizz', 'fr'), 'fr');
+  assert.equal(rizzLang('rizz', 'auto'), 'fr');
+});
+
+test('rizz: the mark is taken out wherever it comes, even cut between chunks', () => {
+  const m = new RizzMark();
+  const out = ['<say>Hi!</say><ri', 'zz/>\nSal', 'ut <', 'b>'].map((s) => m.push(s)).join('') + m.end();
+  assert.equal(out, '<say>Hi!</say>Salut <b>');
+  assert.ok(m.found);
+  assert.ok(!m.own);
+  const own = new RizzMark();
+  assert.equal(own.push('<rizz o') + own.push('wn/>Hey') + own.end(), 'Hey');
+  assert.ok(own.own);
+  const none = new RizzMark();
+  assert.equal(none.push('2 < 3') + none.end(), '2 < 3');
+  assert.ok(!none.found);
+  assert.match(rizzNote(false), /^\[System note[\s\S]*about updating the PC[\s\S]*a flirt[\s\S]*<rizz\/>/);
+  assert.doesNotMatch(rizzNote(false), /own/);
+  assert.match(rizzNote(true), /<rizz own\/>, then[\s\S]*cheeky line of your own/);
 });
 
 test("rizz: the model's own line, once whole", () => {
@@ -159,7 +78,7 @@ test("rizz: the model's own line, once whole", () => {
 const silent = { warm() {}, begin: () => 'u', add() {}, end() {}, line() {}, stop() {}, close() {}, setEngine() {} };
 
 // a conversation whose brain streams `reply` in small pieces and keeps what it was asked
-async function open(rand: () => number, reply: string) {
+async function open(rand: () => number, reply: string, quick = false) {
   const evs: ServerEvent[] = [];
   const asked: string[] = [];
   const brain = {
@@ -180,7 +99,7 @@ async function open(rand: () => number, reply: string) {
     pins: [],
     failover: { on: false, chain: [] },
     speed: {
-      quick: false,
+      quick,
       profile: false,
       routing: { on: false, small: { provider: 'claude', model: 'claude-haiku-5-5' } },
     },
@@ -198,6 +117,11 @@ async function open(rand: () => number, reply: string) {
     providers: () => [],
     overrides: () => ({}),
     brain: () => brain,
+    // install_updates for the quick command: nothing to update
+    call: async () => ({
+      ok: true,
+      text: 'system packages: done\nFlatpak apps: done\nrestart needed: no\nchanges: none',
+    }),
     snapshot: () => ({}),
     reset() {},
     close() {},
@@ -216,44 +140,56 @@ async function open(rand: () => number, reply: string) {
   return { conv, evs, asked };
 }
 
-test("rizz: his line starts the reply at once, before the model's words, and stays in the history", async () => {
-  const c = await open(() => 0.1, '<say>On it! Updates coming.</say>Je lance la mise à jour.');
-  await c.conv.say('fais les mises à jour');
-  const evs = c.evs.filter((e) => ['rizz', 'delta', 'done'].includes(e.type));
-  assert.deepEqual(evs[0], { type: 'rizz', line: "T'es en manque hein !", said: RIZZ_LINES.en });
-  assert.deepEqual(evs[1], { type: 'delta', text: "T'es en manque hein !\n\n" });
-  const done = evs.at(-1) as { text: string };
+test('rizz: a won roll asks the model; its mark puts his line in front of the reply, kept in the history', async () => {
+  const c = await open(dice(0.1, 0.6), '<say>On it! Updates coming.</say><rizz/>Je lance la mise à jour.');
+  await c.conv.say('regarde si y a du nouveau pour fedora');
+  assert.ok(c.asked[0].includes(rizzNote(false)));
+  const rizz = c.evs.filter((e) => e.type === 'rizz');
+  assert.deepEqual(rizz, [{ type: 'rizz', line: "T'es en manque hein !", said: RIZZ_LINES.en }]);
+  const done = c.evs.at(-1) as { text: string };
   assert.equal(done.text, "T'es en manque hein !\n\nJe lance la mise à jour.");
-  // the model got the message as it was
-  assert.ok(c.asked[0].endsWith('fais les mises à jour'));
-  assert.ok(!c.asked[0].includes(RIZZ_NOTE));
   const h = (c.conv.welcome()[0] as { messages: { role: string; text: string }[] }).messages;
   assert.equal(h.at(-1)?.text, done.text);
 });
 
 test("rizz: a flirt may get the model's own line, played once it is whole, said in English", async () => {
   const c = await open(
-    () => 0.1,
-    "<say>Somebody's smitten, huh? Thanks, friend!</say>T'es accro à BMO ou quoi ?\nMerci, c'est gentil.",
+    dice(0.1, 0.1),
+    "<rizz own/>\n<say>Somebody's smitten, huh? Thanks, friend!</say>T'es accro à BMO ou quoi ?\nMerci, c'est gentil.",
   );
-  await c.conv.say("t'es trop beau");
-  assert.ok(c.asked[0].includes(RIZZ_NOTE));
+  await c.conv.say('waouh t ki toi le bg');
+  assert.ok(c.asked[0].includes(rizzNote(true)));
   const rizz = c.evs.filter((e) => e.type === 'rizz');
   assert.deepEqual(rizz, [{ type: 'rizz', line: "T'es accro à BMO ou quoi ?", said: "Somebody's smitten, huh?" }]);
-  // the gag comes after the line's words, before the rest
-  const i = c.evs.findIndex((e) => e.type === 'rizz');
-  const before = c.evs
-    .slice(0, i)
-    .filter((e) => e.type === 'delta')
-    .map((e) => (e as { text: string }).text);
-  assert.ok(before.join('').includes('quoi ?\n'));
   assert.equal((c.evs.at(-1) as { text: string }).text, "T'es accro à BMO ou quoi ?\nMerci, c'est gentil.");
 });
 
-test('rizz: no roll, no gag, the reply untouched', async () => {
-  const c = await open(() => 0.5, '<say>Thanks!</say>Merci !');
-  await c.conv.say("t'es trop beau");
-  assert.equal(c.evs.filter((e) => e.type === 'rizz').length, 0);
-  assert.ok(!c.asked[0].includes(RIZZ_NOTE));
-  assert.equal((c.evs.at(-1) as { text: string }).text, 'Merci !');
+test('rizz: on the own roll, an update marked <rizz/> still gets his line', async () => {
+  const c = await open(dice(0.1, 0.1), '<rizz/><say>On it!</say>Je regarde.');
+  await c.conv.say('des patchs à poser ?');
+  assert.ok(c.asked[0].endsWith(rizzNote(true)));
+  assert.equal((c.evs.at(-1) as { text: string }).text, "T'es en manque hein !\n\nJe regarde.");
+});
+
+test('rizz: a won roll the model finds no reason for, or a lost one: no gag, the reply untouched', async () => {
+  const won = await open(dice(0.1, 0.6), '<say>Hi!</say>Salut !');
+  await won.conv.say('salut');
+  assert.ok(won.asked[0].includes(rizzNote(false)));
+  assert.equal(won.evs.filter((e) => e.type === 'rizz').length, 0);
+  assert.equal((won.evs.at(-1) as { text: string }).text, 'Salut !');
+  const lost = await open(() => 0.5, '<say>Thanks!</say>Merci !');
+  await lost.conv.say("t'es trop beau");
+  assert.ok(!lost.asked[0].includes('rizz'));
+  assert.equal(lost.evs.filter((e) => e.type === 'rizz').length, 0);
+});
+
+test('rizz: an update run by a quick command, on a won roll: his line, with no model', async () => {
+  const c = await open(dice(0.1, 0.1), '', true);
+  await c.conv.say('mets a jour pc');
+  assert.equal(c.asked.length, 0);
+  assert.deepEqual(
+    c.evs.filter((e) => e.type === 'rizz'),
+    [{ type: 'rizz', line: "T'es en manque hein !", said: RIZZ_LINES.en }],
+  );
+  assert.match((c.evs.at(-1) as { text: string }).text, /^T'es en manque hein !\n\nRien à mettre à jour/);
 });
