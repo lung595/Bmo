@@ -272,15 +272,16 @@ FocusScope {
                 id: field
                 width: parent.width
                 height: sheet.height - 2 * sheet.pad - keys.height - 8
-                radius: M3E.shape.large
-                color: M3E.color.surfaceContainerHighest
-                border.width: 2
-                border.color: edit.activeFocus ? M3E.color.primary : "transparent"
+                // the chat composer's card: a filled container, no outline (the caret says it has the keys); one line
+                // reads as a pill, taller text keeps the large corners
+                radius: edit.lineCount > 1 ? M3E.shape.extraLarge : M3E.full(height)
+                color: M3E.color.surfaceContainerHigh
                 Flickable {
                     id: flick
-                    x: 16
-                    y: 12
-                    width: parent.width - 16 - send.width - 16
+                    x: 20
+                    // one line sits in the middle, beside the button; more start at the top
+                    y: Math.max(12, (parent.height - edit.contentHeight) / 2)
+                    width: parent.width - 20 - send.width - 16
                     height: parent.height - 24
                     contentHeight: edit.contentHeight
                     clip: true
@@ -325,7 +326,8 @@ FocusScope {
                     anchors.right: parent.right
                     anchors.rightMargin: 8
                     anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 8
+                    // centred on a one-line field, at the last line's height when it grows
+                    anchors.bottomMargin: (Math.min(parent.height, 72) - height) / 2
                     variant: "filled"
                     icon: "arrow_upward"
                     enabled: edit.text.trim() !== ""
@@ -662,15 +664,14 @@ FocusScope {
         source: "../../assets/fonts/VT323-Regular.ttf"
     }
 
-    // a key, as M3 draws a keyboard shortcut: outlined, small corners
+    // a key: a quiet tonal chip, no outline, so the hints read as one line under the field and not as buttons
     component Keycap: Rectangle {
         property string label
         anchors.verticalCenter: parent?.verticalCenter
-        width: capText.implicitWidth + 12
-        height: 20
+        width: capText.implicitWidth + 10
+        height: 18
         radius: M3E.shape.extraSmall
-        color: "transparent"
-        border.color: M3E.color.outlineVariant
+        color: M3E.color.surfaceContainerHighest
         M3Text {
             id: capText
             anchors.centerIn: parent
@@ -685,7 +686,7 @@ FocusScope {
         color: M3E.color.onSurfaceVariant
     }
     component Gap: Item {
-        width: 6
+        width: 10
         height: 1
     }
     // what you said, one line, quoted
