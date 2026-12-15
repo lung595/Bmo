@@ -1,3 +1,4 @@
 module qs.DCommon.Widgets
 DIcon 1.0 DIcon.qml
 DMaterialShape 1.0 DMaterialShape.qml
+DScrollbar 1.0 DScrollbar.qml

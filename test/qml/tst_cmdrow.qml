@@ -67,6 +67,20 @@ Item {
                 })
         }
         CommandRow {
+            id: download
+            width: parent.width
+            modelData: ({
+                    id: "d",
+                    title: "Bmo ran",
+                    command: "curl -L -o ~/Downloads/proxmox.iso https://example.org/proxmox.iso",
+                    why: "Download Proxmox VE 9.3-1 ISO into its own new folder in Downloads.",
+                    kind: "shell",
+                    state: "running",
+                    auto: true,
+                    out: "  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current\n 23  1.68G  23  397.5M    0     0  9.02M      0  0:03:11  0:00:44  0:02:27  9.27M"
+                })
+        }
+        CommandRow {
             id: exited
             width: parent.width
             modelData: ({
@@ -180,6 +194,20 @@ Item {
             verify(flick.atYEnd);
         }
 
+        function test_download_meter() {
+            const line = findChild(download, "meterLine");
+            verify(line && line.visible);
+            compare(line.text, "23 % · 397.5M of 1.68G · 9.27M/s · 2:27 left");
+            // done: the meter goes
+            download.modelData = Object.assign({}, download.modelData, {
+                state: "done",
+                code: 0
+            });
+            verify(!line.visible);
+            download.modelData = Object.assign({}, download.modelData, {
+                state: "running"
+            });
+        }
         function test_failed_row() {
             compare(stateOf(good).text, "✓");
             compare(stateOf(bad).text, "✗ failed");

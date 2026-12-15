@@ -1,5 +1,11 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
+import QtQuick.Controls
+import qs.DCommon.Widgets
 import "../common"
+import "../install"
+import "progress.mjs" as Progress
 
 // A command Bmo ran for the exchange: the command, why, its state (auto: it ran without a card) and what it
 // printed (live while it runs; a click on the line shows it again afterwards). Stop ends a running shell command.
@@ -89,6 +95,32 @@ Column {
         color: "#7fbf9a"
         wrapMode: Text.Wrap
     }
+    // a download, an update…: how far it is, in BMO's green, while it runs (progress.mjs reads the output)
+    Column {
+        id: meter
+        readonly property var p: cmdItem.modelData.state === "running" ? Progress.progressOf(cmdItem.modelData.out) : null
+        visible: !!p
+        width: parent.width
+        spacing: 4
+        Wavy {
+            width: parent.width
+            pct: meter.p?.pct ?? -1
+            color: M3E.bmo.primary
+            track: M3E.bmo.secondaryContainer
+        }
+        Text {
+            objectName: "meterLine"
+            width: parent.width
+            text: meter.p ? Progress.progressLine(meter.p) : ""
+            color: "#7fbf9a"
+            font.family: M3E.mono
+            font.pixelSize: M3E.type.bodySmall.size
+            font.features: {
+                "tnum": 1
+            }
+            elide: Text.ElideRight
+        }
+    }
     // the output, newest at the bottom; a long one scrolls, and follows its end until scrolled up
     Rectangle {
         width: parent.width
@@ -114,6 +146,18 @@ Column {
             Component.onCompleted: toEnd()
             onMovementStarted: following = false
             onMovementEnded: following = atYEnd
+            // DMS's scrollbar, kept in sight while the output overflows: where you are in it, and whether its end is
+            // below (it fades on its own elsewhere)
+            ScrollBar.vertical: DScrollbar {
+                id: outBar
+                targetFlickable: outView
+            }
+            Binding {
+                target: outBar
+                property: "_scrollBarActive"
+                value: true
+                when: outView.interactive
+            }
             ChatText {
                 id: outText
                 x: 8
