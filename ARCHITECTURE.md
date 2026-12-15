@@ -408,8 +408,9 @@ with the rate, a `chunk` per sentence, `done`), so another engine is one more wo
 ## Talk mode
 
 Hold to talk (Settings › General › Shortcuts) binds Super+Space in niri to `dms ipc call heybmo talk` (`shared/shortcut.ts`:
-`repeat=false`, and heybmo.kdl's include line moved after the file that binds the key, DMS's launcher, since niri's
-includes are positional: a later bind of a combo overrides an earlier one). niri fires a bind on press only, so `qml/talk/Talk.qml` sees the rest itself:
+`repeat=false`, heybmo.kdl's include line after the file that binds the key, DMS's launcher, and the bind spelled as
+that one, `Mod+Space`: niri overrides a bind only with a later one spelled the same; spelled otherwise, the first
+in its list wins. The plugin runs `heybmo --shortcut` (`repairTalk`) at each DMS start to put an older install in order). niri fires a bind on press only, so `qml/talk/Talk.qml` sees the rest itself:
 
 - **The press**: its `Client` (loaded only while talk mode is on) starts the recording at once, so the first word is
   not cut, and a 1 px overlay layer takes the keyboard (it has it 55 to 110 ms later). Super let go, any key let go

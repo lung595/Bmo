@@ -18,6 +18,7 @@ import {
   type Niri,
   parseKdl,
   type Run,
+  repairTalk,
   setCombo,
   setDefault,
   setTalk,
@@ -229,7 +230,7 @@ test("Hold to talk: Super+Space with repeat=false, BMO's include line moved afte
   assert.match(text, /^\s+Mod\+Shift\+B hotkey-overlay-title="heyBMO: Toggle"/m);
   assert.match(
     text,
-    /^\s+Super\+Space repeat=false hotkey-overlay-title="heyBMO: Talk" \{ spawn "dms" "ipc" "call" "heybmo" "talk"; \}$/m,
+    /^\s+Mod\+Space repeat=false hotkey-overlay-title="heyBMO: Talk" \{ spawn "dms" "ipc" "call" "heybmo" "talk"; \}$/m,
   );
   assert.deepEqual(await state(n), {
     combo: 'Mod+Shift+B',
@@ -281,6 +282,31 @@ test('Hold to talk: the include line, added later, goes at the end, after the la
   assert.equal(
     includeAfter('include "a.kdl"\ninclude "b.kdl"\ninclude "c.kdl"', '/c', ['/c/a.kdl', '/c/b.kdl']),
     `include "a.kdl"\ninclude "b.kdl"\n${INCLUDE_LINE}\ninclude "c.kdl"`,
+  );
+});
+
+test("Hold to talk repaired at DMS's start: 0.5.0's line before the launcher and Super+Space, moved and respelled once", async () => {
+  const OLD = `// heyBMO\nbinds {\n    Super+Shift+B { spawn "dms" "ipc" "call" "heybmo" "toggle"; }\n    Super+Space repeat=false { spawn "dms" "ipc" "call" "heybmo" "talk"; }\n}\n`;
+  const { dir, n } = await desk(`${INCLUDE_LINE}\ninclude optional=true "dms/binds.kdl"\n`, OLD);
+  await mkdir(join(dir, 'dms'));
+  await writeFile(join(dir, 'dms', 'binds.kdl'), DMS_BINDS);
+  assert.equal(await repairTalk(n), null);
+  assert.equal(
+    await readFile(join(dir, 'config.kdl'), 'utf8'),
+    `include optional=true "dms/binds.kdl"\n${INCLUDE_LINE}\n`,
+  );
+  assert.match(await readFile(join(dir, 'heybmo.kdl'), 'utf8'), /^\s+Mod\+Space repeat=false .*"talk"/m);
+  assert.equal((await state(n)).combo, 'Super+Shift+B');
+  // in order: nothing written again
+  const calls = n.calls.length;
+  assert.equal(await repairTalk(n), null);
+  assert.equal(n.calls.length, calls);
+  // Hold to talk off: left alone
+  const off = await desk(`${INCLUDE_LINE}\ninclude optional=true "dms/binds.kdl"\n`, MINE);
+  assert.equal(await repairTalk(off.n), null);
+  assert.equal(
+    await readFile(join(off.dir, 'config.kdl'), 'utf8'),
+    `${INCLUDE_LINE}\ninclude optional=true "dms/binds.kdl"\n`,
   );
 });
 

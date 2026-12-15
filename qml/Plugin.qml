@@ -495,9 +495,13 @@ Item {
 
     // The charger plugged in on a low battery, the chat on screen: Bmo swaps his batteries (the rule is in recharge.mjs)
     property var charge: null
-    Component.onCompleted: charge = {
-        "armed": true,
-        "plugged": BatteryService.isPluggedIn
+    Component.onCompleted: {
+        charge = {
+            "armed": true,
+            "plugged": BatteryService.isPluggedIn
+        };
+        // Hold to talk's bind put back after DMS's launcher, for installs that had it before (heyBMO 0.5.0)
+        Quickshell.execDetached(["node", Qt.resolvedUrl("../daemon/src/main.ts").toString().replace(/^file:\/\//, ""), "--shortcut"]);
     }
     function chargerCheck() {
         if (!BatteryService.batteryAvailable || !charge)
