@@ -96,6 +96,12 @@ test('everyday phrasings: pause, a volume to raise to, a step, the next song, an
   assert.deepEqual(await calls('mets du Daft Punk'), [['play_music', { kind: 'artist', name: 'Daft Punk' }]]);
   // a guess at an artist that finds nothing ("du jazz"): the model reads it
   assert.equal((await run('mets du jazz', 'Feishin has no album by "jazz".'))?.out, null);
+  // mute toggles in DMS: read first, toggled only when needed
+  assert.deepEqual(await calls('coupe le son'), [
+    ['volume', { action: 'status' }],
+    ['volume', { action: 'mute' }],
+  ]);
+  assert.deepEqual(await calls('remets le son'), [['volume', { action: 'status' }]]);
   assert.match((await run('on est quel jour ?'))?.out?.screen ?? '', /^On est le \p{L}+ \d+ \p{L}+ \d{4}\.$/u);
 });
 
@@ -150,7 +156,7 @@ test('what stays for the model: questions, two orders, unknown words, an app it 
     'raconte-moi une blague',
     'ouvre le fichier ~/notes.txt',
     'fais un gâteau',
-    'coupe le son',
+    'coupe le son de firefox',
     // an order with more after it is not the plain order
     'monte le son de spotify',
     'coupe le bluetooth dans 10 minutes',

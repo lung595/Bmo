@@ -127,6 +127,32 @@ const volume = (v: number): Act =>
     [`Volume at ${v}%.`, `Volume at ${v}%, just right.`, `There, sound at ${v}%!`],
     [`Volume at ${words(v)} percent!`, `BMO set the sound to ${words(v)} percent.`, `There, ${words(v)} percent!`],
   ]);
+// DMS's mute toggles: read first, so "coupe le son" never turns it back on
+const mute =
+  (on: boolean): Act =>
+  async (lang, call) => {
+    const s = await call('volume', { action: 'status' });
+    if (!s.ok) return failed(lang, s.text);
+    if (/Output:[^\n]*\(muted\)/.test(s.text) !== on) {
+      const r = await call('volume', { action: 'mute' });
+      if (!r.ok) return failed(lang, r.text);
+    }
+    return on
+      ? pick(
+          lang,
+          [
+            ['Son coupé.', 'Chut, son coupé.'],
+            ['Sound muted.', 'Shh, muted.'],
+            ['Shh! BMO muted the sound.', 'Sound off!'],
+          ],
+          'neutral',
+        )
+      : pick(lang, [
+          ['Son remis.', 'Le son est de retour !'],
+          ['Sound back on.', 'Sound is back!'],
+          ['Sound is back!', 'BMO turned the sound back on.'],
+        ]);
+  };
 const louder = (up: boolean): Act =>
   one(
     'volume',
@@ -1275,6 +1301,11 @@ const RULES: Rule[] = [
   R('en', '(?:turn\\s+(?:it|the\\s+volume|the\\s+sound)\\s+(up|down)|volume\\s+(up|down)|(louder|quieter))', (m) =>
     louder(/^(up|louder)$/i.test(m[1] ?? m[2] ?? m[3])),
   ),
+  // Mute, read first
+  R('fr', '(coupe|remets|r[eé]active|rallume)\\s+(?:le\\s+)?son|(mute|unmute)', (m) =>
+    mute(/^(coupe|mute)$/i.test(m[1] ?? m[2])),
+  ),
+  R('en', '(mute|unmute)(?:\\s+(?:the\\s+)?(?:sound|audio|volume))?', (m) => mute(/^mute$/i.test(m[1]))),
   // Music by name: the album (and its artist after "de" or "by"), the playlist, the artist, the song
   R(
     'fr',
