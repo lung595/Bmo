@@ -5,7 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## Unreleased
 
+### Added
+
+- BMO closes apps: "ferme Firefox" or "quit feishin" closes every window of that app at once, without a model, and the new `close_window` tool closes one window by its id or all of an app's. Before, a local model asked to close an app opened it again and said it was closed.
+
 ### Fixed
+
+- Asked for music on Feishin while Feishin is closed, BMO opens it and plays once its remote answers, rather than stopping at "is Feishin running?".
+- An artist on Feishin ("un album de C418") is found again: Feishin's remote searches album titles only, so BMO now looks through the whole album list for that artist, also when a model names the artist as the album.
+- A local model that writes his spoken words in French no longer has the English voice garble them: such a sentence is left unsaid. The prompt shows an English spoken line for a French user, which Gemma 4 12B then follows.
 
 - Asked to sing, BMO no longer stops after half a second to say something else: when the model starts the song before its spoken words, the song now waits until he has said them.
 

@@ -224,6 +224,35 @@ export function speakable(text: string): string {
     .trim();
 }
 
+// A block sentence a small model wrote in French (its English voice would garble it): accents, or French function
+// words outnumbering English ones
+export function looksFrench(text: string): boolean {
+  if (/[àâçéèêëîïôûùœ]/i.test(text)) return true;
+  let en = 0,
+    fr = 0;
+  for (const w of text.toLowerCase().match(/[\p{L}']+/gu) ?? []) {
+    if (EN_WORDS.has(w)) en++;
+    if (FR_WORDS.has(w) || FR_MORE.has(w)) fr++;
+  }
+  return fr > en;
+}
+const FR_MORE = new Set([
+  'en',
+  'du',
+  'des',
+  'au',
+  'pour',
+  'va',
+  'mis',
+  "c'est",
+  'il',
+  'elle',
+  'mon',
+  'ma',
+  'ta',
+  'sur',
+]);
+
 // A rough guess that a reply is English, for the fallback when the model wrote no block: English function words
 // clearly outnumber French ones, and no French accent shows
 const EN_WORDS = new Set(['the', 'is', 'are', 'you', 'your', 'to', 'and', 'it', 'of', 'on', 'i', 'a', 'in', 'what']);

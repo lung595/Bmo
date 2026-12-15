@@ -44,7 +44,7 @@ import { BrainError, type TurnEnd } from './providers/types.ts';
 import { type Call, matchQuick, type Outcome, type Quick } from './quick.ts';
 import { ownLine, RIZZ_LINES, RIZZ_NOTE, rizzGag } from './rizz.ts';
 import { route } from './router.ts';
-import { fallbackLine, firstSentence, SayFilter, Sentences, splitSay } from './say-block.ts';
+import { fallbackLine, firstSentence, looksFrench, SayFilter, Sentences, splitSay } from './say-block.ts';
 import { loadSong, singEvent, sungShapes } from './sing.ts';
 import { type Speaker, voiceReady } from './speech.ts';
 
@@ -875,8 +875,10 @@ export class Conversation {
   // sentence is whole too
   private speak(said: string, closed: boolean): void {
     if (!this.speakTurn) return;
-    const list = this.sentences.push(said);
-    if (closed) list.push(...this.sentences.flush());
+    // a block written in French stays silent rather than garbled by the English voice
+    const list = [...this.sentences.push(said), ...(closed ? this.sentences.flush() : [])].filter(
+      (s) => !looksFrench(s),
+    );
     if (!list.length) return;
     this.utterance ||= this.speaker.begin('reply');
     for (const s of list) this.speaker.add(this.utterance, s, this.block.mood);

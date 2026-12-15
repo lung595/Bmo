@@ -1,7 +1,15 @@
 // The <say> block taken out of a streamed reply, the spoken sentences, and what Piper reads.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fallbackLine, looksEnglish, SayFilter, Sentences, speakable, splitSay } from '../src/say-block.ts';
+import {
+  fallbackLine,
+  looksEnglish,
+  looksFrench,
+  SayFilter,
+  Sentences,
+  speakable,
+  splitSay,
+} from '../src/say-block.ts';
 
 const REPLY = '<say>Hi! BMO is here. The Wi-Fi is on.</say>\n\nSalut ! Le Wi-Fi est activé, `nmcli` le dit.';
 
@@ -138,6 +146,12 @@ test('the fallback: a short first English sentence, else nothing', () => {
   assert.equal(looksEnglish('Your Wi-Fi is on and the screen is bright.'), true);
   assert.equal(looksEnglish('Ton Wi-Fi est activé et la luminosité est à fond.'), false);
   assert.equal(looksEnglish('Salut ! Le son est à 30 %.'), false);
+  // a block a small model wrote in French is not said; short English lines and names are
+  assert.equal(looksFrench('BMO a mis la musique en pause !'), true);
+  assert.equal(looksFrench("C'est l'heure de la musique !"), true);
+  assert.equal(looksFrench('Okay!'), false);
+  assert.equal(looksFrench('Done! BMO paused the music.'), false);
+  assert.equal(looksFrench('Playing Minecraft Volume Alpha by C418!'), false);
   assert.equal(fallbackLine('Your Wi-Fi is on. Run `nmcli` to see it.'), 'Your Wi-Fi is on.');
   assert.equal(fallbackLine('Le Wi-Fi est activé. Tu veux autre chose ?'), '');
   assert.equal(fallbackLine(`The ${'very '.repeat(40)}long sentence is here.`), '');
