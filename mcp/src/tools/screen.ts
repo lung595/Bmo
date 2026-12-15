@@ -4,6 +4,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { change, confirm } from '../island.ts';
 import { ok, refusal, run, text } from '../run.ts';
+import { systemInfo } from '../system/info.ts';
 
 // What each action asks on its card, and systemctl's word for it; locking loses nothing, so it asks nothing
 const POWER = {
@@ -54,7 +55,7 @@ export function registerScreen(s: McpServer): void {
     'power_profile',
     {
       description:
-        'Battery and power: status (battery level and state if there is a battery, and the power profile), or set the power profile.',
+        "Battery and power: status (battery level, charging or not, time left, devices' batteries, and the power profile), or set the power profile.",
       inputSchema: {
         action: z.enum(['status', 'set']),
         profile: z.enum(['power-saver', 'balanced', 'performance']).optional(),
@@ -65,14 +66,8 @@ export function registerScreen(s: McpServer): void {
         return profile
           ? change('profile', () => run('dms', ['ipc', 'call', 'powerprofile', 'set', profile]))
           : text('set needs profile', true);
-      const bat = (
-        await run('sh', [
-          '-c',
-          'for b in /sys/class/power_supply/BAT*; do [ -e "$b" ] || continue; echo "battery $(cat $b/capacity)% $(cat $b/status)"; done 2>/dev/null',
-        ])
-      ).out;
       return text(
-        (bat.includes('%') ? bat : 'no battery') +
+        (await systemInfo(['battery'])) +
           '\nprofile: ' +
           (await run('dms', ['ipc', 'call', 'powerprofile', 'status'])).out,
       );

@@ -216,6 +216,17 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
   }
 });
 
+test('power_profile status: the battery as system_info reads it, then the profile', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bmo-sys-'));
+  const { c } = await stdioDesk('no', undefined, { BMO_SYS_ROOT: root });
+  try {
+    const r = textOf(await c.callTool({ name: 'power_profile', arguments: { action: 'status' } }));
+    assert.match(r, /^battery: no PC battery\nprofile: /);
+  } finally {
+    await c.close();
+  }
+});
+
 test('pc_power: lock at once; sleep, restart and shut down ask first', async () => {
   const no = await stdioDesk('no');
   try {

@@ -40,6 +40,9 @@ test('system_info reads a fake PC', async () => {
     'sys/class/power_supply/BAT0/type': 'Battery\n',
     'sys/class/power_supply/BAT0/capacity': '81\n',
     'sys/class/power_supply/BAT0/status': 'Charging\n',
+    'sys/class/power_supply/BAT0/energy_now': '40000000\n',
+    'sys/class/power_supply/BAT0/energy_full': '50000000\n',
+    'sys/class/power_supply/BAT0/power_now': '20000000\n',
     'sys/class/power_supply/AC/type': 'Mains\n',
     'sys/class/power_supply/AC/online': '1\n',
     'sys/class/power_supply/hidpp_battery_0/type': 'Battery\n',
@@ -71,7 +74,7 @@ test('system_info reads a fake PC', async () => {
     assert.equal(line('memory'), 'memory: RAM 7.8/15.6 GiB used (50%) · swap 0.0/7.8 GiB');
     assert.equal(line('temps'), 'temps: CPU 52°C (k10temp Tctl) · NVMe 41°C (nvme)');
     assert.equal(line('disks'), 'disks: / /home 372.5/931.3 GiB (40%) btrfs · /boot 0.7/1.9 GiB (40%) ext4');
-    assert.equal(line('battery'), 'battery: PC 81% charging · device Mouse 30% discharging · on AC');
+    assert.equal(line('battery'), 'battery: PC 81% charging, full in 30 min · device Mouse 30% discharging · on AC');
     assert.equal(
       line('gpu'),
       'gpu: NVIDIA GeForce RTX 5080 · 69°C · 88% busy · VRAM 11.6/15.9 GiB · card0 · 12% busy · VRAM 2.0/8.0 GiB',

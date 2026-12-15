@@ -145,6 +145,23 @@ async function disks(): Promise<string> {
   return dfLines(r.out) || 'unknown';
 }
 
+const hm = (h: number) => {
+  const m = Math.round(h * 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+};
+// How long until empty or full at the present draw, from energy (µWh, µW) or charge (µAh, µA); '' when idle or unknown
+async function timeLeft(d: string, status: string): Promise<string> {
+  const n = async (f: string) => Number(await read(`${d}/${f}`)) || 0;
+  const [eNow, eFull, pNow, cNow, cFull, iNow] = await Promise.all(
+    ['energy_now', 'energy_full', 'power_now', 'charge_now', 'charge_full', 'current_now'].map(n),
+  );
+  const [now, full, rate] = pNow ? [eNow, eFull, pNow] : [cNow, cFull, iNow];
+  if (!rate || !full) return '';
+  if (status === 'Discharging') return `, ${hm(now / rate)} left`;
+  if (status === 'Charging') return `, full in ${hm((full - now) / rate)}`;
+  return '';
+}
+
 async function battery(): Promise<string> {
   const out: string[] = [];
   let ac: boolean | null = null;
@@ -157,7 +174,7 @@ async function battery(): Promise<string> {
       ['capacity', 'status', 'scope', 'model_name'].map((f) => read(`${d}/${f}`)),
     );
     const who = scope === 'Device' ? `device ${model || s}` : 'PC';
-    out.push(`${who} ${cap || '?'}% ${status.toLowerCase() || 'unknown'}`);
+    out.push(`${who} ${cap || '?'}% ${status.toLowerCase() || 'unknown'}${await timeLeft(d, status)}`);
   }
   if (!out.some((x) => x.startsWith('PC'))) out.unshift('no PC battery');
   if (ac !== null) out.push(ac ? 'on AC' : 'on battery');
