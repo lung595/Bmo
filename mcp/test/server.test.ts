@@ -429,7 +429,9 @@ test('user wins: a change the user overrode tells Bmo so; show_widget reaches th
   // a fake daemon: on every connection, the Island says the user kept the volume at 47
   const got: string[] = [];
   const srv = createServer((s) => {
-    s.on('data', (d) => got.push(String(d))).on('error', () => {});
+    s.on('error', () => {});
+    // line by line: a tool's hello and its message can come in one chunk
+    createInterface({ input: s }).on('line', (l) => got.push(l));
     setTimeout(() => s.write(JSON.stringify({ type: 'override', key: 'volume', value: '47' }) + '\n'), 100);
   }).listen(join(dir, 'heybmo.sock'));
   const c = new Client({ name: 'test', version: '0' });
@@ -777,7 +779,11 @@ test('bmo_settings: the model, from the menu the daemon lists, changed in both s
           ],
         }) + '\n',
       );
-      createInterface({ input: s }).on('line', (l) => got.push(JSON.parse(l)));
+      // a tool's hello says what it reads: not what it asks
+      createInterface({ input: s }).on('line', (l) => {
+        const m = JSON.parse(l);
+        if (m.type !== 'hello') got.push(m);
+      });
     }).listen(join(dir, 'heybmo.sock'));
     try {
       const list = textOf(await c.callTool({ name: 'bmo_settings', arguments: {} }));
@@ -878,7 +884,7 @@ test('a category through the daemon: allowed shows a row (its output masked), as
     s.on('error', () => {});
     createInterface({ input: s }).on('line', (l) => {
       const m = JSON.parse(l);
-      got.push(m);
+      if (m.type !== 'hello') got.push(m);
       if (m.type === 'ask') s.write(JSON.stringify({ type: 'answer', id: m.id, yes: true }) + '\n');
     });
   }).listen(join(dir, 'heybmo.sock'));

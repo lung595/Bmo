@@ -66,12 +66,12 @@ Item {
             }
         ];
         daemon.selected = 0;
+        // a streaming reply is in liveReply, as the deltas leave it
+        daemon.liveReply = busy ? reply : "";
     }
     // more of the reply, as a delta brings it
     function grow(reply) {
-        daemon.exchanges = [Object.assign({}, daemon.exchanges[0], {
-                reply: reply
-            })];
+        daemon.liveReply = reply;
     }
 
     TestCase {

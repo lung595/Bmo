@@ -155,24 +155,23 @@ FocusScope {
             "asks": daemon.exchanges.map(e => e.ask),
             "starts": daemon.exchanges.map((e, i) => Exchanges.startsConversation(daemon.exchanges, i)),
             "steps": daemon.exchanges.map((e, i) => pt(header.timeline.pointOf(i))),
-            "menu": exchangeMenu.open,
-            "deletePoint": exchangeMenu.open ? pt(exchangeMenu.deletePoint()) : null
+            "menu": exchangeMenu?.open ?? false,
+            "deletePoint": exchangeMenu?.open ? pt(exchangeMenu.deletePoint()) : null
         };
     }
     // a step's menu, under the step (a right click on the timeline)
     function openExchangeMenu(at, anchor) {
         const p = anchor.mapToItem(chat, anchor.width / 2, anchor.height + 6);
-        exchangeMenu.at = at;
-        exchangeMenu.x = Math.max(8, Math.min(chat.width - exchangeMenu.width - 8, p.x - exchangeMenu.width / 2));
-        exchangeMenu.y = p.y;
-        modelMenu.open = micMenu.open = dictMenu.open = textMenu.open = false;
-        exchangeMenu.open = true;
+        closeMenus();
+        const m = openMenu(exchangeMenuL) as ExchangeMenu;
+        m.at = at;
+        m.x = Math.max(8, Math.min(chat.width - m.width - 8, p.x - m.width / 2));
+        m.y = p.y;
     }
     // the voice dictionary's panel, its field ready (the "/dico" command, the mic menu, the IPC's dico)
     function openDictionary() {
-        modelMenu.open = micMenu.open = exchangeMenu.open = textMenu.open = false;
-        dictMenu.open = true;
-        dictMenu.focusField();
+        closeMenus();
+        (openMenu(dictMenuL) as DictionaryMenu).focusField();
     }
     // the plugin's remembered exchange (after a move between the Island and the window, or a DMS restart)
     function showAt(at) {
@@ -210,7 +209,7 @@ FocusScope {
         } else if (command === "new")
             daemon.newConversation();
         else if (command === "model")
-            modelMenu.open = true;
+            openMenu(modelMenuL);
         else if (command === "dico")
             openDictionary();
         else if (command === "settings")
@@ -229,7 +228,7 @@ FocusScope {
     }
     // the settings in the chat's place, at a section (Brain from the model menu); × or Esc come back
     function openSettings(section) {
-        modelMenu.open = micMenu.open = exchangeMenu.open = dictMenu.open = textMenu.open = false;
+        closeMenus();
         settingsSection = section || "general";
         if (settingsOpen)
             (settingsView.item as SettingsPage)?.open(settingsSection);
@@ -345,11 +344,17 @@ FocusScope {
     InstallLink {
         id: installs
     }
+    // the first run: its state, and the dry run's flag (the guide is built only while it shows)
+    readonly property string setupState: installs.install?.setup?.state ?? ""
+    property bool setupPreview: false
+    readonly property Setup setup: guide.item as Setup
+    readonly property bool setupShown: setup?.shows ?? false
     // BMO's first run as a dry run over the chat (dms ipc call heybmo setup [step]): nothing is sent or installed
     function previewSetup(step) {
-        guide.preview = true;
-        guide.finished = step === "done";
-        guide.draft = {
+        chat.setupPreview = true;
+        chat.setup.preview = true;
+        chat.setup.finished = step === "done";
+        chat.setup.draft = {
             "state": "on",
             "step": step || "hello"
         };
@@ -406,7 +411,7 @@ FocusScope {
             width: parent.width - x - 22
             height: composer.y - y - 18
             // a pending ask takes the screen back from the guide: Enter on the empty field allows it
-            visible: !guide.shows || daemon.asks.length > 0
+            visible: !chat.setupShown || daemon.asks.length > 0
             spacing: cards.visible ? 10 : 16
 
             Header {
@@ -435,7 +440,7 @@ FocusScope {
                         chat.closeSettings();
                 }
                 onSettingsRequested: chat.openSettings()
-                onTextMenuAsked: (target, whole, at) => textMenu.openAt(target, whole, screen.mapToItem(chat, at.x, at.y), chat)
+                onTextMenuAsked: (target, whole, at) => (chat.loadMenu(textMenuL) as TextMenu).openAt(target, whole, screen.mapToItem(chat, at.x, at.y), chat)
             }
             WidgetStrip {
                 id: cards
@@ -452,33 +457,45 @@ FocusScope {
             y: box.y + box.height - height - 8
             link: installs
         }
-        // BMO's first run, in place of the screen and the cards (the composer works under it)
-        Setup {
+        // BMO's first run, in place of the screen and the cards (the composer works under it): built only while it
+        // shows, as the chat is built again at each opening
+        Loader {
             id: guide
             x: rightColumn.x
             y: 14
             width: rightColumn.width
             height: composer.y - y - 12
-            visible: shows && !daemon.asks.length
-            link: installs
-            onSettingsAsked: chat.openSettings("brain")
-            onClosed: guide.preview = false
+            active: chat.setupPreview || chat.setupState === "new" || chat.setupState === "on" || chat.setupShown
+            sourceComponent: Setup {
+                visible: shows && !daemon.asks.length
+                link: installs
+                onSettingsAsked: chat.openSettings("brain")
+                onClosed: {
+                    preview = false;
+                    chat.setupPreview = false;
+                }
+            }
         }
         // a feature asked for and missing: its install offered, once
-        ChatOffer {
+        Loader {
             x: rightColumn.x
             width: rightColumn.width
             y: composer.y - height - 12
-            visible: !!installs.offer && !guide.shows
-            link: installs
-            onSettingsAsked: chat.openSettings("system")
+            active: !!installs.offer && !chat.setupShown
+            sourceComponent: ChatOffer {
+                link: installs
+                onSettingsAsked: chat.openSettings("system")
+            }
         }
         // the first run skipped: Finish setup · n left
-        FinishChip {
+        Loader {
             x: rightColumn.x
             y: composer.y - height - 10
-            visible: wanted && !installs.offer && !guide.shows
-            link: installs
+            active: chat.setupState === "skipped" && !installs.offer && !chat.setupShown
+            sourceComponent: FinishChip {
+                visible: wanted
+                link: installs
+            }
         }
 
         Composer {
@@ -490,12 +507,12 @@ FocusScope {
             windowed: chat.windowed
             controller: chat.controller
             muted: chat.muted
-            menuOpen: modelMenu.open || micMenu.open || exchangeMenu.open || dictMenu.open || textMenu.open
-            micMenuOpen: micMenu.open
+            menuOpen: chat.menuOpen
+            micMenuOpen: chat.micMenu?.open ?? false
             slash: slashMenu
-            onModelMenuToggled: modelMenu.open = !modelMenu.open
-            onMicMenuToggled: micMenu.open = !micMenu.open
-            onCloseMenus: modelMenu.open = micMenu.open = exchangeMenu.open = dictMenu.open = textMenu.open = false
+            onModelMenuToggled: chat.toggleMenu(modelMenuL)
+            onMicMenuToggled: chat.toggleMenu(micMenuL)
+            onCloseMenus: chat.closeMenus()
             onLangRequested: lang => chat.langRequested(lang)
             onVoiceToggled: chat.voiceToggled()
             onSent: screen.toBottom(false)
@@ -513,45 +530,94 @@ FocusScope {
     MouseArea {
         anchors.fill: parent
         z: 99
-        visible: modelMenu.open || micMenu.open || exchangeMenu.open || dictMenu.open || textMenu.open
+        visible: chat.menuOpen
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onClicked: {
-            modelMenu.open = micMenu.open = exchangeMenu.open = dictMenu.open = textMenu.open = false;
+            chat.closeMenus();
             // the dictionary's field had the keyboard: Space talks again
             composer.focusInput();
         }
     }
+    // The menus are built when they open and dropped once closed (the chat is built again at each opening): a
+    // Loader each, made live by openMenu, let go when its menu has faded out
+    readonly property ExchangeMenu exchangeMenu: exchangeMenuL.item as ExchangeMenu
+    readonly property TextMenu textMenu: textMenuL.item as TextMenu
+    readonly property ModelMenu modelMenu: modelMenuL.item as ModelMenu
+    readonly property MicMenu micMenu: micMenuL.item as MicMenu
+    readonly property DictionaryMenu dictMenu: dictMenuL.item as DictionaryMenu
+    readonly property bool menuOpen: [exchangeMenu, textMenu, modelMenu, micMenu, dictMenu].some(m => m?.open)
+    function loadMenu(loader: Loader): MenuSurface {
+        loader.active = true;
+        return loader.item as MenuSurface;
+    }
+    function openMenu(loader: Loader): MenuSurface {
+        const m = loadMenu(loader);
+        m.open = true;
+        return m;
+    }
+    function toggleMenu(loader: Loader) {
+        const m = loader.item as MenuSurface;
+        if (m?.open)
+            m.open = false;
+        else
+            openMenu(loader);
+    }
+    function closeMenus() {
+        for (const m of [exchangeMenu, textMenu, modelMenu, micMenu, dictMenu])
+            if (m)
+                m.open = false;
+    }
+    component MenuLoader: Loader {
+        id: ml
+        z: 100
+        active: false
+        // closed and faded out: dropped
+        readonly property MenuSurface menu: item as MenuSurface
+        Connections {
+            target: ml.menu
+            function onVisibleChanged() {
+                if (ml.menu && !ml.menu.visible)
+                    Qt.callLater(() => ml.active = !!ml.menu?.visible);
+            }
+        }
+    }
     // a step's menu (a right click on the timeline)
-    ExchangeMenu {
-        id: exchangeMenu
-        client: daemon
-        onDeleted: {
-            exchangeMenu.open = false;
-            composer.focusInput();
+    MenuLoader {
+        id: exchangeMenuL
+        sourceComponent: ExchangeMenu {
+            client: daemon
+            onDeleted: {
+                open = false;
+                composer.focusInput();
+            }
         }
     }
     // the menu of a text on the screen (a right click): Copy, Select all, Ask BMO, Read aloud
-    TextMenu {
-        id: textMenu
-        client: daemon
-        field: composer
-        replyScreen: screen
-    }
-    ModelMenu {
-        id: modelMenu
-        client: daemon
-        x: composer.x + composer.card.width - 50 - width
-        y: composer.y + composer.card.height - 46 - height
-        onPicked: (provider, id) => {
-            daemon.setConfig({
-                "provider": provider,
-                "model": id
-            });
-            chat.modelRequested(provider, id);
-            modelMenu.open = false;
-            composer.focusInput();
+    MenuLoader {
+        id: textMenuL
+        sourceComponent: TextMenu {
+            client: daemon
+            field: composer
+            replyScreen: screen
         }
-        onSettingsRequested: chat.openSettings("brain")
+    }
+    MenuLoader {
+        id: modelMenuL
+        sourceComponent: ModelMenu {
+            client: daemon
+            x: composer.x + composer.card.width - 50 - width
+            y: composer.y + composer.card.height - 46 - height
+            onPicked: (provider, id) => {
+                daemon.setConfig({
+                    "provider": provider,
+                    "model": id
+                });
+                chat.modelRequested(provider, id);
+                open = false;
+                composer.focusInput();
+            }
+            onSettingsRequested: chat.openSettings("brain")
+        }
     }
     // the composer's commands, above the field, on its left edge
     SlashMenu {
@@ -570,27 +636,31 @@ FocusScope {
         onTextAsked: text => composer.setText(text)
     }
     // above the strip, its right edge on the field's
-    MicMenu {
-        id: micMenu
-        muted: chat.muted
-        x: composer.x + composer.width - width
-        y: composer.y + composer.height - 44 - height
-        onPicked: {
-            micMenu.open = false;
-            composer.focusInput();
+    MenuLoader {
+        id: micMenuL
+        sourceComponent: MicMenu {
+            muted: chat.muted
+            x: composer.x + composer.width - width
+            y: composer.y + composer.height - 44 - height
+            onPicked: {
+                open = false;
+                composer.focusInput();
+            }
+            onDictionaryRequested: chat.openDictionary()
         }
-        onDictionaryRequested: chat.openDictionary()
     }
     // the voice dictionary, its left edge on the field's, like the model menu above the composer's tools
-    DictionaryMenu {
-        id: dictMenu
-        dictionary: daemon.dictionary
-        x: composer.x
-        y: composer.y + composer.card.height - 46 - height
-        onEdited: change => daemon.editDictionary(change)
-        onClosed: {
-            dictMenu.open = false;
-            composer.focusInput();
+    MenuLoader {
+        id: dictMenuL
+        sourceComponent: DictionaryMenu {
+            dictionary: daemon.dictionary
+            x: composer.x
+            y: composer.y + composer.card.height - 46 - height
+            onEdited: change => daemon.editDictionary(change)
+            onClosed: {
+                open = false;
+                composer.focusInput();
+            }
         }
     }
     // the settings page in the chat's place: compact in the Island's sheet, wide in the window

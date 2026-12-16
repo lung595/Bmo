@@ -6,13 +6,20 @@ function hash3(x, y, z, s) {
     var b = Math.sin(x * 269.5 + y * 183.3 + z * 246.1 + s * 7.9) * 43758.5453;
     return [a - Math.floor(a), b - Math.floor(b)];
 }
+// a few colours and a few factors, asked again at every frame: each answer is kept
+var shades = {};
 function shade(hex, k) {
+    var key = hex + "|" + k,
+        hit = shades[key];
+    if (hit !== undefined) return hit;
     var n = parseInt(hex.slice(1), 16);
     var c = function (x) {
         x = Math.round(Math.min(255, x * k));
         return (x < 16 ? "0" : "") + x.toString(16);
     };
-    return "#" + c((n >> 16) & 255) + c((n >> 8) & 255) + c(n & 255);
+    hit = "#" + c((n >> 16) & 255) + c((n >> 8) & 255) + c(n & 255);
+    shades[key] = hit;
+    return hit;
 }
 
 // 2D (screen) and 3D helpers
@@ -68,27 +75,37 @@ function dist3(a, b) {
 }
 
 // Points of a rounded rectangle centred at (cx, cy) in a face's 2D frame
+// the corners' and the circle's angles, worked out once (the same numbers as at each call)
+var RCOS = [],
+    RSIN = [],
+    CCOS = [],
+    CSIN = [];
+for (let c = 0; c < 4; c++)
+    for (let k = 0; k <= 5; k++) {
+        const a = ((c + k / 5) * Math.PI) / 2;
+        RCOS.push(Math.cos(a));
+        RSIN.push(Math.sin(a));
+    }
+for (let k = 0; k < 24; k++) {
+    CCOS.push(Math.cos((k / 24) * 2 * Math.PI));
+    CSIN.push(Math.sin((k / 24) * 2 * Math.PI));
+}
 function rrect(cx, cy, w, h, r) {
     var pts = [],
-        k,
-        a,
+        i = 0,
         corners = [
-            [cx + w / 2 - r, cy + h / 2 - r, 0],
-            [cx - w / 2 + r, cy + h / 2 - r, 1],
-            [cx - w / 2 + r, cy - h / 2 + r, 2],
-            [cx + w / 2 - r, cy - h / 2 + r, 3],
+            [cx + w / 2 - r, cy + h / 2 - r],
+            [cx - w / 2 + r, cy + h / 2 - r],
+            [cx - w / 2 + r, cy - h / 2 + r],
+            [cx + w / 2 - r, cy - h / 2 + r],
         ];
     for (let c = 0; c < 4; c++)
-        for (k = 0; k <= 5; k++) {
-            a = ((corners[c][2] + k / 5) * Math.PI) / 2;
-            pts.push([corners[c][0] + r * Math.cos(a), corners[c][1] + r * Math.sin(a)]);
-        }
+        for (let k = 0; k <= 5; k++, i++) pts.push([corners[c][0] + r * RCOS[i], corners[c][1] + r * RSIN[i]]);
     return pts;
 }
 function circle(cx, cy, rx, ry) {
     var pts = [];
-    for (let k = 0; k < 24; k++)
-        pts.push([cx + rx * Math.cos((k / 24) * 2 * Math.PI), cy + (ry || rx) * Math.sin((k / 24) * 2 * Math.PI)]);
+    for (let k = 0; k < 24; k++) pts.push([cx + rx * CCOS[k], cy + (ry || rx) * CSIN[k]]);
     return pts;
 }
 // An ellipse on screen: centre c, radius ra along the unit vector e, rb across it

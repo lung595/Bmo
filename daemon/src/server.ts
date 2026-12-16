@@ -81,8 +81,17 @@ export async function serve(): Promise<void> {
   const clients = new Set<Socket>();
   // the sockets of open chats (the Island, the window): the local AI keeps its model loaded while there is one
   const chats = new Set<Socket>();
+  // what each client reads (its hello's topics): one that named none gets every event
+  const reads = new WeakMap<Socket, Set<string>>();
+  // what was broadcast to a client before its welcome: it follows the welcome
+  const early = new Map<Socket, ServerEvent[]>();
   const broadcast = (ev: ServerEvent, except?: Socket) => {
-    for (const c of clients) if (c !== except) writeLine(c, ev);
+    for (const c of clients)
+      if (c !== except && (reads.get(c)?.has(ev.type) ?? true)) {
+        const q = early.get(c);
+        if (q) q.push(ev);
+        else writeLine(c, ev);
+      }
   };
   let idle: ReturnType<typeof setTimeout> | undefined;
   // Settings › General › Sleep after (0: never), as the chats say it
@@ -411,13 +420,26 @@ export async function serve(): Promise<void> {
     // Sands turned back on in DMS's settings: its folder stays as it was
     watchTurnedOn(guides, SANDS);
   }
+  // A client says first what it reads (hello: its topics, and how much history: all, the last exchange or none); one
+  // that says nothing within 100 ms, or something else first, gets everything
   function welcome(c: Socket): void {
     clients.add(c);
-    for (const ev of conversation.welcome()) writeLine(c, ev);
-    for (const ev of approvals.pending()) writeLine(c, ev);
-    writeLine(c, approvals.trust());
-    writeLine(c, dictionary.event());
+    early.set(c, []);
+    const greet = (hello?: Record<string, unknown>) => {
+      const q = early.get(c);
+      if (!q) return;
+      early.delete(c);
+      clearTimeout(wait);
+      const topics = Array.isArray(hello?.topics) ? new Set(hello.topics.filter((t) => typeof t === 'string')) : null;
+      if (topics) reads.set(c, topics);
+      const history = hello?.history === 'last' || hello?.history === 'none' ? hello.history : 'all';
+      const first = [...conversation.welcome(history), ...approvals.pending(), approvals.trust(), dictionary.event()];
+      for (const ev of [...first, ...q]) if (!topics || topics.has(ev.type)) writeLine(c, ev);
+    };
+    const wait = setTimeout(greet, 100);
     const gone = () => {
+      clearTimeout(wait);
+      early.delete(c);
       clients.delete(c);
       approvals.drop(c);
       dictation.drop(c);
@@ -426,7 +448,11 @@ export async function serve(): Promise<void> {
       if (!chats.size) dictation.cancel();
     };
     c.on('close', gone).on('error', gone);
-    readLines(c, (m) => dispatch(m, c));
+    readLines(c, (m) => {
+      if (m.type === 'hello') return greet(m);
+      greet();
+      dispatch(m, c);
+    });
   }
 
   function quit() {

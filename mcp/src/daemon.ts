@@ -15,12 +15,15 @@ export type Line = {
   close(): void;
 };
 
-export function dial(): Promise<Line | null> {
+// topics: the broadcasts the caller reads (none by default); the answers to its own asks always come
+export function dial(topics: string[] = []): Promise<Line | null> {
   return new Promise((res) => {
     const c = createConnection(socketPath());
     c.once('error', () => res(null));
     c.once('connect', () => {
       c.on('error', () => {});
+      // a tool's line: no history and no broadcast but what it reads
+      c.write(`${JSON.stringify({ type: 'hello', topics, history: 'none' })}\n`);
       const rl = createInterface({ input: c }).on('error', () => {});
       res({
         send: (o) => {

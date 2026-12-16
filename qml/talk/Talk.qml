@@ -384,6 +384,7 @@ Item {
         active: talk.mode !== "idle"
         sourceComponent: Client {
             chatOpen: true
+            historyWanted: "last"
             lang: talk.store?.voiceLang ?? "fr"
             chatLang: talk.store?.chatLang ?? "fr"
             voice: talk.store?.voice ?? "dictation"

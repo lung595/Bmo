@@ -312,8 +312,12 @@ Item {
             onRead: line => presence.heard(line)
         }
         onConnectedChanged: {
-            if (connected)
+            if (connected) {
+                // only the turns and the voice: no history, no config
+                write('{"type":"hello","history":"none","topics":["history","user","done","error","speaking","mouth"]}\n');
+                flush();
                 return retry.stop();
+            }
             presence.thinking = false;
             presence.speaking = false;
         }

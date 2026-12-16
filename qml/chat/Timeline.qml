@@ -42,6 +42,8 @@ Item {
     }
     // the room a new conversation leaves before its first step
     readonly property int conversationGap: 14
+    // the exchanges whose step already popped in (a step made again as it comes back on screen does not)
+    property var popped: ({})
     function gapBefore(i) {
         return Exchanges.startsConversation(client.exchanges, i) ? conversationGap : 0;
     }
@@ -78,121 +80,138 @@ Item {
                 id: cell
                 required property int index
                 readonly property int gap: bar.gapBefore(index)
-                width: gap + step.width
+                readonly property int d: Math.min(Math.abs(index - bar.client.selected), 5)
+                // only the steps on screen (and 200 px around it) are made: a long history keeps the rest as room
+                readonly property bool near: {
+                    const c = (bar.centers[index] ?? 0) + rail.x;
+                    return c > -200 && c < bar.width + 200;
+                }
+                width: gap + ((body.item as Item)?.implicitWidth ?? bar.stepWidth(d))
                 height: rail.height
-                // a new conversation: a short upright line in the gap
-                Rectangle {
-                    visible: cell.gap > 0
-                    x: (cell.gap - rail.spacing) / 2 - 1
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 2
-                    height: 14
-                    radius: 1
-                    color: M3E.color.outlineVariant
-                }
-                // the rail: a link from the step before, within a conversation
-                Rectangle {
-                    visible: cell.index > 0 && cell.gap === 0
-                    x: -rail.spacing
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: rail.spacing
-                    height: 2
-                    color: M3E.color.outlineVariant
-                }
-                Rectangle {
-                    id: step
-                    readonly property int index: cell.index
-                    readonly property int d: Math.min(Math.abs(index - bar.client.selected), 5)
-                    readonly property var topic: Exchanges.topicOf(bar.client.exchanges[index])
-                    readonly property real at: bar.client.exchanges[index]?.at ?? 0
-                    x: cell.gap
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: bar.stepWidth(d)
-                    height: [40, 32, 28, 24, 8][d] ?? 6
-                    // Material 3 buttons: the chosen one tonal, its neighbours text buttons, the far ones dots
-                    readonly property color content: d === 0 ? M3E.color.onSecondaryContainer : d < 4 ? M3E.color.primary : M3E.color.outline
-                    radius: height / 2
-                    color: d === 0 ? M3E.color.secondaryContainer : d < 4 ? "transparent" : M3E.color.outline
-                    opacity: d === 5 ? 0.5 : 1
-                    clip: true
-                    Behavior on width {
-                        NumberAnimation {
-                            duration: M3E.motion.defaultSpatial.duration
-                            easing.type: Easing.BezierSpline
-                            easing.bezierCurve: M3E.motion.defaultSpatial.curve
-                        }
-                    }
-                    Behavior on height {
-                        NumberAnimation {
-                            duration: M3E.motion.defaultSpatial.duration
-                            easing.type: Easing.BezierSpline
-                            easing.bezierCurve: M3E.motion.defaultSpatial.curve
-                        }
-                    }
-                    Behavior on color {
-                        ColorAnimation {
-                            duration: M3E.motion.defaultEffects.duration
-                            easing.type: Easing.BezierSpline
-                            easing.bezierCurve: M3E.motion.defaultEffects.curve
-                        }
-                    }
-                    // the state layer
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: parent.radius
-                        color: step.content
-                        opacity: stepMouse.pressed ? M3E.state.pressed : stepMouse.containsMouse ? M3E.state.hover : 0
-                    }
-                    // a new exchange pops in
-                    Component.onCompleted: {
-                        if (index >= bar.client.popFrom)
-                            pop.start();
-                    }
-                    NumberAnimation on scale {
-                        id: pop
-                        running: false
-                        from: 0
-                        to: 1
-                        duration: M3E.motion.fastSpatial.duration
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: M3E.motion.fastSpatial.curve
-                    }
-                    Row {
-                        anchors.centerIn: parent
-                        spacing: 8
-                        visible: step.d < 4
-                        DIcon {
+                Loader {
+                    id: body
+                    active: cell.near
+                    width: cell.width
+                    height: cell.height
+                    sourceComponent: Item {
+                        // the step's width, as it animates: the cell's
+                        implicitWidth: step.width
+                        // a new conversation: a short upright line in the gap
+                        Rectangle {
+                            visible: cell.gap > 0
+                            x: (cell.gap - rail.spacing) / 2 - 1
                             anchors.verticalCenter: parent.verticalCenter
-                            name: step.topic.icon
-                            size: step.d === 0 ? 20 : step.d === 3 ? 14 : 18
-                            filled: step.d === 0
-                            color: step.content
+                            width: 2
+                            height: 14
+                            radius: 1
+                            color: M3E.color.outlineVariant
                         }
-                        M3Text {
-                            role: step.d === 0 ? M3E.type.labelLarge : step.d === 1 ? M3E.type.labelMedium : M3E.type.labelSmall
+                        // the rail: a link from the step before, within a conversation
+                        Rectangle {
+                            visible: cell.index > 0 && cell.gap === 0
+                            x: -rail.spacing
                             anchors.verticalCenter: parent.verticalCenter
-                            visible: step.d < 3
-                            // the chosen one from another day says which
-                            text: (step.d === 0 && new Date(step.at).toDateString() !== new Date().toDateString() ? Qt.formatDateTime(new Date(step.at), "d MMM HH:mm") : Qt.formatTime(new Date(step.at), "HH:mm")) + (step.d === 0 ? "  ·  " + step.topic.label : "")
-                            width: Math.min(implicitWidth, step.width - 50)
-                            elide: Text.ElideRight
-                            color: step.content
+                            width: rail.spacing
+                            height: 2
+                            color: M3E.color.outlineVariant
                         }
-                    }
-                    MouseArea {
-                        id: stepMouse
-                        Accessible.role: Accessible.Button
-                        Accessible.name: step.topic.label + " " + Qt.formatTime(new Date(step.at), "HH:mm")
-                        anchors.fill: parent
-                        anchors.margins: -4
-                        hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: mouse => {
-                            if (mouse.button === Qt.RightButton)
-                                bar.menuAsked(step.at, step);
-                            else
-                                bar.client.selected = step.index;
+                        Rectangle {
+                            id: step
+                            readonly property int index: cell.index
+                            readonly property int d: Math.min(Math.abs(index - bar.client.selected), 5)
+                            readonly property string icon: Exchanges.topicOf(bar.client.exchanges[index]).icon
+                            readonly property string label: Exchanges.topicOf(bar.client.exchanges[index]).label
+                            readonly property real at: bar.client.exchanges[index]?.at ?? 0
+                            x: cell.gap
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: bar.stepWidth(d)
+                            height: [40, 32, 28, 24, 8][d] ?? 6
+                            // Material 3 buttons: the chosen one tonal, its neighbours text buttons, the far ones dots
+                            readonly property color content: d === 0 ? M3E.color.onSecondaryContainer : d < 4 ? M3E.color.primary : M3E.color.outline
+                            radius: height / 2
+                            color: d === 0 ? M3E.color.secondaryContainer : d < 4 ? "transparent" : M3E.color.outline
+                            opacity: d === 5 ? 0.5 : 1
+                            clip: true
+                            Behavior on width {
+                                NumberAnimation {
+                                    duration: M3E.motion.defaultSpatial.duration
+                                    easing.type: Easing.BezierSpline
+                                    easing.bezierCurve: M3E.motion.defaultSpatial.curve
+                                }
+                            }
+                            Behavior on height {
+                                NumberAnimation {
+                                    duration: M3E.motion.defaultSpatial.duration
+                                    easing.type: Easing.BezierSpline
+                                    easing.bezierCurve: M3E.motion.defaultSpatial.curve
+                                }
+                            }
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: M3E.motion.defaultEffects.duration
+                                    easing.type: Easing.BezierSpline
+                                    easing.bezierCurve: M3E.motion.defaultEffects.curve
+                                }
+                            }
+                            // the state layer
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: parent.radius
+                                color: step.content
+                                opacity: stepMouse.pressed ? M3E.state.pressed : stepMouse.containsMouse ? M3E.state.hover : 0
+                            }
+                            // a new exchange pops in
+                            Component.onCompleted: {
+                                if (index >= bar.client.popFrom)
+                                    pop.start();
+                            }
+                            NumberAnimation on scale {
+                                id: pop
+                                running: false
+                                from: 0
+                                to: 1
+                                duration: M3E.motion.fastSpatial.duration
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: M3E.motion.fastSpatial.curve
+                            }
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 8
+                                visible: step.d < 4
+                                DIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    name: step.icon
+                                    size: step.d === 0 ? 20 : step.d === 3 ? 14 : 18
+                                    filled: step.d === 0
+                                    color: step.content
+                                }
+                                M3Text {
+                                    role: step.d === 0 ? M3E.type.labelLarge : step.d === 1 ? M3E.type.labelMedium : M3E.type.labelSmall
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    visible: step.d < 3
+                                    // the chosen one from another day says which
+                                    text: (step.d === 0 && new Date(step.at).toDateString() !== new Date().toDateString() ? Qt.formatDateTime(new Date(step.at), "d MMM HH:mm") : Qt.formatTime(new Date(step.at), "HH:mm")) + (step.d === 0 ? "  ·  " + step.label : "")
+                                    width: Math.min(implicitWidth, step.width - 50)
+                                    elide: Text.ElideRight
+                                    color: step.content
+                                }
+                            }
+                            MouseArea {
+                                id: stepMouse
+                                Accessible.role: Accessible.Button
+                                Accessible.name: step.label + " " + Qt.formatTime(new Date(step.at), "HH:mm")
+                                anchors.fill: parent
+                                anchors.margins: -4
+                                hoverEnabled: true
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: mouse => {
+                                    if (mouse.button === Qt.RightButton)
+                                        bar.menuAsked(step.at, step);
+                                    else
+                                        bar.client.selected = step.index;
+                                }
+                            }
                         }
                     }
                 }

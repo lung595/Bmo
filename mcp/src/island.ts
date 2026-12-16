@@ -180,7 +180,7 @@ export async function withAccess(
 // A change made by a tool listens a moment for that, so Bmo learns the user overrode him. key 'brightness' also
 // hears 'brightness:<device>'.
 export async function change(key: string, act: () => Promise<Run>, ms = 800) {
-  const c = await dial();
+  const c = await dial(['override']);
   let kept: string | null = null;
   c?.on((m) => {
     if (m.type === 'override' && typeof m.key === 'string' && (m.key === key || m.key.startsWith(key + ':')))

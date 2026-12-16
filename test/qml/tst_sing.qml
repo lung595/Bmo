@@ -220,7 +220,9 @@ Item {
                 "type": "tool",
                 "name": "volume"
             });
-            compare(daemon.shown.reply, "Hello");
+            // the deltas grow liveReply; the exchange takes the words when the turn ends
+            compare(daemon.shownReply, "Hello");
+            compare(daemon.shown.reply, "");
             compare(daemon.shown.tools, ["volume"]);
             verify(sent("widget").some(m => m.name === "audio"));
             ev({
@@ -233,6 +235,8 @@ Item {
                 }
             });
             verify(!daemon.busy);
+            compare(daemon.shown.reply, "Hello");
+            compare(daemon.shownReply, "Hello");
             ev({
                 "type": "error",
                 "message": "down"

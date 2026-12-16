@@ -214,6 +214,20 @@ export class Conversation {
         brains: this.brains.snapshot(),
       }),
       deps.historyFile,
+      () => {
+        const q = this.history.findLast((m) => m.role === 'user');
+        return this.busy && q
+          ? {
+              q: q.at,
+              reply: {
+                text: this.reply,
+                at: this.now(),
+                cmds: this.approvals.cmds,
+                ...(this.answering ? { brain: this.answering } : {}),
+              },
+            }
+          : null;
+      },
     );
   }
 
@@ -223,11 +237,12 @@ export class Conversation {
   }
 
   // what a chat that (re)connects gets: everything, a reply still streaming included
-  welcome(): ServerEvent[] {
+  // history: how much a client asked for in its hello (the talk mode shows only the last exchange)
+  welcome(history: 'all' | 'last' | 'none' = 'all'): ServerEvent[] {
     return [
       {
         type: 'history',
-        messages: this.history,
+        messages: history === 'all' ? this.history : history === 'last' ? lastExchanges(this.history, 1) : [],
         busy: this.busy,
         reply: this.reply,
         cmds: this.busy ? this.approvals.cmds : [],
@@ -879,7 +894,8 @@ export class Conversation {
     this.speak(said, !this.block.inside);
     if (!shown) return;
     this.reply += shown;
-    this.persist();
+    // only the reply's own small file while it streams: the whole history at the turn's end
+    this.writer.persistReply();
     this.broadcast({ type: 'delta', text: shown });
     if (this.ownRizz) this.rizzOwn(this.block.shown, this.block.said, false);
   }

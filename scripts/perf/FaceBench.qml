@@ -26,6 +26,14 @@ Window {
             }
         },
         {
+            // the winter sweater (December to February) roughly doubles the drawing's calls
+            "name": "winter",
+            "setup": f => {
+                f.t = 0.5;
+                f.sweater = true;
+            }
+        },
+        {
             "name": "dance",
             "setup": f => {
                 f.t = 10;

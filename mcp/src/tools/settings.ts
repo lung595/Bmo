@@ -36,7 +36,7 @@ type Brain = Extract<ServerEvent, { type: 'config' }>;
 // The brain in use and the chat's model menu (the pinned models and the one in use), as the daemon tells a chat that
 // connects; null: no daemon
 async function brain(): Promise<Brain | null> {
-  const c = await dial();
+  const c = await dial(['config']);
   if (!c) return null;
   return new Promise((res) => {
     const done = (b: Brain | null) => {

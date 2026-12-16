@@ -1,7 +1,6 @@
 // From BMO's body to the canvas: the camera (an orthographic view, yaw and pitch, with the line boil), the
 // body's own frame (squash, roll, flip, lean, turn, then his place) and where the camera puts a pose on the sheet.
 import { D } from "./dimensions.mjs";
-import { hash3 } from "./geometry.mjs";
 
 // The camera: world (x right, y up, z toward the viewer) to canvas pixels
 function view(o) {
@@ -21,10 +20,16 @@ function view(o) {
             // boil: each point wobbles a little at each pose, the same for every shape that shares it. A point of
             // his body is named by its place on him: its place in the world changes at every frame while he
             // moves, and the lines would boil at the screen's rate instead of the drawings'
+            // (hash3's two numbers, worked out here: no array made for each point)
             var k = (o.boil || 0) * 2,
                 q = Array.isArray(key) ? key : v,
-                h = hash3(q[0], q[1], q[2], o.seed || 0);
-            return [o.ox + o.s * r[0] + k * (h[0] - 0.5), o.oy - o.s * r[1] + k * (h[1] - 0.5)];
+                s = o.seed || 0,
+                a = Math.sin(q[0] * 127.1 + q[1] * 311.7 + q[2] * 74.7 + s * 19.3) * 43758.5453,
+                b = Math.sin(q[0] * 269.5 + q[1] * 183.3 + q[2] * 246.1 + s * 7.9) * 43758.5453;
+            return [
+                o.ox + o.s * r[0] + k * (a - Math.floor(a) - 0.5),
+                o.oy - o.s * r[1] + k * (b - Math.floor(b) - 0.5),
+            ];
         },
         depth: function (v) {
             return rv(v)[2];

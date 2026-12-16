@@ -220,7 +220,7 @@ Rectangle {
                 objectName: "replyBody"
                 width: parent.width
                 visible: !screen.live && !screen.ask
-                reply: screen.client.shown ? (screen.client.shown.reply || "") : "Write to me below, or hold Space and talk."
+                reply: screen.client.shown ? screen.client.shownReply : "Write to me below, or hold Space and talk."
                 streaming: screen.streaming
                 fontFamily: screen.fontFamily
                 onCopyRequested: code => screen.copy(code)

@@ -17,6 +17,12 @@ export function tryConnect(): Promise<Socket | null> {
 
 // Starts the daemon detached when needed, so it outlives this command and DMS
 export async function connect(): Promise<Socket> {
+  const c = await reach();
+  // the terminal reads everything: saying so spares it the wait for a client that says nothing
+  writeLine(c, { type: 'hello' });
+  return c;
+}
+async function reach(): Promise<Socket> {
   let c = await tryConnect();
   if (c) return c;
   await mkdir(dirname(LOG_FILE), { recursive: true });
