@@ -4,9 +4,10 @@
 // faster than it reads BMO's (its attention's cost grows with the prompt). It takes 3 s on an RTX 5080, 18 s (Qwen 3.5
 // 4B) to 46 s (Gemma 4 12B) on the Arc B390. Kept per model and engine build in bench.json; the page shows it in place of the
 // estimate. Never while a reply streams (local.ts waits), and llama-server is stopped first: one model in memory.
-import { execFile } from 'node:child_process';
+
 import { readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { exec } from '../../../shared/exec.ts';
 import type { Speed } from './picks.ts';
 
 // BMO's prompt and tools, as the brain sends them to a local model
@@ -36,23 +37,18 @@ export async function weightsOf(folder: string): Promise<string | null> {
   return names[0] ? join(folder, names[0]) : null;
 }
 
-export function bench(engineDir: string, weights: string, signal?: AbortSignal): Promise<Speed> {
+export async function bench(engineDir: string, weights: string, signal?: AbortSignal): Promise<Speed> {
   const args = ['-m', weights, '-p', String(PROMPT_TOKENS), '-n', '32', '-r', '1', '-o', 'json'];
-  return new Promise((done, fail) =>
-    execFile(
-      join(engineDir, 'llama-bench'),
-      args,
-      { cwd: engineDir, timeout: 180000, maxBuffer: 4 * 2 ** 20, signal },
-      (e, out) => {
-        const s = e ? null : parseBench(String(out));
-        if (s) done(s);
-        else
-          fail(
-            new Error(e ? `llama-bench failed: ${e.message.split('\n')[0].slice(0, 160)}` : 'llama-bench said nothing'),
-          );
-      },
-    ),
-  );
+  const { error: e, out } = await exec(join(engineDir, 'llama-bench'), args, {
+    cwd: engineDir,
+    timeout: 180000,
+    maxBuffer: 4 * 2 ** 20,
+    signal,
+  });
+  const s = e ? null : parseBench(out);
+  if (!s)
+    throw new Error(e ? `llama-bench failed: ${e.message.split('\n')[0].slice(0, 160)}` : 'llama-bench said nothing');
+  return s;
 }
 
 export async function readMeasured(file: string): Promise<Record<string, Measured>> {

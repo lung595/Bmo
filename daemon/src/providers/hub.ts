@@ -1,7 +1,7 @@
 // The brains and everything around them, in one place for the conversation and the settings: which brain is in
 // use, a brain per provider (made when first needed, resumed from the history), their keys and URLs, their
 // models (lists, prices, tools, pictures), the pins and the failover chain.
-import { execFile } from 'node:child_process';
+import { exec } from '../../../shared/exec.ts';
 import {
   type Failover,
   type ModelInfo,
@@ -13,9 +13,9 @@ import {
 } from '../../../shared/protocol.ts';
 import { Keys, maskKey } from '../keys.ts';
 import { LocalAI } from '../local/local.ts';
-import { AiSdkBrain } from './ai-sdk.ts';
 import { Catalog } from './catalog.ts';
 import { ClaudeCliBrain, type ClaudeSaved } from './claude-cli.ts';
+import { LazyAiBrain } from './lazy-ai.ts';
 import { ModelsDev, type Price } from './models-dev.ts';
 import { PcTools } from './pc-tools.ts';
 import { PROVIDER_DEFS } from './registry.ts';
@@ -89,7 +89,7 @@ export class Brains {
       b =
         p === 'claude'
           ? new ClaudeCliBrain((saved ?? null) as Partial<ClaudeSaved> | null)
-          : new AiSdkBrain(
+          : new LazyAiBrain(
               PROVIDER_DEFS[p],
               {
                 endpoint: async () =>
@@ -314,15 +314,11 @@ export class Brains {
 }
 
 // a claude that hangs (an update prompt, a broken install) fails after 10 s instead of keeping Test waiting
-const claudeVersion = () =>
-  new Promise<{ ok: boolean; message: string }>((done) =>
-    execFile('claude', ['--version'], { timeout: 10000 }, (e, out) =>
-      done(
-        !e
-          ? { ok: true, message: `The claude command answers (${out.trim().split('\n')[0]}).` }
-          : e.code === 'ENOENT'
-            ? { ok: false, message: 'The claude command is not installed or not on PATH.' }
-            : { ok: false, message: `The claude command failed (${e.code ?? 'timeout'}).` },
-      ),
-    ),
-  );
+const claudeVersion = async (): Promise<{ ok: boolean; message: string }> => {
+  const { error: e, out } = await exec('claude', ['--version'], { timeout: 10000 });
+  return !e
+    ? { ok: true, message: `The claude command answers (${out.trim().split('\n')[0]}).` }
+    : e.code === 'ENOENT'
+      ? { ok: false, message: 'The claude command is not installed or not on PATH.' }
+      : { ok: false, message: `The claude command failed (${e.code ?? 'timeout'}).` };
+};

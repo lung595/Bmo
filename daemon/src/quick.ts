@@ -4,9 +4,10 @@
 // else, or a value that cannot be found (no app by that name, two headsets), goes to the model. When something is
 // missing (which network, a gateway for a fixed address), BMO asks one short question and the model takes the
 // answer. On the brain bench such an order took 2.4 s and ~33k tokens through a model; here ~0.1 s and none.
-import { execFile } from 'node:child_process';
+
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { exec } from '../../shared/exec.ts';
 import { failureOf, type Guides, isTimer, readGuides, type TargetGuide } from '../../shared/guides.ts';
 import type { Lang, Move, Widget } from '../../shared/protocol.ts';
 import { savePrivate } from '../../shared/trust.ts';
@@ -952,14 +953,11 @@ export const direct: Call = async (tool, a) => {
       ? ['dms', 'ipc', 'call', String(a.target), String(a.function), ...((a.args as unknown[]) ?? []).map(String)]
       : String(a.command).split(' ');
   if (tool === 'run_shell' && argv[0] !== 'systemctl') return { ok: false, text: 'Not run: only systemctl here.' };
-  const r = await new Promise<{ code: number; out: string }>((done) =>
-    execFile(argv[0], argv.slice(1), { timeout: 15000 }, (e, so, se) =>
-      done({ code: e ? (typeof e.code === 'number' ? e.code : 1) : 0, out: `${so}${se}`.trim() }),
-    ),
-  );
-  if (tool === 'run_shell') return { ok: r.code === 0, text: r.out };
-  const failed = failureOf(guidesNow()?.targets[String(a.target)] ?? null, String(a.function), r.out, r.code);
-  return failed ? { ok: false, text: `FAILED: ${failed}` } : { ok: true, text: r.out };
+  const r = await exec(argv[0], argv.slice(1), { timeout: 15000 });
+  const out = `${r.out}${r.err}`.trim();
+  if (tool === 'run_shell') return { ok: r.code === 0, text: out };
+  const failed = failureOf(guidesNow()?.targets[String(a.target)] ?? null, String(a.function), out, r.code);
+  return failed ? { ok: false, text: `FAILED: ${failed}` } : { ok: true, text: out };
 };
 
 // No timer plugin (or it is off, or DMS is down): a systemd timer of the user's sends a notification at the end.

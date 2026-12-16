@@ -1,8 +1,7 @@
 // BMO's hands for the AI SDK brains: the same bmo-pc MCP server claude runs, started by the daemon over stdio
 // once and kept while it runs. Its risky tools ask through the daemon's socket, so the approvals are the same.
 import { randomUUID } from 'node:crypto';
-import { createMCPClient, type MCPClient } from '@ai-sdk/mcp';
-import { StdioMCPTransport } from '@ai-sdk/mcp/mcp-stdio';
+import type { MCPClient } from '@ai-sdk/mcp';
 import type { ToolSet } from 'ai';
 import { MCP_SERVER } from '../config.ts';
 
@@ -19,6 +18,11 @@ export class PcTools {
   tools(): Promise<ToolSet> {
     this.listed ??= (async () => {
       if (!this.client) {
+        // the MCP client is loaded at the first call: a daemon that never needs bmo-pc never loads it
+        const [{ createMCPClient }, { StdioMCPTransport }] = await Promise.all([
+          import('@ai-sdk/mcp'),
+          import('@ai-sdk/mcp/mcp-stdio'),
+        ]);
         const transport = new StdioMCPTransport({
           command: process.execPath,
           args: [this.server],

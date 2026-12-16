@@ -100,7 +100,9 @@ Item {
     property real talkAt: 0
     readonly property real talkHold: !stepped ? 0 : pixel ? 0.125 : 1 / 12
     readonly property var lips: mouthTracks.length ? Lipsync.mouthAt(mouthTracks, talkAt, talkHold) : null
-    onLipsChanged: paint(litFace)
+    // a new object every frame, the same shape for most of them: painted again only when the shape changes
+    readonly property string lipsKey: lips ? JSON.stringify(lips) : ""
+    onLipsKeyChanged: paint(litFace)
     // a sentence's mouth, as the daemon sends it: when its sound starts (ms since the epoch), its shapes, its mood
     function speak(at, shapes, len, mood) {
         talkAt = Date.now() / 1000;

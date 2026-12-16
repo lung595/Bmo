@@ -1,0 +1,142 @@
+{
+ "at": "2026-12-16T18:36:38.645Z",
+ "hidden": {
+  "quickshell": {
+   "cpuPct": 2.5,
+   "switchesPerS": 61,
+   "rssMb": 484,
+   "pids": [
+    283127
+   ]
+  },
+  "daemon": {
+   "cpuPct": 0,
+   "switchesPerS": 1,
+   "rssMb": 113,
+   "pids": [
+    284081
+   ]
+  },
+  "bmo-pc": {
+   "cpuPct": 0,
+   "switchesPerS": 0,
+   "rssMb": 0,
+   "pids": []
+  },
+  "workers": {
+   "cpuPct": 0,
+   "switchesPerS": 0,
+   "rssMb": 0,
+   "pids": []
+  }
+ },
+ "islandRest": {
+  "quickshell": {
+   "cpuPct": 45.3,
+   "switchesPerS": 662,
+   "rssMb": 577,
+   "pids": [
+    283127
+   ]
+  },
+  "daemon": {
+   "cpuPct": 0,
+   "switchesPerS": 0,
+   "rssMb": 135,
+   "pids": [
+    284081
+   ]
+  },
+  "bmo-pc": {
+   "cpuPct": 0.1,
+   "switchesPerS": 3,
+   "rssMb": 221,
+   "pids": [
+    284923,
+    284950
+   ]
+  },
+  "workers": {
+   "cpuPct": 0.2,
+   "switchesPerS": 24,
+   "rssMb": 458,
+   "pids": [
+    284887,
+    284895
+   ]
+  }
+ },
+ "musicSeen": "{\"active\":true,\"player\":\"mpv\",\"kind\":\"music\",\"why\":\"audio file\",\"key\":\"perf-beat.flac\",\"playing\":true,\"dancing\":true,\"watching\":false,\"tempo\":{\"key\":\"perf-beat.flac\",\"bpm\":110,\"offset\":0,\"energy\":0.5,\"guess\":true},\"hearing\":\"\",\"pos\":7.766,\"faceBeat\":14.225423857333443,\"playerBeat\":14.237666666666666}",
+ "dance": {
+  "quickshell": {
+   "cpuPct": 48,
+   "switchesPerS": 701,
+   "rssMb": 587,
+   "pids": [
+    283127
+   ]
+  },
+  "daemon": {
+   "cpuPct": 0,
+   "switchesPerS": 0,
+   "rssMb": 136,
+   "pids": [
+    284081
+   ]
+  },
+  "bmo-pc": {
+   "cpuPct": 0,
+   "switchesPerS": 0,
+   "rssMb": 221,
+   "pids": [
+    284923,
+    284950
+   ]
+  },
+  "workers": {
+   "cpuPct": 0.1,
+   "switchesPerS": 19,
+   "rssMb": 456,
+   "pids": [
+    284887,
+    284895
+   ]
+  }
+ },
+ "streaming": {
+  "quickshell": {
+   "cpuPct": 63.3,
+   "switchesPerS": 1201,
+   "rssMb": 593,
+   "pids": [
+    283127
+   ]
+  },
+  "daemon": {
+   "cpuPct": 1.3,
+   "switchesPerS": 64,
+   "rssMb": 144,
+   "pids": [
+    284081
+   ]
+  },
+  "bmo-pc": {
+   "cpuPct": 0.1,
+   "switchesPerS": 2,
+   "rssMb": 222,
+   "pids": [
+    284923,
+    285492
+   ]
+  },
+  "workers": {
+   "cpuPct": 1.5,
+   "switchesPerS": 93,
+   "rssMb": 474,
+   "pids": [
+    284887,
+    285480
+   ]
+  }
+ }
+}

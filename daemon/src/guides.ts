@@ -12,6 +12,7 @@ import { mkdir, readdir, readFile, realpath, rename, stat, writeFile } from 'nod
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { maskSecrets } from '../../mcp/src/safety/mask.ts';
+import { exec } from '../../shared/exec.ts';
 import {
   argsOf,
   bareGuide,
@@ -33,8 +34,10 @@ export type Summarise = (prompt: string) => Promise<string | null>;
 
 // A command's output, '' when it fails or is missing (tests give a fake)
 export type Run = (cmd: string, args: string[]) => Promise<string>;
-export const run: Run = (cmd, args) =>
-  new Promise((done) => execFile(cmd, args, { timeout: 5000, maxBuffer: 4 << 20 }, (e, out) => done(e ? '' : out)));
+export const run: Run = async (cmd, args) => {
+  const r = await exec(cmd, args, { timeout: 5000, maxBuffer: 4 << 20 });
+  return r.error ? '' : r.out;
+};
 
 export const pluginsDir = (): string => join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'dms/plugins');
 // DMS's plugin settings: each plugin's enabled flag, as Settings › Plugins and `plugins enable` write it

@@ -232,6 +232,8 @@ Item {
         id: art
         visible: false
         asynchronous: true
+        // decoded no larger than his screen needs (a cover can be 3000 px a side: 36 MB as pixels)
+        sourceSize.width: 512
         source: music.artUrl
         onSourceChanged: {
             music.artInfo = null;

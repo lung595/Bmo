@@ -3,10 +3,11 @@
 // against the sha256 GitHub publishes, its paths read before tar unpacks it, then asked which devices it sees. A build
 // that sees no GPU (a driver too old, a library missing) is dropped for the next backend, down to the CPU. Nothing
 // downloaded is run but llama-server itself.
-import { execFile } from 'node:child_process';
+
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { arch } from 'node:os';
 import { join } from 'node:path';
+import { exec } from '../../../shared/exec.ts';
 import { download, type Progress } from './download.ts';
 import { type Backend, type Hardware, pickBackends } from './hardware.ts';
 
@@ -63,12 +64,10 @@ export async function latestBuild(): Promise<{ tag: string; version: string; ass
   return { tag, version: String(stable.tag_name), assets: Array.isArray(rel.assets) ? rel.assets : [] };
 }
 
-function run(cmd: string, args: string[], cwd?: string): Promise<string> {
-  return new Promise((done, fail) =>
-    execFile(cmd, args, { cwd, timeout: 60000, maxBuffer: 16 * 2 ** 20 }, (e, out, err) =>
-      e ? fail(Object.assign(e, { stderr: String(err) })) : done(`${out}${err}`),
-    ),
-  );
+async function run(cmd: string, args: string[], cwd?: string): Promise<string> {
+  const r = await exec(cmd, args, { cwd, timeout: 60000, maxBuffer: 16 * 2 ** 20 });
+  if (r.error) throw Object.assign(r.error, { stderr: r.err });
+  return `${r.out}${r.err}`;
 }
 
 // tar's own listing first: a path that is absolute or climbs out, or a link that points out, refuses the archive

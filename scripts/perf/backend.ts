@@ -31,10 +31,10 @@ const stopDaemon = async () => {
 const rssMb = async (pid: number) => Math.round(((await sampleProc(pid))?.rssKb ?? 0) / 1024);
 
 // from spawn to the socket answering, then its memory once settled
-async function daemonStart() {
+export async function daemonStart(root = ROOT) {
   await stopDaemon();
   const t0 = performance.now();
-  const d = spawn('node', [join(ROOT, 'daemon/src/main.ts'), '--serve'], { env, stdio: 'ignore' });
+  const d = spawn('node', [join(root, 'daemon/src/main.ts'), '--serve'], { env, stdio: 'ignore' });
   while (!(await canConnect())) await sleep(5);
   const ms = performance.now() - t0;
   await sleep(3000);
@@ -45,9 +45,9 @@ async function daemonStart() {
 }
 
 // bmo-pc over stdio: from spawn to its answer to initialize, then its memory after tools/list
-async function mcpStart() {
+export async function mcpStart(root = ROOT) {
   const t0 = performance.now();
-  const p = spawn('node', [join(ROOT, 'mcp/src/main.ts')], { env, stdio: ['pipe', 'pipe', 'ignore'] });
+  const p = spawn('node', [join(root, 'mcp/src/main.ts')], { env, stdio: ['pipe', 'pipe', 'ignore'] });
   let buf = '';
   const answered = (id: number) =>
     new Promise<void>((r) =>
@@ -73,15 +73,19 @@ async function mcpStart() {
   return { ms: Math.round(ms), rssMb: rss };
 }
 
-// toggle until the sheet's face has painted
+// toggle until the sheet's face has painted; and until the daemon's socket answers (the chat starts it when cold)
 async function islandOpen() {
   ipc('hide');
   await sleep(1500);
   const t0 = performance.now();
   ipc('toggle');
+  const socket = (async () => {
+    while (!(await canConnect())) await sleep(5);
+    return Math.round(performance.now() - t0);
+  })();
   while (!/^\d/.test(ipc('paintMs'))) await sleep(10);
-  const ms = performance.now() - t0;
-  return Math.round(ms);
+  const ms = Math.round(performance.now() - t0);
+  return { ms, socketMs: await socket };
 }
 
 // a question from the terminal: ms to the first byte of the reply, and to its end
@@ -130,8 +134,9 @@ if (import.meta.main) {
     const pcs = await pidsOf(/^bmo-pc\t/);
     const daemons = await pidsOf(/^bmo\t/);
     out.island = {
-      coldMs: stats(cold),
-      warmMs: stats(warm),
+      coldMs: stats(cold.map((c) => c.ms)),
+      warmMs: stats(warm.map((c) => c.ms)),
+      coldSocketMs: stats(cold.map((c) => c.socketMs)),
       bmoPcWhileOpen: pcs.length,
       bmoPcRssMb: await Promise.all(pcs.map(rssMb)),
       daemonRssMb: await Promise.all(daemons.map(rssMb)),

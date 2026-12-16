@@ -1,8 +1,5 @@
-// The providers BMO knows: their names, what they need (a key, a URL), and the AI SDK model for each one.
-import { createAnthropic } from '@ai-sdk/anthropic';
-import { createOpenAI } from '@ai-sdk/openai';
-import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
-import type { LanguageModel } from 'ai';
+// The providers BMO knows: their names and what they need (a key, a URL); their AI SDK models are in ai-sdk.ts,
+// which only an AI SDK brain loads.
 import { PROVIDERS, type ProviderId } from '../../../shared/protocol.ts';
 
 export type ProviderDef = {
@@ -49,20 +46,3 @@ export const isProvider = (p: unknown): p is ProviderId => PROVIDERS.includes(p 
 
 // "OpenAI · gpt-5", for a reply that says who answered
 export const label = (p: ProviderId, model: string): string => `${PROVIDER_DEFS[p].name} · ${model}`;
-
-// The chat-completions endpoint for OpenAI too: every GPT chat model has it, and it is the format every
-// local server speaks
-export function languageModel(p: ProviderId, model: string, key: string, url: string): LanguageModel {
-  const baseURL = url.replace(/\/+$/, '');
-  if (p === 'anthropic') return createAnthropic({ apiKey: key, baseURL })(model);
-  if (p === 'openai') return createOpenAI({ apiKey: key, baseURL }).chat(model);
-  return createOpenAICompatible({
-    name: p,
-    baseURL,
-    includeUsage: true,
-    ...(key ? { apiKey: key } : {}),
-    ...(p === 'openrouter'
-      ? { headers: { 'HTTP-Referer': 'https://github.com/lung595/heyBMO', 'X-Title': 'heyBMO' } }
-      : {}),
-  })(model);
-}

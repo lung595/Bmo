@@ -50,6 +50,9 @@ FocusScope {
     property alias selectedAt: daemon.selectedAt
     // BMO shows (the Island open, or his window): the music is looked at only then
     property bool shown: false
+    // someone can see him: not with the screen locked or off, nor under a fullscreen app on the Island's screen (the
+    // Island is in the top layer, which a fullscreen window covers); his face stops until then
+    readonly property bool seen: !SessionService.locked && !IdleService.isShellLocked && !IdleService.monitorsOff && (chat.windowed || !CompositorService.fullscreenToplevelOnScreen(Screen.name))
     // Settings › Dance to music, and Dance while thinking ("off", "busy": the dance on the spot, "new": the
     // music's dance at a fixed tempo)
     property bool danceMusic: true
@@ -386,6 +389,7 @@ FocusScope {
             // his voice moves his mouth when he speaks; the words arriving do otherwise
             talking: talkHold.running && !daemon.speaking
             listening: daemon.listening
+            seen: chat.seen
             sweater: chat.wardrobe?.wear ?? false
             onSaid: text => daemon.speakLine(text)
             tv: music.watching

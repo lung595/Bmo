@@ -197,6 +197,10 @@ export async function transcribe(pcm: Buffer, lang: string, prompt = ''): Promis
       (LANGS as readonly string[]).includes(lang) ? lang : 'fr',
       '-nt',
       '-np',
+      // greedy: as accurate on short dictations as the default beam of 5, and quicker (flash attention is whisper's
+      // default already)
+      '-bs',
+      '1',
     ];
     if (existsSync(VAD)) args.push('--vad', '-vm', VAD);
     if (prompt) args.push('--prompt', prompt);

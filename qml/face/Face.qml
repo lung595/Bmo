@@ -58,6 +58,9 @@ Item {
     property var thinkS: Realism.attendInit()
     // false freezes the clocks (previews and video frames set t or sceneT themselves)
     property bool playing: true
+    // someone can see him: false pauses his clocks and his drawing (the screen locked or off, a fullscreen app over
+    // the Island), as playing false does, without the tests' frozen clock
+    property bool seen: true
     // Milliseconds the last paint took
     property real paintMs: 0
     // Seconds the scene lasts, when sceneFinished fires: the smooth swap, or the comic one, longer by the
@@ -858,7 +861,7 @@ Item {
 
     // The clocks run on the time that really passed, at the screen's rate
     FrameAnimation {
-        running: face.visible && face.playing
+        running: face.visible && face.playing && face.seen
         onTriggered: face.frame(Math.min(0.1, frameTime))
     }
 

@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../link"
 
 // The settings page's own line to the daemon (shared/protocol.ts): the brains' settings and the approvals as
 // the daemon has them, and what the page changes there. A key typed here goes straight to the daemon, which keeps it in the keyring;
@@ -278,9 +279,6 @@ Item {
             });
     }
 
-    readonly property string daemonDir: Qt.resolvedUrl("../../daemon/src").toString().replace(/^file:\/\//, "").replace(/\?.*$/, "")
-    property bool startTried: false
-
     Socket {
         id: socket
         path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/heybmo.sock"
@@ -290,9 +288,9 @@ Item {
         }
         onConnectedChanged: {
             if (connected) {
+                Daemon.answered();
                 retry.stop();
                 retry.tries = 0;
-                link.startTried = false;
                 // what niri has for BMO is read when a page connects, not sent to every chat
                 link.shortcutDo({
                     "action": "get"
@@ -303,7 +301,11 @@ Item {
                 retry.start();
             }
         }
-        onError: retry.start()
+        // nothing answers: the daemon is started at once, for every link of the plugin, then tried again
+        onError: {
+            Daemon.start();
+            retry.start();
+        }
     }
     Timer {
         id: retry
@@ -315,10 +317,7 @@ Item {
                 stop();
                 return;
             }
-            if (!link.startTried) {
-                link.startTried = true;
-                Quickshell.execDetached(["node", link.daemonDir + "/main.ts", "--start"]);
-            }
+            Daemon.start();
             socket.connected = false;
             socket.connected = true;
         }

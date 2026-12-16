@@ -386,7 +386,8 @@ FocusScope {
                         width: parent.width - 24
                         height: parent.height - 8
                         clip: true
-                        model: sheet.cmds
+                        // by count: a new list of the same commands keeps their rows instead of making them again
+                        model: sheet.cmds.length
                         onCountChanged: positionViewAtEnd()
                         delegate: CommandRow {
                             required property int index

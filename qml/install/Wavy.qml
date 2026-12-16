@@ -21,7 +21,8 @@ Canvas {
         to: 1
         duration: 1400
         loops: Animation.Infinite
-        running: bar.visible
+        // only a wavy piece running across (how far is unknown) moves: a known share is drawn once
+        running: bar.visible && bar.pct < 0
     }
 
     onPaint: {

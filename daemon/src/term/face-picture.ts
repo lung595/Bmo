@@ -1,8 +1,13 @@
 // The stacked layout's small face as a picture, for a terminal with the kitty graphics protocol: his screen as the
 // Island's face draws it (its colours, the round eyes, the smile), sharp at any cell size, one per state of the
-// half-block faces (art.ts). Drawn here with signed distances and anti-aliased edges: no Qt, no cache, about 10 ms
-// a face, each made once and kept.
+// half-block faces (art.ts). Drawn here with signed distances and anti-aliased edges, no Qt: about 110 ms a face,
+// so each is kept on disk (in a folder named after this file's own text, a new drawing draws them again) and drawn
+// ahead by bmo --frames.
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { encodePng } from '../../../shared/png.ts';
+import { CACHE_DIR } from '../config.ts';
 
 // 16 x 10 units (the half-block face's pixels), 40 px a unit: 640 x 400, 16 x 5 cells of 10 x 20 px
 const UNIT = 40;
@@ -122,11 +127,39 @@ function layers(face: string): Layer[] {
 }
 
 const made = new Map<string, Buffer>();
-// The face's PNG (FACE_PICTURE's size), made once
+let dir: string | null = null;
+const pictures = () =>
+  (dir ??= join(
+    CACHE_DIR,
+    'term-pictures',
+    `${createHash('sha256')
+      .update(readFileSync(import.meta.filename))
+      .digest('hex')
+      .slice(0, 12)}`,
+  ));
+// The face's PNG (FACE_PICTURE's size): from memory, else from disk, else drawn and kept on both
 export function facePicture(face: string): Buffer {
   const key = face in FEATURES ? face : 'idle';
   const hit = made.get(key);
   if (hit) return hit;
+  const file = join(pictures(), `${key}.png`);
+  try {
+    const kept = readFileSync(file);
+    made.set(key, kept);
+    return kept;
+  } catch {}
+  const png = draw(key);
+  made.set(key, png);
+  try {
+    mkdirSync(pictures(), { recursive: true });
+    writeFileSync(file, png);
+  } catch {
+    // shortcut: an older drawing's folder is never deleted (70 kB each), clean term-pictures/ if it ever grows
+  }
+  return png;
+}
+
+function draw(key: string): Buffer {
   const { w, h } = FACE_PICTURE;
   const data = new Uint8Array(w * h * 4);
   const all = layers(key);
@@ -148,7 +181,5 @@ export function facePicture(face: string): Buffer {
       }
       data.set([r, g, b, a * 255], (py * w + px) * 4);
     }
-  const png = encodePng({ width: w, height: h, data });
-  made.set(key, png);
-  return png;
+  return encodePng({ width: w, height: h, data });
 }
