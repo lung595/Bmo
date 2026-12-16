@@ -4,13 +4,11 @@
 // (setModel) and the daemon's providers.json (a set message); and his shortcut's keys in niri (shared/shortcut.ts: a
 // combo niri has is refused, the apps' ones are said on the card, niri validate checks the file). A card asks the user
 // before each change. The keys, the permissions and the history are not among them.
-import { createConnection } from 'node:net';
-import { createInterface } from 'node:readline';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { ProviderId, ServerEvent } from '../../../shared/protocol.ts';
 import { check, DEFAULT_COMBO, niri, setCombo, state as shortcutState } from '../../../shared/shortcut.ts';
-import { socketPath } from '../../../shared/socket.ts';
+import { dial } from '../daemon.ts';
 import { confirm, tell } from '../island.ts';
 import { refusal, run, text } from '../run.ts';
 
@@ -37,24 +35,19 @@ type Brain = Extract<ServerEvent, { type: 'config' }>;
 
 // The brain in use and the chat's model menu (the pinned models and the one in use), as the daemon tells a chat that
 // connects; null: no daemon
-function brain(): Promise<Brain | null> {
+async function brain(): Promise<Brain | null> {
+  const c = await dial();
+  if (!c) return null;
   return new Promise((res) => {
-    const c = createConnection(socketPath());
     const done = (b: Brain | null) => {
       clearTimeout(t);
-      c.destroy();
+      c.close();
       res(b);
     };
     const t = setTimeout(() => done(null), 3000);
-    c.once('error', () => done(null));
-    createInterface({ input: c })
-      .on('error', () => {})
-      .on('line', (l) => {
-        try {
-          const m = JSON.parse(l);
-          if (m?.type === 'config') done(m);
-        } catch {}
-      });
+    c.on((m) => {
+      if (m.type === 'config') done(m);
+    });
   });
 }
 // The model as one more setting: provider/model, its choices the menu's

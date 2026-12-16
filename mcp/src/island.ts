@@ -3,15 +3,11 @@
 // AI called it: a card in the Island through the daemon, or a desktop notification with Allow and Deny when
 // the daemon does not run. No answer in 2 minutes (or the daemon going away) is null, not a no: nobody saw it.
 import { randomBytes } from 'node:crypto';
-import { createConnection } from 'node:net';
-import { createInterface } from 'node:readline';
 import type { ClientMessage } from '../../shared/protocol.ts';
-import { socketPath } from '../../shared/socket.ts';
 import { type Category, loadTrust } from '../../shared/trust.ts';
+import { dial } from './daemon.ts';
 import { ok, type Run, refusal, run, text } from './run.ts';
 import { maskSecrets } from './safety/mask.ts';
-
-const SOCK = socketPath();
 
 // One talk with the Island for a tool call: ask (the card shows the command, why, admin or not, and the kind it
 // may always allow), or say it runs without a card; then stream what it prints; the Island's Stop comes back here.
@@ -27,74 +23,57 @@ export type Island = {
   onStop(f: () => void): void;
   close(): void;
 };
-export function openIsland(
+export async function openIsland(
   card: { title: string; detail: string; why?: string; admin?: boolean; kind?: string; rule?: string },
   ms = 120000,
 ): Promise<Island | null> {
-  return new Promise((res) => {
-    const id = randomBytes(6).toString('hex');
-    const c = createConnection(SOCK);
-    let answer: ((yes: boolean | null) => void) | null = null,
-      stop = () => {};
-    const say = (o: object) => {
-      if (!c.destroyed) c.write(JSON.stringify({ ...o, id }) + '\n');
-    };
-    c.once('error', () => {
-      res(null);
-      answer?.(null);
-    });
-    c.once('close', () => answer?.(null)); // the daemon went away: nobody answered
-    createInterface({ input: c })
-      .on('error', () => {})
-      .on('line', (l) => {
-        let m: { type?: string; id?: string; yes?: boolean };
-        try {
-          m = JSON.parse(l);
-        } catch {
-          return;
-        }
-        if (m?.id !== id) return;
-        if (m.type === 'answer') {
-          const a = answer;
-          answer = null;
-          a?.(m.yes === true);
-        } else if (m.type === 'stop') stop();
-      });
-    // a command too long for the card keeps its start and its end, and says it was cut
-    const d = card.detail;
-    const shown = {
-      title: card.title,
-      detail: d.length > 4000 ? `${d.slice(0, 2000)}\n…\n${d.slice(-2000)}` : d,
-      why: card.why ?? '',
-      kind: card.kind ?? '',
-    };
-    c.once('connect', () =>
-      res({
-        ask: () =>
-          new Promise((r) => {
-            const t = setTimeout(() => {
-              answer = null;
-              r(null);
-            }, ms);
-            answer = (y) => {
-              clearTimeout(t);
-              r(y);
-            };
-            say({ type: 'ask', ...shown, admin: !!card.admin, rule: card.rule ?? '' });
-          }),
-        run: () => say({ type: 'run', ...shown }),
-        out: (t) => say({ type: 'out', text: t }),
-        done: (code, failed) => {
-          say({ type: 'ran', code, ...(failed ? { failed: maskSecrets(failed) } : {}) });
-          c.end();
-        },
-        onStop: (f) => {
-          stop = f;
-        },
-        close: () => c.end(),
-      }),
-    );
+  const c = await dial();
+  if (!c) return null;
+  const id = randomBytes(6).toString('hex');
+  let answer: ((yes: boolean | null) => void) | null = null,
+    stop = () => {};
+  const say = (o: object) => c.send({ ...o, id });
+  c.onClose(() => answer?.(null)); // the daemon went away: nobody answered
+  c.on((m: { type?: string; id?: string; yes?: boolean }) => {
+    if (m.id !== id) return;
+    if (m.type === 'answer') {
+      const a = answer;
+      answer = null;
+      a?.(m.yes === true);
+    } else if (m.type === 'stop') stop();
   });
+  // a command too long for the card keeps its start and its end, and says it was cut
+  const d = card.detail;
+  const shown = {
+    title: card.title,
+    detail: d.length > 4000 ? `${d.slice(0, 2000)}\n…\n${d.slice(-2000)}` : d,
+    why: card.why ?? '',
+    kind: card.kind ?? '',
+  };
+  return {
+    ask: () =>
+      new Promise((r) => {
+        const t = setTimeout(() => {
+          answer = null;
+          r(null);
+        }, ms);
+        answer = (y) => {
+          clearTimeout(t);
+          r(y);
+        };
+        say({ type: 'ask', ...shown, admin: !!card.admin, rule: card.rule ?? '' });
+      }),
+    run: () => say({ type: 'run', ...shown }),
+    out: (t) => say({ type: 'out', text: t }),
+    done: (code, failed) => {
+      say({ type: 'ran', code, ...(failed ? { failed: maskSecrets(failed) } : {}) });
+      c.end();
+    },
+    onStop: (f) => {
+      stop = f;
+    },
+    close: () => c.end(),
+  };
 }
 // null: nobody answered (the card's 2 minutes, the daemon gone, the notification neither allowed nor denied)
 export async function confirm(title: string, detail: string, kind = ''): Promise<boolean | null> {
@@ -201,24 +180,16 @@ export async function withAccess(
 // A change made by a tool listens a moment for that, so Bmo learns the user overrode him. key 'brightness' also
 // hears 'brightness:<device>'.
 export async function change(key: string, act: () => Promise<Run>, ms = 800) {
-  const c = await new Promise<ReturnType<typeof createConnection> | null>((res) => {
-    const s = createConnection(SOCK);
-    s.once('connect', () => res(s)).once('error', () => res(null));
-  });
+  const c = await dial();
   let kept: string | null = null;
-  if (c)
-    createInterface({ input: c })
-      .on('error', () => {})
-      .on('line', (l) => {
-        try {
-          const m = JSON.parse(l);
-          if (m.type === 'override' && (m.key === key || m.key.startsWith(key + ':'))) kept = String(m.value);
-        } catch {}
-      });
+  c?.on((m) => {
+    if (m.type === 'override' && typeof m.key === 'string' && (m.key === key || m.key.startsWith(key + ':')))
+      kept = String(m.value);
+  });
   const r = await act();
   if (c) {
     await new Promise((w) => setTimeout(w, ms));
-    c.destroy();
+    c.close();
   }
   if (kept !== null)
     return text(
@@ -230,9 +201,9 @@ export async function change(key: string, act: () => Promise<Run>, ms = 800) {
 }
 
 // A line to the daemon, for the Island (false: no daemon)
-export const tell = (ev: ClientMessage) =>
-  new Promise<boolean>((done) => {
-    const c = createConnection(SOCK);
-    c.once('error', () => done(false));
-    c.once('connect', () => c.end(JSON.stringify(ev) + '\n', () => done(true)));
-  });
+export const tell = async (ev: ClientMessage): Promise<boolean> => {
+  const c = await dial();
+  if (!c) return false;
+  await c.end(ev);
+  return true;
+};
