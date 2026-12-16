@@ -5,9 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-16
+
 ### Changed
 
 - Hold to talk: a tap of Super+Space opens DMS's launcher up to 700 ms, it was 250 ms; held longer, BMO listens.
+- BMO costs less: his face stops drawing where nobody sees it (locked screen, screens off, a fullscreen app), it took about 38 % of a CPU core; his daemon starts faster (about 234 to 150 ms) with about 30 MB less; the bar's little face redraws only when his mouth changes.
+- The Island opens about 12 % faster and a streaming reply takes about 15 % less CPU: the reply updates alone, and the first run, the offers and the menus are made only when they show. A long history no longer slows the opening: the timeline makes only the steps on screen.
+- Dictation answers sooner (whisper's greedy search), and the terminal face is ready at once.
 
 ## 0.5.1 - 2026-12-15
 
