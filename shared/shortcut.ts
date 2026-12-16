@@ -5,10 +5,11 @@
 // and a short list of the apps' own shortcuts to say what it takes from them. A file is written atomically, checked
 // with niri validate and put back as it was when niri refuses it: niri's config is never left broken. config.kdl is
 // only ever changed to add the include line, after the user says yes on a card.
-import { execFile } from 'node:child_process';
+
 import { readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
+import { exec } from './exec.ts';
 
 export const DEFAULT_COMBO = 'Super+Shift+B';
 export const FILE_NAME = 'heybmo.kdl';
@@ -23,12 +24,10 @@ export type Bind = { combo: string; action: string; file: string };
 export type Check = { combo: string; error?: string; clash?: { action: string; file: string }; apps: string[] };
 export type ShortcutState = { combo: string | null; talk: boolean; included: boolean; def: string; file: string };
 
-const runNiri: Run = (args) =>
-  new Promise((done) =>
-    execFile('niri', args, { timeout: 10000, env: { ...process.env, NO_COLOR: '1' } }, (e, stdout, stderr) =>
-      done({ code: e ? (typeof e.code === 'number' ? e.code : 1) : 0, out: `${stdout}${stderr}` }),
-    ),
-  );
+const runNiri: Run = async (args) => {
+  const r = await exec('niri', args, { timeout: 10000, env: { ...process.env, NO_COLOR: '1' } });
+  return { code: r.code, out: `${r.out}${r.err}` };
+};
 
 // niri's own default: -c, else NIRI_CONFIG, else $XDG_CONFIG_HOME/niri/config.kdl
 export function niri(): Niri {

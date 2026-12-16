@@ -1,7 +1,7 @@
 // How long the sound output holds a sound before it is heard, as PipeWire reports it: a wired one a few ms (its
 // period and the graph's quantum), a Bluetooth one 0.1 to 0.3 s (its codec, and what the earphones say they add).
 // BMO's mouth is timed on it (speech.ts), so it is asked again at each thing he says: the output may have changed.
-import { execFile } from 'node:child_process';
+import { exec } from '../../shared/exec.ts';
 
 // pw-dump's objects -> the ms its output reports (the target node, else the default sink); null without one
 // biome-ignore lint/suspicious/noExplicitAny: PipeWire's JSON, read field by field
@@ -33,8 +33,8 @@ export function sinkLatency(dump: any[], target?: string): number | null {
 // asks PipeWire, apart from the daemon's loop (pw-dump answers in about 7 ms); done is not called when it has no
 // answer (no PipeWire, no sink)
 export function measure(target: string | undefined, done: (ms: number) => void): void {
-  execFile('pw-dump', { timeout: 2000, maxBuffer: 1 << 26 }, (err, out) => {
-    if (err) return;
+  exec('pw-dump', [], { timeout: 2000, maxBuffer: 1 << 26 }).then(({ error, out }) => {
+    if (error) return;
     try {
       const ms = sinkLatency(JSON.parse(out), target);
       if (ms !== null) done(ms);

@@ -1,7 +1,7 @@
 // The media go quieter while BMO speaks, never paused, and come back after: each playing stream (pactl, PipeWire's
 // Pulse side) to DUCK of its volume, then to what it was, unless the user moved it meanwhile. Not during a call (a
 // stream recording a microphone, or one with a phone or communication role): the call stays as it was.
-import { execFile } from 'node:child_process';
+import { exec } from '../../shared/exec.ts';
 
 // pactl's volumes are cubic: 0.6 of one is about -13 dB, under his voice without losing the music
 const DUCK = 0.6;
@@ -44,8 +44,11 @@ export function duckPlan(inputs: SinkInput[], outputs: SourceOutput[], sources: 
   return out;
 }
 
-const pactl = (...args: string[]) =>
-  new Promise<string>((res, rej) => execFile('pactl', args, { timeout: 3000 }, (e, out) => (e ? rej(e) : res(out))));
+const pactl = async (...args: string[]) => {
+  const r = await exec('pactl', args, { timeout: 3000 });
+  if (r.error) throw r.error;
+  return r.out;
+};
 const list = async <T>(what: string): Promise<T[]> => JSON.parse(await pactl('-f', 'json', 'list', what));
 const setVol = (i: number, vals: number[]) => pactl('set-sink-input-volume', String(i), ...vals.map(String));
 

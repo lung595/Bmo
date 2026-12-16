@@ -1,10 +1,11 @@
 // What this PC offers a local model, read without installing anything: its graphics cards (maker, memory, shared
 // or not) from sysfs and nvidia-smi, RAM and cores, glibc and the Vulkan loader. pickBackends() turns it into the
 // llama.cpp builds to try, best first, always ending on the CPU.
-import { execFile } from 'node:child_process';
+
 import { access, readdir, readFile } from 'node:fs/promises';
 import { availableParallelism, totalmem } from 'node:os';
 import { join } from 'node:path';
+import { exec } from '../../../shared/exec.ts';
 import type { VoiceDevice } from '../../../shared/protocol.ts';
 
 export type Gpu = { vendor: 'nvidia' | 'amd' | 'intel' | 'other'; name: string; vramMiB: number; shared: boolean };
@@ -88,8 +89,9 @@ export function ramBandwidth(props: string): number {
 }
 
 // a command's output; '' when it fails or outlasts the timeout
-export function run(cmd: string, args: string[], timeout = 5000): Promise<string> {
-  return new Promise((done) => execFile(cmd, args, { timeout }, (e, out) => done(e ? '' : String(out))));
+export async function run(cmd: string, args: string[], timeout = 5000): Promise<string> {
+  const r = await exec(cmd, args, { timeout });
+  return r.error ? '' : r.out;
 }
 
 // a small file's text, trimmed; '' when it cannot be read
