@@ -11,14 +11,15 @@ var shades = {};
 function shade(hex, k) {
     var key = hex + "|" + k,
         hit = shades[key];
-    if (hit !== undefined)
-        return hit;
+    if (hit !== undefined) return hit;
     var n = parseInt(hex.slice(1), 16);
     var c = function (x) {
         x = Math.round(Math.min(255, x * k));
         return (x < 16 ? "0" : "") + x.toString(16);
     };
-    return (shades[key] = "#" + c((n >> 16) & 255) + c((n >> 8) & 255) + c(n & 255));
+    hit = "#" + c((n >> 16) & 255) + c((n >> 8) & 255) + c(n & 255);
+    shades[key] = hit;
+    return hit;
 }
 
 // 2D (screen) and 3D helpers
@@ -99,14 +100,12 @@ function rrect(cx, cy, w, h, r) {
             [cx + w / 2 - r, cy - h / 2 + r],
         ];
     for (let c = 0; c < 4; c++)
-        for (let k = 0; k <= 5; k++, i++)
-            pts.push([corners[c][0] + r * RCOS[i], corners[c][1] + r * RSIN[i]]);
+        for (let k = 0; k <= 5; k++, i++) pts.push([corners[c][0] + r * RCOS[i], corners[c][1] + r * RSIN[i]]);
     return pts;
 }
 function circle(cx, cy, rx, ry) {
     var pts = [];
-    for (let k = 0; k < 24; k++)
-        pts.push([cx + rx * CCOS[k], cy + (ry || rx) * CSIN[k]]);
+    for (let k = 0; k < 24; k++) pts.push([cx + rx * CCOS[k], cy + (ry || rx) * CSIN[k]]);
     return pts;
 }
 // An ellipse on screen: centre c, radius ra along the unit vector e, rb across it

@@ -26,7 +26,10 @@ function view(o) {
                 s = o.seed || 0,
                 a = Math.sin(q[0] * 127.1 + q[1] * 311.7 + q[2] * 74.7 + s * 19.3) * 43758.5453,
                 b = Math.sin(q[0] * 269.5 + q[1] * 183.3 + q[2] * 246.1 + s * 7.9) * 43758.5453;
-            return [o.ox + o.s * r[0] + k * (a - Math.floor(a) - 0.5), o.oy - o.s * r[1] + k * (b - Math.floor(b) - 0.5)];
+            return [
+                o.ox + o.s * r[0] + k * (a - Math.floor(a) - 0.5),
+                o.oy - o.s * r[1] + k * (b - Math.floor(b) - 0.5),
+            ];
         },
         depth: function (v) {
             return rv(v)[2];
