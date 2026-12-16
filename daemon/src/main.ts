@@ -4,7 +4,14 @@
 //   node daemon/src/main.ts --clear    erases the whole timeline (Settings › Clear history)
 //   node daemon/src/main.ts --shortcut puts Hold to talk's bind back in order in niri (the plugin, at each DMS start)
 //   node daemon/src/main.ts "texte"    asks it something and prints the reply
-import { ask, clear, connect } from './client.ts';
+import { enableCompileCache } from 'node:module';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+// V8 keeps what it compiled between starts; only the modules imported after this line use it, hence the dynamic
+// imports below
+enableCompileCache?.(join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'heybmo/compile'));
+const { ask, clear, connect } = await import('./client.ts');
 
 const args = process.argv.slice(2);
 if (args[0] === '--serve') {
