@@ -380,3 +380,28 @@ test('a message from the bmo terminal tells the brain its folder; the history ke
   const users = (await c.saved()).history.filter((m: { role: string }) => m.role === 'user');
   assert.equal(users[0].text, 'liste les fichiers');
 });
+
+test('a reply streamed in tiny pieces goes out at most every 33 ms, whole and in order before its end', async () => {
+  const f = await tmp();
+  const c = open(f, { t: 1_000_000 });
+  await c.say('raconte');
+  const words = Array.from({ length: 40 }, (_, i) => 'mot' + i + ' ');
+  for (const w of words) c.on().delta(w);
+  c.on().result({
+    isError: false,
+    status: 0,
+    error: '',
+    result: '',
+    cost: 0,
+    tokensIn: 1,
+    tokensOut: 1,
+    contextWindow: 0,
+  });
+  await tick();
+  const deltas = c.evs.filter((e) => e.type === 'delta').map((e) => (e as { text: string }).text);
+  // the first piece at once, the rest together: not one message a token
+  assert.ok(deltas.length <= 3, String(deltas.length));
+  assert.equal(deltas.join(''), words.join(''));
+  const types = c.evs.map((e) => e.type);
+  assert.ok(types.lastIndexOf('delta') < types.indexOf('done'));
+});

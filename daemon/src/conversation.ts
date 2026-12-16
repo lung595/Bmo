@@ -66,6 +66,8 @@ const folderNote = (dir: string) =>
 
 // Tokens guessed from text when a server does not count them: about four characters each
 const guessTokens = (chars: number) => Math.ceil(chars / 4);
+// the reply's pieces go out at most this often (ms): a chat redraws its reply at each one
+const DELTA_MS = 33;
 const sameRef = (a: ModelRef, b: ModelRef) => a.provider === b.provider && a.model === b.model;
 // the exchanges whose question keep takes: each question and the replies that follow it
 const exchanges = (history: Message[], keep: (question: Message) => boolean): Message[] => {
@@ -158,6 +160,11 @@ export class Conversation {
   private readonly now: () => number;
   private readonly writer: HistoryWriter;
   private readonly broadcast: (ev: ServerEvent) => void;
+  private readonly send: (ev: ServerEvent) => void;
+  // the reply's words not sent yet, when the last piece went, and the timer that sends what waits
+  private pendingDelta = '';
+  private deltaAt = 0;
+  private deltaTimer: NodeJS.Timeout | null = null;
   private readonly approvals: Approvals;
   private readonly speaker: Voice;
   // called at the end of each turn: the idle clock starts again
@@ -187,7 +194,13 @@ export class Conversation {
     this.forget = saved?.forget ?? false;
     this.lastBrain = saved?.brain ?? (saved?.turns ? 'claude' : null);
     this.brains = deps.brains;
-    this.broadcast = deps.broadcast;
+    // the reply's pieces go out at most every DELTA_MS (sendDelta); anything else sends what waits first, so the
+    // order holds
+    this.send = deps.broadcast;
+    this.broadcast = (ev) => {
+      this.flushDelta();
+      this.send(ev);
+    };
     this.approvals = deps.approvals;
     this.speaker = deps.speaker;
     this.touched = deps.touch;
@@ -880,8 +893,26 @@ export class Conversation {
     if (!shown) return;
     this.reply += shown;
     this.persist();
-    this.broadcast({ type: 'delta', text: shown });
+    this.sendDelta(shown);
     if (this.ownRizz) this.rizzOwn(this.block.shown, this.block.said, false);
+  }
+
+  // a piece of the reply: at once when the last went DELTA_MS ago, else with what follows when that time is up (a
+  // brain streams a token every few ms: each one made every chat redraw its reply)
+  private sendDelta(text: string): void {
+    this.pendingDelta += text;
+    const wait = DELTA_MS - (Date.now() - this.deltaAt);
+    if (wait <= 0) this.flushDelta();
+    else this.deltaTimer ??= setTimeout(() => this.flushDelta(), wait);
+  }
+  private flushDelta(): void {
+    if (this.deltaTimer) clearTimeout(this.deltaTimer);
+    this.deltaTimer = null;
+    if (!this.pendingDelta) return;
+    const text = this.pendingDelta;
+    this.pendingDelta = '';
+    this.deltaAt = Date.now();
+    this.send({ type: 'delta', text });
   }
 
   // the model's own rizz line, once whole: the face plays it, and says it unless the reply is said aloud (its
