@@ -45,8 +45,11 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
   - [x] A recommendation for any PC: quality measured with BMO's own prompt and tools, memory computed, speed from the memory bandwidth, then measured on the PC once installed.
   - [ ] More measuring points for the speed: an AMD card and an AMD iGPU (Vulkan), a CPU-only PC.
 - [x] Faster replies: simple requests go to a smaller model, quick commands (timers…) run without one.
-- [ ] Long chats are compacted.
-- [ ] Memory in local files, shown and erased from the settings.
+- [ ] Long chats are compacted: a summary when the context fills up, the whole exchange kept in the history.
+- [ ] Memory in local files, shown and erased from the settings. Today: the lines the user keeps on a card (`prefs.md`). Ideas taken from Hermes Agent (Nous Research), not the agent itself:
+  - [ ] Search through past conversations ("what did I tell you about the NAS last week?"): Node's own `node:sqlite` with FTS5, nothing to add; the hits summarised by the brain.
+  - [ ] A profile he keeps up to date (`USER.md`: your machines, habits, projects): he proposes a change on a card, never writes it alone, never a secret.
+- [ ] The local brain on the RTX 5080 (16 GB): Gemma 4 12B and Qwen 3.5 9B stay the picks; try Qwen4-35B-A3B (3B active, Apache 2.0) with its experts in RAM (llama.cpp), measured with BMO's own prompt and tools before it enters the catalogue. On the Framework 13 (Intel Panther Lake): Qwen 3.5 4B stays the pick.
 
 ## Inputs
 
@@ -66,6 +69,7 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] Terminal and files.
 - [x] The clipboard, the notifications and do-not-disturb, the windows and screenshots, each with its own Off / Ask / Allowed in Settings › Approvals.
 - [x] Skills: his own (PC care, Fedora updates, niri, DMS), plus caveman and ponytail, for every brain.
+- [ ] Skills he writes himself (an idea from Hermes Agent): after a hard fix, "shall I remember how I did it?"; he drafts the `SKILL.md`, the user keeps it on a card. The format is already the agentskills.io one, so skills shared by others fit too.
 - [x] DMS and its plugins through their own docs (the PC guides), and timers: Sands, or a systemd reminder without it. A call that did nothing shows as failed.
 - [x] The Obsidian vault: search, read, write and add to notes; sort them by subject (folders, tags, [[links]]) on one card with the plan, merge duplicates into the vault's trash, summaries on long notes; every change on a card, undo for the last one, never a deletion. Its own Off / Ask / Allowed (Obsidian notes).
 - [x] Live widgets in the chat: Wi-Fi and Bluetooth, volume and music, screen, battery and power; you always win over Bmo.
@@ -86,10 +90,31 @@ Chosen by the user, in this order. Every action that sends or changes something 
 - [ ] Tidying files (Downloads first), each move on a card.
 - [ ] A check for system updates, with the "T'es en manque hein !" gag.
 - [ ] Explaining a screenshot of a window or of an error.
-- [ ] Home Assistant for the smart home, once there is hardware to drive.
+- [ ] Home Assistant for the smart home, once there is hardware to drive (none yet): through Home Assistant's own MCP server, each action on a card like the rest.
 - [ ] Web search, with its sources.
 - [ ] Mini games in the Island.
 - [ ] Translation, spoken and written.
+
+## Proactive
+
+BMO speaks up first when something matters, while the PC is on: no watch while it is off. An idea from Hermes Agent's scheduled jobs.
+
+- [ ] Scheduled tasks: a turn of the brain at a set time (the morning brief, the homelab report, a weekly check), on the systemd timers he already uses for reminders; listed, changed and removed in the settings or by asking him.
+- [ ] What he noticed waits in the chat (a service down, a full disk, updates ready, an important mail), and a daily report sums it all up. No sound and no pop-up for it unless asked.
+
+## The homelab
+
+Proxmox (VMs and LXC containers), Docker stacks managed in Dockhand, and a NAS. BMO is the one who acts, through his own MCP tools, so every change keeps its card, its masked secrets and its line in the action log. Hermes Agent is not needed for this.
+
+- [ ] An inventory (`homelab.yaml`): each machine with its name, address, user, system and role; BMO knows what "the media server" means.
+- [ ] Reading first: the state of each machine (load, disks, temps, services, what is out of date) through SSH, Proxmox's API and Dockhand's API. "How is my server doing?"
+- [ ] SSH with BMO's own key (in the keyring) and a `bmo` user on each machine, with `sudo` only for the commands he needs (`apt`, `dnf`, `docker`, `systemctl restart`). The machines still on a password move to keys first. `remote_run(host, command)` sorts commands like the shell tool does: reading runs at once, the rest on a card that names the machine.
+- [ ] Proxmox through its API with a token, never a password: VMs and LXC, start and stop, backups, and a snapshot before every update.
+- [ ] Docker through Dockhand's API (token, Dockhand 1.0.26 or later): containers, stacks, images out of date, pull and restart stack by stack.
+- [ ] Updates as one plan on one card (like the sorting of the Obsidian vault): the machines, their order, the snapshot first, a reboot or not. After it, he checks the services answer and rolls back on his own if one does not; a short summary in the chat.
+- [ ] What he may do alone (Settings › Approvals, Homelab): security fixes of the packages, a Docker image's patch release (1.4.2 to 1.4.3), the packages inside LXC containers and VMs, each after a snapshot and with a rollback. Major versions, the Proxmox host and the NAS always wait for a card.
+- [ ] A `homelab` skill with the user's own conventions: where the stacks live, the update order, what is never touched.
+- [ ] Reaching the homelab away from home through Netbird, on the laptop: an idea, set aside for now.
 
 ## Voice
 
@@ -100,6 +125,8 @@ Chosen by the user, in this order. Every action that sends or changes something 
 - [x] The expressive voice on Intel (XPU) and AMD (ROCm) GPUs too; Auto keeps Piper where it is slow (an Arc B390: ~5 s a sentence).
 - [x] A more expressive voice on a CUDA GPU: Chatterbox (M3) for the sentences, fish-speech takes for the interjections, checked by whisper; Piper stays the light voice.
 - [ ] A faster expressive voice: its first sound sooner.
+- [ ] Try Qwen3-TTS (0.6B and 1.7B, Apache 2.0) as the expressive voice on the RTX 5080: streaming, about 100 ms to the first sound in its paper, a voice cloned from a 3 s clip of BMO's current voice. Kept only if it beats Chatterbox by ear and in speed; the RTX 5080 needs a PyTorch built for CUDA 12.8 or later. Intel (XPU) on the Framework to check.
+- [ ] Look at Haru-4B (Higurashi, Apache 2.0) for talking with BMO: it listens and speaks at the same time (full duplex, French among its nine languages), about 12 GB on an NVIDIA card. The catch: it is a base model that writes its own replies, it does not read a text it is given, follows no instructions and calls no tools, so it cannot be only BMO's ears and mouth while the brain thinks. To try as a separate chat mode for small talk, with actions still going through the brain; and to watch for a version that follows instructions. It does not fit beside a local brain in 16 GB.
 
 ## Waiting on Dux Modular Shell
 
@@ -113,3 +140,4 @@ DMS 2.1 has no plugin interface for the Island, and no plugin group in its home 
 - [x] **Driving other plugins** through a generic DMS IPC tool.
 - [x] **Settings**: BMO's own Material 3 Expressive page, also in DMS's plugin settings with a rail on the left; the installer is its System › Dependencies.
 - **Drop BMO on an app** (concept C, Le Miroir): drag him from the bar onto a window and he sits in its corner and answers about it. Waits on niri exposing the positions of tiled windows; for a web page's text, the browserGlass companion.
+- **Hermes Agent** (Nous Research): looked at and not taken whole. It is a second agent with its own brain and tools, which would go around BMO's cards; its ideas are in this roadmap instead (search through past conversations, a profile, compaction, skills he writes, scheduled tasks). Its messaging gateway (Telegram, Signal…) is not wanted: BMO stays on the PC.
