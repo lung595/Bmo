@@ -23,6 +23,7 @@ ctypes.CDLL(None).prctl(15, b"bmo-voice-lite", 0, 0, 0)  # PR_SET_NAME, first: t
 PROTO = sys.stdout  # the protocol's channel: anything a library prints goes to stderr
 sys.stdout = sys.stderr
 
+import onnxruntime  # noqa: E402
 from piper_tts import PiperVoice, SynthesisConfig  # noqa: E402
 
 MODEL = os.environ.get("BMO_VOICE_MODEL") or os.path.join(
@@ -31,7 +32,21 @@ MODEL = os.environ.get("BMO_VOICE_MODEL") or os.path.join(
 # calmer than the voice's own 0.667 / 0.8: fewer garbled short words ("Oops!"), see the voice lab's report
 CONFIG = SynthesisConfig(noise_scale=0.4, noise_w_scale=0.5, volume=0.8)
 
+# 4 threads, not one per core: 0.24 CPU-s a sentence instead of 0.65 for 62 ms instead of 42 (Core Ultra, 16 cores).
+# Spinning stays on: off, it was slower for no CPU saved. PiperVoice.load takes no session options: its
+# SessionOptions are ours for the time it loads
+_options = onnxruntime.SessionOptions
+
+
+def _four_threads():
+    o = _options()
+    o.intra_op_num_threads = 4
+    return o
+
+
+onnxruntime.SessionOptions = _four_threads
 voice = PiperVoice.load(MODEL, include_alignments=True)
+onnxruntime.SessionOptions = _options
 SR = voice.config.sample_rate
 lock = threading.Lock()
 
