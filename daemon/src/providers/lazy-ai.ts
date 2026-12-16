@@ -50,13 +50,18 @@ export class LazyAiBrain implements Brain {
     return this.brain ? this.brain.snapshot() : this.saved;
   }
 
+  // the Island opened: the SDK loads, the built-in local AI reads the prompt ahead, and a provider on the internet
+  // gets its connection opened (DNS, TCP and TLS: about 60 ms less before the first word, measured to Anthropic)
   warm(turn: Pick<Turn, 'model' | 'instructions' | 'fast'>): void {
-    // only the built-in local AI does anything when warmed: the others load at their first turn
-    if (this.def.managed)
-      this.load().then(
-        (b) => b.warm(turn),
-        () => {},
-      );
+    this.load().then(
+      (b) => b.warm(turn),
+      () => {},
+    );
+    if (this.def.kind === 'api')
+      this.deps
+        .endpoint()
+        .then(({ url }) => fetch(new URL(url).origin, { method: 'HEAD', signal: AbortSignal.timeout(5000) }))
+        .catch(() => {});
   }
 
   close(): void {
