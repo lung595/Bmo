@@ -1,0 +1,142 @@
+{
+ "at": "2026-12-16T16:23:20.464Z",
+ "hidden": {
+  "quickshell": {
+   "cpuPct": 0,
+   "switchesPerS": 1,
+   "rssMb": 774,
+   "pids": [
+    1991
+   ]
+  },
+  "daemon": {
+   "cpuPct": 0.2,
+   "switchesPerS": 1,
+   "rssMb": 126,
+   "pids": [
+    110176
+   ]
+  },
+  "bmo-pc": {
+   "cpuPct": 0,
+   "switchesPerS": 0,
+   "rssMb": 0,
+   "pids": []
+  },
+  "workers": {
+   "cpuPct": 0,
+   "switchesPerS": 0,
+   "rssMb": 0,
+   "pids": []
+  }
+ },
+ "islandRest": {
+  "quickshell": {
+   "cpuPct": 42.7,
+   "switchesPerS": 669,
+   "rssMb": 818,
+   "pids": [
+    1991
+   ]
+  },
+  "daemon": {
+   "cpuPct": 0,
+   "switchesPerS": 0,
+   "rssMb": 145,
+   "pids": [
+    110176
+   ]
+  },
+  "bmo-pc": {
+   "cpuPct": 0.1,
+   "switchesPerS": 3,
+   "rssMb": 228,
+   "pids": [
+    110353,
+    110413
+   ]
+  },
+  "workers": {
+   "cpuPct": 0.2,
+   "switchesPerS": 25,
+   "rssMb": 415,
+   "pids": [
+    110352,
+    110354
+   ]
+  }
+ },
+ "musicSeen": "{\"active\":true,\"player\":\"mpv\",\"kind\":\"video\",\"why\":\"media player\",\"key\":\"perf beat - heybmo\",\"playing\":true,\"dancing\":false,\"watching\":true,\"tempo\":null,\"hearing\":\"\",\"pos\":5.814,\"faceBeat\":null,\"playerBeat\":null}",
+ "dance": {
+  "quickshell": {
+   "cpuPct": 41.1,
+   "switchesPerS": 723,
+   "rssMb": 818,
+   "pids": [
+    1991
+   ]
+  },
+  "daemon": {
+   "cpuPct": 0,
+   "switchesPerS": 0,
+   "rssMb": 145,
+   "pids": [
+    110176
+   ]
+  },
+  "bmo-pc": {
+   "cpuPct": 0,
+   "switchesPerS": 0,
+   "rssMb": 228,
+   "pids": [
+    110353,
+    110413
+   ]
+  },
+  "workers": {
+   "cpuPct": 0.1,
+   "switchesPerS": 21,
+   "rssMb": 414,
+   "pids": [
+    110352,
+    110354
+   ]
+  }
+ },
+ "streaming": {
+  "quickshell": {
+   "cpuPct": 59.6,
+   "switchesPerS": 1201,
+   "rssMb": 828,
+   "pids": [
+    1991
+   ]
+  },
+  "daemon": {
+   "cpuPct": 1.3,
+   "switchesPerS": 62,
+   "rssMb": 153,
+   "pids": [
+    110176
+   ]
+  },
+  "bmo-pc": {
+   "cpuPct": 0.1,
+   "switchesPerS": 2,
+   "rssMb": 229,
+   "pids": [
+    110353,
+    110728
+   ]
+  },
+  "workers": {
+   "cpuPct": 1.4,
+   "switchesPerS": 88,
+   "rssMb": 432,
+   "pids": [
+    110352,
+    110716
+   ]
+  }
+ }
+}

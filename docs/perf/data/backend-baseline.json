@@ -1,0 +1,121 @@
+{
+ "at": "2026-12-16T16:28:12.998Z",
+ "daemonStart": {
+  "ms": {
+   "n": 5,
+   "mean": 234.6,
+   "median": 234,
+   "p95": 240,
+   "max": 240
+  },
+  "rssMb": {
+   "n": 5,
+   "mean": 160.2,
+   "median": 162,
+   "p95": 163,
+   "max": 163
+  }
+ },
+ "mcpStart": {
+  "ms": {
+   "n": 5,
+   "mean": 230,
+   "median": 230,
+   "p95": 233,
+   "max": 233
+  },
+  "rssMb": {
+   "n": 5,
+   "mean": 125.8,
+   "median": 126,
+   "p95": 127,
+   "max": 127
+  }
+ },
+ "island": {
+  "coldMs": {
+   "n": 3,
+   "mean": 68,
+   "median": 76,
+   "p95": 77,
+   "max": 77
+  },
+  "warmMs": {
+   "n": 3,
+   "mean": 76.67,
+   "median": 77,
+   "p95": 77,
+   "max": 77
+  },
+  "bmoPcWhileOpen": 2,
+  "bmoPcRssMb": [
+   125,
+   125
+  ],
+  "daemonRssMb": [
+   163
+  ]
+ },
+ "brain:claude/claude-sonnet-5-5": {
+  "runs": [
+   {
+    "firstMs": 3458,
+    "totalMs": 3747
+   },
+   {
+    "firstMs": 718,
+    "totalMs": 1053
+   },
+   {
+    "firstMs": 690,
+    "totalMs": 1040
+   },
+   {
+    "firstMs": 867,
+    "totalMs": 1016
+   },
+   {
+    "firstMs": 783,
+    "totalMs": 1047
+   }
+  ],
+  "first": {
+   "n": 5,
+   "mean": 1303.2,
+   "median": 783,
+   "p95": 3458,
+   "max": 3458
+  }
+ },
+ "brain:llama/gemma-4-12b-it-qat-q4_0": {
+  "runs": [
+   {
+    "firstMs": 22352,
+    "totalMs": 23634
+   },
+   {
+    "firstMs": 2886,
+    "totalMs": 4157
+   },
+   {
+    "firstMs": 2884,
+    "totalMs": 4150
+   },
+   {
+    "firstMs": 2886,
+    "totalMs": 4152
+   },
+   {
+    "firstMs": 2887,
+    "totalMs": 4152
+   }
+  ],
+  "first": {
+   "n": 5,
+   "mean": 6779,
+   "median": 2886,
+   "p95": 22352,
+   "max": 22352
+  }
+ }
+}
