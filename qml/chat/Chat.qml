@@ -345,11 +345,17 @@ FocusScope {
     InstallLink {
         id: installs
     }
+    // the first run: its state, and the dry run's flag (the guide is built only while it shows)
+    readonly property string setupState: installs.install?.setup?.state ?? ""
+    property bool setupPreview: false
+    readonly property Setup setup: guide.item as Setup
+    readonly property bool setupShown: setup?.shows ?? false
     // BMO's first run as a dry run over the chat (dms ipc call heybmo setup [step]): nothing is sent or installed
     function previewSetup(step) {
-        guide.preview = true;
-        guide.finished = step === "done";
-        guide.draft = {
+        chat.setupPreview = true;
+        chat.setup.preview = true;
+        chat.setup.finished = step === "done";
+        chat.setup.draft = {
             "state": "on",
             "step": step || "hello"
         };
@@ -406,7 +412,7 @@ FocusScope {
             width: parent.width - x - 22
             height: composer.y - y - 18
             // a pending ask takes the screen back from the guide: Enter on the empty field allows it
-            visible: !guide.shows || daemon.asks.length > 0
+            visible: !chat.setupShown || daemon.asks.length > 0
             spacing: cards.visible ? 10 : 16
 
             Header {
@@ -452,33 +458,45 @@ FocusScope {
             y: box.y + box.height - height - 8
             link: installs
         }
-        // BMO's first run, in place of the screen and the cards (the composer works under it)
-        Setup {
+        // BMO's first run, in place of the screen and the cards (the composer works under it): built only while it
+        // shows, as the chat is built again at each opening
+        Loader {
             id: guide
             x: rightColumn.x
             y: 14
             width: rightColumn.width
             height: composer.y - y - 12
-            visible: shows && !daemon.asks.length
-            link: installs
-            onSettingsAsked: chat.openSettings("brain")
-            onClosed: guide.preview = false
+            active: chat.setupPreview || chat.setupState === "new" || chat.setupState === "on" || chat.setupShown
+            sourceComponent: Setup {
+                visible: shows && !daemon.asks.length
+                link: installs
+                onSettingsAsked: chat.openSettings("brain")
+                onClosed: {
+                    preview = false;
+                    chat.setupPreview = false;
+                }
+            }
         }
         // a feature asked for and missing: its install offered, once
-        ChatOffer {
+        Loader {
             x: rightColumn.x
             width: rightColumn.width
             y: composer.y - height - 12
-            visible: !!installs.offer && !guide.shows
-            link: installs
-            onSettingsAsked: chat.openSettings("system")
+            active: !!installs.offer && !chat.setupShown
+            sourceComponent: ChatOffer {
+                link: installs
+                onSettingsAsked: chat.openSettings("system")
+            }
         }
         // the first run skipped: Finish setup · n left
-        FinishChip {
+        Loader {
             x: rightColumn.x
             y: composer.y - height - 10
-            visible: wanted && !installs.offer && !guide.shows
-            link: installs
+            active: chat.setupState === "skipped" && !installs.offer && !chat.setupShown
+            sourceComponent: FinishChip {
+                visible: wanted
+                link: installs
+            }
         }
 
         Composer {
