@@ -83,11 +83,11 @@ Item {
         }
     }
 
-    // the wave: his mouth's opening every 60 ms, while he speaks and until the wave has gone flat
+    // the wave: his mouth's opening every 60 ms
     Timer {
         interval: 60
         repeat: true
-        running: pill.visible && !pill.vertical && (face.lips !== null || pill.wave.some(v => v > 0))
+        running: pill.visible && !pill.vertical
         onTriggered: {
             const l = face.lips, w = pill.wave.length >= 12 ? pill.wave.slice(1) : pill.wave.slice();
             w.push(l ? Math.min(1, (l.up + l.dn) / 0.066) : 0);

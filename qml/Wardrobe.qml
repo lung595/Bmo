@@ -56,20 +56,14 @@ Item {
         loaded = true;
         settle();
     }
-    // the day changes at midnight: one wakeup then (a second after it), not one a minute
     Timer {
-        id: midnight
-        function arm() {
-            const d = new Date(), next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 1);
-            interval = next - d;
-            restart();
-        }
-        Component.onCompleted: arm()
+        interval: 60000
+        running: true
+        repeat: true
         onTriggered: {
             const d = new Date();
             if (d.toDateString() !== wardrobe.today.toDateString())
                 wardrobe.today = d;
-            arm();
         }
     }
 }
