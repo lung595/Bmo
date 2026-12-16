@@ -12,6 +12,7 @@ Item {
     property alias comic: face.comic
     property alias dancing: face.dancing
     property alias talking: face.talking
+    property alias seen: face.seen
     // the music: Dance while thinking, a video on (he sits and watches), its picture, playing or paused, and
     // how often to paint while he dances
     property alias thinkDance: face.thinkDance

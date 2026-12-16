@@ -1,0 +1,14 @@
+{
+ "at": "2026-12-16T17:07:42.688Z",
+ "cpus": "2,3",
+ "secs": 20,
+ "cpuPct": {
+  "rest": 37.9,
+  "unseen": 0
+ },
+ "base": "HEAD",
+ "baseCpuPct": {
+  "rest": 37.6,
+  "unseen": 38.4
+ }
+}

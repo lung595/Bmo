@@ -1,0 +1,18 @@
+{
+ "at": "2026-12-16T17:04:40.700Z",
+ "cpus": "2,3",
+ "secs": 20,
+ "cpuPct": {
+  "rest": 38.4,
+  "sv-rest": 24.1,
+  "talk": 37.8,
+  "dance": 42.9
+ },
+ "base": "HEAD",
+ "baseCpuPct": {
+  "rest": 37.7,
+  "sv-rest": 24.5,
+  "talk": 38.3,
+  "dance": 43.1
+ }
+}

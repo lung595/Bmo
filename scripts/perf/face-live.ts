@@ -9,7 +9,7 @@ import { baseFace } from './face-bench.ts';
 
 const here = import.meta.dirname;
 const FACE = join(here, '../../qml/face/Face.qml');
-const MODES = ['rest', 'sv-rest', 'talk', 'dance'];
+const MODES = (process.env.FACE_MODES ?? 'rest,sv-rest,talk,dance,unseen').split(',');
 const CPUS = process.env.BENCH_CPUS ?? '2,3';
 
 // CPU % of one core over `secs`, after a second to settle; the Qt env of the render tests
