@@ -1,0 +1,589 @@
+{
+ "at": "2026-12-16T16:32:53.672Z",
+ "hybrid-fish": {
+  "loadMs": 20077,
+  "firstMs": {
+   "n": 20,
+   "mean": 5749.35,
+   "median": 5754,
+   "p95": 7210,
+   "max": 7210
+  },
+  "ms": {
+   "n": 20,
+   "mean": 5749.5,
+   "median": 5754,
+   "p95": 7210,
+   "max": 7210
+  },
+  "rtf": {
+   "n": 20,
+   "mean": 1.38,
+   "median": 1.37,
+   "p95": 2.26,
+   "max": 2.26
+  },
+  "gpuPeakMb": 3144226259,
+  "light": 1,
+  "missedWords": 7,
+  "words": 223,
+  "rows": [
+   {
+    "text": "Hello! I am BMO, and I live in your computer now.",
+    "firstMs": 6609,
+    "ms": 6609,
+    "secs": 5.32,
+    "rtf": 1.24,
+    "engines": [
+     "expressive"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/hybrid-fish/00.wav",
+    "heard": "Hello, I am BMO and I live in your computer now.",
+    "missed": 0
+   },
+   {
+    "text": "The weather today looks sunny, with a little wind in the afternoon.",
+    "firstMs": 5754,
+    "ms": 5754,
+    "secs": 4.52,
+    "rtf": 1.27,
+    "engines": [
+     "expressive"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/hybrid-fish/01.wav",
+    "heard": "The weather today looks sunny with a little wind in the afternoon.",
+    "missed": 0
+   },
+   {
+    "text": "I turned the music down, so you can hear yourself think.",
+    "firstMs": 4580,
+    "ms": 4580,
+    "secs": 3.16,
+    "rtf": 1.45,
+    "engines": [
+     "expressive"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/hybrid-fish/02.wav",
+    "heard": "I turn the music down so you can hear yourself think.",
+    "missed": 1
+   },
+   {
+    "text": "Your battery is at forty percent, which is enough for two more hours.",
+    "firstMs": 5641,
+    "ms": 5641,
+    "secs": 4.48,
+    "rtf": 1.26,
+    "engines": [
+     "expressive"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/hybrid-fish/03.wav",
+    "heard": "Your battery is at 40%, which is enough for two more hours.",
+    "missed": 2
+   },
+   {
+    "text": "Do you want me to open the browser, or should I wait?",
+    "firstMs": 5001,
+    "ms": 5001,
+    "secs": 3.6,
+    "rtf": 1.39,
+    "engines": [
+     "expressive"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/hybrid-fish/04.wav",
+    "heard": "Do you want me to open the browser or should I wait?",
+    "missed": 0
+   },
+   {
+    "text": "There are three new messages, and one of them looks important.",
+    "firstMs": 6292,
+    "ms": 6292,
+    "secs": 5.2,
+    "rtf": 1.21,
+    "engines": [
+     "expressive"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/hybrid-fish/05.wav",
+    "heard": "There are three new messages and one of them looks important.",
+    "missed": 0
+   },
+   {
+    "text": "I found the file you asked for, it was hiding in your downloads.",
+    "firstMs": 7178,
+    "ms": 7179,
+    "secs": 3.17,
+    "rtf": 2.26,
+    "engines": [
+     "light"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/hybrid-fish/06.wav",
+    "heard": "I found the file you asked for, it was hiding in your downloads.",
+    "missed": 0
+   },
+   {
+    "text": "Football is my best friend, and she lives in the mirror.",
+    "firstMs": 5485,
+    "ms": 5485,
+    "secs": 4.08,
+    "rtf": 1.34,
+    "engines": [
+     "expressive"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/hybrid-fish/07.wav",
+    "heard": "Football is my best friend and she lives in the mirror.",
+    "missed": 0
+   },
+   {
+    "text": "The update finished without any problems, everything is fresh now.",
+    "firstMs": 6373,
+    "ms": 6373,
+    "secs": 5.04,
+    "rtf": 1.26,
+    "engines": [
+     "expressive"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/hybrid-fish/08.wav",
+    "heard": "The update finished without any problems. Everything is fresh now.",
+    "missed": 0
+   },
+   {
+    "text": "Let us play a game while the computer is busy!",
+    "firstMs": 4323,
+    "ms": 4324,
+    "secs": 2.88,
+    "rtf": 1.5,
+    "engines": [
+     "expressive"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/hybrid-fish/09.wav",
+    "heard": "Let us play a game while the computer is busy.",
+    "missed": 0
+   },
+   {
+    "text": "I set a timer for twenty minutes, then the pasta will be ready.",
+    "firstMs": 5768,
+    "ms": 5768,
+    "secs": 4.44,
+    "rtf": 1.3,
+    "engines": [
+     "expressive"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/hybrid-fish/10.wav",
+    "heard": "I set a timer for 20 minutes, then the pasta will be ready.",
+    "missed": 1
+   },
+   {
+    "text": "Sorry, I could not find a printer on this network.",
+    "firstMs": 4903,
+    "ms": 4903,
+    "secs": 3.32,
+    "rtf": 1.48,
+    "engines": [
+     "expressive"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/hybrid-fish/11.wav",
+    "heard": "Sorry, I could not find a printer on this network.",
+    "missed": 0
+   },
+   {
+    "text": "Your next meeting starts at half past three, in the small room.",
+    "firstMs": 5325,
+    "ms": 5325,
+    "secs": 3.88,
+    "rtf": 1.37,
+    "engines": [
+     "expressive"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/hybrid-fish/12.wav",
+    "heard": "Your next meeting starts at half past three in the small room.",
+    "missed": 0
+   },
+   {
+    "text": "I closed the windows you were not using anymore.",
+    "firstMs": 4146,
+    "ms": 4146,
+    "secs": 4.08,
+    "rtf": 1.02,
+    "engines": [
+     "expressive"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/hybrid-fish/13.wav",
+    "heard": "I closed the windows. You are not using anymore.",
+    "missed": 1
+   },
+   {
+    "text": "Who wants to play video games? BMO does!",
+    "firstMs": 6461,
+    "ms": 6461,
+    "secs": 4.24,
+    "rtf": 1.52,
+    "engines": [
+     "expressive"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/hybrid-fish/14.wav",
+    "heard": "Who wants to play video games? BMO does.",
+    "missed": 0
+   },
+   {
+    "text": "The screen is a little too bright, so I made it softer.",
+    "firstMs": 4647,
+    "ms": 4647,
+    "secs": 4.08,
+    "rtf": 1.14,
+    "engines": [
+     "expressive"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/hybrid-fish/15.wav",
+    "heard": "The screen is a little too bright, so I made it softer.",
+    "missed": 0
+   },
+   {
+    "text": "That song has a very good beat, I cannot stop dancing.",
+    "firstMs": 6754,
+    "ms": 6754,
+    "secs": 4.68,
+    "rtf": 1.44,
+    "engines": [
+     "expressive"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/hybrid-fish/16.wav",
+    "heard": "That song has a very good beat. I cannot stop dancing.",
+    "missed": 0
+   },
+   {
+    "text": "Your disk has plenty of space left, about two hundred gigabytes.",
+    "firstMs": 7210,
+    "ms": 7210,
+    "secs": 4.64,
+    "rtf": 1.55,
+    "engines": [
+     "expressive"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/hybrid-fish/17.wav",
+    "heard": "Your disk has plenty of space left, about 200 gigabytes.",
+    "missed": 2
+   },
+   {
+    "text": "I can read the news to you, or we can just sit here together.",
+    "firstMs": 7080,
+    "ms": 7081,
+    "secs": 4.8,
+    "rtf": 1.48,
+    "engines": [
+     "expressive"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/hybrid-fish/18.wav",
+    "heard": "I can read the news to you, or we can just sit here together.",
+    "missed": 0
+   },
+   {
+    "text": "Good night, friend. Sleep well, and dream about adventures.",
+    "firstMs": 5457,
+    "ms": 5457,
+    "secs": 4.64,
+    "rtf": 1.18,
+    "engines": [
+     "expressive"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/hybrid-fish/19.wav",
+    "heard": "Good night, friend. Sleep well and dream about adventures.",
+    "missed": 0
+   }
+  ]
+ },
+ "m3": {
+  "error": "Error: m3: d the requested files in the local cache. Please check your connection and try again or make sure your Internet connection is on.\n/home/nakkitp/.local/share/heybmo/expressive/venv/lib/python3.11/site-packages/chatterbox/mtl_tts.py:255: UserWarning: PySoundFile failed. Trying audioread instead.\n  s3gen_ref_wav, _sr = librosa.load(wav_fpath, sr=S3GEN_SR)\n/home/nakkitp/.local/share/heybmo/expressive/venv/lib/python3.11/site-packages/librosa/core/audio.py:184: FutureWarning: librosa.core.audio.__audioread_load\n\tDeprecated as of librosa version 0.10.0.\n\tIt will be removed in librosa version 1.0.\n  y, sr_native = __audioread_load(path, offset, duration, dtype)\nbmo voice: expressive voice failed to load ([Errno 2] No such file or directory: '/home/nakkitp/.local/share/heybmo/expressive/ref.wav')\n"
+ },
+ "fast": {
+  "error": "Error: fast: \u001b[3m\t:those params were newly initialized because missing from the checkpoint. Consider training on your downstream task.\u001b[0m\nbmo voice: interjection takes not made ([Errno 2] No such file or directory: '/home/nakkitp/.local/share/heybmo/expressive/fish/venv/bin/python')\nbmo voice: expressive voice failed to load (The cached snapshot for 'ResembleAI/chatterbox-nano' (revision 'main', commit 71ccd1d0081b430592cea481f4307e764e07bc64) is incomplete: 1 file(s) are missing (s3gen.safetensors). The Hub could not be reached (OfflineModeIsEnabled: Cannot reach https://huggingface.co/api/models/ResembleAI/chatterbox-nano/revision/main: offline mode is enabled. To disable it, please unset the `HF_HUB_OFFLINE` environment variable.). Re-run the download with network access to complete the snapshot.)\n"
+ },
+ "piper": {
+  "loadMs": 611,
+  "firstMs": {
+   "n": 20,
+   "mean": 66.7,
+   "median": 72,
+   "p95": 85,
+   "max": 85
+  },
+  "ms": {
+   "n": 20,
+   "mean": 74.15,
+   "median": 76,
+   "p95": 89,
+   "max": 89
+  },
+  "rtf": {
+   "n": 20,
+   "mean": 0.02,
+   "median": 0.02,
+   "p95": 0.03,
+   "max": 0.03
+  },
+  "gpuPeakMb": 0,
+  "light": 20,
+  "missedWords": 10,
+  "words": 223,
+  "rows": [
+   {
+    "text": "Hello! I am BMO, and I live in your computer now.",
+    "firstMs": 14,
+    "ms": 78,
+    "secs": 2.69,
+    "rtf": 0.03,
+    "engines": [
+     "light"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/piper/00.wav",
+    "heard": "Hello, I'm BMO and I live in your computer now.",
+    "missed": 2
+   },
+   {
+    "text": "The weather today looks sunny, with a little wind in the afternoon.",
+    "firstMs": 77,
+    "ms": 78,
+    "secs": 3.29,
+    "rtf": 0.02,
+    "engines": [
+     "light"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/piper/01.wav",
+    "heard": "The weather today looks sunny with a little wind in the afternoon.",
+    "missed": 0
+   },
+   {
+    "text": "I turned the music down, so you can hear yourself think.",
+    "firstMs": 70,
+    "ms": 70,
+    "secs": 2.93,
+    "rtf": 0.02,
+    "engines": [
+     "light"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/piper/02.wav",
+    "heard": "I turned the music down so you can hear yourself think.",
+    "missed": 0
+   },
+   {
+    "text": "Your battery is at forty percent, which is enough for two more hours.",
+    "firstMs": 73,
+    "ms": 73,
+    "secs": 3.38,
+    "rtf": 0.02,
+    "engines": [
+     "light"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/piper/03.wav",
+    "heard": "Your battery is at 40% which is enough for 2 more hours.",
+    "missed": 3
+   },
+   {
+    "text": "Do you want me to open the browser, or should I wait?",
+    "firstMs": 66,
+    "ms": 66,
+    "secs": 2.48,
+    "rtf": 0.03,
+    "engines": [
+     "light"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/piper/04.wav",
+    "heard": "Do you want me to open the browser or should I wait?",
+    "missed": 0
+   },
+   {
+    "text": "There are three new messages, and one of them looks important.",
+    "firstMs": 76,
+    "ms": 76,
+    "secs": 3.11,
+    "rtf": 0.02,
+    "engines": [
+     "light"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/piper/05.wav",
+    "heard": "There are three new messages and one of them looks important.",
+    "missed": 0
+   },
+   {
+    "text": "I found the file you asked for, it was hiding in your downloads.",
+    "firstMs": 72,
+    "ms": 72,
+    "secs": 3.14,
+    "rtf": 0.02,
+    "engines": [
+     "light"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/piper/06.wav",
+    "heard": "I found the file you asked for, it was hiding in your downloads.",
+    "missed": 0
+   },
+   {
+    "text": "Football is my best friend, and she lives in the mirror.",
+    "firstMs": 72,
+    "ms": 73,
+    "secs": 3.27,
+    "rtf": 0.02,
+    "engines": [
+     "light"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/piper/07.wav",
+    "heard": "Football is my best friend, and she lives in the mirror.",
+    "missed": 0
+   },
+   {
+    "text": "The update finished without any problems, everything is fresh now.",
+    "firstMs": 85,
+    "ms": 86,
+    "secs": 4.03,
+    "rtf": 0.02,
+    "engines": [
+     "light"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/piper/08.wav",
+    "heard": "The update finished without any problems. Everything is fresh now.",
+    "missed": 0
+   },
+   {
+    "text": "Let us play a game while the computer is busy!",
+    "firstMs": 63,
+    "ms": 63,
+    "secs": 2.65,
+    "rtf": 0.02,
+    "engines": [
+     "light"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/piper/09.wav",
+    "heard": "Let us play a game while the computer is busy.",
+    "missed": 0
+   },
+   {
+    "text": "I set a timer for twenty minutes, then the pasta will be ready.",
+    "firstMs": 80,
+    "ms": 80,
+    "secs": 3.37,
+    "rtf": 0.02,
+    "engines": [
+     "light"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/piper/10.wav",
+    "heard": "I set a timer for 20 minutes, then the pasta will be ready.",
+    "missed": 1
+   },
+   {
+    "text": "Sorry, I could not find a printer on this network.",
+    "firstMs": 67,
+    "ms": 67,
+    "secs": 2.84,
+    "rtf": 0.02,
+    "engines": [
+     "light"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/piper/11.wav",
+    "heard": "Sorry, I could not find a printer on this network.",
+    "missed": 0
+   },
+   {
+    "text": "Your next meeting starts at half past three, in the small room.",
+    "firstMs": 76,
+    "ms": 76,
+    "secs": 3.12,
+    "rtf": 0.02,
+    "engines": [
+     "light"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/piper/12.wav",
+    "heard": "Your next meeting starts at half past three in the small room.",
+    "missed": 0
+   },
+   {
+    "text": "I closed the windows you were not using anymore.",
+    "firstMs": 54,
+    "ms": 54,
+    "secs": 2.37,
+    "rtf": 0.02,
+    "engines": [
+     "light"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/piper/13.wav",
+    "heard": "I closed the windows you were not using anymore.",
+    "missed": 0
+   },
+   {
+    "text": "Who wants to play video games? BMO does!",
+    "firstMs": 44,
+    "ms": 71,
+    "secs": 2.48,
+    "rtf": 0.03,
+    "engines": [
+     "light"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/piper/14.wav",
+    "heard": "Who wants to play video games? BMO does.",
+    "missed": 0
+   },
+   {
+    "text": "The screen is a little too bright, so I made it softer.",
+    "firstMs": 72,
+    "ms": 72,
+    "secs": 2.86,
+    "rtf": 0.03,
+    "engines": [
+     "light"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/piper/15.wav",
+    "heard": "The screen is a little too bright so I made it softer.",
+    "missed": 0
+   },
+   {
+    "text": "That song has a very good beat, I cannot stop dancing.",
+    "firstMs": 83,
+    "ms": 83,
+    "secs": 3.45,
+    "rtf": 0.02,
+    "engines": [
+     "light"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/piper/16.wav",
+    "heard": "That song has a very good beat. I cannot stop dancing.",
+    "missed": 0
+   },
+   {
+    "text": "Your disk has plenty of space left, about two hundred gigabytes.",
+    "firstMs": 80,
+    "ms": 80,
+    "secs": 3.7,
+    "rtf": 0.02,
+    "engines": [
+     "light"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/piper/17.wav",
+    "heard": "Your disk has plenty of space left, about 200 gigabytes.",
+    "missed": 2
+   },
+   {
+    "text": "I can read the news to you, or we can just sit here together.",
+    "firstMs": 76,
+    "ms": 76,
+    "secs": 3.19,
+    "rtf": 0.02,
+    "engines": [
+     "light"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/piper/18.wav",
+    "heard": "I can read the news to you or we can just sit here together.",
+    "missed": 0
+   },
+   {
+    "text": "Good night, friend. Sleep well, and dream about adventures.",
+    "firstMs": 34,
+    "ms": 89,
+    "secs": 2.99,
+    "rtf": 0.03,
+    "engines": [
+     "light"
+    ],
+    "file": "/home/nakkitp/.cache/heybmo/perf/voice-baseline/piper/19.wav",
+    "heard": "Goodnight friend. Sleep well and dream about adventures.",
+    "missed": 2
+   }
+  ]
+ }
+}

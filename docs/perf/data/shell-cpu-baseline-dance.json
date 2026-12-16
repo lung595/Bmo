@@ -1,0 +1,40 @@
+{
+ "at": "2026-12-16T16:25:05.622Z",
+ "musicSeen": "{\"active\":true,\"player\":\"mpv\",\"kind\":\"music\",\"why\":\"audio file\",\"key\":\"perf-beat.flac\",\"playing\":true,\"dancing\":true,\"watching\":false,\"tempo\":{\"key\":\"perf-beat.flac\",\"bpm\":110,\"offset\":0,\"energy\":0.5,\"guess\":true},\"hearing\":\"\",\"pos\":7.775,\"faceBeat\":14.242408783166656,\"playerBeat\":14.254166666666666}",
+ "dance": {
+  "quickshell": {
+   "cpuPct": 46.1,
+   "switchesPerS": 709,
+   "rssMb": 837,
+   "pids": [
+    1991
+   ]
+  },
+  "daemon": {
+   "cpuPct": 0.1,
+   "switchesPerS": 1,
+   "rssMb": 129,
+   "pids": [
+    111330
+   ]
+  },
+  "bmo-pc": {
+   "cpuPct": 0,
+   "switchesPerS": 0,
+   "rssMb": 230,
+   "pids": [
+    111434,
+    111502
+   ]
+  },
+  "workers": {
+   "cpuPct": 0.1,
+   "switchesPerS": 23,
+   "rssMb": 417,
+   "pids": [
+    111433,
+    111440
+   ]
+  }
+ }
+}

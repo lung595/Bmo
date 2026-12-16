@@ -1,0 +1,80 @@
+{
+ "at": "2026-12-16T16:40:22.330Z",
+ "hidden": {
+  "quickshell": {
+   "cpuPct": 0.1,
+   "switchesPerS": 1,
+   "rssMb": 822,
+   "pids": [
+    1991
+   ]
+  },
+  "daemon": {
+   "cpuPct": 0.4,
+   "switchesPerS": 2,
+   "rssMb": 125,
+   "pids": [
+    127746
+   ]
+  },
+  "bmo-pc": {
+   "cpuPct": 0,
+   "switchesPerS": 0,
+   "rssMb": 0,
+   "pids": []
+  },
+  "workers": {
+   "cpuPct": 0,
+   "switchesPerS": 4,
+   "rssMb": 4798,
+   "pids": [
+    120660,
+    120692,
+    120777,
+    120813
+   ]
+  }
+ },
+ "hiddenPowertop": null,
+ "shown": {
+  "quickshell": {
+   "cpuPct": 44.8,
+   "switchesPerS": 684,
+   "rssMb": 838,
+   "pids": [
+    1991
+   ]
+  },
+  "daemon": {
+   "cpuPct": 0,
+   "switchesPerS": 0,
+   "rssMb": 135,
+   "pids": [
+    127746
+   ]
+  },
+  "bmo-pc": {
+   "cpuPct": 0.3,
+   "switchesPerS": 4,
+   "rssMb": 227,
+   "pids": [
+    127885,
+    127957
+   ]
+  },
+  "workers": {
+   "cpuPct": 0.4,
+   "switchesPerS": 34,
+   "rssMb": 5215,
+   "pids": [
+    120660,
+    120692,
+    120777,
+    120813,
+    127884,
+    127886
+   ]
+  }
+ },
+ "shownPowertop": null
+}
