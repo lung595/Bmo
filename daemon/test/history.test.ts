@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
-import { lastExchanges, loadHistory, saveHistory } from '../src/history.ts';
+import { HistoryWriter, lastExchanges, loadHistory, saveHistory } from '../src/history.ts';
 
 test('save then load: 0600, the last 200 exchanges, a bad or newer file is set aside', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-h-'));
@@ -231,8 +231,8 @@ test('a daemon killed mid-reply: what streamed comes back, marked interrupted; d
     a.say({ type: 'say', text: 'raconte' });
     const at = (await a.next('user')).at;
     await a.next('delta');
-    // the reply so far is written (half a second after it changed)
-    await fileUntil(file, (s) => s.reply?.text === 'un ');
+    // the reply so far is written (half a second after it changed), in its own small file beside the history
+    await fileUntil(`${file}.reply`, (s) => s.reply?.text === 'un ');
     // no time to save anything: SIGKILL
     d.kill('SIGKILL');
     await new Promise((r) => d.on('exit', r));
@@ -264,4 +264,48 @@ test('a daemon killed mid-reply: what streamed comes back, marked interrupted; d
   } finally {
     d.kill();
   }
+});
+
+test("a streaming reply: only its own file is written, read back after a crash, and gone after the turn's save", async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'bmo-h-'));
+  const f = join(dir, 'history.json');
+  const base = { session: 's', turns: 1, conv: 0, active: 1, forget: false };
+  const asked = [{ role: 'user' as const, text: 'raconte', at: 100, session: 's' }];
+  await saveHistory({ ...base, history: asked }, f);
+  let text = 'Il était';
+  let full = 0;
+  const w = new HistoryWriter(
+    () => {
+      full++;
+      return { ...base, history: asked, reply: { text, at: 200, cmds: [] } };
+    },
+    f,
+    () => ({ q: 100, reply: { text, at: 200, cmds: [] } }),
+  );
+  w.persistReply();
+  text = 'Il était une fois';
+  w.persistReply();
+  await new Promise((r) => setTimeout(r, 700));
+  await w.persistReply();
+  // the history itself was not written again, and the crash leaves the reply beside it
+  assert.equal(full, 0);
+  const back = await loadHistory(f);
+  assert.deepEqual(
+    back?.history.map((m) => [m.role, m.text, m.interrupted ?? false]),
+    [
+      ['user', 'raconte', false],
+      ['bmo', 'Il était une fois', true],
+    ],
+  );
+  // the turn's whole save takes its place
+  await w.persist(true);
+  assert.equal(full, 1);
+  assert.deepEqual(
+    (await readdir(dir)).filter((n) => n.startsWith('history')),
+    ['history.json'],
+  );
+  // a reply's file for another question (an older one left over) is never taken
+  await writeFile(`${f}.reply`, JSON.stringify({ v: 2, q: 5, reply: { text: 'old', at: 1, cmds: [] } }));
+  await saveHistory({ ...base, history: asked }, f);
+  assert.equal((await loadHistory(f))?.history.length, 1);
 });

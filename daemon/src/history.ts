@@ -44,6 +44,11 @@ export function lastExchanges(history: Message[], n = KEEP): Message[] {
   return history;
 }
 
+// While a reply streams, only it is written, beside the history (HistoryWriter.persistReply): q is the question it
+// answers, so it is only taken back while that question is the history's last message
+export type LiveReply = { q: number; reply: InFlight };
+const liveFile = (path: string) => `${path}.reply`;
+
 // null when there is no file yet; an unreadable one (or one from a newer heyBMO) is set aside, never overwritten,
 // and the daemon starts empty.
 // A reply that was still streaming comes back as an interrupted one.
@@ -53,6 +58,19 @@ export async function loadHistory(path = HISTORY_FILE): Promise<Saved | null> {
   let saved: Saved | null = null;
   try {
     const s = JSON.parse(raw);
+    // the reply's own file, when it is newer than what the history holds of it
+    const live = await readFile(liveFile(path), 'utf8')
+      .then((t) => JSON.parse(t) as { v?: number } & Partial<LiveReply>)
+      .catch(() => null);
+    const last = Array.isArray(s.history) ? s.history.at(-1) : null;
+    if (
+      live?.v === VERSION &&
+      typeof live.reply?.text === 'string' &&
+      last?.role === 'user' &&
+      last.at === live.q &&
+      live.reply.text.length >= (typeof s.reply?.text === 'string' ? s.reply.text.length : 0)
+    )
+      s.reply = live.reply;
     if (typeof s.session === 'string' && Array.isArray(s.history)) {
       if (s.v === VERSION)
         saved = {
@@ -99,30 +117,57 @@ export async function saveHistory(s: Saved, path = HISTORY_FILE): Promise<void> 
   await rename(tmp, path);
 }
 
-// Saves what `snapshot` gives at most half a second after a change (a streaming reply too), one write at a time;
-// now: at once (a deletion, quit)
+// Saves what `snapshot` gives at most half a second after a change, one write at a time; now: at once (a
+// deletion, quit). While a reply streams, persistReply writes only `live` (the reply, a few kB) beside it, not the
+// whole history (over a MB) twice a second; the next whole save takes its place.
 export class HistoryWriter {
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private liveTimer: ReturnType<typeof setTimeout> | undefined;
   private saving = Promise.resolve();
   private readonly snapshot: () => Saved;
+  private readonly live: () => LiveReply | null;
   private readonly path: string;
 
-  constructor(snapshot: () => Saved, path = HISTORY_FILE) {
+  constructor(snapshot: () => Saved, path = HISTORY_FILE, live: () => LiveReply | null = () => null) {
     this.snapshot = snapshot;
     this.path = path;
+    this.live = live;
   }
 
   persist(now = false): Promise<void> {
     const go = () => {
       clearTimeout(this.timer);
-      this.timer = undefined;
+      clearTimeout(this.liveTimer);
+      this.timer = this.liveTimer = undefined;
       this.saving = this.saving
         .then(() => saveHistory(this.snapshot(), this.path))
+        .then(() => rm(liveFile(this.path), { force: true }))
         .catch((e) => console.error(`bmo: history not saved: ${e.code}`));
       return this.saving;
     };
     if (now) return go();
     this.timer ??= setTimeout(go, 500);
+    return this.saving;
+  }
+
+  persistReply(): Promise<void> {
+    // a whole save on its way holds the reply too
+    if (this.timer) return this.saving;
+    this.liveTimer ??= setTimeout(() => {
+      this.liveTimer = undefined;
+      const live = this.live();
+      if (!live) return;
+      const cut = (c: Cmd) => ({ ...c, out: c.out.slice(-4000) });
+      const body = JSON.stringify({ v: VERSION, q: live.q, reply: { ...live.reply, cmds: live.reply.cmds.map(cut) } });
+      const file = liveFile(this.path);
+      this.saving = this.saving
+        .then(async () => {
+          await mkdir(dirname(file), { recursive: true });
+          await writeFile(`${file}.tmp`, body, { mode: 0o600 });
+          await rename(`${file}.tmp`, file);
+        })
+        .catch((e) => console.error(`bmo: reply not saved: ${e.code}`));
+    }, 500);
     return this.saving;
   }
 }
