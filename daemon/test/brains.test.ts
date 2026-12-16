@@ -61,6 +61,8 @@ test('Anthropic: streams and calls tools through its own API', async () => {
     const req = an.seen.at(-1)!;
     assert.equal(req.headers['x-api-key'], 'sk-ant-test-abcdefgh');
     assert.match(JSON.stringify(req.body.system), /You are BMO/);
+    // the automatic prompt cache: the next turn reads the tools, the prompt and the messages back
+    assert.deepEqual(req.body.cache_control, { type: 'ephemeral' });
     assert.equal(req.body.messages.at(-1).content[0].type, 'tool_result');
     // two steps (the tool call, then the words): their tokens add up
     assert.equal(done.stats.in, 4000);

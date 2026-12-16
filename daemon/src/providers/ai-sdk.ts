@@ -189,6 +189,12 @@ export class AiSdkBrain implements Brain {
       // read from the stream below; the SDK's own logging would put the request (the chat) in the daemon's log
       onError: () => {},
       ...(turn.fast && this.def.kind === 'api' ? { reasoning: 'low' as const } : {}),
+      // Anthropic's automatic cache: the tools, the prompt and the conversation so far are read back from the
+      // cache at the next turn (a tenth of the price, a quicker first word); the time is in the message, not
+      // the prompt, so the prefix stays the same
+      ...(this.def.id === 'anthropic'
+        ? { providerOptions: { anthropic: { cacheControl: { type: 'ephemeral' } } } }
+        : {}),
     });
     try {
       for await (const part of result.stream) {
