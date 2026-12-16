@@ -1,6 +1,4 @@
 import QtQuick
-import Quickshell
-import Quickshell.Io
 import "../link"
 import "install.mjs" as Install
 
@@ -22,14 +20,10 @@ Item {
     signal offered(var offer)
 
     function send(action, extra) {
-        if (!socket.connected)
-            return false;
-        socket.write(JSON.stringify(Object.assign({
+        return socket.send(Object.assign({
             "type": "install",
             "action": action
-        }, extra ?? {})) + "\n");
-        socket.flush();
-        return true;
+        }, extra ?? {}));
     }
     function status() {
         return send("status");
@@ -112,41 +106,11 @@ Item {
         }
     }
 
-    Socket {
+    DaemonLink {
         id: socket
-        path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/heybmo.sock"
-        connected: true
-        parser: SplitParser {
-            onRead: data => link.handle(data)
-        }
-        onConnectedChanged: {
-            if (connected) {
-                Daemon.answered();
-                retry.stop();
-                retry.tries = 0;
-                link.status();
-            } else
-                retry.start();
-        }
-        // nothing answers: the daemon is started at once, for every link of the plugin, then tried again
-        onError: {
-            Daemon.start();
-            retry.start();
-        }
-    }
-    Timer {
-        id: retry
-        interval: 400
-        repeat: true
-        property int tries: 0
-        onTriggered: {
-            if (socket.connected || ++tries > 25) {
-                stop();
-                return;
-            }
-            Daemon.start();
-            socket.connected = false;
-            socket.connected = true;
-        }
+        topics: ["install", "installPlan", "offer"]
+        history: "none"
+        onLine: data => link.handle(data)
+        onUp: link.status()
     }
 }

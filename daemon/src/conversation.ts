@@ -237,11 +237,12 @@ export class Conversation {
   }
 
   // what a chat that (re)connects gets: everything, a reply still streaming included
-  welcome(): ServerEvent[] {
+  // history: how much a client asked for in its hello (the talk mode shows only the last exchange)
+  welcome(history: 'all' | 'last' | 'none' = 'all'): ServerEvent[] {
     return [
       {
         type: 'history',
-        messages: this.history,
+        messages: history === 'all' ? this.history : history === 'last' ? lastExchanges(this.history, 1) : [],
         busy: this.busy,
         reply: this.reply,
         cmds: this.busy ? this.approvals.cmds : [],

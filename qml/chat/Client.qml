@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import "../link"
 import "exchanges.mjs" as Exchanges
 
@@ -32,6 +31,8 @@ Scope {
     property bool singing: false
 
     readonly property bool connected: socket.connected
+    // how much history the daemon sends on connecting: "all", or "last" (the talk mode)
+    property string historyWanted: "all"
     // the chat is open (the Island or the window): the daemon starts bmo-pc and the claude process for the first
     // message, and loads his voice if it is on; it stops them once it closes (shared/protocol.ts, type warm)
     property bool chatOpen: false
@@ -168,11 +169,7 @@ Scope {
     }
     // false: no daemon to send it to
     function write(message) {
-        if (!socket.connected)
-            return false;
-        socket.write(JSON.stringify(message) + "\n");
-        socket.flush();
-        return true;
+        return socket.send(message);
     }
 
     // false when there is nothing to send or no daemon to send it to; dictated: the text came from the mic, heard:
@@ -510,54 +507,26 @@ Scope {
         id: readings
     }
 
-    Socket {
+    // the daemon's line; the talk mode reads only the last exchange (history "last")
+    DaemonLink {
         id: socket
-        path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/heybmo.sock"
-        connected: true
-        parser: SplitParser {
-            onRead: data => client.handle(data)
+        history: client.historyWanted
+        onLine: data => client.handle(data)
+        // the daemon may quit later (idle, restart): then it is started again, and reloads its history
+        onUp: {
+            if (client.chatOpen)
+                client.warm();
         }
-        onConnectedChanged: {
-            if (connected) {
-                Daemon.answered();
-                retry.stop();
-                // the daemon may quit later (idle, restart): then it is started again, and reloads its history
-                retry.tries = 0;
-                if (client.chatOpen)
-                    client.warm();
-            } else {
-                // the next daemon records nothing and sends its live asks again
-                client.speaking = false;
-                client.listening = false;
-                client.listenAsked = false;
-                client.asks = [];
-                retry.start();
-            }
-        }
-        // nothing answers: the daemon is started at once, for every link of the plugin, then tried again
-        onError: {
-            Daemon.start();
-            retry.start();
+        // the next daemon records nothing and sends its live asks again
+        onDown: {
+            client.speaking = false;
+            client.listening = false;
+            client.listenAsked = false;
+            client.asks = [];
         }
     }
     Timer {
         id: singEnd
         onTriggered: client.singing = false
-    }
-    // Nothing answers: Daemon starts it (once for the whole plugin), then the link tries again
-    Timer {
-        id: retry
-        interval: 400
-        repeat: true
-        property int tries: 0
-        onTriggered: {
-            if (socket.connected || ++tries > 25) {
-                stop();
-                return;
-            }
-            Daemon.start();
-            socket.connected = false;
-            socket.connected = true;
-        }
     }
 }

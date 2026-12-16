@@ -434,6 +434,8 @@ export type Message = {
 // ── Client → daemon ──
 
 export type ClientMessage =
+  // a client's first line: the events it reads (none named: all of them) and how much history it wants (default all)
+  | { type: 'hello'; topics?: ServerEvent['type'][]; history?: 'all' | 'last' | 'none' }
   // the chat or `heybmo "…"`: a message; images are absolute paths; look is the chat's Motion; dictated: it came
   // from the mic (Voice › Dictation speaks the reply); heard: what the mic put in the field, which the dictionary
   // compares with the text to learn the user's corrections; big: the model the user picked answers, no quick

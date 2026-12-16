@@ -1,1 +1,2 @@
 singleton Daemon 1.0 Daemon.qml
+DaemonLink 1.0 DaemonLink.qml

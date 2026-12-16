@@ -1,6 +1,4 @@
 import QtQuick
-import Quickshell
-import Quickshell.Io
 import "../link"
 
 // The settings page's own line to the daemon (shared/protocol.ts): the brains' settings and the approvals as
@@ -81,11 +79,7 @@ Item {
     property bool shortcutBusy: false
 
     function send(message) {
-        if (!socket.connected)
-            return false;
-        socket.write(JSON.stringify(message) + "\n");
-        socket.flush();
-        return true;
+        return socket.send(message);
     }
     function mark(id, on) {
         const w = Object.assign({}, waiting);
@@ -279,47 +273,16 @@ Item {
             });
     }
 
-    Socket {
+    DaemonLink {
         id: socket
-        path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/heybmo.sock"
-        connected: true
-        parser: SplitParser {
-            onRead: data => link.handle(data)
-        }
-        onConnectedChanged: {
-            if (connected) {
-                Daemon.answered();
-                retry.stop();
-                retry.tries = 0;
-                // what niri has for BMO is read when a page connects, not sent to every chat
-                link.shortcutDo({
-                    "action": "get"
-                });
-            } else {
-                // no answer comes on a dropped link: nothing waits for one
-                link.waiting = ({});
-                retry.start();
-            }
-        }
-        // nothing answers: the daemon is started at once, for every link of the plugin, then tried again
-        onError: {
-            Daemon.start();
-            retry.start();
-        }
-    }
-    Timer {
-        id: retry
-        interval: 400
-        repeat: true
-        property int tries: 0
-        onTriggered: {
-            if (socket.connected || ++tries > 25) {
-                stop();
-                return;
-            }
-            Daemon.start();
-            socket.connected = false;
-            socket.connected = true;
-        }
+        topics: ["config", "dictionary", "local", "models", "shortcut", "tested", "trust"]
+        history: "none"
+        onLine: data => link.handle(data)
+        // what niri has for BMO is read when a page connects, not sent to every chat
+        onUp: link.shortcutDo({
+            "action": "get"
+        })
+        // no answer comes on a dropped link: nothing waits for one
+        onDown: link.waiting = ({})
     }
 }
