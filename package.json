@@ -14,6 +14,7 @@
   "scripts": {
     "test": "npm test --workspaces && node --import ./test/tmp.ts --test --test-timeout=600000 $(ls test/qml/*.test.ts | grep -v paint-queue) && node --import ./test/tmp.ts --test test/qml/paint-queue.test.ts",
     "test:render": "node test/render/run.ts",
+    "test:budget": "node test/render/budget.ts",
     "test:sweep": "node test/render/sweater-sweep.ts",
     "check": "npm run check:types && npm run check:lint && npm run check:qml",
     "check:types": "tsc -p .",
