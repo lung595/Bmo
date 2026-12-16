@@ -516,6 +516,7 @@ Scope {
         }
         onConnectedChanged: {
             if (connected) {
+                Daemon.answered();
                 retry.stop();
                 // the daemon may quit later (idle, restart): then it is started again, and reloads its history
                 retry.tries = 0;

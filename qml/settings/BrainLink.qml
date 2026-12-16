@@ -288,6 +288,7 @@ Item {
         }
         onConnectedChanged: {
             if (connected) {
+                Daemon.answered();
                 retry.stop();
                 retry.tries = 0;
                 // what niri has for BMO is read when a page connects, not sent to every chat

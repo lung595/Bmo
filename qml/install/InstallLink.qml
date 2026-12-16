@@ -121,6 +121,7 @@ Item {
         }
         onConnectedChanged: {
             if (connected) {
+                Daemon.answered();
                 retry.stop();
                 retry.tries = 0;
                 link.status();
