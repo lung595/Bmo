@@ -286,7 +286,7 @@ Item {
                     radius: 3
                     color: "#f4e9da"
                     SequentialAnimation on y {
-                        running: true
+                        running: dot.visible
                         loops: Animation.Infinite
                         PauseAnimation {
                             duration: dot.index * 150
@@ -335,11 +335,12 @@ Item {
                 radius: 2
                 color: Qt.alpha(M3E.color.onPrimary, 0.3)
                 Rectangle {
+                    id: drain
                     height: parent.height
                     radius: 2
                     color: M3E.color.onPrimary
                     NumberAnimation on width {
-                        running: true
+                        running: drain.visible
                         loops: Animation.Infinite
                         from: 30
                         to: 0

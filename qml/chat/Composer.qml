@@ -170,7 +170,6 @@ Column {
                             fillMode: Image.PreserveAspectCrop
                             sourceSize.width: 128
                             asynchronous: true
-                            layer.enabled: true
                         }
                         Rectangle {
                             anchors.fill: parent
