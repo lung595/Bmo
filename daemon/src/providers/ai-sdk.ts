@@ -2,12 +2,32 @@
 // daemon keeps the conversation's messages itself (tool calls included), by exchange so a deleted one can go,
 // and saves them, pictures left out, so a restart goes on like the CLI's --resume. The tools are bmo-pc's,
 // through the MCP client (pc-tools.ts).
-import { isStepCount, type ModelMessage, streamText, type ToolSet } from 'ai';
-import type { Message, ToolUse } from '../../../shared/protocol.ts';
+import { createAnthropic } from '@ai-sdk/anthropic';
+import { createOpenAI } from '@ai-sdk/openai';
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
+import { isStepCount, type LanguageModel, type ModelMessage, streamText, type ToolSet } from 'ai';
+import type { Message, ProviderId, ToolUse } from '../../../shared/protocol.ts';
 import { actionLog, inputOf, isErrorResult, resultText } from '../action-log.ts';
 import { explain } from './errors.ts';
-import { languageModel, type ProviderDef } from './registry.ts';
+import type { ProviderDef } from './registry.ts';
 import { type Brain, BrainError, type Turn, type TurnEnd, type TurnEvents } from './types.ts';
+
+// The chat-completions endpoint for OpenAI too: every GPT chat model has it, and it is the format every
+// local server speaks
+export function languageModel(p: ProviderId, model: string, key: string, url: string): LanguageModel {
+  const baseURL = url.replace(/\/+$/, '');
+  if (p === 'anthropic') return createAnthropic({ apiKey: key, baseURL })(model);
+  if (p === 'openai') return createOpenAI({ apiKey: key, baseURL }).chat(model);
+  return createOpenAICompatible({
+    name: p,
+    baseURL,
+    includeUsage: true,
+    ...(key ? { apiKey: key } : {}),
+    ...(p === 'openrouter'
+      ? { headers: { 'HTTP-Referer': 'https://github.com/lung595/heyBMO', 'X-Title': 'heyBMO' } }
+      : {}),
+  })(model);
+}
 
 // One exchange: its question's at (0 for messages of an older file) and its messages, tool calls included
 export type Exchange = { at: number; messages: ModelMessage[] };

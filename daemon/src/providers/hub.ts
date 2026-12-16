@@ -13,9 +13,9 @@ import {
 } from '../../../shared/protocol.ts';
 import { Keys, maskKey } from '../keys.ts';
 import { LocalAI } from '../local/local.ts';
-import { AiSdkBrain } from './ai-sdk.ts';
 import { Catalog } from './catalog.ts';
 import { ClaudeCliBrain, type ClaudeSaved } from './claude-cli.ts';
+import { LazyAiBrain } from './lazy-ai.ts';
 import { ModelsDev, type Price } from './models-dev.ts';
 import { PcTools } from './pc-tools.ts';
 import { PROVIDER_DEFS } from './registry.ts';
@@ -89,7 +89,7 @@ export class Brains {
       b =
         p === 'claude'
           ? new ClaudeCliBrain((saved ?? null) as Partial<ClaudeSaved> | null)
-          : new AiSdkBrain(
+          : new LazyAiBrain(
               PROVIDER_DEFS[p],
               {
                 endpoint: async () =>

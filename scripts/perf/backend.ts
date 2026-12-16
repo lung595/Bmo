@@ -31,10 +31,10 @@ const stopDaemon = async () => {
 const rssMb = async (pid: number) => Math.round(((await sampleProc(pid))?.rssKb ?? 0) / 1024);
 
 // from spawn to the socket answering, then its memory once settled
-async function daemonStart() {
+export async function daemonStart(root = ROOT) {
   await stopDaemon();
   const t0 = performance.now();
-  const d = spawn('node', [join(ROOT, 'daemon/src/main.ts'), '--serve'], { env, stdio: 'ignore' });
+  const d = spawn('node', [join(root, 'daemon/src/main.ts'), '--serve'], { env, stdio: 'ignore' });
   while (!(await canConnect())) await sleep(5);
   const ms = performance.now() - t0;
   await sleep(3000);
@@ -45,9 +45,9 @@ async function daemonStart() {
 }
 
 // bmo-pc over stdio: from spawn to its answer to initialize, then its memory after tools/list
-async function mcpStart() {
+export async function mcpStart(root = ROOT) {
   const t0 = performance.now();
-  const p = spawn('node', [join(ROOT, 'mcp/src/main.ts')], { env, stdio: ['pipe', 'pipe', 'ignore'] });
+  const p = spawn('node', [join(root, 'mcp/src/main.ts')], { env, stdio: ['pipe', 'pipe', 'ignore'] });
   let buf = '';
   const answered = (id: number) =>
     new Promise<void>((r) =>
