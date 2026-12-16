@@ -17,6 +17,7 @@ import { plan } from '../../../qml/face/skate.mjs';
 import { decodePng, encodeIndexed, encodePng, type Image } from '../../../shared/png.ts';
 import { MOODS, MOVES } from '../../../shared/protocol.ts';
 import { CACHE_DIR } from '../config.ts';
+import { facePicture, PICTURED_FACES } from './face-picture.ts';
 import { quantize } from './quantize.ts';
 
 const REPO = join(import.meta.dirname, '../../..');
@@ -238,6 +239,8 @@ function drawClip(qml: string, spec: Spec, dir: string): Promise<void> {
 
 // Draws every clip into the cache (bmo --frames, or in the background on a first run); false when it cannot
 export async function buildClips(log: (s: string) => void = () => {}): Promise<boolean> {
+  // the stacked layout's small faces too (face-picture.ts), kept on disk: about 110 ms each, drawn once
+  for (const f of PICTURED_FACES) facePicture(f);
   const qml = qmlBinary();
   if (!qml) return false;
   const dir = join(cacheRoot(), faceHash());
