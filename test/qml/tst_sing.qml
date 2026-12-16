@@ -167,13 +167,12 @@ Item {
             verify(!daemon.listening);
             verify(!daemon.listenAsked);
             compare(daemon.asks.length, 0);
-            // the retry starts the daemon once (the stubs' execDetached runs nothing) and finds it back: warmed again
-            // with the voice settings, and started again the next time it quits
+            // the plugin's starter (common/Daemon.qml) starts the daemon (the stubs' execDetached runs nothing), the
+            // retry finds it back: warmed again with the voice settings
             Object(Quickshell).written = [];
             tryVerify(() => socket.connected, 1000);
             const w = sent("warm").pop();
             compare([w?.on, w?.voice], [true, "off"]);
-            verify(!daemon.startTried);
             daemon.chatOpen = false;
         }
 

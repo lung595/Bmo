@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../link"
 import "exchanges.mjs" as Exchanges
 
 // The chat's state, with no view: the daemon's socket (JSON lines, see shared/protocol.ts), the exchanges and
@@ -502,9 +503,6 @@ Scope {
         }
     }
 
-    readonly property string daemonDir: Qt.resolvedUrl("../../daemon/src").toString().replace(/^file:\/\//, "").replace(/\?.*$/, "")
-    property bool startTried: false
-
     Readings {
         id: readings
     }
@@ -521,7 +519,6 @@ Scope {
                 retry.stop();
                 // the daemon may quit later (idle, restart): then it is started again, and reloads its history
                 retry.tries = 0;
-                client.startTried = false;
                 if (client.chatOpen)
                     client.warm();
             } else {
@@ -533,13 +530,17 @@ Scope {
                 retry.start();
             }
         }
-        onError: retry.start()
+        // nothing answers: the daemon is started at once, for every link of the plugin, then tried again
+        onError: {
+            Daemon.start();
+            retry.start();
+        }
     }
     Timer {
         id: singEnd
         onTriggered: client.singing = false
     }
-    // Nothing answers: start the daemon once (detached, it outlives DMS), then try again
+    // Nothing answers: Daemon starts it (once for the whole plugin), then the link tries again
     Timer {
         id: retry
         interval: 400
@@ -550,10 +551,7 @@ Scope {
                 stop();
                 return;
             }
-            if (!client.startTried) {
-                client.startTried = true;
-                Quickshell.execDetached(["node", client.daemonDir + "/main.ts", "--start"]);
-            }
+            Daemon.start();
             socket.connected = false;
             socket.connected = true;
         }

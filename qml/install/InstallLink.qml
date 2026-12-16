@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../link"
 import "install.mjs" as Install
 
 // The installer's own line to the daemon (shared/protocol.ts, type install): its state (rows, this PC, the job
@@ -111,9 +112,6 @@ Item {
         }
     }
 
-    readonly property string daemonDir: Qt.resolvedUrl("../../daemon/src").toString().replace(/^file:\/\//, "").replace(/\?.*$/, "")
-    property bool startTried: false
-
     Socket {
         id: socket
         path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/heybmo.sock"
@@ -125,12 +123,15 @@ Item {
             if (connected) {
                 retry.stop();
                 retry.tries = 0;
-                link.startTried = false;
                 link.status();
             } else
                 retry.start();
         }
-        onError: retry.start()
+        // nothing answers: the daemon is started at once, for every link of the plugin, then tried again
+        onError: {
+            Daemon.start();
+            retry.start();
+        }
     }
     Timer {
         id: retry
@@ -142,10 +143,7 @@ Item {
                 stop();
                 return;
             }
-            if (!link.startTried) {
-                link.startTried = true;
-                Quickshell.execDetached(["node", link.daemonDir + "/main.ts", "--start"]);
-            }
+            Daemon.start();
             socket.connected = false;
             socket.connected = true;
         }
