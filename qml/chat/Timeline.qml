@@ -103,7 +103,8 @@ Item {
                     id: step
                     readonly property int index: cell.index
                     readonly property int d: Math.min(Math.abs(index - bar.client.selected), 5)
-                    readonly property var topic: Exchanges.topicOf(bar.client.exchanges[index])
+                    readonly property string icon: Exchanges.topicOf(bar.client.exchanges[index]).icon
+                    readonly property string label: Exchanges.topicOf(bar.client.exchanges[index]).label
                     readonly property real at: bar.client.exchanges[index]?.at ?? 0
                     x: cell.gap
                     anchors.verticalCenter: parent.verticalCenter
@@ -163,7 +164,7 @@ Item {
                         visible: step.d < 4
                         DIcon {
                             anchors.verticalCenter: parent.verticalCenter
-                            name: step.topic.icon
+                            name: step.icon
                             size: step.d === 0 ? 20 : step.d === 3 ? 14 : 18
                             filled: step.d === 0
                             color: step.content
@@ -173,7 +174,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: step.d < 3
                             // the chosen one from another day says which
-                            text: (step.d === 0 && new Date(step.at).toDateString() !== new Date().toDateString() ? Qt.formatDateTime(new Date(step.at), "d MMM HH:mm") : Qt.formatTime(new Date(step.at), "HH:mm")) + (step.d === 0 ? "  ·  " + step.topic.label : "")
+                            text: (step.d === 0 && new Date(step.at).toDateString() !== new Date().toDateString() ? Qt.formatDateTime(new Date(step.at), "d MMM HH:mm") : Qt.formatTime(new Date(step.at), "HH:mm")) + (step.d === 0 ? "  ·  " + step.label : "")
                             width: Math.min(implicitWidth, step.width - 50)
                             elide: Text.ElideRight
                             color: step.content
@@ -182,7 +183,7 @@ Item {
                     MouseArea {
                         id: stepMouse
                         Accessible.role: Accessible.Button
-                        Accessible.name: step.topic.label + " " + Qt.formatTime(new Date(step.at), "HH:mm")
+                        Accessible.name: step.label + " " + Qt.formatTime(new Date(step.at), "HH:mm")
                         anchors.fill: parent
                         anchors.margins: -4
                         hoverEnabled: true

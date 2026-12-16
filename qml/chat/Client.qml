@@ -60,6 +60,9 @@ Scope {
     // the last exchange is on screen: its cards are live, older ones only show what changed
     readonly property bool liveShown: selected >= 0 && selected === exchanges.length - 1
     readonly property var liveWidgets: liveShown ? shown?.widgets ?? [] : []
+    // the newest reply while it streams: a delta changes this string alone, and the exchanges only when the turn ends
+    property string liveReply: ""
+    readonly property string shownReply: liveShown && busy ? liveReply : shown?.reply ?? ""
     // exchanges from this index on pop into the timeline (older ones came with the history)
     property int popFrom: 0
     property bool busy: false
@@ -344,6 +347,7 @@ Scope {
             exchanges = list;
             selected = keep >= 0 ? keep : list.length - 1;
             busy = !!ev.busy;
+            liveReply = busy && list.length ? list[list.length - 1].reply : "";
         } else if (ev.type === "user") {
             newAsked = false;
             const list = exchanges.slice();
@@ -369,18 +373,15 @@ Scope {
                 "changes": [],
                 "before": readings.snapshot()
             });
+            liveReply = "";
             replace(list);
             busy = true;
         } else if (ev.type === "delta") {
-            updateLast(e => Object.assign({}, e, {
-                    "reply": e.reply + ev.text
-                }));
+            liveReply += ev.text;
             spoke();
         } else if (ev.type === "replace") {
             // the big model took the turn: its reply replaces the small one's words
-            updateLast(e => Object.assign({}, e, {
-                    "reply": ev.text
-                }));
+            liveReply = ev.text;
         } else if (ev.type === "tool") {
             if (Exchanges.WIDGET_FOR[ev.name])
                 write({
@@ -391,9 +392,8 @@ Scope {
                     "tools": e.tools.concat([ev.name])
                 }));
         } else if (ev.type === "done") {
-            updateLast(e => Object.assign({}, e, ev.text ? {
-                    "reply": ev.text
-                } : {}, {
+            updateLast(e => Object.assign({}, e, {
+                    "reply": ev.text || liveReply,
                     "stats": ev.stats,
                     "cmds": ev.cmds ?? [],
                     "by": ev.by ?? ""
@@ -492,11 +492,14 @@ Scope {
                         "changes": []
                     }
                 ]);
-            updateLast(e => Object.assign({}, e, {
-                    "reply": (e.reply ? e.reply + "\n" : "") + "⚠ " + ev.message
+            updateLast(e => {
+                const said = busy ? liveReply : e.reply;
+                return Object.assign({}, e, {
+                    "reply": (said ? said + "\n" : "") + "⚠ " + ev.message
                 }, ev.fix ? {
                     "fix": ev.fix
-                } : {}));
+                } : {});
+            });
             busy = false;
             listening = false;
             failed(ev.message);
