@@ -3,9 +3,9 @@
 // reply too rich for the small sheet. Tested by test/qml/talk.test.ts.
 
 // a hold shows the Island from here; a release before it is a tap, which opens DMS's launcher instead
-export const OPEN_MS = 250;
+export const OPEN_MS = 700;
 // no keyboard yet by then: BMO cannot see the release, so the press is read as a tap
-export const FOCUS_MS = 600;
+export const FOCUS_MS = 1000;
 // a hold stops by itself after a minute
 export const HOLD_MS = 60000;
 // an approval ignores Enter and Esc this long after it shows

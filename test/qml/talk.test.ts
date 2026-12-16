@@ -15,16 +15,16 @@ import {
 } from '../../qml/talk/talk.mjs';
 import { RUNNER, runQmlTest } from './qmltest.ts';
 
-test('a press: let go before 250 ms is a tap, after it the hold ends; no release yet shows the Island once BMO has the keys', () => {
+test('a press: let go before 700 ms is a tap, after it the hold ends; no release yet shows the Island once BMO has the keys', () => {
   assert.equal(pressOutcome(1000, 1120, 1080, 1120), 'tap');
-  assert.equal(pressOutcome(1000, 1249, 1080, 1249), 'tap');
-  assert.equal(pressOutcome(1000, 1250, 1080, 1250), 'end');
-  assert.equal(pressOutcome(1000, 0, 1080, 1200), 'wait');
-  assert.equal(pressOutcome(1000, 0, 1080, 1250), 'show');
-  // no keyboard yet: wait, and past 600 ms read it as a tap (the launcher), as nothing could end a hold
-  assert.equal(pressOutcome(1000, 0, 0, 1300), 'wait');
-  assert.equal(pressOutcome(1000, 0, 1400, 1450), 'show');
-  assert.equal(pressOutcome(1000, 0, 0, 1600), 'tap');
+  assert.equal(pressOutcome(1000, 1699, 1080, 1699), 'tap');
+  assert.equal(pressOutcome(1000, 1700, 1080, 1700), 'end');
+  assert.equal(pressOutcome(1000, 0, 1080, 1650), 'wait');
+  assert.equal(pressOutcome(1000, 0, 1080, 1700), 'show');
+  // no keyboard yet: wait, and past 1000 ms read it as a tap (the launcher), as nothing could end a hold
+  assert.equal(pressOutcome(1000, 0, 0, 1800), 'wait');
+  assert.equal(pressOutcome(1000, 0, 1900, 1950), 'show');
+  assert.equal(pressOutcome(1000, 0, 0, 2000), 'tap');
 });
 
 test('the states: a hold, its words, the send, the reply; a tap draws nothing; Esc ends any', () => {

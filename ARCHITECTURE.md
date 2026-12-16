@@ -414,10 +414,10 @@ in its list wins. The plugin runs `heybmo --shortcut` (`repairTalk`) at each DMS
 
 - **The press**: its `Client` (loaded only while talk mode is on) starts the recording at once, so the first word is
   not cut, and a 1 px overlay layer takes the keyboard (it has it 55 to 110 ms later). Super let go, any key let go
-  or the keyboard going elsewhere ends the hold; Space's release never comes. Let go before 250 ms, it was a tap: the
-  recording is dropped and `dms ipc call spotlight toggle` opens the launcher, nothing drawn. From 250 ms the Island
+  or the keyboard going elsewhere ends the hold; Space's release never comes. Let go before 700 ms, it was a tap: the
+  recording is dropped and `dms ipc call spotlight toggle` opens the launcher, nothing drawn. From 700 ms the Island
   shows the listening sheet. A tap let go before the layer had the keyboard brings no release at all: it shows as a
-  hold, which a second Super+Space or Esc ends; no keyboard at all by 600 ms reads as a tap. With the launcher
+  hold, which a second Super+Space or Esc ends; no keyboard at all by 1000 ms reads as a tap. With the launcher
   already open, Super+Space does nothing.
 - **The sheet**: the borrowed power menu slot (`IslandSlot`, as Sands and Shelf lend theirs), `TalkSheet.qml` in
   the chat's place. Let go, whisper writes it down; the words wait in a field (Enter sends, Shift+Enter a new line, Esc

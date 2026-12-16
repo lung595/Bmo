@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## Unreleased
 
+### Changed
+
+- Hold to talk: a tap of Super+Space opens DMS's launcher up to 700 ms, it was 250 ms; held longer, BMO listens.
+
 ## 0.5.1 - 2026-12-15
 
 ### Fixed
