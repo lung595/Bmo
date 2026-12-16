@@ -47,7 +47,7 @@ export function bench(
 
 // --base <git ref>: that commit's qml/face too, in a temp folder, its passes taking turns with this one's
 // (written as <label>-base), so both see the machine in the same state
-function baseFace(ref: string): string {
+export function baseFace(ref: string): string {
   const dir = mkdtempSync(join(tmpdir(), 'bmo-face-'));
   execFileSync('sh', ['-c', 'git archive ' + ref + ' qml | tar -x -C ' + dir], { cwd: join(here, '../..') });
   return join(dir, 'qml/face/Face.qml');
