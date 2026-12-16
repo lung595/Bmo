@@ -139,12 +139,8 @@ Item {
         return island.open();
     }
 
-    // BMO_DEV_RELOAD=1: a fresh URL at each opening, so the engine reads Chat.qml again and a change to it shows
-    // without restarting DMS; otherwise the compiled chat is kept (each opening compiled it again)
-    readonly property bool devReload: Quickshell.env("BMO_DEV_RELOAD") === "1"
     function chatFile() {
-        const url = Qt.resolvedUrl("chat/Chat.qml");
-        return devReload ? url + "?v=" + Date.now() : url;
+        return Qt.resolvedUrl("chat/Chat.qml") + "?v=" + Date.now();
     }
     // What the Island's chat and the window's share: the settings, and the requests that change them
     function connectChat(item) {

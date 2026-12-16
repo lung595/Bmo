@@ -65,8 +65,8 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
 - The daemon logs to `~/.local/state/heybmo/daemon.log`; the shell's log is under
   `$XDG_RUNTIME_DIR/quickshell/by-pid/<pid>/log.log` (or `qs log`).
 
-Reloading: with `BMO_DEV_RELOAD=1` in DMS's environment, `qml/chat/Chat.qml` is loaded with a fresh query at each
-opening, so a change to it shows at the next `toggle`; without it the compiled chat is kept. Every other QML file and every `.mjs` module is cached by the engine: run `dms restart`. A new file
+Reloading: `qml/chat/Chat.qml` is loaded with a fresh query at each opening, so a change to it shows at the next
+`toggle`. Every other QML file and every `.mjs` module is cached by the engine: run `dms restart`. A new file
 in a QML folder also needs `dms restart`. The daemon reloads when it restarts (it quits after Sleep after, 5 idle minutes by default, `BMO_IDLE_MS`;
 `pkill -x bmo` restarts it at the next message: the daemon's process is called `bmo`, `daemon/src/names.ts`).
 
