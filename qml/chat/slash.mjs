@@ -11,6 +11,7 @@ export const COMMANDS = [
     { name: "lang", icon: "translate", desc: "Reply and dictation languages" },
     { name: "voice", icon: "record_voice_over", desc: "When BMO speaks aloud" },
     { name: "look", icon: "animation", desc: "Smooth or Spider-Verse" },
+    { name: "export", icon: "content_copy", desc: "Copy this chat to the clipboard" },
     { name: "dico", icon: "menu_book", desc: "Open the dictionary" },
     { name: "settings", icon: "settings", desc: "BMO's settings, in the chat's place" },
     { name: "clear", icon: "delete_forever", desc: "Erase the whole history, at once" },

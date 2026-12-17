@@ -46,6 +46,9 @@ export function plainChat(sock: Socket, input: NodeJS.ReadableStream, output: No
       } else if (ev.type === 'answered' && asking?.id === ev.id) {
         asking = null;
         out('(answered in the Island)\n');
+      } else if (ev.type === 'exported') {
+        out(ev.error ? `✗ ${ev.error}\n` : `Copied ${ev.count} messages.\n`);
+        prompt();
       } else if (ev.type === 'done' || ev.type === 'error') {
         if (ev.type === 'error') out(`${fresh ? '' : '\n'}bmo: ${ev.message}\n`);
         else {
@@ -70,12 +73,13 @@ export function plainChat(sock: Socket, input: NodeJS.ReadableStream, output: No
       }
       if (t === '/help') {
         out(
-          `${COMMANDS.filter((c) => ['new', 'stop', 'clear', 'exit', 'help'].includes(c.name))
+          `${COMMANDS.filter((c) => ['new', 'stop', 'export', 'clear', 'exit', 'help'].includes(c.name))
             .map((c) => `/${c.name}  ${c.desc}`)
             .join('\n')}\nCtrl+D leaves\n`,
         );
         return prompt();
       }
+      if (t === '/export') return writeLine(sock, { type: 'export' });
       if (t === '/exit') return leave(0);
       if (t === '/new') {
         writeLine(sock, { type: 'new' });

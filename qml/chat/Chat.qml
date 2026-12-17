@@ -210,6 +210,8 @@ FocusScope {
             daemon.newConversation();
         else if (command === "model")
             openMenu(modelMenuL);
+        else if (command === "export")
+            daemon.exportChat();
         else if (command === "dico")
             openDictionary();
         else if (command === "settings")
@@ -283,6 +285,15 @@ FocusScope {
         controller?.setPowerMenuContentWidth(sheetWidth);
         controller?.setDestinationContentHeight("powermenu", islandHeight);
         controller?.markVisualsReady("powermenu");
+    }
+    Connections {
+        target: daemon
+        function onExported(count, error) {
+            if (error)
+                ToastService.showError(error);
+            else
+                ToastService.showInfo("Copied " + count + " messages");
+        }
     }
     // a click on him stops what he sings or says (a reply, a text read aloud)
     Connections {

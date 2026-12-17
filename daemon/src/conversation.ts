@@ -283,6 +283,11 @@ export class Conversation {
     this.approvals.cmds = [];
   }
 
+  // The timeline, for /export
+  messages(): Message[] {
+    return this.history;
+  }
+
   // The whole timeline goes, and the conversation with it, written at once; then every other copy of them
   // (copies.ts: claude's transcripts, the pictures pasted, the old history files...), once the brains have stopped
   // writing them. A message sent meanwhile waits for it. What BMO knows of the user stays.

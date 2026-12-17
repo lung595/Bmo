@@ -911,6 +911,9 @@ export class App {
         } else this.notes.push(`✗ ${message}`);
         break;
       }
+      case 'exported':
+        this.notes.push(ev.error ? `✗ ${ev.error}` : `Copied ${ev.count} messages.`);
+        break;
       case 'deleted': {
         const i = this.list.findIndex((x) => x.at === ev.at);
         if (i >= 0) {
@@ -1230,6 +1233,9 @@ export class App {
     const random = (list: string[]) => list[Math.floor(Math.random() * list.length)];
     this.notes = [];
     switch (name) {
+      case 'export':
+        this.write({ type: 'export' });
+        break;
       case 'new':
         this.write({ type: 'new' });
         this.placeholder = 'A new conversation: write to BMO…';

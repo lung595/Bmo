@@ -106,6 +106,7 @@ Scope {
     signal heard(string text)
     // the daemon's error, as the chat shows it at the end of the reply (the Island shows it too)
     signal failed(string message)
+    signal exported(int count, string error)
     // bmo_act: a move for the face (tricks: skate's, or null; times: a named move in a row); recharge plays the
     // battery swap
     signal acted(string move, string mood, var keys, var tricks, int times)
@@ -285,6 +286,12 @@ Scope {
             "type": "clear"
         });
     }
+    // /export: the daemon copies the timeline as text and answers with exported
+    function exportChat() {
+        return write({
+            "type": "export"
+        });
+    }
     // /new: the next message starts a new conversation
     function newConversation() {
         if (!write({
@@ -396,6 +403,8 @@ Scope {
                     "by": ev.by ?? ""
                 }));
             busy = false;
+        } else if (ev.type === "exported") {
+            exported(ev.count, ev.error ?? "");
         } else if (ev.type === "deleted") {
             const r = Exchanges.withoutExchange(exchanges, selected, ev.at);
             popFrom = Math.min(popFrom, r.exchanges.length);

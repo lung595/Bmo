@@ -457,6 +457,8 @@ export type ClientMessage =
   | { type: 'delete'; at: number }
   // the chat's /new: the next message starts a new conversation; the timeline stays
   | { type: 'new' }
+  // copy the timeline to the clipboard as text (/export); the daemon answers this client with `exported`
+  | { type: 'export' }
   // another brain, speed or reply language: the next message resumes the conversation with it (during a reply,
   // at its end). voice, voiceEngine and expressiveVoice apply at once, even during a reply
   | {
@@ -660,6 +662,8 @@ export type ServerEvent =
   | { type: 'error'; message: string; fix?: 'settings' }
   // an exchange was erased (after `clear`, `history` comes with none); busy: a reply still runs
   | { type: 'deleted'; at: number; busy: boolean }
+  // the answer to `export`: how many messages were copied, or why not
+  | { type: 'exported'; count: number; error?: string }
   // his voice: speaking or not, and each sentence's mouth shapes as it plays. at: when its sound starts (ms since
   // the epoch, the daemon's clock, which is the chat's); shapes: [ms from at, shape, how wide it opens (0 to 1; fully when left out)];
   // len: its length in ms; mood: the sentence's, which his mouth plays while it talks

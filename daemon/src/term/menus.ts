@@ -24,6 +24,7 @@ export const COMMANDS: Command[] = [
   { name: 'fall', desc: 'He falls: back, belly, side, roll, head, dizzy, sit' },
   { name: 'swap', desc: 'The battery swap' },
   { name: 'poke', desc: 'Poke one of his buttons' },
+  { name: 'export', desc: 'Copy this chat to the clipboard' },
   { name: 'help', desc: 'Keys and commands' },
   { name: 'exit', desc: 'Leave; the conversation stays here' },
   { name: 'clear', desc: 'Erase the whole history', danger: true },

@@ -6,6 +6,7 @@ import { statSync } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
 import { createServer, type Socket } from 'node:net';
 import { join } from 'node:path';
+import { exportChat } from '../../shared/export.ts';
 import { type ServerEvent, WIDGETS, type Widget } from '../../shared/protocol.ts';
 import { addInclude, check, niri, setCombo, setDefault, state as shortcutState } from '../../shared/shortcut.ts';
 import { seedSkills } from '../../shared/skills.ts';
@@ -13,6 +14,7 @@ import { actEvent } from './act.ts';
 import { Approvals } from './approvals.ts';
 import { Beat } from './beat.ts';
 import { tryConnect } from './client.ts';
+import { copyText } from './clipboard.ts';
 import { BRAIN_DIR, CACHE_DIR, DATA_DIR, IDLE_MS, SOCKET_PATH, sleepMs, TEMPO_FILE } from './config.ts';
 import { Conversation } from './conversation.ts';
 import { Dictation } from './dictation.ts';
@@ -283,6 +285,13 @@ export async function serve(): Promise<void> {
       case 'new':
         conversation.startNew();
         break;
+      case 'export': {
+        const messages = conversation.messages();
+        copyText(exportChat(messages)).then((error) =>
+          writeLine(from, { type: 'exported', count: messages.length, ...(error ? { error } : {}) }),
+        );
+        break;
+      }
       case 'abort':
         conversation.abort();
         break;
