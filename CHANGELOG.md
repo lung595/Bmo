@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## Unreleased
 
+## 0.6.2 - 2026-12-17
+
+### Removed
+
+- Hold to talk (talk mode on Super+Space) is gone, with its setting in Settings › General › Shortcuts and `dms ipc call heybmo talk`. Super+Space is DMS's launcher alone again; the old bind is taken out of `~/.config/niri/heybmo.kdl` at the next DMS start. Hold Space in the chat or the dictation shortcut still talk to him, and his voice pill in the closed Island stays.
+
 ## 0.6.1 - 2026-12-17
 
 ### Fixed
