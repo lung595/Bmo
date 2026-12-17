@@ -9,6 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - `/export` copies the whole chat to the clipboard as plain text, as Claude Code's `/export` writes it (`❯` for you, `●` for BMO and his tools, `⎿` for a result), in the Island and in `heybmo`. It needs `wl-clipboard`.
 
+### Fixed
+
+- "Play qalf" now finds the album: a name BMO took for an artist is also tried as an album title, and the match forgives a typo ("qlaf", "kalf"), swapped letters and a name run together or split. When Feishin holds an album twice and one copy has no songs, the other plays. BMO asks the music first for a name he does not know, and offers to remember the short name you use for an album.
+
 ## 0.6.2 - 2026-12-17
 
 ### Removed

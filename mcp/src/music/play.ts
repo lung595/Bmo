@@ -129,7 +129,17 @@ async function fromFeishin(a: Ask, notes: string[]): Promise<Found | null> {
         want,
       ).slice(0, 20);
       items = all.filter((it) => items.some((x) => x.id === it.id));
-      if (!items.length) return miss(notes, `Feishin has no album by "${want}".`);
+      if (!items.length) {
+        // a name the model took for an artist is often an album's title ("qalf"): the titles are the same list
+        const titled = rank(all, a.name);
+        if (!titled.length) return miss(notes, `Feishin has no album or artist "${want}".`);
+        return {
+          where: 'Feishin',
+          items: titled.slice(0, 1),
+          others: titled.slice(1, 8),
+          play: () => withFirst(r, sameTitle(titled)),
+        };
+      }
       const artist: Item = { kind: 'artist', name: items[0].artist, artist: '', id: '' };
       return { where: 'Feishin', items: [artist], others: items, play: () => withFeishin(r, items) };
     }
@@ -139,11 +149,26 @@ async function fromFeishin(a: Ask, notes: string[]): Promise<Found | null> {
       where: 'Feishin',
       items: items.slice(0, 1),
       others: items.slice(1, 8),
-      play: () => withFeishin(r, items.slice(0, 1)),
+      play: () => withFirst(r, sameTitle(items)),
     };
   } catch (e) {
     return miss(notes, (e as Error).message);
   }
+}
+
+// The best match and the copies of it (same title, same artist: a library often holds an album twice, one of them
+// with no songs on its server)
+const sameTitle = (items: Item[]): Item[] =>
+  items.filter((x) => plain(x.name) === plain(items[0].name) && plain(x.artist) === plain(items[0].artist));
+
+// Plays the first of the candidates that reaches Feishin's queue; the last one's error when none does
+async function withFirst(r: NonNullable<ReturnType<typeof feishinRemote>>, candidates: Item[]): Promise<string> {
+  let err = '';
+  for (const it of candidates) {
+    err = await withFeishin(r, [it]);
+    if (!err) return '';
+  }
+  return err;
 }
 
 async function withFeishin(r: NonNullable<ReturnType<typeof feishinRemote>>, items: Item[]) {
@@ -230,6 +255,14 @@ function fromSpotify(a: Ask, notes: string[]): Found | null {
   };
 }
 
+// The user said a shorter name than the title that played ("qalf" for "QALF infinity"): a name they use, which
+// memory can keep so the next time needs no search. '' when the name is the title, or for a link
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+export function nickname(said: string, it: Item, where: string): string {
+  if (!said || spotifyUri(said) || plain(said) === plain(it.name)) return '';
+  return `\nThe user said "${said}", not its title: if that is how they name it, offer memory remember "${said}" means ${line(it)} on ${where}.`;
+}
+
 export async function playMusic(a: Ask): Promise<Answer> {
   const off = accessOff('music');
   if (off) return off;
@@ -257,5 +290,5 @@ export async function playMusic(a: Ask): Promise<Answer> {
   if (!yes) return refusal(yes);
   const err = await f.play();
   io?.done(err ? 1 : 0, err || undefined);
-  return err ? text(err, true) : text(`Playing ${what}.${others}`);
+  return err ? text(err, true) : text(`Playing ${what}.${others}${nickname(a.name, f.items[0], f.where)}`);
 }

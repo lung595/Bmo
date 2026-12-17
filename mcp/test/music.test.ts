@@ -124,6 +124,9 @@ const LIBRARY: Record<string, object[]> = {
     { id: 'al-2', name: 'Homework', albumArtistName: 'Daft Punk' },
     // an album whose songs Feishin's fetch drops (Jellyfin songs pointing to another album id)
     { id: 'al-empty', name: 'Ghost Album', albumArtistName: 'Nobody' },
+    // the same album twice, the first with no songs on the server
+    { id: 'al-twin-empty', name: 'Twin', albumArtistName: 'Someone' },
+    { id: 'al-twin', name: 'Twin', albumArtistName: 'Someone' },
   ],
   playlists: [{ id: 'pl-1', name: 'Chill' }],
   tracks: [{ id: 'tr-1', name: 'One More Time', artistName: 'Daft Punk' }],
@@ -180,7 +183,7 @@ async function fakeFeishin(port = 0) {
           // Feishin acks first, then fetches the songs and broadcasts its queue
           send({ event: 'operation-ack', data: { requestId: m.requestId } });
           if (m.playType === 'now')
-            send({ event: 'queue-state', data: { items: m.id === 'al-empty' ? [] : [{ name: 'a song' }] } });
+            send({ event: 'queue-state', data: { items: /empty/.test(m.id) ? [] : [{ name: 'a song' }] } });
         }
       }
     });
@@ -278,6 +281,60 @@ test('Feishin: logs in with its own stored login, finds the album on its server 
     await c.close();
     fs.close();
   }
+});
+
+test('a name taken for an artist is an album title: it plays, and the answer offers to remember the name', async () => {
+  const fs = await fakeFeishin();
+  const { c } = await desk('yes', { enabled: true, port: fs.port, username: 'u', password: 'p' });
+  try {
+    const r = await play(c, { kind: 'artist', name: 'discov', source: 'feishin' });
+    assert.equal(r.isError, false, textOf(r));
+    assert.match(textOf(r), /^Playing album "Discovery" by Daft Punk on Feishin\./);
+    assert.match(
+      textOf(r),
+      /The user said "discov", not its title: .*memory remember "discov" means album "Discovery"/,
+    );
+    // the exact title needs no nickname
+    assert.doesNotMatch(
+      textOf(await play(c, { kind: 'album', name: 'Discovery', source: 'feishin' })),
+      /memory remember/,
+    );
+    // a name that is neither an artist nor a title says so
+    assert.match(
+      textOf(await play(c, { kind: 'artist', name: 'zzzz', source: 'feishin' })),
+      /no album or artist "zzzz"/,
+    );
+  } finally {
+    await c.close();
+    fs.close();
+  }
+});
+
+test('an album held twice, one copy with no songs: the copy that has songs plays', async () => {
+  const fs = await fakeFeishin();
+  const { c } = await desk('yes', { enabled: true, port: fs.port, username: 'u', password: 'p' });
+  try {
+    const r = await play(c, { kind: 'album', name: 'Twin', source: 'feishin' });
+    assert.equal(r.isError, false, textOf(r));
+    assert.deepEqual(
+      fs.got.filter((m) => m.event === 'play-album').map((m) => m.id),
+      ['al-twin-empty', 'al-twin'],
+    );
+  } finally {
+    await c.close();
+    fs.close();
+  }
+});
+
+test('a misspelt title still finds the album', async () => {
+  const { rank } = await import('../src/music/find.ts');
+  const lib = [
+    { kind: 'album', name: 'QALF infinity', artist: 'Damso', id: '1' },
+    { kind: 'album', name: 'Homework', artist: 'Daft Punk', id: '2' },
+  ] as const;
+  for (const said of ['qalf', 'qlaf', 'kalf', 'qalff', 'qa lf', 'qalf infiniti', 'qalf inifnity', 'QALF Infinity'])
+    assert.equal(rank([...lib], said)[0]?.id, '1', said);
+  assert.deepEqual(rank([...lib], 'zebra'), []);
 });
 
 test('Feishin acks an album but its queue stays empty: an error, not "Playing"', async () => {

@@ -43,8 +43,12 @@ function oneEdit(a: string, b: string) {
   while (i < a.length && a[i] === b[i]) i++;
   return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i);
 }
+// two neighbouring letters swapped ("qlaf" for "qalf")
+const swapped = (a: string, b: string) =>
+  a.length === b.length &&
+  [...a].some((c, i) => c !== b[i] && a[i + 1] === b[i] && a[i] === b[i + 1] && a.slice(i + 2) === b.slice(i + 2));
 const near = (w: string, h: string) =>
-  w === h || (w.length >= 3 && h.startsWith(w)) || (w.length >= 5 && oneEdit(w, h));
+  w === h || (w.length >= 3 && h.startsWith(w)) || (w.length >= 4 && (oneEdit(w, h) || swapped(w, h)));
 
 // The share of the wanted words found, less a little for each word the candidate has beyond them (so the exact
 // title beats a deluxe edition)
@@ -52,6 +56,10 @@ export function score(want: string, have: string): number {
   const w = words(want),
     h = words(have);
   if (!w.length) return 0;
+  // words run together or split ("qa lf"): the letters alone, with the same slack
+  const run = w.join(''),
+    all = h.join('');
+  if (run.length >= 4 && (all.startsWith(run) || near(run, all))) return 1 - 0.01 * Math.max(0, h.length - w.length);
   const hit = w.filter((x) => h.some((y) => near(x, y))).length;
   return hit / w.length - 0.01 * Math.max(0, h.length - hit);
 }
