@@ -122,6 +122,8 @@ const LIBRARY: Record<string, object[]> = {
     { id: 'al-dlx', name: 'Discovery (Deluxe)', albumArtistName: 'Daft Punk' },
     { id: 'al-1', name: 'Discovery', albumArtistName: 'Daft Punk' },
     { id: 'al-2', name: 'Homework', albumArtistName: 'Daft Punk' },
+    // an album whose songs Feishin's fetch drops (Jellyfin songs pointing to another album id)
+    { id: 'al-empty', name: 'Ghost Album', albumArtistName: 'Nobody' },
   ],
   playlists: [{ id: 'pl-1', name: 'Chill' }],
   tracks: [{ id: 'tr-1', name: 'One More Time', artistName: 'Daft Punk' }],
@@ -174,7 +176,12 @@ async function fakeFeishin(port = 0) {
             String(x.name).toLowerCase().includes(m.searchTerm.toLowerCase()),
           );
           send({ event: `${list}-response`, data: { requestId: m.requestId, hasMore: false, items } });
-        } else if (m.event.startsWith('play-')) send({ event: 'operation-ack', data: { requestId: m.requestId } });
+        } else if (m.event.startsWith('play-')) {
+          // Feishin acks first, then fetches the songs and broadcasts its queue
+          send({ event: 'operation-ack', data: { requestId: m.requestId } });
+          if (m.playType === 'now')
+            send({ event: 'queue-state', data: { items: m.id === 'al-empty' ? [] : [{ name: 'a song' }] } });
+        }
       }
     });
   });
@@ -267,6 +274,19 @@ test('Feishin: logs in with its own stored login, finds the album on its server 
     );
     assert.equal(fs.got.filter((m) => m.event.startsWith('play-')).length, 0);
     assert.equal(await log(), '');
+  } finally {
+    await c.close();
+    fs.close();
+  }
+});
+
+test('Feishin acks an album but its queue stays empty: an error, not "Playing"', async () => {
+  const fs = await fakeFeishin();
+  const { c } = await desk('yes', { enabled: true, port: fs.port, username: 'u', password: 'p' });
+  try {
+    const r = await play(c, { kind: 'album', name: 'Ghost Album', source: 'feishin' });
+    assert.equal(r.isError, true, textOf(r));
+    assert.match(textOf(r), /accepted "Ghost Album" but put no song in its queue/);
   } finally {
     await c.close();
     fs.close();
