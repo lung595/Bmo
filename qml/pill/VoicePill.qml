@@ -3,10 +3,10 @@ import "../common"
 import "../chat"
 import "../mini"
 
-// BMO speaking, as the closed Island shows him (IslandSlot lends it the power menu's compact face; Talk.qml says
+// BMO speaking, as the closed Island shows him (IslandSlot lends it the power menu's compact face; Voiced.qml says
 // when): his face with its lips on his voice, the wave from his mouth, Stop. Collapsed, the Island has no layer that
 // catches a click elsewhere: your apps keep the pointer while he talks. A click on him or his wave opens the chat on
-// his answer, as talk mode's sheet did; Stop quiets him. On a side bar, his face alone. The Island sizes the pill from
+// his answer; Stop quiets him. On a side bar, his face alone. The Island sizes the pill from
 // the length it is told, as DMS's own compact faces tell theirs.
 Item {
     id: pill

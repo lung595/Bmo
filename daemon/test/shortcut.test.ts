@@ -13,15 +13,13 @@ import {
   addInclude,
   binds,
   check,
+  dropTalk,
   INCLUDE_LINE,
-  includeAfter,
   type Niri,
   parseKdl,
   type Run,
-  repairTalk,
   setCombo,
   setDefault,
-  setTalk,
   state,
 } from '../../shared/shortcut.ts';
 import { startDaemon } from './fakes.ts';
@@ -92,7 +90,6 @@ test('the binds of the config and its includes, comments and slashdash skipped',
   assert.deepEqual(b.includes, [join(dir, 'parts', 'binds.kdl'), join(dir, 'heybmo.kdl')]);
   assert.deepEqual(await state(n), {
     combo: 'Mod+Shift+B',
-    talk: false,
     included: true,
     def: 'Super+Shift+B',
     file: join(dir, 'heybmo.kdl'),
@@ -208,106 +205,22 @@ test('a symlinked heybmo.kdl is written where it points; the first run writes th
   assert.equal((await state(fresh.n)).combo, 'Super+Shift+B');
 });
 
-// DMS's launcher on Super+Space, in a file config.kdl includes after BMO's
-const LAUNCHER = `include "parts/binds.kdl"
-include optional=true "heybmo.kdl"
-include optional=true "dms/binds.kdl"
-include optional=true "dms/outputs.kdl"
-`;
-const DMS_BINDS =
-  'binds {\n    Mod+Space hotkey-overlay-title="Application Launcher" { spawn "dms" "ipc" "call" "spotlight" "toggle"; }\n}\n';
-
-test("Hold to talk: Super+Space with repeat=false, BMO's include line moved after the launcher's file (niri: a later bind wins), the combo kept", async () => {
-  const { dir, n } = await desk(LAUNCHER, MINE);
-  await mkdir(join(dir, 'dms'));
-  await writeFile(join(dir, 'dms', 'binds.kdl'), DMS_BINDS);
-  assert.equal(await setTalk(true, n), null);
-  assert.equal(
-    await readFile(join(dir, 'config.kdl'), 'utf8'),
-    `include "parts/binds.kdl"\ninclude optional=true "dms/binds.kdl"\n${INCLUDE_LINE}\ninclude optional=true "dms/outputs.kdl"\n`,
-  );
+// heyBMO 0.5 and 0.6 wrote a Super+Space bind next to the toggle: dropped at DMS's start, the toggle and its combo kept
+test('the old Super+Space bind is dropped from heybmo.kdl once, the toggle kept, config.kdl left alone', async () => {
+  const OLD = `// heyBMO\nbinds {\n    Mod+Shift+B { spawn "dms" "ipc" "call" "heybmo" "toggle"; }\n    Mod+Space repeat=false { spawn "dms" "ipc" "call" "heybmo" "talk"; }\n}\n`;
+  const config = `include optional=true "dms/binds.kdl"\n${INCLUDE_LINE}\n`;
+  const { dir, n } = await desk(config, OLD);
+  assert.equal(await dropTalk(n), null);
   const text = await readFile(join(dir, 'heybmo.kdl'), 'utf8');
   assert.match(text, /^\s+Mod\+Shift\+B hotkey-overlay-title="heyBMO: Toggle"/m);
-  assert.match(
-    text,
-    /^\s+Mod\+Space repeat=false hotkey-overlay-title="heyBMO: Talk" \{ spawn "dms" "ipc" "call" "heybmo" "talk"; \}$/m,
-  );
-  assert.deepEqual(await state(n), {
-    combo: 'Mod+Shift+B',
-    talk: true,
-    included: true,
-    def: 'Super+Shift+B',
-    file: join(dir, 'heybmo.kdl'),
-  });
-  // a new combo keeps the talk bind; already in order, config.kdl is not written again
-  assert.equal(await setCombo('Ctrl+Alt+B', n), null);
-  assert.equal((await state(n)).talk, true);
+  assert.doesNotMatch(text, /Space|talk/);
+  assert.equal(await readFile(join(dir, 'config.kdl'), 'utf8'), config);
+  assert.equal((await state(n)).combo, 'Mod+Shift+B');
+  // nothing left to drop: nothing written, niri not asked
   const calls = n.calls.length;
-  assert.equal(await setTalk(true, n), null);
-  assert.equal(
-    n.calls.filter((c, i) => i >= calls && c[2] === n.config).length,
-    2,
-    'config.kdl only validated, before and after heybmo.kdl',
-  );
-  // off: the bind goes, the line stays
-  assert.equal(await setTalk(false, n), null);
-  assert.deepEqual([(await state(n)).talk, (await state(n)).combo], [false, 'Ctrl+Alt+B']);
-  assert.match(
-    await readFile(join(dir, 'config.kdl'), 'utf8'),
-    /dms\/binds\.kdl"\ninclude optional=true "heybmo\.kdl"/,
-  );
-});
-
-test('Hold to talk: the include line, added later, goes at the end, after the launcher; a config.kdl binding it is refused', async () => {
-  const { dir, n } = await desk('include optional=true "dms/binds.kdl"\ninclude "z.kdl"\n', MINE);
-  await writeFile(join(dir, 'z.kdl'), '');
-  await mkdir(join(dir, 'dms'));
-  await writeFile(join(dir, 'dms', 'binds.kdl'), DMS_BINDS);
-  assert.equal(await setTalk(true, n), null);
-  assert.equal(await addInclude(n), null);
-  assert.equal(
-    await readFile(join(dir, 'config.kdl'), 'utf8'),
-    `include optional=true "dms/binds.kdl"\ninclude "z.kdl"\n${INCLUDE_LINE}\n`,
-  );
-  const own = await desk(`binds { Mod+Space { spawn "fuzzel"; } }\n${INCLUDE_LINE}\n`, MINE);
-  assert.match((await setTalk(true, own.n)) ?? '', /config\.kdl binds Super\+Space itself/);
-  assert.equal(await readFile(join(own.dir, 'heybmo.kdl'), 'utf8'), MINE);
-  // the pure move: nothing to do when already after or when nothing binds it; after the last of several
-  assert.equal(includeAfter(`include "a.kdl"\n${INCLUDE_LINE}\n`, '/c', ['/c/a.kdl']), null);
-  assert.equal(includeAfter('include "a.kdl"\n', '/c', []), null);
-  assert.equal(
-    includeAfter(`${INCLUDE_LINE}\ninclude "a.kdl"\n`, '/c', ['/c/a.kdl']),
-    `include "a.kdl"\n${INCLUDE_LINE}\n`,
-  );
-  assert.equal(
-    includeAfter('include "a.kdl"\ninclude "b.kdl"\ninclude "c.kdl"', '/c', ['/c/a.kdl', '/c/b.kdl']),
-    `include "a.kdl"\ninclude "b.kdl"\n${INCLUDE_LINE}\ninclude "c.kdl"`,
-  );
-});
-
-test("Hold to talk repaired at DMS's start: 0.5.0's line before the launcher and Super+Space, moved and respelled once", async () => {
-  const OLD = `// heyBMO\nbinds {\n    Super+Shift+B { spawn "dms" "ipc" "call" "heybmo" "toggle"; }\n    Super+Space repeat=false { spawn "dms" "ipc" "call" "heybmo" "talk"; }\n}\n`;
-  const { dir, n } = await desk(`${INCLUDE_LINE}\ninclude optional=true "dms/binds.kdl"\n`, OLD);
-  await mkdir(join(dir, 'dms'));
-  await writeFile(join(dir, 'dms', 'binds.kdl'), DMS_BINDS);
-  assert.equal(await repairTalk(n), null);
-  assert.equal(
-    await readFile(join(dir, 'config.kdl'), 'utf8'),
-    `include optional=true "dms/binds.kdl"\n${INCLUDE_LINE}\n`,
-  );
-  assert.match(await readFile(join(dir, 'heybmo.kdl'), 'utf8'), /^\s+Mod\+Space repeat=false .*"talk"/m);
-  assert.equal((await state(n)).combo, 'Super+Shift+B');
-  // in order: nothing written again
-  const calls = n.calls.length;
-  assert.equal(await repairTalk(n), null);
+  assert.equal(await dropTalk(n), null);
   assert.equal(n.calls.length, calls);
-  // Hold to talk off: left alone
-  const off = await desk(`${INCLUDE_LINE}\ninclude optional=true "dms/binds.kdl"\n`, MINE);
-  assert.equal(await repairTalk(off.n), null);
-  assert.equal(
-    await readFile(join(off.dir, 'config.kdl'), 'utf8'),
-    `${INCLUDE_LINE}\ninclude optional=true "dms/binds.kdl"\n`,
-  );
+  assert.equal(await readFile(join(dir, 'heybmo.kdl'), 'utf8'), text);
 });
 
 const realNiri = (() => {
@@ -356,7 +269,6 @@ test('in the daemon: what niri has and a check go to the page that asked, a chan
     assert.deepEqual(await a.next('shortcut'), {
       type: 'shortcut',
       combo: 'Mod+Shift+B',
-      talk: false,
       included: true,
       def: 'Super+Shift+B',
       file: join(niriDir, 'heybmo.kdl'),

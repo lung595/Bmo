@@ -237,7 +237,7 @@ export class Conversation {
   }
 
   // what a chat that (re)connects gets: everything, a reply still streaming included
-  // history: how much a client asked for in its hello (the talk mode shows only the last exchange)
+  // history: how much a client asked for in its hello (a client may ask for only the last exchange)
   welcome(history: 'all' | 'last' | 'none' = 'all'): ServerEvent[] {
     return [
       {

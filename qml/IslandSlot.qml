@@ -19,7 +19,7 @@ Item {
     // the slot went back to the power menu
     signal returned
 
-    // His pill (talk/VoicePill.qml) in the closed Island while folded is true: the power menu's compact face, lent as
+    // His pill (pill/VoicePill.qml) in the closed Island while folded is true: the power menu's compact face, lent as
     // Shelf lends the clipboard's for its format pill. Closed, the Island draws no layer to catch a click elsewhere,
     // so your apps keep their clicks. Whatever else takes the Island has it, and the pill comes back once it folds
     // home. The Island it is lent to, { content, controller, original }, or null
@@ -124,9 +124,8 @@ Item {
     }
 
     // Borrows the slot of the focused screen's Island (else any) and opens it: "shown", or why not. keys: the Island
-    // takes the keyboard (the chat's field, talk mode's review and approval); false gives it back while it shows
-    // (talk mode while BMO works or answers: your app keeps typing)
-    function open(keys = true) {
+    // takes the keyboard (the chat's field)
+    function open() {
         giveBackLater.stop();
         if (!lent) {
             const at = islandOf(focusedName()) ?? islandOf("");
@@ -137,13 +136,10 @@ Item {
             lent = at;
         }
         const c = lent.controller;
-        if (!c.requestActivity("powermenu", true, keys)) {
+        if (!c.requestActivity("powermenu", true, true)) {
             giveBack();
             return "the Island is busy";
         }
-        // an Island already open keeps the keyboard on a request without it: DMS has no call that gives it back
-        if (!keys && typeof c.keyboardDismissRequested === "boolean")
-            c.keyboardDismissRequested = false;
         return "shown";
     }
     function close() {
@@ -162,10 +158,6 @@ Item {
         original = null;
         returned();
     }
-
-    // talk mode's sheet swapped for the chat while lent: the Island shows the new one
-    onSheetChanged: if (lent)
-        lent.content.powerMenuExpandedComponent = sheet
 
     // The Island closed or moved to something else: the slot goes back to the power menu
     Connections {

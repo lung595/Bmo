@@ -24,7 +24,7 @@ Item {
     // his faces shown (MiniBmo: bar widgets, the Island's) and how many the pointer is on
     property var faces: []
     property int hovers: 0
-    // his voice heard with no face shown too: talk mode's pill shows him speaking in the closed Island (Voice not Off)
+    // his voice heard with no face shown too: his pill shows him speaking in the closed Island (Voice not Off)
     property bool voiceWatched: false
     readonly property bool used: faces.length > 0
 
@@ -34,7 +34,7 @@ Item {
     property string face: "idle"
     property bool thinking: false
     // he speaks aloud now (the daemon's speaking event), and the sentences' mouths not over yet, for a face that
-    // shows after they came (talk mode's pill)
+    // shows after they came (his pill)
     property bool speaking: false
     property var mouths: []
     property bool replyReady: false
@@ -289,14 +289,14 @@ Item {
         running: presence.thinking && presence.used
         onTriggered: presence.dots = presence.dots % 3 + 1
     }
-    // he stops talking (talk mode's pill): any line of the socket may ask it
+    // he stops talking (his pill): any line of the socket may ask it
     function hush() {
         if (link.connected && speaking) {
             link.write('{"type":"hush"}\n');
             link.flush();
         }
     }
-    // Connects when a face shows and when the chat or talk mode opens (which starts the daemon); never polls: a
+    // Connects when a face shows and when the chat opens (which starts the daemon); never polls: a
     // daemon that quits (idle) is reached again at the next opening
     function reach() {
         if (!(used || voiceWatched) || link.connected)

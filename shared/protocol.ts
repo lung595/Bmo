@@ -608,9 +608,7 @@ export type ClientMessage =
   // Settings › General › Shortcuts (shared/shortcut.ts): what niri has for BMO, a combo to check or to set, the
   // include line to add to niri's config.kdl (after the user's yes on the page's card)
   | { type: 'shortcut'; action: 'get' | 'include' }
-  | { type: 'shortcut'; action: 'check' | 'set'; combo: string }
-  // Hold to talk (Super+Space) on or off
-  | { type: 'shortcut'; action: 'talk'; on: boolean };
+  | { type: 'shortcut'; action: 'check' | 'set'; combo: string };
 
 // ── Daemon → clients ──
 

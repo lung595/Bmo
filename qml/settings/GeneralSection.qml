@@ -66,18 +66,6 @@ Column {
                 onPicked: v => section.store.save("shortcut", v)
             }
         }
-        // Super+Space in niri (shared/shortcut.ts); why a change failed shows under the shortcut's row
-        SettingRow {
-            settingKey: "talkKeys"
-            trailing: M3Switch {
-                checked: section.link.shortcut.talk
-                enabled: section.link.connected && !section.link.shortcutBusy
-                onToggled: on => section.link.shortcutDo({
-                        "action": "talk",
-                        "on": on
-                    })
-            }
-        }
         SettingRow {
             settingKey: "dictTargetLink"
             trailing: M3Button {

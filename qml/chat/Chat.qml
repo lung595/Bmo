@@ -301,22 +301,6 @@ FocusScope {
     Component.onCompleted: Qt.callLater(focusFace)
     Component.onDestruction: controller?.setVisualsReady("powermenu", false)
 
-    // talk mode's Super+Space with the chat open (Plugin.talk): the composer listens until a key is let go (Super:
-    // niri keeps Space's release), as holding Space does
-    property bool talkHeld: false
-    function holdToTalk() {
-        talkHeld = true;
-        daemon.listenAsked = true;
-        composer.listen(true);
-    }
-    Keys.onReleased: event => {
-        if (!talkHeld || event.isAutoRepeat)
-            return;
-        talkHeld = false;
-        daemon.listenAsked = false;
-        composer.listen(false);
-    }
-
     Client {
         id: daemon
         comic: chat.comic

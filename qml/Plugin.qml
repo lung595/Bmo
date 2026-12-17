@@ -12,7 +12,7 @@ import "mini/mini.mjs" as Mini
 import "settings"
 import "settings/entries.mjs" as Entries
 import "install"
-import "talk"
+import "pill"
 
 // heyBMO, the DMS daemon plugin, instantiated once. `dms ipc call heybmo toggle` (niri: Mod+Shift+B) shows
 // Bmo and his chat in the Island of the focused screen (IslandSlot), or brings back his own window. It also
@@ -44,7 +44,7 @@ Item {
     onSelectedAtChanged: pluginService?.savePluginState(pluginId, "selectedAt", selectedAt)
     readonly property bool showing: island.showing
     // the chat itself on screen (the Island's or the window): the only time BMO plays a scene of his own
-    readonly property bool chatOnScreen: windowOpen || (showing && island.sheet === islandSheet)
+    readonly property bool chatOnScreen: windowOpen || showing
     // for BMO in the bar and the Island (qml/mini): the settings and the state his faces show
     readonly property var store: settings
     readonly property var presence: miniPresence
@@ -83,24 +83,19 @@ Item {
 
     IslandSlot {
         id: island
-        // the chat; talk mode lends its own sheet while it is on
         sheet: islandSheet
         // BMO speaking, in the closed Island, unless his window shows the chat (the Island's chat has it open)
         face: voicePill
-        folded: talkMode.voiced && !root.windowOpen
+        folded: voice.voiced && !root.windowOpen
         // after a detach, the chat is already the window's
         onReturned: if (!root.windowOpen)
             root.chat = null
     }
 
-    // Talk mode: Super+Space held (Hold to talk, shared/shortcut.ts), its own small sheet in the Island
-    Talk {
-        id: talkMode
-        island: island
-        store: settings
+    // Whether his pill shows in the closed Island: he speaks, or did a moment ago
+    Voiced {
+        id: voice
         presence: miniPresence
-        sheet: talkSheet
-        onChatAsked: root.chatFromTalk()
     }
     Component {
         id: voicePill
@@ -110,33 +105,6 @@ Item {
             onStopAsked: miniPresence.hush()
             onChatAsked: root.show()
         }
-    }
-    Component {
-        id: talkSheet
-        TalkSheet {
-            talk: talkMode
-            controller: island.controller
-        }
-    }
-    // Super+Space went down: with the chat open, its composer listens until Super is let go; else talk mode
-    function talk() {
-        if (chat && chatOnScreen) {
-            if (windowOpen)
-                focusWindow.running = true;
-            chat.holdToTalk();
-            return "chat";
-        }
-        // talk mode starts the daemon: from then on his voice is heard for the pill
-        miniPresence.reach();
-        return talkMode.press();
-    }
-    // talk mode's Open chat, See and Open: the whole chat in its place, on the last exchange, in one morph
-    function chatFromTalk() {
-        windowOpen = false;
-        selectedAt = 0;
-        island.sheet = islandSheet;
-        chatUrl = chatFile();
-        return island.open();
     }
 
     function chatFile() {
@@ -239,11 +207,6 @@ Item {
         if (windowOpen) {
             focusWindow.running = true;
             return "window";
-        }
-        // talk mode's sheet in the Island: the chat takes its place
-        if (island.sheet !== islandSheet) {
-            talkMode.drop();
-            return chatFromTalk();
         }
         if (showing)
             return "shown";
@@ -364,7 +327,7 @@ Item {
             "settles": compactSlot.item?.settles ?? 0,
             // his voice and his pill in the closed Island: the activity of the Island it is lent to
             "speaking": p.speaking,
-            "voiced": talkMode.voiced,
+            "voiced": voice.voiced,
             "pill": island.faceLent ? (island.faceLent.controller.expanded ? "expanded " : "") + island.faceLent.controller.activeActivity : ""
         });
     }
@@ -500,7 +463,7 @@ Item {
             "armed": true,
             "plugged": BatteryService.isPluggedIn
         };
-        // Hold to talk's bind put back after DMS's launcher, for installs that had it before (heyBMO 0.5.0)
+        // the old Super+Space bind (heyBMO 0.5 and 0.6) taken out of heybmo.kdl, when it is still there
         Quickshell.execDetached(["node", Qt.resolvedUrl("../daemon/src/main.ts").toString().replace(/^file:\/\//, ""), "--shortcut"]);
     }
     function chargerCheck() {
@@ -528,7 +491,7 @@ Item {
     }
 
     // Now and then, while the chat sits idle on screen, BMO lets one go on his own: at most once an hour; never with
-    // the chat off screen (still loaded, or talk mode's sheet in its place), where nobody would see why he made a sound
+    // the chat off screen (still loaded), where nobody would see why he made a sound
     property real lastFart: Date.now()
     Timer {
         interval: 60000
@@ -581,11 +544,6 @@ Item {
         // dms ipc call heybmo toggle
         function toggle(): string {
             return root.toggle();
-        }
-        // dms ipc call heybmo talk: Super+Space went down (Settings › General › Hold to talk binds it in niri); held,
-        // BMO listens until Super is let go, a tap opens DMS's launcher
-        function talk(): string {
-            return root.talk();
         }
         // dms ipc call heybmo window: Bmo in his own window
         function window(): string {

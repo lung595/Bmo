@@ -31,7 +31,7 @@ Scope {
     property bool singing: false
 
     readonly property bool connected: socket.connected
-    // how much history the daemon sends on connecting: "all", or "last" (the talk mode)
+    // how much history the daemon sends on connecting: "all", or "last" (only the last exchange)
     property string historyWanted: "all"
     // the chat is open (the Island or the window): the daemon starts bmo-pc and the claude process for the first
     // message, and loads his voice if it is on; it stops them once it closes (shared/protocol.ts, type warm)
@@ -104,7 +104,7 @@ Scope {
 
     // what whisper understood, for the field
     signal heard(string text)
-    // the daemon's error, as the chat shows it at the end of the reply (talk mode shows it in the Island)
+    // the daemon's error, as the chat shows it at the end of the reply (the Island shows it too)
     signal failed(string message)
     // bmo_act: a move for the face (tricks: skate's, or null; times: a named move in a row); recharge plays the
     // battery swap
@@ -507,7 +507,7 @@ Scope {
         id: readings
     }
 
-    // the daemon's line; the talk mode reads only the last exchange (history "last")
+    // the daemon's line; history "last" keeps only the last exchange
     DaemonLink {
         id: socket
         history: client.historyWanted

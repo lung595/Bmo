@@ -7,15 +7,7 @@ import { mkdir, rm } from 'node:fs/promises';
 import { createServer, type Socket } from 'node:net';
 import { join } from 'node:path';
 import { type ServerEvent, WIDGETS, type Widget } from '../../shared/protocol.ts';
-import {
-  addInclude,
-  check,
-  niri,
-  setCombo,
-  setDefault,
-  setTalk,
-  state as shortcutState,
-} from '../../shared/shortcut.ts';
+import { addInclude, check, niri, setCombo, setDefault, state as shortcutState } from '../../shared/shortcut.ts';
 import { seedSkills } from '../../shared/skills.ts';
 import { actEvent } from './act.ts';
 import { Approvals } from './approvals.ts';
@@ -184,14 +176,7 @@ export async function serve(): Promise<void> {
     const combo = String(m.combo ?? '');
     if (m.action === 'check')
       return writeLine(from, { type: 'shortcut', ...(await shortcutState(n)), check: await check(combo, n) });
-    const error =
-      m.action === 'set'
-        ? await setCombo(combo, n)
-        : m.action === 'include'
-          ? await addInclude(n)
-          : m.action === 'talk'
-            ? await setTalk(m.on === true, n)
-            : null;
+    const error = m.action === 'set' ? await setCombo(combo, n) : m.action === 'include' ? await addInclude(n) : null;
     const ev: ServerEvent = { type: 'shortcut', ...(await shortcutState(n)), ...(error && { error }) };
     if (m.action === 'get' || error) writeLine(from, ev);
     else broadcast(ev);

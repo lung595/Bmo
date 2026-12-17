@@ -1,7 +1,6 @@
 // heyBMO's shortcut in niri (Settings › General › Shortcuts, bmo_settings, the installer's first run): one bind in
 // ~/.config/niri/heybmo.kdl, a file BMO owns, which the user's config.kdl includes (include optional=true
-// "heybmo.kdl"), and, with Hold to talk on, Super+Space for talk mode. That one takes DMS's launcher key (its tap still
-// opens the launcher): niri's includes are positional and a later bind overrides an earlier one spelled the same, so BMO's include line goes after the file that binds it and its talk bind takes that bind's spelling (Mod+Space). Every bind of the config and its includes is read to name what a new combo would take from niri,
+// "heybmo.kdl"). Every bind of the config and its includes is read to name what a new combo would take from niri,
 // and a short list of the apps' own shortcuts to say what it takes from them. A file is written atomically, checked
 // with niri validate and put back as it was when niri refuses it: niri's config is never left broken. config.kdl is
 // only ever changed to add the include line, after the user says yes on a card.
@@ -14,15 +13,13 @@ import { exec } from './exec.ts';
 export const DEFAULT_COMBO = 'Super+Shift+B';
 export const FILE_NAME = 'heybmo.kdl';
 export const INCLUDE_LINE = `include optional=true "${FILE_NAME}"`;
-// talk mode's push-to-talk: held, BMO listens; tapped, DMS's launcher opens as its own bind did
-export const TALK_COMBO = 'Super+Space';
 
 export type Run = (args: string[]) => Promise<{ code: number; out: string }>;
 // niri's config (config.kdl) and how niri is run
 export type Niri = { config: string; run: Run };
 export type Bind = { combo: string; action: string; file: string };
 export type Check = { combo: string; error?: string; clash?: { action: string; file: string }; apps: string[] };
-export type ShortcutState = { combo: string | null; talk: boolean; included: boolean; def: string; file: string };
+export type ShortcutState = { combo: string | null; included: boolean; def: string; file: string };
 
 const runNiri: Run = async (args) => {
   const r = await exec('niri', args, { timeout: 10000, env: { ...process.env, NO_COLOR: '1' } });
@@ -246,37 +243,16 @@ export async function check(combo: string, n: Niri): Promise<Check> {
   };
 }
 
-// repeat=false: niri fires a bind on press only, and a held key must not start talk mode again and again. talk: the
-// talk bind's spelling (talkSpelling), null: none
-const textOf = (combo: string | null, talk: string | null) =>
+const textOf = (combo: string | null) =>
   [
     '// heyBMO: the shortcut that opens and closes BMO. Settings › General › Shortcuts writes this file.',
     'binds {',
     ...(combo
       ? [`    ${combo} hotkey-overlay-title="heyBMO: Toggle" { spawn "dms" "ipc" "call" "heybmo" "toggle"; }`]
       : []),
-    ...(talk
-      ? [`    ${talk} repeat=false hotkey-overlay-title="heyBMO: Talk" { spawn "dms" "ipc" "call" "heybmo" "talk"; }`]
-      : []),
     '}',
     '',
   ].join('\n');
-
-// config.kdl's text with BMO's include line just after the last include of a file in `after` (absolute paths),
-// added there if it was missing; null when it is already so. Only config.kdl's own include lines are looked at.
-export function includeAfter(src: string, dir: string, after: string[]): string | null {
-  const lines = src.split('\n');
-  const target = (l: string) => /^\s*include\b[^\n]*?"([^"]+)"/.exec(l)?.[1];
-  const mine = lines.findIndex((l) => target(l) === FILE_NAME);
-  const last = lines.findLastIndex((l) => {
-    const t = target(l);
-    return !!t && after.includes(resolve(dir, t));
-  });
-  if (last < 0 || mine > last) return null;
-  const rest = lines.filter((_, i) => i !== mine);
-  rest.splice(rest.indexOf(lines[last]) + 1, 0, INCLUDE_LINE);
-  return rest.join('\n');
-}
 
 // what niri's refusal says, in one line: its most precise message (the deepest cause, else the error itself) and
 // the file it is in, without the generic lines, the box drawing and the colours
@@ -324,7 +300,7 @@ async function writeChecked(file: string, content: string, n: Niri, alone?: stri
   return null;
 }
 
-// heybmo.kdl's bind that calls fn (toggle, talk)
+// heybmo.kdl's bind that calls fn (toggle; talk: the old Super+Space bind)
 async function mineOf(n: Niri, fn: string): Promise<Node | undefined> {
   const src = await readFile(fileOf(n), 'utf8').catch(() => '');
   return parseKdl(src)
@@ -335,16 +311,9 @@ async function mineOf(n: Niri, fn: string): Promise<Node | undefined> {
 
 export async function state(n: Niri): Promise<ShortcutState> {
   const file = fileOf(n);
-  const bind = (fn: string) => mineOf(n, fn);
-  const [toggle, talk] = await Promise.all([bind('toggle'), bind('talk')]);
+  const toggle = await mineOf(n, 'toggle');
   const { includes } = await binds(n);
-  return {
-    combo: toggle?.name ?? null,
-    talk: !!talk,
-    included: includes.includes(resolve(file)),
-    def: DEFAULT_COMBO,
-    file,
-  };
+  return { combo: toggle?.name ?? null, included: includes.includes(resolve(file)), def: DEFAULT_COMBO, file };
 }
 
 // a new combo for BMO: refused when it is not one or niri already has it
@@ -352,50 +321,15 @@ export async function setCombo(combo: string, n: Niri): Promise<string | null> {
   const c = await check(combo, n);
   if (c.error) return c.error;
   if (c.clash) return `niri already has ${combo}: ${c.clash.action} (${c.clash.file}).`;
-  return writeChecked(fileOf(n), textOf(combo, (await state(n)).talk ? await talkSpelling(n) : null), n, fileOf(n));
+  return writeChecked(fileOf(n), textOf(combo), n, fileOf(n));
 }
 
-// the binds other than BMO's of Super+Space (DMS's launcher)
-async function talkClashes(n: Niri): Promise<Bind[]> {
-  const mine = resolve(fileOf(n));
-  const key = keyOf(TALK_COMBO);
-  return (await binds(n)).binds.filter((b) => b.file !== mine && keyOf(b.combo) === key);
-}
-// Super+Space as the last bind of it spells it (DMS writes Mod+Space): niri overrides a bind only with the same
-// spelling, and with another one the first in its list wins (measured on niri 26.04)
-async function talkSpelling(n: Niri): Promise<string> {
-  return (await talkClashes(n)).at(-1)?.combo ?? TALK_COMBO;
-}
-
-// Hold to talk on or off. On, BMO's include line moves after the file that binds Super+Space (else that later bind
-// overrides BMO's), config.kdl checked and put back like heybmo.kdl; off, the line stays where it is (harmless).
-export async function setTalk(on: boolean, n: Niri): Promise<string | null> {
-  const s = await state(n);
-  if (on && s.included) {
-    const clashes = (await talkClashes(n)).map((b) => b.file);
-    if (clashes.includes(resolve(n.config)))
-      return `niri's config.kdl binds ${TALK_COMBO} itself: remove that bind first, the launcher stays on a tap.`;
-    const src = await readFile(n.config, 'utf8');
-    // shortcut: only config.kdl's own include lines move; a launcher bind included from a nested file still wins
-    // until the user moves the line by hand, upgrade if a setup like that shows up
-    const next = includeAfter(src, dirname(n.config), clashes);
-    const error = next === null ? null : await writeChecked(n.config, next, n);
-    if (error) return error;
-  }
-  return writeChecked(fileOf(n), textOf(s.combo, on ? await talkSpelling(n) : null), n, fileOf(n));
-}
-
-// Hold to talk as setTalk(true) leaves it, when it is on: the include line after the launcher's and the same
-// spelling. heyBMO 0.5.0 put the line before it, and DMS can change its binds; run at each DMS start (`heybmo
-// --shortcut`). Nothing is written when it is so already
-export async function repairTalk(n: Niri): Promise<string | null> {
-  const s = await state(n);
-  if (!s.talk || !s.included) return null;
-  const clashes = (await talkClashes(n)).map((b) => b.file);
-  const src = await readFile(n.config, 'utf8').catch(() => '');
-  const placed = includeAfter(src, dirname(n.config), clashes) === null;
-  const spelled = (await mineOf(n, 'talk'))?.name === (await talkSpelling(n));
-  return placed && spelled ? null : setTalk(true, n);
+// heyBMO 0.5 and 0.6 also bound the launcher's key for a push-to-talk, gone since: heybmo.kdl is written again without that bind,
+// the toggle kept, at each DMS start (`heybmo --shortcut`). Nothing is written when it is not there. The include line
+// in config.kdl stays where it is: it is harmless
+export async function dropTalk(n: Niri): Promise<string | null> {
+  if (!(await mineOf(n, 'talk'))) return null;
+  return writeChecked(fileOf(n), textOf((await state(n)).combo), n, fileOf(n));
 }
 
 // the include line at the end of config.kdl, once the user said yes to it

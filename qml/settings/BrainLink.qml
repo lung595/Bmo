@@ -61,12 +61,10 @@ Item {
             }
         })
 
-    // Settings › General › Shortcuts (shared/shortcut.ts): BMO's combo in niri ("": none), Hold to talk's
-    // Super+Space bind, whether niri's config includes his file, the default; the last combo checked ({combo, error, clash: {action, file}, apps}); why the
+    // Settings › General › Shortcuts (shared/shortcut.ts): BMO's combo in niri ("": none), whether niri's config includes his file, the default; the last combo checked ({combo, error, clash: {action, file}, apps}); why the
     // last change failed; a change on its way
     property var shortcut: ({
             "combo": "",
-            "talk": false,
             "included": true,
             "def": "Super+Shift+B",
             "known": false
@@ -169,11 +167,11 @@ Item {
             "type": "dictionary"
         }, change));
     }
-    // {action: "get"}, {action: "check", combo}, {action: "set", combo}, {action: "include"} or {action: "talk", on}
+    // {action: "get"}, {action: "check", combo}, {action: "set", combo}, {action: "include"}
     function shortcutDo(o) {
         if (o.action === "check")
             shortcutCheck = null;
-        if (o.action === "set" || o.action === "include" || o.action === "talk") {
+        if (o.action === "set" || o.action === "include") {
             shortcutError = "";
             shortcutBusy = true;
         }
@@ -243,7 +241,6 @@ Item {
         } else if (ev.type === "shortcut") {
             shortcut = {
                 "combo": ev.combo ?? "",
-                "talk": ev.talk === true,
                 "included": ev.included !== false,
                 "def": ev.def ?? "Super+Shift+B",
                 "known": true
