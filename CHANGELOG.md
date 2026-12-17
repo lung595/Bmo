@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-17
+
 ### Added
 
 - `/export` copies the whole chat to the clipboard as plain text, as Claude Code's `/export` writes it (`❯` for you, `●` for BMO and his tools, `⎿` for a result), in the Island and in `heybmo`. It needs `wl-clipboard`.
